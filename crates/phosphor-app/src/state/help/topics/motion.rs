@@ -34,7 +34,8 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("spreads sideways) and the spectrum, the newest"),
         Note("line in front. CORR under 0 turns red: that"),
         Note("part vanishes on a mono speaker. WIDTH is the"),
-        Note("side's share, BAL which way it leans. Space+="),
-        Note("again, or going to the clip view, closes it."),
+        Note("side's share, BAL which way it leans. Esc on"),
+        Note("the tracks, Space+= again, or going to the clip"),
+        Note("view closes it."),
     ],
 };

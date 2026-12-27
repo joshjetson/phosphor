@@ -20,14 +20,17 @@ use ratatui::style::Color;
 // neighbours read apart; the meters, knobs and selection are black and
 // grey.
 
+// The steps are even in perceived lightness (CIE L*), not in the numbers:
+// even numbers bunch the darkest greys together, where the eye parts them
+// least.
 const PAPER_TRACKS: [Color; 8] = [
     Color::Rgb(8, 8, 8),    // black
-    Color::Rgb(61, 61, 61), // dark grey
-    Color::Rgb(28, 28, 28), // near black
-    Color::Rgb(73, 73, 73), // grey
-    Color::Rgb(18, 18, 18), // ink
-    Color::Rgb(49, 49, 49), // charcoal
-    Color::Rgb(38, 38, 38), // graphite
+    Color::Rgb(63, 63, 63), // dark grey
+    Color::Rgb(31, 31, 31), // near black
+    Color::Rgb(74, 74, 74), // grey
+    Color::Rgb(22, 22, 22), // ink
+    Color::Rgb(52, 52, 52), // charcoal
+    Color::Rgb(41, 41, 41), // graphite
     Color::Rgb(85, 85, 85), // pencil
 ];
 

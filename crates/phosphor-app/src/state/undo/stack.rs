@@ -191,6 +191,10 @@ impl UndoStack {
         self.redo.clear();
         self.saved = 0;
         self.trimmed = false;
+        // The edit id starts again from nothing, so the notes' orders keyed
+        // by it could be taken for a new song's clips that landed where the
+        // old ones were: they go with the history.
+        super::super::note_order::forget_orders();
     }
 
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }

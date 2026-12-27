@@ -12,7 +12,7 @@ use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 
-use super::kit::plot::{braille_bit, braille_char};
+use super::kit::plot::{braille_bit, braille_char, is_braille};
 
 /// Whether the motion setting draws anything new on this frame's screen.
 pub(super) fn on(nav: &crate::state::NavState) -> bool {
@@ -45,10 +45,11 @@ pub(super) fn dot(buf: &mut Buffer, area: Rect, (x, y): (i32, i32), fg: Color, r
     cell.set_char(braille_char(bits.unwrap_or(0) | bit)).set_fg(fg);
 }
 
-/// The dots of a braille cell, or `None` for any other symbol.
+/// The dots of a braille cell, or `None` for any other symbol — a blank
+/// braille cell included, which holds no dots to add to.
 fn braille_of(symbol: &str) -> Option<u8> {
     let c = symbol.chars().next()?;
-    (('\u{2800}'..='\u{28FF}').contains(&c)).then(|| (c as u32 - 0x2800) as u8)
+    is_braille(c).then(|| (c as u32 - 0x2800) as u8)
 }
 
 #[cfg(test)]

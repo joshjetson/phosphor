@@ -72,9 +72,12 @@ pub(in crate::ui) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, snap: 
     let rows = if area.height >= 2 { area.height - 1 } else { 1 };
     let dots_down = usize::from(rows) * 4;
     let played = col_of(snap.position_ticks);
-    // The glow's tail: a bar behind the playhead, two columns at least so
-    // it shows on a long song.
-    let trail_from = col_of(snap.position_ticks - nav.tempo.bar_start(1)).min(played.saturating_sub(2));
+    // The glow's tail: the bar the playhead is in, its length in this
+    // bar's own signature, behind it — two columns at least, so it shows on
+    // a long song.
+    let bar = nav.tempo.position(snap.position_ticks).bar;
+    let bar_len = nav.tempo.bar_start(bar + 1) - nav.tempo.bar_start(bar);
+    let trail_from = col_of(snap.position_ticks - bar_len).min(played.saturating_sub(2));
     let sections = nav.tempo.sections();
     let mut section = None::<usize>;
     let looped = (nav.loop_editor.enabled || nav.loop_editor.active)

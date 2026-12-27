@@ -55,26 +55,17 @@ const MIN_ROAD: u16 = 4;
 const LOWER: [char; 8] = [' ', '\u{2581}', '\u{2582}', '\u{2583}', '\u{2584}', '\u{2585}', '\u{2586}', '\u{2587}'];
 const LEFT: [char; 8] = [' ', '\u{258F}', '\u{258E}', '\u{258D}', '\u{258C}', '\u{258B}', '\u{258A}', '\u{2589}'];
 
-thread_local! {
-    /// When a key was last seen held, for [`LIVE_LINGER`].
-    static LAST_HELD: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
-}
-
-/// Whether keys are held now, or were within [`LIVE_LINGER`].
+/// Whether keys are held now, or were within [`LIVE_LINGER`] — kept by the
+/// keys themselves in the app's state, not by the drawing.
 fn keys_recently_held(nav: &NavState) -> bool {
-    let now = std::time::Instant::now();
-    LAST_HELD.with(|last| {
-        if nav.live_keys.bits() != 0 {
-            last.set(Some(now));
-        }
-        last.get().is_some_and(|t| now.duration_since(t) < LIVE_LINGER)
-    })
+    nav.live_keys.recently_held(LIVE_LINGER)
 }
 
 /// Whether the box shows the lanes rather than the inspector: while the
-/// song plays, and while the player plays into the keys.
+/// song plays, and while the player plays into the keys — with motion on.
+/// Off, the box stays the inspector, the screen as it always was.
 pub(super) fn showing(nav: &NavState, snap: &TransportSnapshot, area: Rect) -> bool {
-    area.height >= MIN_ROAD + 2 && area.width >= 10 && (snap.playing || keys_recently_held(nav))
+    nav.motion.level.on() && area.height >= MIN_ROAD + 2 && area.width >= 10 && (snap.playing || keys_recently_held(nav))
 }
 
 /// How lit a lane's label is, 0 to 100: full while one of its notes sounds
@@ -101,7 +92,7 @@ fn lane_fill(lane: usize) -> Color {
 
 /// The lanes, filling `area`, with the roll's cursor note on the bottom row
 /// when there is room for it.
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, summary: Option<String>) {
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, summary: Option<&str>) {
     let window = Window::of(&nav.tempo, snap.position_ticks);
     let lanes = gather::lanes(nav, snap, window, nav.live_keys.bits() != 0);
     if lanes.count == 0 {
@@ -134,7 +125,10 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     });
     if let Some(text) = summary.filter(|_| strip == 1) {
         let y = area.bottom() - 1;
-        frame.render_widget(Paragraph::new(Span::styled(text, theme::quiet())), Rect::new(area.x, y, area.width, 1));
+        let style = theme::quiet();
+        for (i, c) in text.chars().take(usize::from(area.width)).enumerate() {
+            super::kit::put_char(frame.buffer_mut(), area.x + i as u16, y, c, style);
+        }
     }
 }
 
@@ -204,7 +198,7 @@ fn draw_blocks(buf: &mut Buffer, area: Rect, road: Road, rows: u16, lanes: &Lane
             if high <= low {
                 continue;
             }
-            let swell = i32::from(sounding_pass && lane.heard && n.since_ms < SWELL_MS);
+            let swell = i32::from(lanes.swells && sounding_pass && lane.heard && n.since_ms < SWELL_MS);
             let first = low.floor() as u16;
             let last = (high.ceil() as u16).min(rows);
             for row in first..last {

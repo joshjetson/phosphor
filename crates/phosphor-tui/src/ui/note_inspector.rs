@@ -15,6 +15,8 @@
 use super::*;
 use phosphor_core::clip::NoteSnapshot;
 
+use super::kit::short::Short;
+
 /// The screen width from which the inspector is drawn.
 const WIDE_FROM: u16 = 150;
 
@@ -29,6 +31,13 @@ pub(crate) fn inspector_width(screen_w: u16) -> u16 {
 /// A note's length as the note value a musician names it by — `1/8`,
 /// `3/16`, `2/1` — or, played freely to a length no value is, in beats.
 fn length_words(ticks: i64) -> String {
+    let mut out = String::new();
+    write_length(&mut out, ticks);
+    out
+}
+
+/// [`length_words`], written into `out`.
+fn write_length(out: &mut impl std::fmt::Write, ticks: i64) {
     let beat = phosphor_core::transport::Transport::PPQ;
     let whole = 4 * beat;
     let ticks = ticks.max(1);
@@ -36,10 +45,10 @@ fn length_words(ticks: i64) -> String {
     while b != 0 {
         (a, b) = (b, a % b);
     }
-    match whole / a {
-        d if d > 64 => format!("{:.2} beats", ticks as f64 / beat as f64),
-        d => format!("{}/{d}", ticks / a),
-    }
+    let _ = match whole / a {
+        d if d > 64 => write!(out, "{:.2} beats", ticks as f64 / beat as f64),
+        d => write!(out, "{}/{d}", ticks / a),
+    };
 }
 
 /// The note under the roll's cursor: the edit cursor's in edit mode, else
@@ -53,10 +62,17 @@ fn under_cursor<'a>(nav: &NavState, clip: &'a Clip) -> Option<&'a NoteSnapshot> 
 /// The note under the cursor in one line — `C4 1.2.3 1/8 v96` — for the
 /// live lanes' bottom row, so what the cursor is on is still said while
 /// the song plays.
-fn cursor_line(nav: &NavState, clip: &Clip) -> Option<String> {
-    let n = under_cursor(nav, clip)?;
-    let at = super::transport::position_text(&nav.tempo, clip.start_tick + n.start_tick);
-    Some(format!("{} {at} {} v{}", phosphor_midi::note::note_name(n.note), length_words(n.duration_ticks), n.velocity))
+/// Written into `out`, a line on the stack — drawn every frame while the
+/// song plays, it allocates nothing. Answers whether there was a note.
+fn cursor_line(nav: &NavState, clip: &Clip, out: &mut Short<40>) -> bool {
+    use std::fmt::Write;
+    let Some(n) = under_cursor(nav, clip) else { return false };
+    let _ = write!(out, "{}{} ", phosphor_midi::note::pitch_class_name(n.note), phosphor_midi::note::octave_of(n.note));
+    super::transport::write_position(out, &nav.tempo, clip.start_tick + n.start_tick);
+    let _ = out.write_char(' ');
+    write_length(out, n.duration_ticks);
+    let _ = write!(out, " v{}", n.velocity);
+    true
 }
 
 /// The box, framed, in `area`: the live lanes while the song plays or the
@@ -77,7 +93,9 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     frame.render_widget(block, area);
     let Some(clip) = nav.active_clip() else { return };
     if super::note_lanes::showing(nav, snap, inner) {
-        super::note_lanes::render(frame, inner, nav, snap, cursor_line(nav, clip));
+        let mut line = Short::new();
+        let summary = cursor_line(nav, clip, &mut line).then(|| line.as_str());
+        super::note_lanes::render(frame, inner, nav, snap, summary);
         return;
     }
     let notes = clip.notes.as_slice();

@@ -399,7 +399,7 @@ pub(super) fn render_bottom_bar(
                                                         ("esc","back"),("p","paste"),("S","split"),("t","razor"),("#","snap"),("`","grid")],
             Pane::Tracks if nav.track_anchor.is_some() => vec![("J/K","widen"),("g","group"),("esc","clear")],
             // The scope up: the way to put it away first.
-            Pane::Tracks if nav.scope_open() => vec![("spc =","close scope"),("jk","track"),("enter","sel"),("m","mute"),
+            Pane::Tracks if nav.scope_open() => vec![("esc","close scope"),("jk","track"),("enter","sel"),("m","mute"),
                                  ("s","solo"),("r","arm"),("?","menu")],
             Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),
                                  ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll"),("t","razor"),

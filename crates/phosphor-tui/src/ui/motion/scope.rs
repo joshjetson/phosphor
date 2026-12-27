@@ -17,7 +17,10 @@ use ratatui::Frame;
 use phosphor_app::motion::scope::Scope;
 use phosphor_dsp::spectrum::{position_of, BANDS};
 
+use std::fmt::Write;
+
 use super::super::kit::put_str;
+use super::super::kit::short::Short;
 use crate::theme;
 
 /// The width from which the vectorscope stands beside the spectrum.
@@ -53,31 +56,39 @@ fn draw_title(buf: &mut Buffer, area: Rect, scope: &Scope) {
     x = put_str(buf, x, area.y, " master ", theme::muted()) + 1;
     let label = theme::muted();
     let value = theme::normal();
-    let readouts: [(&str, String, Style); 3] = match scope.stereo {
+    // The readings, written into lines on the stack: the title is drawn
+    // every frame, and allocates nothing.
+    let mut readings = [Short::<12>::new(); 3];
+    let mut styles = [theme::dim(); 3];
+    match scope.stereo {
         Some(s) => {
-            let corr = if s.correlation < 0.0 {
-                Style::default().fg(theme::glow().clip).bg(theme::bg_val()).add_modifier(Modifier::BOLD)
+            let _ = write!(readings[0], "{:+.2}", s.correlation);
+            let _ = write!(readings[1], "{:.0}%", s.width * 100.0);
+            let _ = if s.balance_db.abs() < 0.5 {
+                readings[2].write_str("C")
             } else {
-                value
+                write!(readings[2], "{}{:.1}", if s.balance_db > 0.0 { "L" } else { "R" }, s.balance_db.abs())
             };
-            let bal = if s.balance_db.abs() < 0.5 {
-                "C".to_string()
-            } else {
-                format!("{}{:.1}", if s.balance_db > 0.0 { "L" } else { "R" }, s.balance_db.abs())
-            };
-            [("CORR ", format!("{:+.2}", s.correlation), corr), ("WIDTH ", format!("{:.0}%", s.width * 100.0), value), ("BAL ", bal, value)]
+            styles = [value; 3];
+            if s.correlation < 0.0 {
+                styles[0] = Style::default().fg(theme::glow().clip).bg(theme::bg_val()).add_modifier(Modifier::BOLD);
+            }
         }
-        None => [("CORR ", "\u{2014}".into(), theme::dim()), ("WIDTH ", "\u{2014}".into(), theme::dim()), ("BAL ", "\u{2014}".into(), theme::dim())],
-    };
-    for (name, reading, style) in &readouts {
-        let w = (name.len() + reading.chars().count() + 2) as u16;
+        None => {
+            for reading in &mut readings {
+                let _ = reading.write_str("\u{2014}");
+            }
+        }
+    }
+    for ((name, reading), style) in ["CORR ", "WIDTH ", "BAL "].iter().zip(&readings).zip(styles) {
+        let w = (name.len() + reading.as_str().chars().count() + 2) as u16;
         if x + w > end {
             return;
         }
         x = put_str(buf, x, area.y, name, label);
-        x = put_str(buf, x, area.y, reading, *style) + 2;
+        x = put_str(buf, x, area.y, reading.as_str(), style) + 2;
     }
-    let hint = "spc+= closes";
+    let hint = "esc closes";
     if x + (hint.len() as u16) < end {
         put_str(buf, end - hint.len() as u16 - 1, area.y, hint, theme::dim());
     }

@@ -12,7 +12,9 @@
 //!   the sound's own arithmetic;
 //! * [`flash`] — the value flash, applied once a frame to whatever changed;
 //! * [`sheet`] — the veil behind a sheet over the screen, and its sentence
-//!   row.
+//!   row;
+//! * [`short`] — a short line of text on the stack, for what a frame
+//!   writes every time it draws.
 //!
 //! Widgets only draw. They take a buffer, a place and what to show, and ask
 //! the theme for their colours by role; where they sit on a screen is the
@@ -23,6 +25,7 @@ pub(crate) mod knob;
 pub(crate) mod led;
 pub(crate) mod meter;
 pub(crate) mod pictures;
+pub(crate) mod short;
 pub(crate) mod plot;
 pub(crate) mod sheet;
 

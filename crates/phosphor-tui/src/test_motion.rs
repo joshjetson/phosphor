@@ -192,13 +192,15 @@ mod tests {
         let mut still = dm7(Level::Off);
         follow(&mut still, 5, 1_000);
         follow(&mut still, 30, 1_010);
-        for (w, h) in [(140, 34), (60, 16), (100, 24)] {
-            let lit = screen(&moving, w, h);
+        // Whole buffers, colours and all: a glow is a colour, not a symbol.
+        // 170 columns takes in the box beside the roll and the bars.
+        for (w, h) in [(170, 40), (140, 34), (60, 16), (100, 24)] {
+            let lit = buffer(&moving, w, h);
             moving.nav.motion.level = Level::Off;
-            assert_eq!(screen(&moving, w, h), screen(&still, w, h), "off drew something at {w}x{h}");
+            assert!(buffer(&moving, w, h) == buffer(&still, w, h), "off drew something at {w}x{h}");
             moving.nav.motion.level = Level::Full;
             if w >= 100 {
-                assert_ne!(lit, screen(&still, w, h), "motion drew nothing at {w}x{h}");
+                assert!(lit != buffer(&still, w, h), "motion drew nothing at {w}x{h}");
             }
         }
     }
@@ -243,6 +245,30 @@ mod tests {
         assert!(!app.nav.scope_open());
         let sent = app.drain_mixer_commands();
         assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetScopeTap(None))));
+    }
+
+    /// **A new song never reads an old song's note order.** A song opened
+    /// clears the history and with it the edit ids the orders are keyed
+    /// by; a clip of the new song in the old one's memory, as many notes
+    /// long, is sorted afresh — what sounds, and what the sparks strike,
+    /// is the new song's.
+    #[test]
+    fn a_new_song_is_read_afresh() {
+        use phosphor_app::state::note_order::sounding_bits;
+        let (mut app, ti) = playing(Level::Full);
+        // Song A: 60 at the top, 62 a bar in — sorted and kept.
+        assert_eq!(sounding_bits(&app.nav, &app.nav.tracks[ti].clips[0], 10), 1u128 << 60);
+        // Song B lands in the same memory, as many notes, the other way
+        // round: 74 at the top, 72 a bar in. Opening it clears the history.
+        let notes = &mut app.nav.tracks[ti].clips[0].notes;
+        (notes[0].note, notes[0].start_tick) = (72, BAR);
+        (notes[1].note, notes[1].start_tick) = (74, 0);
+        app.nav.undo_stack.clear();
+        assert_eq!(sounding_bits(&app.nav, &app.nav.tracks[ti].clips[0], 10), 1u128 << 74, "the old song's order was read");
+        follow(&mut app, 0, 1_000);
+        follow(&mut app, 20, 1_016);
+        assert!(app.nav.motion.sparks.live(1_016).all(|s| s.pitch == 74), "the sparks struck the old song");
+        assert!(live(&app) > 0);
     }
 
     fn buffer(app: &App, width: u16, height: u16) -> ratatui::buffer::Buffer {
@@ -305,6 +331,23 @@ mod tests {
         let (lit, plain) = (roll_part(&screen(&moving, 140, 40)), roll_part(&screen(&still, 140, 40)));
         assert!(braille(&lit) > braille(&plain), "no sparks on the roll:\n{lit}");
         assert_eq!(notes(&lit), notes(&plain), "a spark covered a note");
+    }
+
+    /// Esc on the tracks puts the scope away, as Esc backs out of anything
+    /// — but a selection on the tracks is backed out of first.
+    #[test]
+    fn esc_closes_the_scope() {
+        let (mut app, _) = app_with(InstrumentType::Synth);
+        app.nav.focus_pane(Pane::Tracks);
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('='));
+        assert!(app.nav.scope_open());
+        app.nav.track_selected = true;
+        press(&mut app, KeyCode::Esc);
+        assert!(app.nav.scope_open(), "Esc closed the scope before the selection");
+        assert!(!app.nav.track_selected);
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.nav.scope_open(), "Esc left the scope up");
     }
 
     /// The smallest screen, everything moving, scope shut and open: drawn

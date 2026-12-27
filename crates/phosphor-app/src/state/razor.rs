@@ -101,7 +101,7 @@ impl NavState {
     #[must_use]
     pub fn clip_at(&self, track_idx: usize, tick: i64) -> Option<usize> {
         let clips = &self.tracks.get(track_idx)?.clips;
-        clips.iter().position(|c| (c.start_tick..c.start_tick + c.length_ticks).contains(&tick))
+        clips.iter().position(|c| c.covers(tick))
     }
 
     /// Why clip `clip_idx` on track `track_idx` cannot be cut at `at`, in

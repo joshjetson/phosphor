@@ -18,10 +18,19 @@ use phosphor_dsp::drum_rack::{DrumKit, DrumRole};
 /// characters, and a wider column costs an eighty-column screen its full
 /// sixteen steps.
 pub(super) fn drum_label(note: u8, kit: Option<DrumKit>) -> String {
+    let mut out = String::new();
+    write_drum_label(&mut out, note, kit);
+    out
+}
+
+/// [`drum_label`], written into `out` — a frame's readout writes it into
+/// a line on the stack rather than a new string each time.
+pub(super) fn write_drum_label(out: &mut impl std::fmt::Write, note: u8, kit: Option<DrumKit>) {
     // No machine named reads as General MIDI, the map new rows start on.
     let kit = kit.unwrap_or(DrumKit::Kit808);
     if let Some(role) = kit.role_of(note) {
-        return role_label(role).to_string();
+        let _ = out.write_str(role_label(role));
+        return;
     }
     // General MIDI's other notes: the second toms, crash and ride, and the
     // percussion a lane is likeliest to be pointed at.
@@ -29,10 +38,10 @@ pub(super) fn drum_label(note: u8, kit: Option<DrumKit>) -> String {
         (43, "LT"), (47, "MT"), (50, "HT"), (52, "CY"), (53, "RB"), (54, "TM"),
         (55, "SP"), (56, "CB"), (57, "CR"), (59, "RD"), (60, "BG"), (75, "CL"),
     ];
-    match NAMES.iter().find(|(n, _)| *n == note) {
-        Some((_, name)) if kit.is_gm() => (*name).to_string(),
-        _ => format!("{note}"),
-    }
+    let _ = match NAMES.iter().find(|(n, _)| *n == note) {
+        Some((_, name)) if kit.is_gm() => out.write_str(name),
+        _ => write!(out, "{note}"),
+    };
 }
 
 /// A drum track's key in the piano roll, in `width` cells: the sound the

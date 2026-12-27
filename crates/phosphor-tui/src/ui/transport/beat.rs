@@ -91,9 +91,16 @@ pub(super) fn draw_lights(buf: &mut Buffer, x: u16, y: u16, rows: u16, cell: u16
 /// `17.3.2` — in the song's own bars and beats.
 #[must_use]
 pub(in crate::ui) fn position_text(map: &TempoMap, tick: i64) -> String {
+    let mut out = String::new();
+    write_position(&mut out, map, tick);
+    out
+}
+
+/// [`position_text`], written into `out`.
+pub(in crate::ui) fn write_position(out: &mut impl std::fmt::Write, map: &TempoMap, tick: i64) {
     let at = map.position(tick);
     let sixteenth = at.tick_in_beat / (Transport::PPQ / 4).max(1);
-    format!("{}.{}.{}", at.bar + 1, at.beat + 1, sixteenth + 1)
+    let _ = write!(out, "{}.{}.{}", at.bar + 1, at.beat + 1, sixteenth + 1);
 }
 
 /// The big display, two rows tall: the position, or a count-in counting

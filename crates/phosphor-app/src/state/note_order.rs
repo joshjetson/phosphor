@@ -64,10 +64,11 @@ struct Key {
 }
 
 /// Enough orders for every clip the screen reads in a frame — the live
-/// lanes' window, the roll, the transport's sounding notes, the clip under
-/// the playhead on each lane shown — with room over, so a frame that
-/// changes nothing sorts nothing.
-const KEPT: usize = 32;
+/// lanes' window, the roll, the transport's sounding notes, and on full
+/// motion the clip under the playhead on each track row shown, which a
+/// 200-row terminal makes sixty-odd — with room over, so a frame that
+/// changes nothing sorts nothing. A few dozen small lists of indices.
+const KEPT: usize = 96;
 
 thread_local! {
     static ORDERS: RefCell<Vec<(Key, NoteOrder)>> = const { RefCell::new(Vec::new()) };
@@ -75,6 +76,14 @@ thread_local! {
     /// How many sorts this thread has done: a test proves frames that
     /// change nothing sort nothing.
     static SORTS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Forget every order this thread keeps: the song's history was cleared —
+/// a song opened, a MIDI file imported — and with it the edit ids the
+/// orders are keyed by, so a new song's clip in an old one's memory with
+/// as many notes would otherwise read the old notes' order.
+pub fn forget_orders() {
+    ORDERS.with(|cell| cell.borrow_mut().clear());
 }
 
 /// Sorts done on this thread so far.
@@ -85,7 +94,9 @@ pub fn sorts_made() -> usize {
 
 /// `f` with `clip`'s notes in start order — sorted when the clip has
 /// changed since it was last asked about, else as it was. The screen's
-/// thread is the only one that asks, so the cache is that thread's.
+/// thread is the only one that asks, so the cache is that thread's. Found
+/// by a scan of the kept keys: four words each, at most [`KEPT`] — a few
+/// thousand comparisons on the busiest frame, cheaper than any hashing.
 pub fn with_order<R>(nav: &NavState, clip: &Clip, f: impl FnOnce(&NoteOrder) -> R) -> R {
     let key = Key {
         clip: std::ptr::from_ref(clip) as usize,

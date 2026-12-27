@@ -12,6 +12,11 @@ use ratatui::style::{Modifier, Style};
 use phosphor_app::motion::groups::Group;
 use phosphor_app::state::NavState;
 
+use std::fmt::Write;
+
+use phosphor_midi::note;
+
+use super::super::kit::short::Short;
 use super::super::kit::{put_char, put_str};
 use crate::theme;
 
@@ -52,7 +57,7 @@ pub(in crate::ui) fn draw_sounding(buf: &mut Buffer, area: Rect, nav: &NavState)
         put_str(buf, x, y, "\u{2014}", theme::dim());
         return;
     }
-    let accent = Style::default().fg(theme::glow().accent).bg(theme::bg_val()).add_modifier(Modifier::BOLD);
+    let accent = Style::default().fg(super::sparks::glow_colour()).bg(theme::bg_val()).add_modifier(Modifier::BOLD);
     if let Some(chord) = sounding.chord() {
         if x + chord.chars().count() as u16 <= end {
             x = put_str(buf, x, y, chord, accent) + if long { 2 } else { 1 };
@@ -64,21 +69,27 @@ pub(in crate::ui) fn draw_sounding(buf: &mut Buffer, area: Rect, nav: &NavState)
     }
     let kit = track.drum_kit();
     let total = sounding.pitches().count();
+    // Each name and the count are written into a line on the stack: the
+    // readout is drawn every frame, and allocates nothing.
+    let mut name = Short::<8>::new();
     for (i, pitch) in sounding.pitches().enumerate() {
-        let name = if sounding.drums {
-            super::super::sequencer_labels::drum_label(pitch, kit)
+        name.clear();
+        if sounding.drums {
+            super::super::sequencer_labels::write_drum_label(&mut name, pitch, kit);
         } else {
-            phosphor_app::format::note_name(pitch)
-        };
+            let _ = write!(name, "{}{}", note::pitch_class_name(pitch), note::octave_of(pitch));
+        }
         let rest = total - i;
         // Room for this name, and — when more follow — for the count
         // after it: `+` and up to three digits.
         let count_w = if rest > 1 { 2 + u16::from(rest >= 10) + u16::from(rest >= 100) + 1 } else { 0 };
-        if i == MOST_NAMED || x + name.chars().count() as u16 + count_w > end {
-            put_str(buf, x, y, &format!("+{rest}"), theme::muted());
+        if i == MOST_NAMED || x + name.as_str().chars().count() as u16 + count_w > end {
+            name.clear();
+            let _ = write!(name, "+{rest}");
+            put_str(buf, x, y, name.as_str(), theme::muted());
             return;
         }
-        x = put_str(buf, x, y, &name, theme::normal()) + 1;
+        x = put_str(buf, x, y, name.as_str(), theme::normal()) + 1;
     }
 }
 
@@ -124,7 +135,7 @@ pub(in crate::ui) fn bar_eighths(level: f32, cells: u16) -> usize {
 /// of a cell at a time.
 pub(in crate::ui) fn draw_bars(buf: &mut Buffer, area: Rect, nav: &NavState) {
     let groups = &nav.motion.groups;
-    let accent = theme::glow().accent;
+    let accent = super::sparks::glow_colour();
     let bg = theme::bg_val();
     let track = theme::blend(bg, theme::normal_val(), 14);
     let mut x = area.x;

@@ -138,7 +138,7 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
                 let pct = super::motion::sparks::trail_strength(c, from, px);
                 let bg = cell.1.bg.unwrap_or(theme::bg_val());
                 cell.1 = cell.1.bg(theme::blend(bg, accent, pct * 3 / 10));
-                if ('\u{2801}'..='\u{28FF}').contains(&cell.0) {
+                if super::kit::plot::is_braille(cell.0) {
                     let fg = cell.1.fg.unwrap_or(accent);
                     cell.1 = cell.1.fg(theme::blend(fg, accent, pct)).add_modifier(Modifier::BOLD);
                 }

@@ -12,7 +12,7 @@ mod one_row;
 mod two_row;
 
 use super::*;
-pub(super) use beat::position_text;
+pub(super) use beat::{position_text, write_position};
 
 /// The screen height from which the transport takes two rows.
 pub(super) const TWO_ROWS_FROM: u16 = 24;

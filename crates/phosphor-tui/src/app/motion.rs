@@ -50,7 +50,26 @@ impl App {
         if self.nav.focused_pane == Pane::ClipView {
             self.nav.focus_pane(Pane::Tracks);
         }
-        self.flash("scope: the mix as it leaves \u{b7} spc+= closes");
+        self.flash("scope: the mix as it leaves \u{b7} esc closes");
+    }
+
+    /// Whether Esc puts the scope away: it is up, the keys are on the
+    /// tracks, and there is nothing nearer to back out of first — no
+    /// selection, no held cell, no mode, nothing open over the screen.
+    pub(crate) fn esc_closes_scope(&self) -> bool {
+        let nav = &self.nav;
+        nav.scope_open()
+            && nav.focused_pane == Pane::Tracks
+            && !nav.track_selected
+            && !nav.element_locked
+            && nav.track_anchor.is_none()
+            && nav.clip_marks.is_empty()
+            && !nav.razor.on
+            && !nav.loop_editor.active
+            && !nav.ruler.open
+            && !nav.space_menu.open
+            && !nav.question_is_up()
+            && nav.context_menu.is_none()
     }
 
     /// Put the scope away, if it is up, answering whether it was.

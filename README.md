@@ -2104,8 +2104,8 @@ the mix as it leaves for your speakers. On the left, a vectorscope — a
 mono sound stands straight up, a wide one spreads sideways. On the right,
 the spectrum from 30 Hz to 16 kHz as a stack of lines, the newest in
 front. The top line reads `CORR` (red below zero: that part disappears on
-a mono speaker), `WIDTH` and `BAL`. `Space` `=` again closes it, and so
-does going to the clip view.
+a mono speaker), `WIDTH` and `BAL`. `Esc` closes it, and so do `Space`
+`=` again and going to the clip view.
 
 ---
 
@@ -4704,7 +4704,7 @@ session keeps both. Full section:
 | `Space` `v` | Cycle color theme |
 | `Space` `M` | Mouse on or off (capital M), remembered; see [Using the mouse](#using-the-mouse--click-what-youd-press) |
 | `Space` `*` | Motion — off, calm or full: sparks, glow and the SOUNDING readout while the song plays, remembered; see [Motion](#motion--the-screen-moves-with-the-music-space) |
-| `Space` `=` | The scope — the mix as a vectorscope and a spectrum, in the clip view's place; `Space` `=` again closes it; see [Motion](#motion--the-screen-moves-with-the-music-space) |
+| `Space` `=` | The scope — the mix as a vectorscope and a spectrum, in the clip view's place; `Esc` or `Space` `=` again closes it; see [Motion](#motion--the-screen-moves-with-the-music-space) |
 | `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
 | `Space` `x` | The playground — circles to launch, two decks to mix; `Space` `x` again goes back; see [The playground](#the-playground--launch-loops-mix-two-decks-spacex) |
 | `Ctrl+K` | Keys — play the computer keyboard (a row of the menu, and works with it open); see [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) |

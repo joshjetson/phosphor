@@ -46,6 +46,9 @@ pub(super) struct Lane {
 pub(super) struct Lanes {
     pub list: [Lane; MAX_LANES],
     pub count: usize,
+    /// Whether a note swells as it lands: on full motion only — calm shows
+    /// the lanes without the extra movement.
+    pub swells: bool,
 }
 
 impl Lanes {
@@ -185,6 +188,7 @@ pub(super) fn lanes(nav: &NavState, snap: &TransportSnapshot, window: Window, li
         };
     }
     out.count = count;
+    out.swells = nav.motion.level == phosphor_app::motion::Level::Full;
     out
 }
 

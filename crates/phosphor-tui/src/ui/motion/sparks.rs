@@ -108,7 +108,7 @@ fn streak(from: (i32, i32), to: (i32, i32), mut dot: impl FnMut((i32, i32))) {
 pub(in crate::ui) fn clip_lit(nav: &NavState, snap: &TransportSnapshot, track: usize, clip: &Clip) -> bool {
     super::on(nav)
         && snap.playing
-        && (clip.start_tick..clip.start_tick + clip.length_ticks).contains(&snap.position_ticks)
+        && clip.covers(snap.position_ticks)
         && phosphor_app::state::groups::heard(&nav.tracks, track)
 }
 

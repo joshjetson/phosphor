@@ -23,13 +23,20 @@ impl Clip {
         self.loop_ticks.unwrap_or(self.length_ticks)
     }
 
+    /// Whether song tick `tick` falls in the clip, its first tick included
+    /// and its end not: the one answer to "is this the clip under the
+    /// playhead", for the razor and the screen's lit clips alike.
+    #[must_use]
+    pub fn covers(&self, tick: i64) -> bool {
+        (self.start_tick..self.start_tick + self.length_ticks).contains(&tick)
+    }
+
     /// Where `tick` in the song falls in the clip's content — inside its
     /// loop on a looped clip — or `None` outside the clip. What the roll's
     /// playhead follows, so it goes round with the repeats.
     #[must_use]
     pub fn content_position(&self, tick: i64) -> Option<i64> {
-        let from_start = tick - self.start_tick;
-        (0..self.length_ticks).contains(&from_start).then(|| from_start % self.content_ticks().max(1))
+        self.covers(tick).then(|| (tick - self.start_tick) % self.content_ticks().max(1))
     }
     /// Every note the clip plays: on a looped clip the loop's notes laid end
     /// to end across the span, a note that crosses the loop's end cut there

@@ -29,6 +29,13 @@ pub(crate) fn braille_bit(row: usize, right: bool) -> u8 {
     }
 }
 
+/// Whether `c` is a braille cell with any dot set: what a plot drew, as
+/// told apart from text and from a blank.
+#[must_use]
+pub(crate) fn is_braille(c: char) -> bool {
+    ('\u{2801}'..='\u{28FF}').contains(&c)
+}
+
 /// The braille character for a cell's eight dots.
 #[must_use]
 pub(crate) fn braille_char(bits: u8) -> char {

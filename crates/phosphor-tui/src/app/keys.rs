@@ -460,6 +460,10 @@ impl App {
             self.nav.confirm_modal.show(ConfirmKind::CancelFreeze, "Cancel the freeze?  y/n");
             return;
         }
+        if key.code == KeyCode::Esc && self.esc_closes_scope() {
+            self.close_scope();
+            return self.flash("scope closed");
+        }
 
         // The ruler — its cursor has the keys while the strip is up. Space
         // passes through to the menu, and once the menu is open the key

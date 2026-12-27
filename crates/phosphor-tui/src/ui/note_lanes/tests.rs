@@ -3,7 +3,8 @@
 use super::gather::{self, Window};
 use crate::app::App;
 use crate::state::InstrumentType;
-use crate::test_chords::tests::{app_with, clip_of};
+use crate::test_chords::tests::clip_of;
+use phosphor_app::motion::Level;
 use phosphor_core::clip::NoteSnapshot;
 use phosphor_core::transport::Transport;
 use ratatui::buffer::Buffer;
@@ -11,6 +12,26 @@ use ratatui::buffer::Buffer;
 const BAR: i64 = Transport::PPQ * 4;
 const W: u16 = 160;
 const H: u16 = 50;
+
+/// A track playing `instrument`, with motion on full — the lanes are
+/// motion, and every test here but the one about motion off wants them.
+fn app_with(instrument: InstrumentType) -> (App, usize) {
+    let (mut app, ti) = crate::test_chords::tests::app_with(instrument);
+    app.nav.motion.level = Level::Full;
+    (app, ti)
+}
+
+/// With motion off the box stays the inspector while the song plays: the
+/// screen as it always was.
+#[test]
+fn with_motion_off_the_box_stays_the_inspector() {
+    let (mut app, ti) = app_with(InstrumentType::Synth);
+    clip_of(&mut app, ti, &[60, 62, 64, 65]);
+    app.nav.motion.level = Level::Off;
+    app.engine.transport.play();
+    let text = box_rows(&frame(&app)).join("\n");
+    assert!(text.contains("velocity spread"), "the lanes showed with motion off:\n{text}");
+}
 
 fn frame(app: &App) -> Buffer {
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(W, H)).unwrap();
