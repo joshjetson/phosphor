@@ -80,6 +80,7 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::Arm => on_label('r'),
         MenuAction::Freeze => (Spot::Row, vec![ch('F')]),
         MenuAction::Group => (Spot::Row, vec![ch('g')]),
+        MenuAction::Effects => (Spot::Label, vec![ch(' '), ch('3')]),
         MenuAction::SplitHere
         | MenuAction::Snap
         | MenuAction::Grid
@@ -295,6 +296,15 @@ impl App {
         };
         let (holds, names) = (clipless(t).or_else(|| kind_refusal(t, false)).is_none(), t.is_live() || t.is_group());
         let (muted, soloed, armed) = (t.muted, t.soloed, t.armed);
+        // A return's and the master's are menus of their own: no arm,
+        // freeze or group, which a strip that records nothing cannot take.
+        // Its lane, which holds no clips, opens the same one.
+        let scope = match scope {
+            Scope::Track | Scope::Lane if t.is_master() => Scope::Master,
+            Scope::Track | Scope::Lane if t.is_bus() => Scope::Return,
+            scope => scope,
+        };
+        let title = if t.is_bus() { self.nav.strip_name(track) } else { title };
         let empty = self.yanked_clips.is_empty();
         let standing = self.standing(scope, |action| match action {
             MenuAction::PasteHere => (empty, None),

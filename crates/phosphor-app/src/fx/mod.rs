@@ -198,12 +198,21 @@ pub fn bus_default_chain(slot: ReturnSlot) -> Vec<FxInstance> {
         return Vec::new();
     }
     let mut params = default_params(wanted);
-    if let Some(index) = wet_dry_index(wanted) {
-        if let Some(mix) = params.get_mut(index) {
-            *mix = 100.0;
-        }
-    }
+    all_wet(wanted, &mut params);
     vec![FxInstance::new(wanted, params)]
+}
+
+/// An effect's controls set 100% wet, for a place the dry signal reaches
+/// by another road: a return. Answers the control it set, if the effect
+/// has a wet/dry at all, so the caller can set the live effect's too.
+///
+/// One rule for a return's defaults and for every effect added to a return
+/// later: a reverb added at its 25% insert default is the send-made-it-
+/// phasey trap, the same signal twice a few milliseconds apart.
+pub fn all_wet(fx_type: FxType, params: &mut [f32]) -> Option<usize> {
+    let index = wet_dry_index(fx_type)?;
+    *params.get_mut(index)? = 100.0;
+    Some(index)
 }
 
 /// Which of an effect's controls is its wet/dry, when it has one.

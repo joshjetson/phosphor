@@ -39,6 +39,8 @@ pub mod ruler;
 pub mod razor;
 pub mod returns;
 mod space_menu;
+pub mod strip_cells;
+pub mod strip_panel;
 mod space_search;
 pub use space_search::SpaceHit;
 mod input;
@@ -740,6 +742,10 @@ mod tests {
     #[test]
     fn fx_menu_opens_and_closes() {
         let mut nav = NavState::new(initial_tracks());
+        // The master, whose chain is empty: Enter on `fx` opens its rack
+        // with the add menu over it (on a chain with effects in it, the
+        // rack alone).
+        nav.track_cursor = 2;
         nav.enter(); // select track
         // Navigate to FX
         nav.move_right(); // -> Fx
@@ -813,6 +819,8 @@ mod tests {
     #[test]
     fn clip_view_tabs_cycle() {
         let mut nav = NavState::new(initial_tracks());
+        // An instrument track's tabs: a return's are its rack and its page.
+        nav.tracks.insert(0, TrackState::new("synth", 0, false, TrackKind::Instrument, vec![]));
         nav.focused_pane = Pane::ClipView;
         nav.clip_view.focus = ClipViewFocus::FxPanel;
 
@@ -935,7 +943,11 @@ mod tests {
         let mut nav = NavState::new(initial_tracks());
         nav.toggle_mute();
         assert!(nav.tracks[0].muted);
-        nav.toggle_solo();
+        // A return is always heard: its solo says so and does nothing.
+        assert!(nav.toggle_solo().is_some_and(|why| why.contains("always heard")));
+        assert!(!nav.tracks[0].soloed);
+        nav.tracks.insert(0, TrackState::new("synth", 0, false, TrackKind::Instrument, vec![]));
+        assert_eq!(nav.toggle_solo(), None);
         assert!(nav.tracks[0].soloed);
     }
 

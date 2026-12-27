@@ -106,7 +106,7 @@ impl App {
         Some(match mix {
             Mix::Volume => ladder::volume_rung(track.volume_db()),
             Mix::Pan => ladder::pan_rung(track.pan),
-            Mix::Send(slot) => ladder::send_rung(track.send_db(slot)),
+            Mix::Send(slot) => ladder::send_rung(track.send(slot)),
         })
     }
 

@@ -43,6 +43,9 @@ pub enum InputModalKind {
     TableName,
     /// The song bar the piano roll goes to (`G`), "17".
     RollBar,
+    /// How much of track `track` goes to the return in `slot`, in percent
+    /// ("35", "off").
+    SendAmount { track: usize, slot: phosphor_core::fx::ReturnSlot },
 }
 
 #[derive(Debug)]

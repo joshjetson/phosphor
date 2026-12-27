@@ -348,7 +348,8 @@ impl NavState {
 
     /// Show controls for the currently selected track and route MIDI to it.
     /// For instrument tracks: opens clip view with Synth tab, activates MIDI input.
-    /// For bus tracks: no clip view, deactivates MIDI.
+    /// For a return, the master or a group: its rack (see
+    /// [`NavState::open_strip_panel`]), no MIDI.
     pub fn show_current_track_controls(&mut self) {
         // Deactivate MIDI on ALL tracks first
         for track in &self.tracks {
@@ -413,8 +414,12 @@ impl NavState {
                     self.clip_view.focus = ClipViewFocus::FxPanel;
                     self.clip_view.synth_param_cursor = 0;
                 }
+            } else if super::strip_panel::is_strip(track) {
+                // A return, the master or a group: its rack, in the same
+                // room a track's effects are in.
+                self.open_strip_panel();
             } else {
-                // Bus track — hide clip view
+                // A track the engine has not been given: nothing to show.
                 self.clip_view_visible = false;
                 self.clip_view_target = None;
             }

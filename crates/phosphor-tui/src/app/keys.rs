@@ -329,6 +329,7 @@ impl App {
                             InputModalKind::FrameSize => self.frame_size_typed(&path),
                             InputModalKind::TableName => self.table_name_typed(&path),
                             InputModalKind::RollBar => self.roll_bar_typed(&path),
+                            InputModalKind::SendAmount { track, slot } => self.send_amount_typed(track, slot, &path),
                         }
                     }
                 }
@@ -802,8 +803,14 @@ impl App {
                     KeyCode::Esc | KeyCode::Enter => self.nav.escape(),
                     KeyCode::Char('h') | KeyCode::Left => self.step_routing(-1),
                     KeyCode::Char('l') | KeyCode::Right => self.step_routing(1),
-                    KeyCode::Char('H') => self.step_routing(-5),
-                    KeyCode::Char('L') => self.step_routing(5),
+                    KeyCode::Char('H') => self.stride_routing(false),
+                    KeyCode::Char('L') => self.stride_routing(true),
+                    // A held send takes an amount typed: "35" is 35%.
+                    KeyCode::Char(c) if c.is_ascii_digit() => {
+                        if let Some(phosphor_app::midi_learn::Mix::Send(slot)) = self.mix_of(self.nav.track_element) {
+                            self.ask_send_amount(self.nav.track_cursor, slot, Some(c));
+                        }
+                    }
                     _ => {}
                 }
                 return;
@@ -1086,12 +1093,16 @@ impl App {
             }
             KeyCode::Char('s') if !self.nav.fx_menu.open => {
                 dbg::user("s → toggle solo");
-                self.nav.toggle_solo();
+                if let Some(refusal) = self.nav.toggle_solo() {
+                    self.flash(refusal);
+                }
             }
             KeyCode::Char('r') if !self.nav.fx_menu.open => {
                 dbg::user("r → toggle arm");
                 if self.nav.current_track().is_some_and(|t| t.is_group()) {
                     self.flash("a group records nothing \u{00b7} arm a track in it");
+                } else if self.nav.current_track().is_some_and(|t| t.is_bus()) {
+                    self.flash("a return or the master records nothing \u{00b7} arm a track");
                 } else {
                     self.toggle_arm();
                 }
@@ -1186,6 +1197,11 @@ impl App {
             && self.nav.clip_view.clip_tab == ClipTab::Fx
         {
             self.handle_fx_panel_keys(key);
+            return;
+        }
+        // A return's, the master's or a group's own page.
+        if self.nav.clip_view.focus == ClipViewFocus::PianoRoll && self.nav.clip_view.clip_tab == ClipTab::Strip {
+            self.handle_strip_page_keys(key);
             return;
         }
 

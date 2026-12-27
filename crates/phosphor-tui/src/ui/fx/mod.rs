@@ -89,7 +89,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
         lines.push(Line::from(Span::styled("  (no fx)", theme::dim())));
         lines.push(Line::from(Span::styled("  a \u{2014} add one", theme::muted())));
         lines.push(Line::from(""));
-        let (first, second) = if nav.loop_fx().is_some() { ("  the loop plays", "  through these") } else { ("  works on tracks,", "  buses and master") };
+        let (first, second) = if nav.loop_fx().is_some() { ("  the loop plays", "  through these") } else { ("  works on tracks,", "  returns, master") };
         lines.push(Line::from(Span::styled(first, theme::dim())));
         lines.push(Line::from(Span::styled(second, theme::dim())));
     } else {

@@ -61,21 +61,30 @@ impl TrackState {
         })
     }
 
+    /// Whether any MIDI effect can go on this track: it has notes of its
+    /// own. The add menu lists them only where this is so.
+    #[must_use]
+    pub fn takes_midi_fx(&self) -> bool {
+        !matches!(self.unpitched(), Some(Unpitched::Group | Unpitched::NoNotes))
+    }
+
     /// Why a MIDI effect of `fx_type` cannot go on this track, in words, or
     /// `None` when it can: no notes, no MIDI effect; notes that are not
     /// pitches, no device that harmonizes them.
     #[must_use]
     pub fn midi_fx_refusal(&self, fx_type: MidiFxType) -> Option<String> {
         let label = fx_type.label();
+        if !self.takes_midi_fx() {
+            return Some("midi effects need an instrument track".to_string());
+        }
         match self.unpitched()? {
-            Unpitched::Group | Unpitched::NoNotes => Some("midi effects need an instrument track".to_string()),
             Unpitched::Drums if fx_type.needs_pitches() => {
                 Some(format!("{label} needs pitched notes \u{00b7} drums play by key"))
             }
             Unpitched::Pads if fx_type.needs_pitches() => {
                 Some(format!("{label} needs pitches \u{00b7} sampler keys mode (K)"))
             }
-            Unpitched::Drums | Unpitched::Pads => None,
+            _ => None,
         }
     }
 

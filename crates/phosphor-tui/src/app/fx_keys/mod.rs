@@ -147,7 +147,7 @@ impl App {
                 Some(RackSlot::Midi(_)) | None => self.paste_midi_fx(),
                 _ => return false,
             },
-            KeyCode::Char('a') => self.nav.fx_menu.open_at_top(),
+            KeyCode::Char('a') => self.nav.open_fx_menu(),
             KeyCode::Char('c')
                 if !on_loop
                     && (midi_len > 0
@@ -230,8 +230,11 @@ impl App {
     pub(crate) fn close_fx_panel(&mut self) {
         self.nav.clip_view.fx.close();
         // A circle's panel has no instrument behind its effects: back to
-        // its rack, on the tab its effects open on.
-        if self.nav.loop_fx().is_none() {
+        // its rack, on the tab its effects open on. A strip with no clips
+        // goes back to its own page.
+        if self.nav.strip_view() {
+            self.nav.clip_view.clip_tab = ClipTab::Strip;
+        } else if self.nav.loop_fx().is_none() {
             self.nav.clip_view.clip_tab = ClipTab::InstConfig;
         }
         self.nav.clip_view.focus = ClipViewFocus::FxPanel;

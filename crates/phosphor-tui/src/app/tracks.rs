@@ -5,22 +5,17 @@ use super::plugin_ops::plugin_failed;
 
 impl App {
 
-    /// Space+3: the keys to the clip view. A send bus or the master has
-    /// none — nothing is drawn there for the keys to drive — so it says so
-    /// and the keys stay where they were; a track whose view is shut has it
-    /// opened, as Enter on it would.
+    /// Space+3: the keys to the clip view. A track whose view is shut has it
+    /// opened, as Enter on it would; a return, the master or a group opens
+    /// onto its rack (see `NavState::open_strip_panel`).
     pub(crate) fn focus_clip_view(&mut self) {
         // Asking for the clip view puts the scope away from its place.
         self.close_scope();
         if !self.nav.clip_view_visible {
-            match self.nav.current_track() {
-                Some(track) if track.is_live() => self.nav.show_current_track_controls(),
-                Some(track) => {
-                    let name = track.name.clone();
-                    return self.flash(format!("{name} has no clip view \u{00b7} its effects are on its fx cell"));
-                }
-                None => return self.flash("no track here \u{00b7} spc+a adds one"),
+            if self.nav.current_track().is_none() {
+                return self.flash("no track here \u{00b7} spc+a adds one");
             }
+            self.nav.show_current_track_controls();
         }
         self.nav.focus_pane(Pane::ClipView);
     }
@@ -566,7 +561,7 @@ impl App {
         // own door, which takes its own undo step.
         let audio_count = crate::state::FxType::ALL.len();
         let cursor = self.nav.fx_menu.cursor;
-        if cursor >= audio_count {
+        if cursor >= audio_count && self.nav.fx_menu.midi {
             self.nav.fx_menu.open = false;
             if let Some(&fx_type) = crate::state::MidiFxType::ALL.get(cursor - audio_count) {
                 self.add_midi_fx(self.nav.track_cursor, fx_type);

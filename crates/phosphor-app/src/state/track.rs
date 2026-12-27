@@ -752,6 +752,13 @@ impl TrackState {
     pub fn send(&self, slot: ReturnSlot) -> f32 {
         self.sends[slot.index()]
     }
+
+    /// Set a send to linear `gain`, kept within off and unity; answers
+    /// where it landed.
+    pub fn set_send(&mut self, slot: ReturnSlot, gain: f32) -> f32 {
+        self.sends[slot.index()] = if gain.is_nan() { 0.0 } else { gain.clamp(0.0, 1.0) };
+        self.sends[slot.index()]
+    }
 }
 
 /// Read every plugin in an insert chain back into the state its slot

@@ -658,8 +658,21 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 TrackElement::Fx => select("effects", "opens them", "enter"),
                 TrackElement::Volume => turn("fader"),
                 TrackElement::Pan => turn("pan"),
-                TrackElement::SendA => turn("send a"),
-                TrackElement::SendB => turn("send b"),
+                TrackElement::SendA | TrackElement::SendB => {
+                    let place = usize::from(el == TrackElement::SendB);
+                    match nav.return_at_place(place) {
+                        Some(slot) => {
+                            let amount = nav.tracks.get(track).map_or(0.0, |t| t.send(slot));
+                            let letter = phosphor_app::state::returns::place_letter(place);
+                            let name = nav.return_name(slot).unwrap_or_default();
+                            format!(
+                                "send {letter} \u{2192} {name} {} {d} drag turns {d} dbl-click types",
+                                phosphor_app::sends::words(amount)
+                            )
+                        }
+                        None => format!("no return here {d} spc a adds one"),
+                    }
+                }
                 TrackElement::Input => select("input", "steps it", "enter"),
                 TrackElement::Follow => select("chord follow", "steps it", "enter"),
             }

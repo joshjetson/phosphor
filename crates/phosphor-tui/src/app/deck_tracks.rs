@@ -53,7 +53,11 @@ impl App {
                 self.nav.track_cursor = idx;
                 match mode {
                     TrackMode::Mute => self.nav.toggle_mute(),
-                    TrackMode::Solo => self.nav.toggle_solo(),
+                    TrackMode::Solo => {
+                        if let Some(refusal) = self.nav.toggle_solo() {
+                            self.flash(refusal);
+                        }
+                    }
                     _ => self.toggle_arm(),
                 }
                 self.nav.track_cursor = saved;

@@ -191,7 +191,8 @@ Tell us what you think, and what you're making, on
 [Time-stretch](#time-stretch--loops-follow-the-tempo) ·
 [Arranging](#arranging--sections-groups-freeze)
 
-**Finishing and keeping** — [Export](#export--the-song-as-a-file) ·
+**Finishing and keeping** — [Sends, returns and the master](#sends-returns-and-the-master) ·
+[Export](#export--the-song-as-a-file) ·
 [Saved versions](#saved-versions--spaceu) ·
 [Undo history](#undo-history--spacez) ·
 [Where files live](#where-files-live)
@@ -1549,6 +1550,37 @@ steps, see [Saved versions](#saved-versions--spaceu) (`Space+U`).
 
 ---
 
+## Sends, returns and the master
+
+A **return** is a strip your tracks send some of their sound to — a reverb
+or a delay that every track can share. A new song has two: **A**, with a
+reverb in it, and **B**, with a delay. Their rows sit at the bottom of the
+tracks pane, under your tracks, lettered **A** and **B**; the master is
+**M**.
+
+**Send a track to the reverb.** On the track's row, `h`/`l` to the send
+cells on its third line — the first is send **A**, the second send **B**
+(the bar at the bottom says which return each one feeds, and how much).
+`Enter` holds it, then `h`/`l` turns it 1% at a time and `H`/`L` 10%. Or
+type the amount while it is held — `35` and `Enter` is 35% — or
+double-click the cell and type it. Drag the cell with the mouse to turn it. Sends read in
+percent: 100% is the whole track, 50% is about −12 dB, and a dot is off.
+A send follows the track's fader, so muting a track mutes its reverb too.
+
+**Change the reverb.** `Enter` on the return's `fx` cell (or `Space 3` on
+its row) opens its effects — the same rack and panels a track has. `Enter`
+on the reverb opens it; `b` bypasses it, `[` `]` reorder, `d` removes one,
+`a` adds another. An effect you add to a return goes in 100% wet, because
+the dry sound already arrives through the track. `Tab` shows the return's
+page: every track that sends to it, and how much.
+
+**Put an EQ or a limiter on the master.** `Enter` on the master's `fx`
+cell opens its rack, empty, with the add menu on it. What you put there
+works on the whole mix, before the safety limiter, and is in every export.
+
+A return and the master are always heard: solo a track and you still hear
+its reverb. Right-click a return's or the master's name for its menu.
+
 ## Export — the song as a file
 
 Press **`Space+B`**, then **`Enter`**. The song is written to
@@ -1791,6 +1823,8 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | Several clips | cut, copy, duplicate, snap, grid ▸, delete clips… |
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
 | A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space d` |
+| A return's name | effects `Space 3`, mute `m` |
+| The master's name | effects `Space 3`, mute `m` |
 | The bar numbers | loop this bar `Space l`, add section here `a`, song ends here `e`, snap `#`, grid ▸ `` ` `` |
 | The ruler's tempo row (`Space t`) | tempo here… `a`, ramp to the next `r`, delete change… `d` |
 | The ruler's time sig row | time sig here… `a`, delete change… `d` |

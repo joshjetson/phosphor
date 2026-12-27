@@ -61,6 +61,10 @@ pub enum ClipTab {
     /// sampler — [`ClipTab::next`] steps over it everywhere else, and the
     /// tab strip leaves it out, exactly as it does the step grid.
     Pads,
+    /// A strip with no clips — a return, the master, a group — and what it
+    /// is: who feeds a return, the master's meters. The only main tab such
+    /// a strip has beside an open effect's; see `NavState::strip_view`.
+    Strip,
 }
 
 impl ClipTab {
@@ -72,6 +76,7 @@ impl ClipTab {
             Self::Sequencer => "seq",
             Self::Fx => "fx",
             Self::Pads => "pads",
+            Self::Strip => "strip",
         }
     }
 
@@ -80,7 +85,7 @@ impl ClipTab {
             Self::InstConfig => Self::PianoRoll,
             Self::PianoRoll => Self::Settings,
             Self::Settings => Self::InstConfig,
-            Self::Sequencer | Self::Fx | Self::Pads => Self::InstConfig,
+            Self::Sequencer | Self::Fx | Self::Pads | Self::Strip => Self::InstConfig,
         }
     }
 

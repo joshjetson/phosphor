@@ -12,8 +12,8 @@ use phosphor_app::midi_learn::Mix;
 use phosphor_app::state::TrackElement;
 use phosphor_core::fx::ReturnSlot;
 
-/// Where a send opens to when it is turned up from silence.
-const SEND_FLOOR_DB: f32 = crate::state::TrackState::SEND_FLOOR_DB;
+/// The pan's stride: five of its twentieths, a quarter of the way to an end.
+const PAN_STRIDE: i32 = 5;
 
 impl App {
     /// The strip control a cell of the track row is: its fader, its pan,
@@ -46,6 +46,16 @@ impl App {
         }
     }
 
+    /// `H`/`L` on the pan or a send: the heavier step each has — a quarter
+    /// of the pan's travel, ten percent of a send.
+    pub(crate) fn stride_routing(&mut self, up: bool) {
+        let stride = match self.mix_of(self.nav.track_element) {
+            Some(Mix::Send(_)) => phosphor_app::sends::STRIDE,
+            _ => PAN_STRIDE,
+        };
+        self.step_routing(if up { stride } else { -stride });
+    }
+
     /// One step of a track's fader, pan or send, from anywhere.
     pub(crate) fn step_mix(&mut self, track: usize, mix: Mix, steps: i32) {
         if track >= self.nav.tracks.len() {
@@ -71,26 +81,51 @@ impl App {
         self.commit_routing(index, undo_before, text);
     }
 
-    /// One press of track `index`'s send into the return in `slot`.
-    fn step_send(&mut self, index: usize, slot: ReturnSlot, steps: i32) {
-        let letter = self.nav.return_letter(slot).unwrap_or('?');
+    /// `steps` percent on track `index`'s send into the return in `slot`.
+    pub(crate) fn step_send(&mut self, index: usize, slot: ReturnSlot, steps: i32) {
+        let Some(now) = self.nav.tracks.get(index).map(|t| t.send(slot)) else { return };
+        self.set_send(index, slot, phosphor_app::sends::stepped(now, steps));
+    }
+
+    /// Track `index`'s send into the return in `slot` set to linear `gain`,
+    /// as one undo step a gesture, said as the return it feeds and the
+    /// percentage: `send B → dly: 35% (−18 dB)`.
+    pub(crate) fn set_send(&mut self, index: usize, slot: ReturnSlot, gain: f32) {
+        use phosphor_app::sends;
         let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackMix { track_idx: index });
         let Some(track) = self.nav.tracks.get_mut(index) else { return };
-        // A send opens from silence: the first press up takes it to the
-        // bottom of the useful travel rather than to −inf + 1 dB, which is
-        // a press that does nothing audible.
-        let next = match (track.send_db(slot), steps > 0) {
-            (None, true) => SEND_FLOOR_DB,
-            (None, false) => phosphor_core::fx::SILENT_DB,
-            (Some(db), _) => db + steps as f32,
-        };
-        let gain = track.set_send_db(slot, next);
+        let gain = track.set_send(slot, gain);
+        let letter = self.nav.return_letter(slot).unwrap_or('?');
+        let name = self.nav.return_name(slot).unwrap_or_default();
         let text = if gain <= 0.0 {
-            format!("send {letter}: off")
+            format!("send {letter} \u{2192} {name}: off")
         } else {
-            format!("send {letter}: {:+.0} dB", track.send_db(slot).unwrap_or(0.0))
+            format!("send {letter} \u{2192} {name}: {} ({})", sends::words(gain), sends::db_words(gain))
         };
         self.commit_routing(index, undo_before, text);
+    }
+
+    /// Ask for an exact amount for track `index`'s send into the return in
+    /// `slot`, what it reads now offered; `first` is a digit already typed,
+    /// which starts the answer.
+    pub(crate) fn ask_send_amount(&mut self, index: usize, slot: ReturnSlot, first: Option<char>) {
+        let Some(now) = self.nav.tracks.get(index).map(|t| t.send(slot)) else { return };
+        let reading = phosphor_app::sends::words(now);
+        self.nav.input_modal.open_named(crate::state::InputModalKind::SendAmount { track: index, slot }, &reading);
+        if let Some(digit) = first {
+            self.nav.input_modal.type_char(digit);
+        }
+    }
+
+    /// The amount typed for a send: `35`, `35%`, `off`.
+    pub(crate) fn send_amount_typed(&mut self, index: usize, slot: ReturnSlot, text: &str) {
+        match phosphor_app::sends::parse(text) {
+            Some(gain) => self.set_send(index, slot, gain),
+            None => self.flash(format!(
+                "\"{}\" is not an amount \u{00b7} type 0 to 100, or off",
+                phosphor_app::state::elide_right(text.trim(), 12)
+            )),
+        }
     }
 
     /// A routing step's undo — one per gesture, however many presses — its

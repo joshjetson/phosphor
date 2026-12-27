@@ -215,29 +215,18 @@ impl NavState {
     }
 
 
-    /// The input cell is only an audio track's, the follow cell only an
-    /// instrument track's (a group has no notes to follow with): anywhere else the cursor carries on past them,
-    /// the way it was going.
-    fn step_over_input(&mut self, onward: impl Fn(TrackElement) -> TrackElement) {
-        let track = self.current_track();
-        let audio = track.is_some_and(|t| t.is_audio());
-        let instrument = track.is_some_and(|t| !t.is_audio() && !t.is_bus() && !t.is_group());
-        for _ in 0..2 {
-            let absent = match self.track_element {
-                TrackElement::Input => !audio,
-                TrackElement::Follow => !instrument,
-                _ => false,
-            };
-            if absent {
-                self.track_element = onward(self.track_element);
-            }
+    /// The cursor along the row to the next cell the strip has, the way
+    /// `onward` goes — past an input on an instrument, a solo on a return
+    /// (see [`TrackState::has_cell`]).
+    fn step_cell(&mut self, onward: impl Fn(TrackElement) -> TrackElement) {
+        if let Some(track) = self.tracks.get(self.track_cursor) {
+            self.track_element = super::strip_cells::next_cell(track, self.track_element, onward);
         }
     }
 
     pub fn move_left(&mut self) {
         if self.focused_pane == Pane::Tracks && self.track_selected {
-            self.track_element = self.track_element.move_left();
-            self.step_over_input(TrackElement::move_left);
+            self.step_cell(TrackElement::move_left);
             // Keep clip view in sync when navigating between clips
             if let TrackElement::Clip(idx) = self.track_element {
                 self.open_clip_view(self.track_cursor, idx);
@@ -269,8 +258,7 @@ impl NavState {
     pub fn move_right(&mut self) {
         if self.focused_pane == Pane::Tracks && self.track_selected {
             let num_clips = self.current_track().map(|t| t.clips.len()).unwrap_or(0);
-            self.track_element = self.track_element.move_right(num_clips);
-            self.step_over_input(|e| e.move_right(num_clips));
+            self.step_cell(|e| e.move_right(num_clips));
             // Keep clip view in sync when navigating between clips
             if let TrackElement::Clip(idx) = self.track_element {
                 self.open_clip_view(self.track_cursor, idx);
@@ -459,6 +447,17 @@ impl NavState {
         let has_pads = self.current_track().is_some_and(|t| t.sampler.is_some());
 
         match (self.clip_view.focus, self.clip_view.fx_panel_tab, self.clip_view.clip_tab) {
+            // A strip with no clips has its rack, the effect open from it,
+            // and its own page.
+            (ClipViewFocus::FxPanel, _, _) if self.strip_view() => {
+                let open = self.clip_view.fx.slot.is_some() || self.clip_view.fx.midi_slot.is_some();
+                self.clip_view.fx_panel_tab = FxPanelTab::TrackFx;
+                self.clip_view.focus = ClipViewFocus::PianoRoll;
+                self.clip_view.clip_tab = if open { ClipTab::Fx } else { ClipTab::Strip };
+            }
+            (ClipViewFocus::PianoRoll, _, ClipTab::Strip) => {
+                self.clip_view.focus = ClipViewFocus::FxPanel;
+            }
             // FX panel: trk fx → synth
             (ClipViewFocus::FxPanel, FxPanelTab::TrackFx, _) => {
                 self.clip_view.fx_panel_tab = FxPanelTab::Synth;
@@ -487,6 +486,9 @@ impl NavState {
                 self.clip_view.fx.close();
                 self.clip_view.focus = ClipViewFocus::FxPanel;
                 self.clip_view.fx_panel_tab = FxPanelTab::TrackFx;
+                if self.strip_view() {
+                    self.clip_view.clip_tab = ClipTab::Strip;
+                }
             }
             // Step grid or pad map → inst config
             (ClipViewFocus::PianoRoll, _, ClipTab::Sequencer | ClipTab::Pads) => {
@@ -527,13 +529,18 @@ impl NavState {
     /// back to the instrument's panel, which every track has.
     pub fn fit_clip_tab(&mut self) {
         let Some(track) = self.tracks.get(self.track_cursor) else { return };
+        // A strip with no clips has its own page and an effect's, and a
+        // track never has the strip page.
+        let strip = super::strip_panel::is_strip(track);
         let fits = match self.clip_view.clip_tab {
             ClipTab::Pads => track.sampler.is_some(),
             ClipTab::Sequencer => track.sequencer.is_some(),
-            _ => true,
+            ClipTab::Strip => strip,
+            ClipTab::Fx => true,
+            _ => !strip,
         };
         if !fits {
-            self.clip_view.clip_tab = ClipTab::InstConfig;
+            self.clip_view.clip_tab = if strip { ClipTab::Strip } else { ClipTab::InstConfig };
         }
     }
 

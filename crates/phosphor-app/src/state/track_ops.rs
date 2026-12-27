@@ -54,11 +54,21 @@ impl NavState {
     /// Solo is audition state — which track the player is listening to, not
     /// what the session says — so it stays off the undo stack, the way a
     /// selection does. Undoing an edit must never un-audition a track.
-    pub fn toggle_solo(&mut self) {
-        if let Some(t) = self.current_track_mut() {
-            t.soloed = !t.soloed;
-            t.sync_to_audio();
+    ///
+    /// A return and the master refuse, in words: they are always heard, so
+    /// soloing a track keeps its reverb, and a solo there would be a switch
+    /// that does nothing.
+    pub fn toggle_solo(&mut self) -> Option<&'static str> {
+        let t = self.current_track_mut()?;
+        if t.is_master() {
+            return Some("the master is always heard \u{00b7} solo a track instead");
         }
+        if t.is_bus() {
+            return Some("returns are always heard \u{00b7} solo a track, keep its reverb");
+        }
+        t.soloed = !t.soloed;
+        t.sync_to_audio();
+        None
     }
 
 
@@ -154,12 +164,14 @@ impl NavState {
     pub fn activate_element(&mut self) {
         match self.track_element {
             TrackElement::Mute => self.toggle_mute(),
-            TrackElement::Solo => self.toggle_solo(),
+            TrackElement::Solo => {
+                self.toggle_solo();
+            }
             TrackElement::RecordArm => self.toggle_arm(),
             TrackElement::Input => {
                 self.cycle_input();
             }
-            TrackElement::Fx => self.fx_menu.open_at_top(),
+            TrackElement::Fx => self.open_rack_here(),
             TrackElement::Volume => {
                 // Lock the fader so h/l adjusts it instead of stepping to the
                 // next element — the same Enter-to-lock, Esc-to-release shape
@@ -350,7 +362,15 @@ impl NavState {
             },
         };
         let slot = crate::fx::insert_position(&track.fx_chain, fx_type);
-        let params = crate::fx::params_of(effect.as_ref());
+        let mut effect = effect;
+        let mut params = crate::fx::params_of(effect.as_ref());
+        // On a return the dry signal arrives by the tracks' own road, so a
+        // time effect goes in all wet, as the return's defaults do.
+        if track.return_slot().is_some() && key.is_none() {
+            if let Some(index) = crate::fx::all_wet(fx_type, &mut params) {
+                effect.set_parameter(index, params[index]);
+            }
+        }
         // The meter is taken from the effect that is about to be sent, not
         // from a fresh one: the panel has to be watching the compressor that
         // is in the signal path, not a twin of it.

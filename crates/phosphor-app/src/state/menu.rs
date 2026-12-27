@@ -213,6 +213,10 @@ pub struct FxMenu {
     /// The effect plugins, when the bottom row has been opened — see
     /// [`super::plugin_browser`].
     pub plugins: Option<super::PluginBrowser>,
+    /// Whether the MIDI effects are listed: not on a strip with no notes
+    /// to play them on — a return, the master — where every one of them
+    /// could only be refused. See [`super::NavState::open_fx_menu`].
+    pub midi: bool,
 }
 
 impl Default for FxMenu {
@@ -221,12 +225,18 @@ impl Default for FxMenu {
 
 impl FxMenu {
     pub fn new() -> Self {
-        Self { open: false, cursor: 0, plugins: None }
+        Self { open: false, cursor: 0, plugins: None, midi: true }
     }
 
-    /// The built-in effects, the MIDI effects, and the `plugins` row.
+    /// The MIDI effects the menu lists: all of them, or none.
+    pub fn midi_count(&self) -> usize {
+        if self.midi { super::MidiFxType::ALL.len() } else { 0 }
+    }
+
+    /// The built-in effects, the MIDI effects when listed, and the
+    /// `plugins` row.
     pub fn item_count(&self) -> usize {
-        FxType::ALL.len() + super::MidiFxType::ALL.len() + 1
+        FxType::ALL.len() + self.midi_count() + 1
     }
 
     pub fn move_up(&mut self) {

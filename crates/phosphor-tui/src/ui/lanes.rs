@@ -502,7 +502,8 @@ pub(super) fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -
 fn lane_name(ctx: &TrackCtx) -> String {
     let track = ctx.track;
     match track.return_slot() {
-        Some(slot) => ctx.nav.return_name(slot).unwrap_or_default(),
+        Some(_) => ctx.nav.strip_name(ctx.index),
+        None if track.is_master() => ctx.nav.strip_name(ctx.index),
         None if track.is_group() => {
             let held = ctx.nav.group_members(ctx.index).len();
             let fold = if track.folded { '\u{25B8}' } else { '\u{25BE}' };

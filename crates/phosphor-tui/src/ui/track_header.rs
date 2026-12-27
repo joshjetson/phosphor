@@ -85,8 +85,13 @@ fn fader_position(volume: f32) -> f32 {
 fn device_words(ctx: &TrackCtx) -> std::borrow::Cow<'static, str> {
     use std::borrow::Cow;
     let track = ctx.track;
-    if let Some(slot) = track.return_slot() {
-        return Cow::Owned(ctx.nav.return_name(slot).unwrap_or_default());
+    // A return's name is what is in it already; the device line says what
+    // the row is, the arrow a return's mark.
+    if track.return_slot().is_some() {
+        return Cow::Borrowed("\u{21a9} return");
+    }
+    if track.is_master() {
+        return Cow::Borrowed("the mix");
     }
     if track.is_group() {
         let held = ctx.nav.group_members(ctx.index).len();
@@ -130,7 +135,8 @@ struct Cells {
     vol: Span<'static>,
     arm: Option<Span<'static>>,
     mute: Span<'static>,
-    solo: Span<'static>,
+    /// Not on a return or the master: they are always heard.
+    solo: Option<Span<'static>>,
     /// An audio track's input or an instrument's chord follow, when it
     /// shows, and which of the two it is.
     side: Option<Span<'static>>,
@@ -164,7 +170,7 @@ impl Cells {
     fn of(ctx: &TrackCtx) -> Self {
         let TrackCtx { track, index, is_cursor: cur, is_selected: sel, is_dimmed: dim, vu_level, nav, .. } = *ctx;
         let tc = theme::track_color(track.color_index);
-        let id = row_letter(index);
+        let id = nav.row_letter(index);
         let is_special = track.is_bus();
 
         // Accent bar style. A track in a group wears its group's colour in a
@@ -240,7 +246,7 @@ impl Cells {
             cell(false, s_f, tc)
         };
         let mute = Span::styled("m", cell(track.muted, focus(TrackElement::Mute), tc));
-        let solo = Span::styled("s", solo_s);
+        let solo = track.has_cell(TrackElement::Solo).then(|| Span::styled("s", solo_s));
 
         // An audio track's input — the cell the cursor stops on, crossed out
         // while monitoring is off, red when the interface has no such input
@@ -292,10 +298,9 @@ impl Cells {
                 let Some(slot) = nav.return_at_place(place) else {
                     return Span::styled("  \u{00b7}", cell(false, focused, tc));
                 };
-                let text = match phosphor_dsp::meter::db_of(now(Target::Send(slot), track.send(slot), focused)) {
-                    Some(db) => format!("{:>3}", db.round() as i32),
-                    None => "  \u{00b7}".to_string(),
-                };
+                // In percent, ` 35`, a quiet dot when off: the hint bar
+                // says which return and that it is a percentage.
+                let text = phosphor_app::sends::cell(now(Target::Send(slot), track.send(slot), focused));
                 Span::styled(text, cell(track.send(slot) > 0.0, focused, tc))
             };
             let pan_f = focus(TrackElement::Pan);
@@ -420,6 +425,15 @@ impl Row {
         self.push(Span::styled(" ".repeat(n), theme::bg()));
     }
 
+    /// The solo cell, or its room left blank on a strip that has none, so
+    /// the meters still line up down the pane.
+    fn solo(&mut self, c: &Cells) {
+        match &c.solo {
+            Some(solo) => self.cell(solo.clone(), TrackElement::Solo),
+            None => self.gap(1),
+        }
+    }
+
     /// Room for a picture `w` cells wide, drawn after the text.
     fn hole(&mut self, w: u16) -> (u16, u16) {
         let at = (self.width, w);
@@ -484,7 +498,7 @@ fn narrow(c: &Cells) -> Vec<Row> {
     r1.gap(if c.side.is_some() { 1 } else { 2 });
     r1.cell(c.mute.clone(), TrackElement::Mute);
     r1.gap(1);
-    r1.cell(c.solo.clone(), TrackElement::Solo);
+    r1.solo(c);
     r1.gap(1);
     if let Some(side) = &c.side {
         r1.cell(side.clone(), c.side_is);
@@ -523,7 +537,7 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
         .fg(if c.dim { theme::dim_color(c.tc, 45) } else { theme::bright_val() })
         .bg(theme::bg_val())
         .add_modifier(Modifier::BOLD);
-    let name = phosphor_app::state::elide_right(&ctx.track.name, room);
+    let name = phosphor_app::state::elide_right(&ctx.nav.strip_name(ctx.index), room);
     let name_w = name.chars().count();
     r0.cell(Span::styled(name, name_s), TrackElement::Label);
     for mark in &c.marks {
@@ -552,7 +566,7 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
     r1.gap(1);
     r1.cell(c.mute.clone(), TrackElement::Mute);
     r1.gap(1);
-    r1.cell(c.solo.clone(), TrackElement::Solo);
+    r1.solo(c);
     r1.gap(1);
     match &c.arm {
         Some(arm) => r1.cell_if(arm.clone(), c.arm_is),

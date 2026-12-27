@@ -85,6 +85,7 @@ mod panel_clip;
 mod razor;
 mod routing;
 mod ruler_mouse;
+mod strip_keys;
 mod sequencer_bounce;
 pub(crate) mod sequencer_keys;
 mod sequencer_record;
@@ -849,10 +850,9 @@ impl App {
             mixer_rx: mixer_rx_test,
         };
 
-        // What a new session's buses start with. Empty today — see
-        // `phosphor_app::fx::bus_default_chain`, which is where the plate
-        // reverb and the synced delay land when they exist. The wiring is
-        // here so that adding them is a change to that one function.
+        // What a new session's returns start with: the plate reverb on A
+        // and the synced delay on B, all wet — see
+        // `phosphor_app::fx::bus_default_chain`.
         for index in 0..app.nav.tracks.len() {
             if app.nav.tracks[index].is_bus() && !app.nav.tracks[index].fx_chain.is_empty() {
                 app.install_chain(index);
@@ -982,7 +982,11 @@ impl App {
 
             // Track controls
             Action::ToggleMute => { self.nav.toggle_mute(); }
-            Action::ToggleSolo => { self.nav.toggle_solo(); }
+            Action::ToggleSolo => {
+                if let Some(refusal) = self.nav.toggle_solo() {
+                    self.flash(refusal);
+                }
+            }
             Action::ToggleArm => { self.toggle_arm(); }
             Action::ToggleLoopRecord => { self.toggle_loop_record(); }
 

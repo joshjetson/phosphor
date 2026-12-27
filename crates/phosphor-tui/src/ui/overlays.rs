@@ -263,6 +263,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::TablePath => " import a wavetable ",
         InputModalKind::FrameSize => " points a frame ",
         InputModalKind::TableName => " write the table to your library ",
+        InputModalKind::SendAmount { .. } => " send amount ",
     };
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
@@ -295,6 +296,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::LoopTempo => "bpm: ",
         InputModalKind::SectionName => "name: ",
         InputModalKind::ControlValue => "value: ",
+        InputModalKind::SendAmount { .. } => "percent: ",
     };
 
     // The field, as characters rather than bytes: a path can contain any of
@@ -666,7 +668,7 @@ pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState, hits: &mut HitMa
 
     let mut items: Vec<(std::borrow::Cow<'static, str>, bool)> =
         FxType::ALL.iter().map(|f| (f.label(), false)).collect();
-    for m in crate::state::MidiFxType::ALL {
+    for m in crate::state::MidiFxType::ALL.iter().take(nav.fx_menu.midi_count()) {
         items.push((m.menu_label().into(), false));
     }
 

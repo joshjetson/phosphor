@@ -362,17 +362,6 @@ pub struct SessionBuses {
 }
 
 impl SessionBuses {
-    /// Whether there is anything here worth writing down.
-    fn is_default(&self) -> bool {
-        self.send_a.is_empty()
-            && self.send_b.is_empty()
-            && self.master.is_empty()
-            && is_unity(&self.return_a)
-            && is_unity(&self.return_b)
-            && is_unity(&self.master_level)
-            && !(self.mute_a || self.mute_b || self.master_muted)
-    }
-
     /// The chain for one of the two sends.
     #[must_use]
     pub fn send(&self, slot: ReturnSlot) -> &[SessionFx] {
@@ -824,7 +813,10 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             },
         },
         tracks,
-        buses: (!buses.is_default()).then_some(buses),
+        // Always written: an absent section reads as a song from before the
+        // insert layer and gets the default reverb and delay back, so a
+        // player who emptied both returns would find them full again.
+        buses: Some(buses),
         export: (nav.export.settings != crate::export::ExportSettings::default())
             .then(|| nav.export.settings.clone()),
         chords: nav.chords.to_session(),
@@ -1337,7 +1329,6 @@ mod tests {
         let old: SessionBuses = serde_json::from_str(r#"{"return_a": 0.5}"#).unwrap();
         assert_eq!(old.master_level, 1.0);
         let kept = SessionBuses { master_level: 0.5, ..unity_buses() };
-        assert!(!kept.is_default());
         let json = serde_json::to_string(&kept).unwrap();
         assert_eq!(serde_json::from_str::<SessionBuses>(&json).unwrap().master_level, 0.5);
         assert!(!serde_json::to_string(&unity_buses()).unwrap().contains("master_level"));

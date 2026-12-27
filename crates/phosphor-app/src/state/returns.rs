@@ -51,6 +51,30 @@ impl NavState {
         let row = self.return_row(slot)?;
         Some(crate::fx::bus_label(&self.tracks[row].fx_chain, self.return_letter(slot)?).into_owned())
     }
+
+    /// What row `row` is called where it is named: a track or a group by
+    /// its own name, a return by what is in it, the master as the master.
+    #[must_use]
+    pub fn strip_name(&self, row: usize) -> String {
+        let Some(track) = self.tracks.get(row) else { return String::new() };
+        match track.return_slot() {
+            Some(slot) => self.return_name(slot).unwrap_or_default(),
+            None if track.is_master() => "master".into(),
+            None => track.name.clone(),
+        }
+    }
+
+    /// The letter row `row` wears at its left: a track's place among the
+    /// tracks, a return's among the returns — so "send A" and the row
+    /// lettered A are the same A — and M for the master.
+    #[must_use]
+    pub fn row_letter(&self, row: usize) -> char {
+        match self.tracks.get(row).map(|t| (t.return_slot(), t.is_master())) {
+            Some((Some(slot), _)) => self.return_letter(slot).unwrap_or('?'),
+            Some((None, true)) => 'M',
+            _ => place_letter(row),
+        }
+    }
 }
 
 /// The letter of place `place` among the returns: A, B, C…

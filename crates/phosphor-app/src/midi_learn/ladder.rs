@@ -2,7 +2,7 @@
 //!
 //! A controller's knob has 128 positions. What it is learned onto moves in
 //! steps of its own: a fader in decibels, pan in twentieths, a send in
-//! decibels with silence below them, an instrument's knob in 128 positions of
+//! percent, an instrument's knob in 128 positions of
 //! its own, a selector in its choices. A rung is one of those steps, counted
 //! in the units the control's own keys step in — so the distance from where
 //! the control is to where the knob asks for is a number of presses, and the
@@ -15,10 +15,6 @@
 use crate::state::TrackState;
 use crate::surface::fader::{position_db, FLOOR_DB};
 
-/// The rung a silent send stands on: the level at which the strip's own
-/// send step closes it.
-pub const SEND_SILENT: i32 = phosphor_core::fx::SILENT_DB as i32;
-
 /// Steps of pan from the centre to either end.
 const PAN_SIDE: i32 = (1.0 / TrackState::PAN_STEP + 0.5) as i32;
 
@@ -30,8 +26,8 @@ pub enum Ladder {
     Volume,
     /// Hard left to hard right in the strip's pan steps.
     Pan,
-    /// A send: silence at the bottom of the knob, then the useful travel up
-    /// to unity in 1 dB steps.
+    /// A send: its percentage, off at the bottom of the knob and unity at
+    /// the top, in the 1% steps its keys take (see [`crate::sends`]).
     Send,
     /// An instrument's continuous control: 128 positions, one per knob
     /// position.
@@ -48,14 +44,7 @@ impl Ladder {
         match self {
             Self::Volume => volume_rung(position_db(position).map(|db| db as f32)),
             Self::Pan => (p as f32 * (2 * PAN_SIDE) as f32 / 127.0).round() as i32 - PAN_SIDE,
-            Self::Send => match p {
-                0 => SEND_SILENT,
-                p => {
-                    let floor = TrackState::SEND_FLOOR_DB as i32;
-                    let top = TrackState::MAX_SEND_DB as i32;
-                    floor + ((p - 1) as f32 * (top - floor) as f32 / 126.0).round() as i32
-                }
-            },
+            Self::Send => (p as f32 * 100.0 / 127.0).round() as i32,
             Self::Knob => p,
             Self::Choices(count) => (p as usize * count.max(1) / 128) as i32,
         }
@@ -74,10 +63,10 @@ pub fn pan_rung(pan: f32) -> i32 {
     (pan / TrackState::PAN_STEP).round() as i32
 }
 
-/// The rung a send at `db` stands on (`None` is closed).
+/// The rung a send of linear `gain` stands on: its percentage.
 #[must_use]
-pub fn send_rung(db: Option<f32>) -> i32 {
-    db.map_or(SEND_SILENT, |d| (d.round() as i32).max(SEND_SILENT))
+pub fn send_rung(gain: f32) -> i32 {
+    crate::sends::percent(gain).round() as i32
 }
 
 /// The rung an instrument control's value (0-1) stands on.
@@ -114,11 +103,13 @@ mod tests {
 
     #[test]
     fn a_send_is_closed_at_the_bottom_and_unity_at_the_top() {
-        assert_eq!(Ladder::Send.rung_at(0), SEND_SILENT);
-        assert_eq!(Ladder::Send.rung_at(1), TrackState::SEND_FLOOR_DB as i32);
-        assert_eq!(Ladder::Send.rung_at(127), 0);
-        assert_eq!(send_rung(None), SEND_SILENT);
-        assert_eq!(send_rung(Some(-12.4)), -12);
+        // In percent now, the way a send reads: off at the bottom, unity
+        // at the top, and an old song's −6 dB send standing on 71.
+        assert_eq!(Ladder::Send.rung_at(0), 0);
+        assert_eq!(Ladder::Send.rung_at(64), 50);
+        assert_eq!(Ladder::Send.rung_at(127), 100);
+        assert_eq!(send_rung(0.0), 0);
+        assert_eq!(send_rung(0.5), 71);
     }
 
     #[test]

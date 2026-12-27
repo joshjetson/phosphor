@@ -426,6 +426,7 @@ impl App {
             ViewTab::Main(ClipTab::Fx) => fx.slot.is_some() || fx.midi_slot.is_some(),
             ViewTab::Main(ClipTab::Sequencer) => track.is_some_and(|t| t.sequencer.is_some()),
             ViewTab::Main(ClipTab::Pads) => track.is_some_and(|t| t.sampler.is_some()),
+            ViewTab::Main(ClipTab::Strip) => self.nav.strip_view(),
             _ => true,
         };
         if !self.reach(Pane::ClipView) {
@@ -508,6 +509,13 @@ impl App {
                 },
                 None => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
             },
+            // A double click on a send types its amount, as on every other
+            // number a click can type into.
+            None if double && matches!(element, TrackElement::SendA | TrackElement::SendB) => {
+                if let Some(phosphor_app::midi_learn::Mix::Send(slot)) = self.mix_of(element) {
+                    self.ask_send_amount(track, slot, None);
+                }
+            }
             None if double => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
             None => {}
         }

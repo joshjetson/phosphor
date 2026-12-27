@@ -203,6 +203,8 @@ fn clip_view_screen(nav: &NavState) -> Screen {
         ClipTab::Pads => Screen::Pads,
         ClipTab::InstConfig => Screen::Instrument,
         ClipTab::Settings => Screen::Settings,
+        // A strip's own page sits beside its rack, and is worked as one.
+        ClipTab::Strip => Screen::FxChain,
         ClipTab::PianoRoll if view.piano_roll.automation_focus => Screen::Lane,
         ClipTab::PianoRoll => Screen::Notes,
     }

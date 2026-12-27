@@ -54,6 +54,8 @@ pub enum MenuAction {
     Arm,
     Freeze,
     Group,
+    /// A strip's effects: its rack in the clip view, as Space 3 opens it.
+    Effects,
     /// The ruler's: the brace on the bar right-clicked, switched on, its
     /// editor focused as Space L focuses it.
     LoopBar,
@@ -170,6 +172,21 @@ pub const TRACK: &[Line] = &[
     item(A::Delete, "delete track\u{2026}", "spc d"),
 ];
 
+/// A return's menu. No arm, freeze or group: a return records nothing,
+/// holds no clips and plays into the master, not a group.
+pub const RETURN: &[Line] = &[
+    item(A::Effects, "effects", "spc 3"),
+    Line::Rule,
+    item(A::Mute, "mute", "m"),
+];
+
+/// The master's menu.
+pub const MASTER: &[Line] = &[
+    item(A::Effects, "effects", "spc 3"),
+    Line::Rule,
+    item(A::Mute, "mute", "m"),
+];
+
 /// The bar numbers' menu, about the bar right-clicked. The section and
 /// the end mark are the ruler's own keys on its sections row (Space T).
 pub const RULER: &[Line] = &[
@@ -234,7 +251,8 @@ pub const ROLL: &[Line] = &[
 ];
 
 /// Every menu, for the help card and the tests to read.
-pub const ALL: [&[Line]; 10] = [CLIP, CLIPS, LANE, TRACK, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL];
+pub const ALL: [&[Line]; 12] =
+    [CLIP, CLIPS, LANE, TRACK, RETURN, MASTER, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL];
 
 /// Which menu: what was right-clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,6 +261,10 @@ pub enum Scope {
     Clips,
     Lane,
     Track,
+    /// A return's header.
+    Return,
+    /// The master's header.
+    Master,
     /// The bar numbers over the lanes, and the strip's sections row.
     Ruler,
     /// The rows of the ruler's strip (Space+T) under the sections.
@@ -266,6 +288,8 @@ impl Scope {
             Self::Clips => CLIPS,
             Self::Lane => LANE,
             Self::Track => TRACK,
+            Self::Return => RETURN,
+            Self::Master => MASTER,
             Self::Ruler => RULER,
             Self::TempoRow => TEMPO_ROW,
             Self::SignatureRow => SIGNATURE_ROW,

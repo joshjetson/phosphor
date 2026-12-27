@@ -93,8 +93,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Heading("pan and sends"),
         Key("h / l", "on the track row: pan, send A, send B"),
         Key("enter", "hold one \u{00b7} h/l moves it, esc lets go"),
-        Note("Sends are post-fader and open from silence. The top"),
-        Note("bar shows the safety limiter's reduction when the"),
-        Note("mix is loud enough to need it."),
+        Note("Sends, the returns they feed and the master have a"),
+        Note("topic of their own: sends & master."),
     ],
 };

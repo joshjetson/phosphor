@@ -591,6 +591,7 @@ mod help {
                 "playground",
                 "keys",
                 "effects",
+                "sends & master",
                 "tonnetz",
                 "lfo",
                 "instruments",
@@ -1532,7 +1533,7 @@ mod fx {
 
         let index = app.nav.tracks.iter().position(|t| t.name == "snd a").unwrap();
         app.nav.tracks[index].fx_chain.clear();
-        assert!(screen(&app, 120, 40).contains("snd a"), "an empty bus lost its label");
+        assert!(screen(&app, 120, 40).contains("ret a"), "an empty return lost its label");
 
         app.nav.track_cursor = index;
         app.nav.add_fx(FxType::Eq);

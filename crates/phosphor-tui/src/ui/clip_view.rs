@@ -3,6 +3,10 @@
 use super::*;
 
 pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) {
+    // A return, the master or a group has a rack and a page, no more.
+    if nav.strip_view() {
+        return super::strip_panel::render_tabs(frame, area, nav, hits);
+    }
     let focused = nav.focused_pane == Pane::ClipView;
 
     // The strip focuses the clip view; each tab lies on top, where its
@@ -264,6 +268,7 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
         ClipTab::Sequencer => render_sequencer(frame, cols[2], nav, snap, hits),
         ClipTab::Pads => sampler::render_pads(frame, cols[2], nav, hits),
         ClipTab::Fx => fx::render_fx_panel(frame, cols[2], nav, hits),
+        ClipTab::Strip => super::strip_panel::render(frame, cols[2], nav, hits),
     }
 }
 

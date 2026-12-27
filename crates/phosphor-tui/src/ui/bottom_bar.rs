@@ -222,6 +222,18 @@ pub(super) fn render_bottom_bar(
     // a button that answers the question, or types its letter, unasked.
     // A box's own footer of keys, as hints: the same pairs, unpadded.
     let footer = |pairs: &[(&'static str, &'static str)]| pairs.iter().map(|(key, words)| (*key, words.trim())).collect();
+    // A send cell says which return it feeds and how much, first, so the
+    // cell's bare number is never a mystery: `send A→rvb 35%`.
+    let send_here = matches!(nav.track_element, TrackElement::SendA | TrackElement::SendB)
+        .then(|| nav.return_at_place(usize::from(nav.track_element == TrackElement::SendB)))
+        .flatten()
+        .filter(|_| nav.focused_pane == Pane::Tracks && nav.track_selected);
+    let (send_key, send_amount) = send_here.map_or((String::new(), String::new()), |slot| {
+        let letter = nav.return_letter(slot).unwrap_or('?');
+        let name = nav.return_name(slot).unwrap_or_default();
+        let gain = nav.current_track().map_or(0.0, |t| t.send(slot));
+        (format!("send {letter}\u{2192}{name}"), phosphor_app::sends::words(gain))
+    });
     let keys: Vec<(&str, &str)> = if nav.context_menu.is_some() {
         vec![("jk","move"),("enter","run"),("esc","close"),("letter","its key runs it")]
     } else if nav.confirm_modal.open {
@@ -368,10 +380,20 @@ pub(super) fn render_bottom_bar(
             Pane::Transport if nav.transport_ui.element == TransportElement::CountIn =>
                 vec![("hl","nav"),("enter","count-in off\u{b7}1\u{b7}2\u{b7}4 bars"),("+/-","bpm"),("tab","pane")],
             Pane::Transport => vec![("hl","nav"),("enter","sel"),("+/-","bpm"),("tab","pane")],
+            // A held send: its amount, a press, a stride and a typed value.
+            Pane::Tracks if nav.element_locked && send_here.is_some() =>
+                vec![(send_key.as_str(), send_amount.as_str()),("hl","1%"),("H/L","10%"),("0-9","type"),("esc","release")],
+            // On a send: what it feeds, then how to turn it.
+            Pane::Tracks if send_here.is_some() =>
+                vec![(send_key.as_str(), send_amount.as_str()),("enter","hold"),("hl","cell"),("~","lfo"),("M","learn knob"),
+                     ("dbl-click","type"),("esc","back")],
             // A held fader, pan or send: a press and a stride.
             Pane::Tracks if nav.element_locked && matches!(nav.track_element,
                 TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB) =>
                 vec![("hl","turn"),("H/L","stride"),("esc","release")],
+            // A return's row or the master's: no solo, no arm.
+            Pane::Tracks if nav.track_selected && nav.current_track().is_some_and(TrackState::is_bus) =>
+                vec![("hl","cell"),("enter","open"),("m","mute"),("?","menu"),("esc","back")],
             // On a fader, pan or send, `M` teaches a controller's knob to
             // move it.
             Pane::Tracks if nav.track_selected && matches!(nav.track_element,

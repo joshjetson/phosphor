@@ -147,23 +147,30 @@ mod tests {
         assert!(!app.running, "a second Ctrl+C at the question did not quit");
     }
 
-    /// A send bus has no clip view: Space+3 there says so and the keys stay
-    /// where they were, and Tab passes over the view that is not drawn.
+    /// A return's clip view is its rack: Space+3 there opens the effects on
+    /// it — the reverb that ships on A — with the keys, and Tab walks the
+    /// rack and the return's own page and nothing a return has not got.
+    /// (It used to have no clip view at all, and its effects could be added
+    /// but never seen again.)
     #[test]
-    fn a_bus_has_no_clip_view_to_go_to() {
+    fn a_return_opens_onto_its_rack() {
         use crate::test_support::press;
         let mut app = app();
         let bus = app.nav.tracks.iter().position(crate::state::TrackState::is_bus).expect("no bus");
         app.nav.focus_pane(Pane::Tracks);
         app.nav.track_cursor = bus;
         app.nav.show_current_track_controls();
-        assert!(!app.nav.clip_view_visible);
+        assert!(app.nav.clip_view_visible && app.nav.strip_view());
         press(&mut app, KeyCode::Char(' '));
         press(&mut app, KeyCode::Char('3'));
-        assert_eq!(app.nav.focused_pane, Pane::Tracks, "the keys went to a clip view nobody can see");
-        assert!(app.live_status().unwrap_or_default().contains("has no clip view"), "{:?}", app.live_status());
+        assert_eq!(app.nav.focused_pane, Pane::ClipView, "the keys did not go to the return's rack");
+        assert_eq!(app.nav.clip_view.fx_panel_tab, crate::state::FxPanelTab::TrackFx);
+        assert_eq!(app.nav.rack_slot_at(0), Some(crate::state::RackSlot::Audio(0)), "the reverb is not in the rack");
         press(&mut app, KeyCode::Tab);
-        assert_eq!(app.nav.focused_pane, Pane::Transport, "Tab stopped on the hidden clip view");
+        assert_eq!(app.nav.clip_view.clip_tab, crate::state::ClipTab::Strip);
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(app.nav.clip_view.focus, crate::state::ClipViewFocus::FxPanel, "Tab left the return's two places");
+        assert_eq!(app.nav.clip_view.fx_panel_tab, crate::state::FxPanelTab::TrackFx, "a return grew a synth tab");
     }
 
     /// The tracks pane walks only the rows it draws: on the smallest screen
