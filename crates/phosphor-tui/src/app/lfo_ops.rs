@@ -32,7 +32,10 @@ impl App {
         let Some(control) = self.control_here() else { return false };
         let target = match control {
             Control::Switch(_) => return self.refuse_lfo(Refusal::Switch),
-            Control::Strip(mix) => lfo::strip_target(mix),
+            Control::Strip(mix) => match lfo::strip_target(mix) {
+                Some(target) => target,
+                None => return self.refuse_lfo(Refusal::Eq),
+            },
             // Source mode lends the panel to another instrument for a
             // moment; an LFO belongs to the track's own.
             Control::Panel(_) if self.nav.panel_source().is_some() => {

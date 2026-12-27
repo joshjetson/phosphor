@@ -1,7 +1,8 @@
 //! The track header: the strip at the left of every lane, three rows tall,
 //! in three widths.
 //!
-//! * **12 columns**, the narrow screen's: the row letter, `fx`, the fader's
+//! * **12 columns**, the narrow screen's: the row's number (a return's
+//!   letter, the master's M), `fx`, the fader's
 //!   dB, the arm; mute, solo, the input or chord follow, a meter; pan and
 //!   the two sends.
 //! * **20 columns**: the track's name, a thin fader beside its dB, `m s ●`,
@@ -63,9 +64,36 @@ fn fader_label(volume: f32) -> String {
 /// A cell's style: lit when it is on, the cursor's fill when the cursor is
 /// on it — and otherwise on the header's own background, so a row of cells
 /// reads as words beside the fader and the meter rather than as boxes.
-fn cell(active: bool, focused: bool, tc: Color) -> Style {
+pub(super) fn cell(active: bool, focused: bool, tc: Color) -> Style {
     let style = theme::btn_style(active, focused, tc);
     if focused { style } else { style.bg(theme::bg_val()) }
+}
+
+/// The arm dot's style: full red when the track will record, dim red when
+/// it is armed but MIDI goes to another track (it records once selected),
+/// quiet when it is not armed.
+pub(super) fn arm_style(track: &TrackState) -> Style {
+    let records = track.is_midi_target() || track.is_audio();
+    if track.armed && records {
+        Style::default().fg(theme::rec_active_val()).bg(theme::bg_val())
+    } else if track.armed {
+        Style::default().fg(theme::rec_dim_val()).bg(theme::bg_val())
+    } else {
+        theme::dim()
+    }
+}
+
+/// A solo switch's style: the theme's solo colour while it is on, a
+/// plain cell while it is off.
+pub(super) fn solo_style(soloed: bool, focused: bool, tc: Color) -> Style {
+    if soloed {
+        Style::default()
+            .fg(theme::solo_active_fg())
+            .bg(if focused { theme::solo_focused_bg() } else { theme::solo_active_bg() })
+            .add_modifier(Modifier::BOLD)
+    } else {
+        cell(false, focused, tc)
+    }
 }
 
 /// Where the fader's handle sits along its rail, 0..1.
@@ -82,9 +110,9 @@ pub(super) fn fader_position(volume: f32) -> f32 {
 /// made of are the instruments' and the banks' own `'static` text, the
 /// patch lookup is a table, and a DX7 voice's padding is closed up as it
 /// is copied rather than through a list of its words.
-fn device_words(ctx: &TrackCtx) -> std::borrow::Cow<'static, str> {
+pub(super) fn device_words(nav: &NavState, index: usize) -> std::borrow::Cow<'static, str> {
     use std::borrow::Cow;
-    let track = ctx.track;
+    let Some(track) = nav.tracks.get(index) else { return Cow::Borrowed("") };
     // A return's name is what is in it already; the device line says what
     // the row is, the arrow a return's mark.
     if track.return_slot().is_some() {
@@ -94,7 +122,7 @@ fn device_words(ctx: &TrackCtx) -> std::borrow::Cow<'static, str> {
         return Cow::Borrowed("the mix");
     }
     if track.is_group() {
-        let held = ctx.nav.group_members(ctx.index).len();
+        let held = nav.group_members(index).len();
         return Cow::Owned(format!("group \u{00b7} {held}"));
     }
     if track.is_audio() {
@@ -127,7 +155,7 @@ fn device_words(ctx: &TrackCtx) -> std::borrow::Cow<'static, str> {
 struct Cells {
     /// The accent bar down the left edge, and its style.
     spine: (&'static str, Style),
-    /// The row's letter.
+    /// The row's number, or a return's letter, two columns wide.
     letter: Span<'static>,
     /// `fx` (or `frz`) and the fader's dB, on every row, and the arm
     /// switch or a group's fold — not on a bus.
@@ -160,18 +188,11 @@ struct Cells {
     dim: bool,
 }
 
-/// The letter a track's row wears at its left, and the bottom bar names it
-/// by. A to Z, then round again: past the alphabet a letter names a row on
-/// the screen, not one in the song, and never overflows.
-pub(crate) fn row_letter(index: usize) -> char {
-    char::from(b'A' + (index % 26) as u8)
-}
-
 impl Cells {
     fn of(ctx: &TrackCtx) -> Self {
         let TrackCtx { track, index, is_cursor: cur, is_selected: sel, is_dimmed: dim, vu_level, nav, .. } = *ctx;
         let tc = theme::track_color(track.color_index);
-        let id = nav.row_letter(index);
+        let id = nav.row_tag(index);
         let is_special = track.is_bus();
 
         // Accent bar style. A track in a group wears its group's colour in a
@@ -190,7 +211,7 @@ impl Cells {
         } else {
             Style::default().fg(theme::dim_color(ac_tc, if dim { 15 } else { 30 })).bg(theme::bg_val())
         };
-        // The strip's letter names the row; at 40% of a bus's darker colour it
+        // The strip's number names the row; at 40% of a bus's darker colour it
         // could not be read.
         let id_s = Style::default().fg(theme::dim_color(tc, if dim { 35 } else { 75 })).bg(theme::bg_val());
 
@@ -200,14 +221,7 @@ impl Cells {
         // selected", instead of a full red that promises something the mixer
         // will not do. Every armed audio track records, whichever track the
         // keys are on.
-        let records = track.is_midi_target() || track.is_audio();
-        let arm_s = if track.armed && records {
-            Style::default().fg(theme::rec_active_val()).bg(theme::bg_val())
-        } else if track.armed {
-            Style::default().fg(theme::rec_dim_val()).bg(theme::bg_val())
-        } else {
-            theme::dim()
-        };
+        let arm_s = arm_style(track);
 
         let focus = |e: TrackElement| sel && nav.track_element == e;
         // Every row has a fader: a send's return level and the master's
@@ -237,15 +251,7 @@ impl Cells {
             }
         });
 
-        let s_f = focus(TrackElement::Solo);
-        let solo_s = if track.soloed {
-            Style::default()
-                .fg(theme::solo_active_fg())
-                .bg(if s_f { theme::solo_focused_bg() } else { theme::solo_active_bg() })
-                .add_modifier(Modifier::BOLD)
-        } else {
-            cell(false, s_f, tc)
-        };
+        let solo_s = solo_style(track.soloed, focus(TrackElement::Solo), tc);
         let mute = Span::styled("m", cell(track.muted, focus(TrackElement::Mute), tc));
         let solo = track.has_cell(TrackElement::Solo).then(|| Span::styled("s", solo_s));
 
@@ -396,7 +402,9 @@ impl Cells {
 
         Self {
             spine: (ac, ac_s),
-            letter: Span::styled(id.to_string(), id_s),
+            // Two columns whatever it says — `1`, `12`, `A`, `M` — so the
+            // cells after it stand in the same columns on every row.
+            letter: Span::styled(format!("{id:>2}"), id_s),
             fx,
             vol,
             arm,
@@ -579,7 +587,7 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
     r0.gap(1);
     let fx_w = 1 + c.fx.content.chars().count().max(2);
     let marks_w: usize = c.marks.iter().map(|m| m.content.chars().count()).sum();
-    let room = usable.saturating_sub(2 + fx_w + marks_w);
+    let room = usable.saturating_sub(c.letter.width() + 1 + fx_w + marks_w);
     let name_s = Style::default()
         .fg(if c.dim { theme::dim_color(c.tc, 45) } else { theme::bright_val() })
         .bg(theme::bg_val())
@@ -592,7 +600,7 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
     }
     let left = room.saturating_sub(name_w);
     if roomy && left > 3 {
-        let device = phosphor_app::state::elide_right(&device_words(ctx), left - 2);
+        let device = phosphor_app::state::elide_right(&device_words(ctx.nav, ctx.index), left - 2);
         let pad = left - device.chars().count();
         r0.gap(pad);
         r0.push(Span::styled(device, Style::default().fg(theme::dim_color(c.tc, if c.dim { 40 } else { 70 })).bg(theme::bg_val())));

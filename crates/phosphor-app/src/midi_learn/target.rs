@@ -12,6 +12,7 @@
 //! key, or a button that sends a control change.
 
 use crate::plugins::PluginId;
+use crate::state::channel_eq::EqKnob;
 use crate::state::returns::slot_letter;
 use crate::state::InstrumentType;
 
@@ -24,6 +25,8 @@ pub enum Mix {
     /// knob or an LFO on the reverb's send stays on it when another return
     /// is deleted and the letters move.
     Send(phosphor_core::fx::ReturnSlot),
+    /// One of the channel EQ's knobs, as the mixer turns it.
+    Eq(EqKnob),
 }
 
 /// A switch: one press, one action.
@@ -69,6 +72,7 @@ impl Mix {
             Self::Volume => "volume".into(),
             Self::Pan => "pan".into(),
             Self::Send(slot) => format!("send-{}", slot_letter(slot).to_ascii_lowercase()).into(),
+            Self::Eq(knob) => format!("eq-{}", knob.label().to_ascii_lowercase()).into(),
         }
     }
 
@@ -77,6 +81,9 @@ impl Mix {
         match word {
             "volume" => Some(Self::Volume),
             "pan" => Some(Self::Pan),
+            _ if word.starts_with("eq-") => {
+                EqKnob::ALL.into_iter().find(|k| word[3..].eq_ignore_ascii_case(k.label())).map(Self::Eq)
+            }
             _ => {
                 let &[letter] = word.strip_prefix("send-")?.as_bytes() else { return None };
                 let index = usize::from(letter.checked_sub(b'a')?);
@@ -90,6 +97,7 @@ impl Mix {
             Self::Volume => "track volume".into(),
             Self::Pan => "track pan".into(),
             Self::Send(slot) => format!("track send {}", slot_letter(slot)).into(),
+            Self::Eq(knob) => format!("track EQ {}", knob.label()).into(),
         }
     }
 }

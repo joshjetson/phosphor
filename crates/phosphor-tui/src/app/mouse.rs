@@ -263,6 +263,7 @@ impl App {
                 }
             }
             Target::Playground(spot) => self.click_playground(spot, double),
+            Target::Mixer(place) => self.click_mixer(place, double),
             Target::RollClip(next) => {
                 if self.take_roll_for(false) {
                     self.step_roll_clip(if next { 1 } else { -1 });
@@ -317,6 +318,7 @@ impl App {
             Target::Drawbar { param, .. } if !sideways => self.wheel_drawbar(param, down),
             // A control the keys are on turns with it; see `wheel_turns`.
             _ if !sideways && self.wheel_turns(target, !down) => {}
+            Target::Mixer(_) => self.wheel_mixer(down),
             Target::Row(list, _) if !sideways => self.wheel_list(list, down),
             // Along the song, as [ and ] move the lanes' window.
             Target::Track(..) if sideways => self.nav.timeline.scroll_halves(if down { 1 } else { -1 }),
@@ -406,8 +408,9 @@ impl App {
         if pane == Pane::ClipView && self.nav.loop_fx().is_some() {
             return true;
         }
-        // A pane is on the song's screen: the playground over it goes.
-        self.nav.leave_playground();
+        // A pane is on the song's screen: the playground or the mixer over
+        // it goes.
+        self.nav.leave_rooms();
         if self.nav.focused_pane != pane {
             let letter = char::from(b'0' + pane.number());
             if let Some(action) = self.nav.space_menu_handle(letter) {

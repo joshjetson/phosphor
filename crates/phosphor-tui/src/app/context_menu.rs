@@ -19,7 +19,8 @@ use crate::state::clip_place::{clipless, kind_refusal};
 use crate::state::context_menu::{ContextMenu, Line, MenuAction, Scope, Standing};
 use crate::state::ruler::{self, RulerRow};
 use crate::state::TrackElement;
-use crate::ui::hit::Target;
+use crate::ui::hit::{MixHit, Target};
+use phosphor_app::state::mixer_view::MixControl;
 
 /// A key as the menu presses it.
 type Key = (KeyCode, KeyModifiers);
@@ -41,6 +42,8 @@ enum Spot {
     Cell(TrackElement),
     /// On the track's row, the track not selected.
     Row,
+    /// The mixer's cursor on the strip, on the control the menu is about.
+    Mixer,
 }
 
 /// The strip row a ruler row's menu is about.
@@ -59,7 +62,17 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
     let on_clip = |c: char| (Spot::Clip, vec![ch(c)]);
     let held = |c: char| (Spot::Held, vec![ch(c)]);
     let on_label = |c: char| (Spot::Cell(TrackElement::Label), vec![ch(c)]);
+    let in_mixer = |key: Key| (Spot::Mixer, vec![key]);
     Some(match action {
+        // The mixer's strip: its own keys, its cursor on the strip and the
+        // control right-clicked.
+        MenuAction::Mute if scope == Scope::Mixer => in_mixer(ch('m')),
+        MenuAction::Solo if scope == Scope::Mixer => in_mixer(ch('s')),
+        MenuAction::Arm if scope == Scope::Mixer => in_mixer(ch('r')),
+        MenuAction::ResetControl => in_mixer((KeyCode::Backspace, KeyModifiers::NONE)),
+        MenuAction::EqIn => in_mixer(ch('e')),
+        MenuAction::CopyEq => in_mixer(ch('y')),
+        MenuAction::PasteEq => in_mixer(ch('p')),
         MenuAction::Cut => (Spot::Clip, vec![(KeyCode::Char('x'), KeyModifiers::CONTROL)]),
         MenuAction::Copy => on_clip('y'),
         MenuAction::PasteAfter => on_clip('p'),
@@ -86,7 +99,9 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::AddReturn => on_label('a'),
         MenuAction::PreFader => (Spot::Cell(TrackElement::PrePost), vec![ENTER]),
         MenuAction::Mono => (Spot::Cell(TrackElement::Mono), vec![ENTER]),
-        MenuAction::SplitHere
+        MenuAction::LowCut
+        | MenuAction::OpenMixer
+        | MenuAction::SplitHere
         | MenuAction::Snap
         | MenuAction::Grid
         | MenuAction::SetGrid(_)
@@ -124,6 +139,7 @@ impl App {
                 | Target::Brace(_)
                 | Target::Section(_)
                 | Target::Overview
+                | Target::Mixer(MixHit::Control(..) | MixHit::Strip(_))
         )
             || self.program_menu_control(target).is_some()
             || self.routed_knob(target).is_some()
@@ -170,6 +186,8 @@ impl App {
             Target::Track(t, _) => (t, None),
             Target::Ruler | Target::Brace(_) | Target::Section(_) => return self.open_ruler_menu(target, at),
             Target::Strip(row) => return self.open_strip_menu(row, at),
+            Target::Mixer(MixHit::Control(row, control)) => return self.open_mixer_menu(row, Some(control), at),
+            Target::Mixer(MixHit::Strip(row)) => return self.open_mixer_menu(row, None, at),
             Target::Overview => {
                 self.open_roll_menu(at);
                 return true;
@@ -327,6 +345,33 @@ impl App {
         let mut menu = ContextMenu::new(scope, title, track, at, standing);
         menu.tick = tick;
         self.nav.context_menu = Some(menu);
+    }
+
+    /// A mixer strip's menu, about `control` on strip `row` (or the strip's
+    /// header): the cursor goes there first, so the menu and the keys after
+    /// it agree. Answers that the press was the menu's.
+    fn open_mixer_menu(&mut self, row: usize, control: Option<MixControl>, at: (u16, u16)) -> bool {
+        self.point_mixer(row, control);
+        let Some(t) = self.nav.tracks.get(row) else { return true };
+        let returns = self.nav.return_count();
+        let has = |c: MixControl| t.has_mix_control(c, returns);
+        let here = self.nav.mix_control();
+        let (eq, muted, soloed, armed) = (t.eq, t.muted, t.soloed, t.armed);
+        let pasted = self.nav.mixer.clipboard.is_none();
+        let standing = self.standing(Scope::Mixer, |action| match action {
+            MenuAction::ResetControl => (here.is_switch(), None),
+            MenuAction::EqIn => (!has(MixControl::EqIn), Some(eq.on)),
+            MenuAction::LowCut => (!has(MixControl::LowCut), Some(eq.low_cut)),
+            MenuAction::CopyEq => (!has(MixControl::EqIn), None),
+            MenuAction::PasteEq => (pasted || !has(MixControl::EqIn), None),
+            MenuAction::Mute => (false, Some(muted)),
+            MenuAction::Solo => (!has(MixControl::Solo), Some(soloed)),
+            MenuAction::Arm => (!has(MixControl::Arm), Some(armed)),
+            _ => (false, None),
+        });
+        let title = format!("{} {}", self.nav.row_tag(row), self.nav.strip_name(row));
+        self.nav.context_menu = Some(ContextMenu::new(Scope::Mixer, title, row, at, standing));
+        true
     }
 
     /// The bar numbers' menu, about the bar under `at`: a right-click on
@@ -569,6 +614,12 @@ impl App {
             | MenuAction::GoToPlayhead
             | MenuAction::PrevClip
             | MenuAction::NextClip => self.run_roll_item(action),
+            MenuAction::OpenMixer if !self.nav.mixer.open => self.handle_space_action(SpaceAction::Mixer),
+            MenuAction::OpenMixer => {}
+            MenuAction::LowCut => {
+                self.point_mixer(track, None);
+                self.throw_mix_switch(phosphor_app::state::mixer_view::MixControl::LowCut);
+            }
             _ => self.run_as_keys(action, menu.scope, track, clip),
         }
     }
@@ -597,6 +648,7 @@ impl App {
                 self.point_at(track, TrackElement::Label);
                 self.nav.track_selected = false;
             }
+            Spot::Mixer => self.point_mixer(track, None),
         }
         for (code, modifiers) in keys {
             self.press_code(code, modifiers);

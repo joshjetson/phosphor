@@ -2334,6 +2334,21 @@ impl ParametricEq {
         }
     }
 
+    /// Whether the EQ is a wire right now, bit for bit, and will stay one
+    /// until a parameter moves: every band off or settled at exactly 0 dB,
+    /// nothing fading or ramping, the trim at unity. A caller may then stop
+    /// calling [`ParametricEq::process`] altogether — what the channel EQ
+    /// does, so a strip nobody has touched is the very samples it was — and
+    /// must [`ParametricEq::reset`] before it calls it again.
+    #[must_use]
+    pub fn is_identity(&self) -> bool {
+        !self.trim_moving
+            && self.trim_cur == 1.0
+            && self.bands.iter().all(|b| {
+                !b.active || (b.fade == Fade::None && !b.ramping && !b.needs_design && b.cur.is_wire())
+            })
+    }
+
     // -- the curve -----------------------------------------------------------
 
     /// Magnitude response at `freq_hz`, in dB, including the output trim.

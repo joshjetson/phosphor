@@ -12,9 +12,11 @@ use crate::state::{FxInstance, GridResolution, InstrumentType, NavState};
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 
+pub mod channel_eq;
 mod groups;
 pub mod returns;
 mod tempo;
+pub use channel_eq::SessionEq;
 pub use groups::SessionGroup;
 pub use returns::{SessionReturn, SessionSends};
 pub use tempo::{SessionSection, SessionSignature, SessionTempo, SessionTempoMap};
@@ -299,6 +301,10 @@ pub struct SessionTrack {
     /// [`crate::lfo::session`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lfos: Vec<crate::lfo::session::SessionLfo>,
+    /// The channel EQ. Absent while flat, which is every track written
+    /// before it existed. See [`channel_eq`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eq: Option<SessionEq>,
 }
 
 fn yes() -> bool {
@@ -773,6 +779,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             monitor: track.monitor,
             follow: track.follow.to_u8(),
             lfos: crate::lfo::session::to_session(track),
+            eq: channel_eq::to_session(track.eq),
         });
     }
 
@@ -1136,6 +1143,7 @@ mod tests {
                     monitor: true,
                     follow: 2,
                     lfos: Vec::new(),
+                    eq: None,
                     clips: vec![
                         SessionClip {
                             start_tick: 0,
@@ -1257,6 +1265,7 @@ mod tests {
                 monitor: true,
                 follow: 0,
                 lfos: Vec::new(),
+                eq: None,
             }],
         };
         let json = serde_json::to_string_pretty(&session).unwrap();

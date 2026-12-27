@@ -47,6 +47,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
     topics::computer_keys::TOPIC,
     topics::effects::TOPIC,
     topics::sends::TOPIC,
+    topics::mixer::TOPIC,
     topics::tonnetz::TOPIC,
     topics::lfo::TOPIC,
     topics::instruments::TOPIC,

@@ -39,6 +39,8 @@ pub mod ruler;
 pub mod razor;
 pub mod rack_clipboard;
 pub mod returns;
+pub mod channel_eq;
+pub mod mixer_view;
 mod space_menu;
 pub mod strip_cells;
 pub mod strip_panel;
@@ -430,6 +432,8 @@ pub struct NavState {
     pub motion: crate::motion::Motion,
     /// The master's mono check and its panel's loudness reading.
     pub master: crate::master_meter::MasterWatch,
+    /// The mixer, Space 4: every strip side by side. See [`mixer_view`].
+    pub mixer: mixer_view::MixerView,
 }
 
 impl NavState {
@@ -520,6 +524,7 @@ impl NavState {
             table_cache: None,
             motion: crate::motion::Motion::default(),
             master: crate::master_meter::MasterWatch::default(),
+            mixer: mixer_view::MixerView::default(),
         }
     }
 

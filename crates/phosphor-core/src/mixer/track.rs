@@ -25,6 +25,11 @@ pub struct AudioTrack {
     pub instrument: Option<Box<dyn Plugin>>,
     /// The six insert slots, run between the instrument and the fader.
     pub chain: FxChain,
+    /// The channel EQ, after the inserts and before the fader and every
+    /// send — asleep, and so the very samples, while it is flat. Boxed:
+    /// its filters are a few kilobytes, and a track travels by value in
+    /// `InstallTrack`, which every queued command is as wide as.
+    pub(super) eq: Box<ChannelEq>,
     /// Where the track sits in the image, −1..=1. See [`pan_gains`].
     pub(super) pan: f32,
     /// Send levels, one a return slot, as linear gains. Zero — off — is
@@ -162,7 +167,7 @@ impl AudioTrack {
     pub(super) fn render_unkeyed_strip(&mut self, frames: usize, key_listen: Option<usize>, context: &FxContext<'_>) {
         debug_assert!(self.key_from.is_none());
         inserts::run_strip(
-            (&mut self.chain, &self.lfos),
+            (&mut self.chain, &mut self.eq, &self.lfos),
             (&self.buf_l[..frames], &self.buf_r[..frames]),
             None,
             (&mut self.work_l[..frames], &mut self.work_r[..frames]),
@@ -183,6 +188,7 @@ impl AudioTrack {
             handle,
             instrument: None,
             chain: FxChain::new(sample_rate),
+            eq: Box::new(ChannelEq::new(f64::from(sample_rate))),
             pan: 0.0,
             send: [0.0; MAX_RETURNS],
             key_source: None,

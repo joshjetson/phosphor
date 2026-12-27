@@ -168,7 +168,7 @@ mod tests {
         let c = ReturnSlot::at(2);
         let at = app.nav.return_row(c).expect("no return was added");
         assert_eq!(at + 1, row(&app, TrackState::is_master), "the return is not right above the master");
-        assert_eq!(app.nav.row_letter(at), 'C');
+        assert_eq!(app.nav.row_tag(at), "C");
         assert!(app.nav.fx_menu.open && app.nav.focused_pane == Pane::ClipView, "its effect menu did not open");
         assert!(app.drain_mixer_commands().iter().any(|c| matches!(c, phosphor_core::mixer::MixerCommand::AddTrack { kind, .. } if *kind == phosphor_core::project::TrackKind::Return(ReturnSlot::at(2)))));
         press(&mut app, KeyCode::Esc);
@@ -271,7 +271,7 @@ mod tests {
         press(&mut app, KeyCode::Char('d'));
         press(&mut app, KeyCode::Char('y'));
         let b = app.nav.return_row(ReturnSlot::at(1)).unwrap();
-        assert_eq!(app.nav.row_letter(b), 'A', "B did not become A");
+        assert_eq!(app.nav.row_tag(b), "A", "B did not become A");
         assert_eq!(app.nav.return_at_place(0), Some(ReturnSlot::at(1)));
         assert_eq!(phosphor_app::sends::percent(app.nav.tracks[0].send(ReturnSlot::at(1))).round(), 50.0);
     }
@@ -520,10 +520,12 @@ mod tests {
         let mut app = app();
         app.create_instrument_track(InstrumentType::Synth);
         let a = row(&app, |t| t.return_slot() == Some(ReturnSlot::at(0)));
-        assert_eq!(app.nav.row_letter(0), 'A');
-        assert_eq!(app.nav.row_letter(a), 'A', "return A is not lettered A");
-        assert_eq!(app.nav.row_letter(a + 1), 'B');
-        assert_eq!(app.nav.row_letter(a + 2), 'M');
+        // Tracks are numbered, returns lettered: track 1 and return A can
+        // never be taken for each other.
+        assert_eq!(app.nav.row_tag(0), "1");
+        assert_eq!(app.nav.row_tag(a), "A", "return A is not lettered A");
+        assert_eq!(app.nav.row_tag(a + 1), "B");
+        assert_eq!(app.nav.row_tag(a + 2), "M");
         on_cell(&mut app, a, TrackElement::Mute);
         press(&mut app, KeyCode::Char('l'));
         assert_eq!(app.nav.track_element, TrackElement::Pan, "the cursor stepped onto a solo a return has not got");

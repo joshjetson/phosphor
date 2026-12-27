@@ -64,7 +64,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut H
         let (label, value, target): (&str, Vec<Span<'static>>, Target) = match row {
             PageRow::Level => {
                 let held_style = if here && nav.master.held { theme::amber() } else { theme::muted() };
-                let db = phosphor_dsp::meter::db_of(master.volume).map_or("\u{2212}\u{221E} dB".to_string(), |db| format!("{db:+.1} dB"));
+                let db = format!("{} dB", phosphor_app::format::fader_db(master.volume));
                 (
                     "level",
                     vec![
@@ -94,6 +94,15 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut H
         lines.push((Line::from(spans), Some(target)));
     }
 
+    // The way to every strip at once, where a player looking for the mixer
+    // on the master would look.
+    lines.push((
+        Line::from(vec![
+            Span::styled(" spc 4", theme::amber()),
+            Span::styled(" \u{00b7} the whole mixer: every strip side by side", theme::dim()),
+        ]),
+        Some(Target::Action(SpaceAction::Mixer)),
+    ));
     if tall {
         lines.push((Line::from(""), None));
         let keys = if nav.master.held {

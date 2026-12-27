@@ -294,7 +294,7 @@ impl App {
                     self.nav.clip_view.synth_param_cursor = len - 1;
                 }
             }
-            StateSlice::TrackMix { track_idx, volume, pan, sends, pre_fader, muted, input } => {
+            StateSlice::TrackMix { track_idx, volume, pan, sends, pre_fader, muted, input, eq } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
                     track.volume = *volume;
                     track.pan = *pan;
@@ -302,6 +302,7 @@ impl App {
                     track.pre_fader = *pre_fader;
                     track.muted = *muted;
                     track.input = *input;
+                    track.eq = *eq;
                     // Volume and mute ride the handle's atomics; pan and the
                     // sends go as commands. Same two roads every fader press
                     // takes.

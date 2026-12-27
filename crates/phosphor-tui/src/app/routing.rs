@@ -13,7 +13,7 @@ use phosphor_app::state::TrackElement;
 use phosphor_core::fx::ReturnSlot;
 
 /// The pan's stride: five of its twentieths, a quarter of the way to an end.
-const PAN_STRIDE: i32 = 5;
+pub(super) const PAN_STRIDE: i32 = 5;
 
 impl App {
     /// The strip control a cell of the track row is: its fader, its pan,
@@ -70,6 +70,7 @@ impl App {
             }
             Mix::Pan => self.step_pan(track, steps),
             Mix::Send(slot) => self.step_send(track, slot, steps),
+            Mix::Eq(knob) => self.step_eq(track, knob, steps),
         }
     }
 
@@ -118,7 +119,7 @@ impl App {
         let pre = track.pre_fader;
         self.nav.commit_undo(undo_before, "pre/post");
         self.sync_routing(index);
-        let letter = self.nav.row_letter(index);
+        let letter = self.nav.row_tag(index);
         self.flash(if pre {
             format!("return {letter}: sends from before the faders (pre)")
         } else {

@@ -19,9 +19,11 @@ impl AudioTrack {
 
     /// The frozen region, read into the track's buffers by
     /// [`AudioTrack::render_source`], is already what its inserts made: it
-    /// goes straight to the fader's side.
+    /// goes on to the channel EQ and the fader's side. The EQ is the
+    /// mixer's, as the fader is, so it works live on the frozen sound.
     pub(super) fn frozen_strip(&mut self, frames: usize) {
         self.work_l[..frames].copy_from_slice(&self.buf_l[..frames]);
         self.work_r[..frames].copy_from_slice(&self.buf_r[..frames]);
+        self.eq.process(&mut self.work_l[..frames], &mut self.work_r[..frames]);
     }
 }

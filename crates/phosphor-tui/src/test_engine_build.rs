@@ -280,6 +280,7 @@ mod tests {
             }
             MixerCommand::RemoveReturn { slot } => format!("RemoveReturn {slot:?}"),
             MixerCommand::SetReturn { slot, pan, pre_fader } => format!("SetReturn {slot:?} pan={pan} pre={pre_fader}"),
+            MixerCommand::SetChannelEq { target, eq } => format!("SetChannelEq {target:?} {eq:?}"),
             // The open sends, by slot; a strip with none says so.
             MixerCommand::SetSends { track_id, gains } => {
                 let open: Vec<String> =
@@ -838,6 +839,31 @@ mod tests {
             let group = &mut source.nav.tracks[first];
             group.volume = 0.4;
             group.fx_chain = vec![FxInstance::new(FxType::Reverb, phosphor_app::fx::default_params(FxType::Reverb))];
+        });
+    }
+
+    /// The channel EQ turned on every kind of strip — a track's lows up and
+    /// highs down, one with its low cut, one switched out with its knobs
+    /// kept, a group's mid swept, a return's — plays in an export exactly
+    /// as it plays live, after a save and an open.
+    #[test]
+    fn an_export_with_channel_eqs_is_what_playback_plays() {
+        use phosphor_dsp::fx::channel_eq::EqSettings;
+        export_matches_playback("playback-eq", |source| {
+            let flat = EqSettings::FLAT;
+            let live: Vec<usize> = (0..source.nav.tracks.len()).filter(|&i| source.nav.tracks[i].is_live()).collect();
+            source.nav.tracks[live[0]].eq = EqSettings { low_db: 6.0, high_db: -9.0, ..flat };
+            source.nav.tracks[live[1]].eq = EqSettings { low_cut: true, mid_db: -4.5, mid_hz: 400.0, ..flat };
+            source.nav.tracks[live[2]].eq = EqSettings { on: false, high_db: 15.0, ..flat };
+            for &i in &live {
+                source.nav.tracks[i].sends[0] = 0.3;
+            }
+            let first = index_of(source, InstrumentType::Synth);
+            let strip = crate::state::TrackState::new("group 1", 0, false, phosphor_core::project::TrackKind::Group, vec![]);
+            source.build_group(strip, (first, first + 1));
+            source.nav.tracks[first].eq = EqSettings { mid_db: 8.0, mid_hz: 2_500.0, ..flat };
+            let ret = source.nav.return_row(phosphor_core::fx::ReturnSlot::at(0)).unwrap();
+            source.nav.tracks[ret].eq = EqSettings { high_db: -12.0, low_cut: true, ..flat };
         });
     }
 

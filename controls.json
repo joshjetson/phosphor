@@ -27,6 +27,7 @@
     "1": "focus transport",
     "2": "focus tracks",
     "3": "focus clip view",
+    "4": "the mixer (-- MIXER --) — every strip side by side as a console: the tracks, the returns, the master pinned at the right; spc+4 again (or Esc) goes back; see mixer",
     "Space": "play/pause, the same as p — Space Space from anywhere the menu opens; Esc closes the menu",
     "sheet": "the menu is a sheet over the dimmed screen: every action in five groups (PLAY · SONG · EDIT · GO TO · SETUP), its letter and a few words; j/k move, Enter runs, a letter runs at once; the bottom line says in full what the highlighted item does; Tab shows the help topics",
     "/": "search every action and every key in help (-- SEARCH --): every letter types, h j k l and Space too; ↑/↓ or Ctrl+J/K move; Enter runs an action or opens the help card at the key it found; Backspace on nothing goes back to the sheet; Esc clears the text, a second Esc closes",
@@ -705,6 +706,19 @@
     "B": "the circle's whole chain out of its sound, or back in — a DJ's effects button; on the circles or in the rack; an undo step",
     "fx y / p": "in a circle's rack: copy the effect under the cursor / put the copied effect on this circle, at its place in the chain"
   },
+  "mixer": {
+    "_about": "spc+4: every strip side by side (-- MIXER --, -- MIXER · HOLD -- while a control is held). Tracks are numbered 1, 2, 3, returns lettered A, B, the master M pinned at the right behind a rule; a group's tracks wear its colour at their header. Each strip top to bottom: number and name (solid colour under the cursor), its instrument, EQ (in/out) and LC (low cut), HIGH / MID with its frequency / LOW, one send row a return (a return has its pre/post switch there), PAN, M S ●, then the fader on the ruler a stereo meter shares (+6, 0, -6, -12, -24, -48), clip dots above, the fader's dB and the loudest since play under it. The master: LUFS S / I / M, true peak, GR, MONO, M, a wide meter with the safety limiter's reduction beside it. 100 columns and up: 12-column strips with braille knob rings when tall enough; below: 7-column strips of text knobs (H +2.5). ◂3 / 5▸ say how many strips are scrolled off",
+    "h / l": "the strip left / right — the control stays where it is (falls to the nearest on a strip without it); H / L a page",
+    "j / k": "the control down / up the strip",
+    "Enter": "hold a knob or the fader (k / l up, h / j down, K L / H J a stride: 3 dB of EQ, an octave of the mid, 10% of a send, a quarter of the pan, 6 dB of fader); on a switch (EQ, LC, pre/post, M, S, ●, MONO) throw it; Enter or Esc lets go",
+    "Backspace / Delete": "the control back to its default: EQ 0 dB, the mid at 1 kHz, the pan centred, the send off, the fader at its default, a switch as a new strip has it",
+    "m / s / r": "mute / solo / arm the strip (solo refused on a return or the master, arm on a group, return or master — in words)",
+    "e": "EQ in or out — out keeps the knobs, as a console's EQ IN",
+    "y / p": "copy the strip's EQ / paste it on another strip (one undo step)",
+    "Esc": "let go of a held control; again, back to the song",
+    "channel EQ": "on every track, group and return (not the master): HIGH a 12 kHz shelf, LOW an 80 Hz shelf, MID a bell swept 100 Hz–8 kHz (Q 1), each ±15 dB in 0.5 dB steps; LC an 80 Hz 12 dB/oct high-pass. After the strip's effects, before its fader and every send; on a frozen track it works live on the frozen sound. Flat (or out) it is switched off entirely. Saved with the song, undone a gesture at a time, learnable with M",
+    "mouse": "click a control to pick it (a switch throws); drag a knob or fader up (or right) for more, one undo step; double-click puts it back to its default; the wheel turns the picked control and scrolls the strips anywhere else (Shift+wheel or a sideways swipe always scrolls); a click on ◂ / ▸ scrolls a page"
+  },
   "keys_mode": {
     "_about": "Ctrl+K: the computer keyboard plays the selected instrument track exactly as a MIDI keyboard does — it sounds, records, step-records and Space+K keeps it. On a bus, an audio track or nothing: keys play an instrument track · pick one. The practice room refuses it: fingers needs a MIDI keyboard",
     "notes": "a w s e d f t g y h u j k o l p ; ' = C C# D D# E F F# G G# A A# B C C# D D# E F, from C4 (middle C); r and i are gaps",
@@ -744,12 +758,13 @@
   "context_menu": {
     "description": "right-click a clip, several selected clips, an empty stretch of lane, a track's header or the bar numbers (-- MENU --; on macOS Ctrl+click too, see mac): a small menu at the pointer, each item with its key, each running exactly that key — same rules, same questions, one undo step. ? opens it for what the tracks pane's cursor is on (Shift+F10 and the Menu key too); Space ? from anywhere. Right-click on an unselected clip selects it alone; on one of several selected, keeps them",
     "clip": "cut ^X · copy y · paste after p · duplicate d · linked copy D · split here t (at the pointer's razor line; from the keys, razor mode) · split at playhead S · loop o (on/off shown) · unlink c · open in clip view spc 3 · snap # (on/off shown) · grid ` (the grid in use shown; opens the grid list) · delete… spc d",
+    "mixer": "a strip in the mixer (spc 4), about the control right-clicked: back to default ⌫ (dim on a switch) · eq in or out e (on/off shown) · low cut LC (on/off shown) · copy eq y · paste eq p (dim with nothing copied) · mute m · solo s · arm r (on/off shown; dim where the strip has none) · effects spc 3 (its rack in the clip view)",
     "clips": "several selected: cut ^X · copy y · duplicate d · snap # · grid ` · delete clips… spc d",
     "lane": "an empty stretch of lane: paste here p (at the pointer, on the grid — snap off, exactly there — as p on a name pastes at the playhead) · new clip here dbl-click (from the bar clicked, as a double click makes one: a new clip is a phrase of whole bars, so it starts on a bar line whatever the grid) · snap # · grid `",
     "grid list": "grid ▸ (or Space `) opens the list over the menu: auto, bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T, 1/16T, the one in use marked ●, the cursor on it; Enter or a click sets the one picked, as ` steps to it",
     "track": "a track's header: rename n · duplicate track D · mute m · solo s · arm r (on/off shown) · freeze F · group g · delete track… spc d",
     "return": "a return's header or its lane: rename n · effects spc 3 (its rack in the clip view) · mute m (on/off shown) · pre-fader sends (Enter on pst, on/off shown) · add return a · delete return… spc d — no arm, freeze or group: a return records nothing and plays into the master",
-    "master": "the master's header or its lane: effects spc 3 (its rack) · mute m (on/off shown) · mono check (Enter on mono, on/off shown) · add return a",
+    "master": "the master's header or its lane: effects spc 3 (its rack) · mute m (on/off shown) · mono check (Enter on mono, on/off shown) · add return a · open the mixer spc 4 (every strip side by side; the master's page has the same line, clickable)",
     "program": "an instrument's patch control, the bank row over it, or a bank knob (the [inst] tab's panel and face, and the [synth] column): next bank L · previous bank H (the stride, keeping the place in the bank) · next patch in bank l · previous patch in bank h (round inside the bank) · pick bank… dbl-click (asks for a bank by its name — A2, 3, M — on the bank row, or on the bank knob of a Prophet-6, TEO-5 or DX7); dim where the instrument has one bank",
     "ruler": "the bar numbers (the brace and the sections' names on them too), about the bar right-clicked: loop this bar spc l (the brace on that bar, the loop on, the brace's editor focused as Space L focuses it) · add section here a · song ends here e (the ruler opened on that bar's sections row, as Space T, and its own a or e pressed; add section here is dim where one starts) · snap # · grid `",
     "roll": "the piano roll's overview strip: zoom in z · zoom out Z · whole clip or highlight w · go to bar… G · go to playhead g · previous clip ( · next clip ) — each runs the roll's key",

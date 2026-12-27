@@ -202,8 +202,9 @@ impl Frozen {
 // ── Rendering ──
 
 /// The song a freeze renders: the track alone at unity, centred, unmuted
-/// and in no group, with no sends — and the track its sidechain names, muted,
-/// so the key is the one it hears in the song.
+/// and in no group, with no sends and its channel EQ flat — the mixer's
+/// part goes on working live on the frozen sound — and the track its
+/// sidechain names, muted, so the key is the one it hears in the song.
 #[must_use]
 pub fn stem(tracks: &[TrackState], index: usize) -> Vec<TrackState> {
     let Some(track) = tracks.get(index) else { return Vec::new() };
@@ -211,6 +212,7 @@ pub fn stem(tracks: &[TrackState], index: usize) -> Vec<TrackState> {
     alone.volume = 1.0;
     alone.pan = TrackState::CENTRE_PAN;
     alone.sends = [0.0; phosphor_core::fx::MAX_RETURNS];
+    alone.eq = phosphor_dsp::fx::channel_eq::EqSettings::FLAT;
     alone.muted = false;
     alone.soloed = false;
     alone.group = None;

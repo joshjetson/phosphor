@@ -348,6 +348,10 @@ pub struct TrackState {
     pub follow: phosphor_core::midi_fx::Follow,
     /// The LFOs on this track's controls. See [`crate::lfo`].
     pub lfos: crate::lfo::Lfos,
+    /// The strip's channel EQ — HIGH, MID, LOW, the low cut and EQ IN —
+    /// on a track, a group or a return. Flat until the player turns it.
+    /// See [`super::channel_eq`].
+    pub eq: phosphor_dsp::fx::channel_eq::EqSettings,
 }
 
 impl TrackState {
@@ -448,6 +452,7 @@ impl TrackState {
             monitor: true,
             follow: phosphor_core::midi_fx::Follow::Off,
             lfos: crate::lfo::Lfos::default(),
+            eq: phosphor_dsp::fx::channel_eq::EqSettings::FLAT,
         }
     }
 
@@ -564,6 +569,7 @@ impl TrackState {
         self.pan = saved.pan;
         self.sends = saved.sends;
         self.pre_fader = saved.pre_fader;
+        self.eq = saved.eq;
         self.synth_params = saved.synth_params.clone();
         self.clips = saved.clips.clone();
         self.fx_chain = saved.fx_chain.clone();

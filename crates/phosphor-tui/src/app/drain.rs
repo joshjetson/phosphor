@@ -49,6 +49,15 @@ impl App {
             self.nav.track_rows = rows;
             self.nav.keep_cursor_in_view();
         }
+        // How many strips the mixer has room for, the cursor's in sight:
+        // only when the room changes, as with the tracks.
+        if self.nav.mixer.open {
+            let fit = crate::ui::mixer::strips_fit(&self.nav, w, h);
+            if fit != self.nav.mixer.fit {
+                self.nav.mixer.fit = fit;
+                self.nav.keep_strip_in_view();
+            }
+        }
         // How the playground lays its canvas on this screen, so the keys
         // walk and scroll it as it draws.
         if self.nav.playground_screen.open {

@@ -24,14 +24,20 @@ impl NavState {
     /// does not start the integrated reading over.
     #[must_use]
     pub fn master_view_up(&self) -> bool {
-        self.clip_view_visible && !self.scope_open() && self.strip_view() && self.current_track().is_some_and(TrackState::is_master)
+        // The mixer's master strip reads the loudness too.
+        !self.scope_open() && (self.master_clip_view() || self.mixer.open)
+    }
+
+    /// Whether the clip view is the master's.
+    fn master_clip_view(&self) -> bool {
+        self.clip_view_visible && self.strip_view() && self.current_track().is_some_and(TrackState::is_master)
     }
 
     /// Whether the master's own page — its meters and loudness — is the
     /// one showing.
     #[must_use]
     pub fn master_page_shown(&self) -> bool {
-        self.master_view_up() && self.clip_view.clip_tab == ClipTab::Strip
+        !self.scope_open() && self.master_clip_view() && self.clip_view.clip_tab == ClipTab::Strip
     }
 
     /// Open the clip view onto the cursor strip's rack, its own page beside

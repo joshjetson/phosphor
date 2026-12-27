@@ -55,6 +55,9 @@ pub enum UndoGesture {
     Fader { track_idx: usize },
     /// A strip's pan or one of its sends.
     Routing { track_idx: usize },
+    /// One of a strip's channel EQ knobs: a ride of HIGH is one step, and
+    /// HIGH then LOW are two decisions.
+    Eq { track_idx: usize, knob: super::channel_eq::EqKnob },
     /// A sequencer's grid and knobs.
     Sequencer { track_idx: usize },
     /// One sequencer row's hits, or its rotation. Narrower than the rest of

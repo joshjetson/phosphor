@@ -26,9 +26,13 @@ impl App {
         if self.nav.playground_screen.open {
             self.close_playground();
         } else {
-            // One room at a time: the practice room goes as its Esc does.
+            // One room at a time: the practice room goes as its Esc does,
+            // and the mixer as its own does.
             if self.nav.practice.open {
                 self.close_practice();
+            }
+            if self.nav.mixer.open {
+                self.close_mixer();
             }
             self.nav.playground_screen.show();
             let words = if self.nav.playground.slots.is_empty() {

@@ -10,6 +10,9 @@ readme = "../../README.md"
 [dependencies]
 phosphor-midi.workspace = true
 phosphor-plugin.workspace = true
+# The channel EQ every strip carries is the DSP crate's insert EQ laid out
+# as a console's; the engine runs it, the DSP crate designs it.
+phosphor-dsp.workspace = true
 cpal.workspace = true
 ringbuf.workspace = true
 audio_thread_priority.workspace = true
@@ -19,7 +22,6 @@ tracing.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-phosphor-dsp.workspace = true
 criterion.workspace = true
 proptest.workspace = true
 assert_no_alloc.workspace = true

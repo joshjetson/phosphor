@@ -105,6 +105,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // Eight such fields, on one track found once; a return's two.
         | MixerCommand::SetSends { .. }
         | MixerCommand::SetReturn { .. }
+        // Six stores into the strip's EQ; its filters are designed later,
+        // a control block at a time, as the knob's smoother moves.
+        | MixerCommand::SetChannelEq { .. }
         | MixerCommand::SetPan { .. }
         | MixerCommand::SetKeySource { .. }
         | MixerCommand::SetKeyListen { .. }
@@ -671,6 +674,15 @@ impl Mixer {
                     }
                 }
             }
+            MixerCommand::SetChannelEq { target, eq } => match target {
+                FxTarget::Track(id) => {
+                    if let Some(track) = self.tracks.iter_mut().find(|t| t.id == id) {
+                        track.eq.set(eq);
+                    }
+                }
+                FxTarget::Return(slot) => self.returns[slot.index()].eq.set(eq),
+                FxTarget::Master => {}
+            },
             MixerCommand::SetPan { track_id, pan } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     track.pan = if pan.is_nan() { 0.0 } else { pan.clamp(-1.0, 1.0) };

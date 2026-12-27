@@ -54,6 +54,14 @@ pub fn db_text(gain: f32) -> String {
     }
 }
 
+/// A fader's level to a tenth of a decibel, as the mixer's readout and the
+/// master's page print it: `-2.5`, `+6.0`, `−∞` at the bottom — the tenth
+/// that tells a new track's −2.5 from −2.
+#[must_use]
+pub fn fader_db(gain: f32) -> String {
+    phosphor_dsp::meter::db_of(gain).map_or("\u{2212}\u{221E}".to_string(), |db| format!("{db:+.1}"))
+}
+
 /// A time in the unit it is easiest to read: milliseconds up to a second,
 /// seconds above it.
 #[must_use]

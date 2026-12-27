@@ -44,6 +44,9 @@ pub struct SessionGroup {
     /// The LFOs on the group's strip, as a track's are kept.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lfos: Vec<crate::lfo::session::SessionLfo>,
+    /// The group's channel EQ, absent while flat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eq: Option<super::SessionEq>,
 }
 
 impl SessionGroup {
@@ -72,6 +75,7 @@ impl SessionGroup {
                 sends: super::returns::sends_to_session(group),
                 fx: chain_to_session(&group.fx_chain),
                 lfos: crate::lfo::session::to_session(group),
+                eq: super::channel_eq::to_session(group.eq),
             });
         }
         out
@@ -87,6 +91,7 @@ impl SessionGroup {
         strip.soloed = self.soloed;
         strip.folded = self.folded;
         strip.pan = self.pan;
+        strip.eq = super::channel_eq::from_session(self.eq.as_ref());
         strip.sends = super::returns::sends_from_session([self.send_a, self.send_b], &self.sends);
         let (chain, dropped) = chain_from_session(&self.fx);
         if dropped > 0 {

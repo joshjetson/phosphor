@@ -202,17 +202,29 @@ impl NavState {
         }
     }
 
-    /// The letter row `row` wears at its left: a track's place among the
-    /// tracks, a return's among the returns — so "send A" and the row
-    /// lettered A are the same A — and M for the master.
+    /// What row `row` wears at its left and is named by: a track's — or a
+    /// group's — number, 1 for the first; a return's letter among the
+    /// returns, so "send A" and the row lettered A are the same A; and M for
+    /// the master. Numbers for tracks and letters for returns, as Ableton
+    /// has them, so the two can never be taken for each other.
     #[must_use]
-    pub fn row_letter(&self, row: usize) -> char {
+    pub fn row_tag(&self, row: usize) -> String {
         match self.tracks.get(row).map(|t| (t.return_slot(), t.is_master())) {
-            Some((Some(slot), _)) => self.return_letter(slot).unwrap_or('?'),
-            Some((None, true)) => 'M',
-            _ => place_letter(row),
+            Some((Some(slot), _)) => self.return_letter(slot).unwrap_or('?').to_string(),
+            Some((None, true)) => "M".into(),
+            _ => track_number(row),
         }
     }
+}
+
+/// The number a track in row `row` wears: its place, 1 for the first. The
+/// tracks stand above the returns and the master, so the row is the place.
+/// Two digits at most — the room a header gives it — so past 99 the number
+/// names a row on the screen, as the letters past Z used to.
+#[must_use]
+pub fn track_number(row: usize) -> String {
+    let n = row + 1;
+    if n < 100 { n.to_string() } else { format!("{:02}", n % 100) }
 }
 
 /// The letter of place `place` among the returns: A, B, C…

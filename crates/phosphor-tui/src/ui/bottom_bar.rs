@@ -294,6 +294,12 @@ pub(super) fn render_bottom_bar(
         // Undo and the way out before Enter, so 60 columns keep them to
         // click: a double click on a row is its Enter.
         vec![("jk","move"),("u/^R","step"),("esc","close"),("enter","go there")]
+    } else if nav.mixer.open && !nav.space_menu.open && nav.mixer.held {
+        vec![("kl","up"),("hj","down"),("K/L","stride"),("\u{232b}","reset"),("esc","let go")]
+    } else if nav.mixer.open && !nav.space_menu.open {
+        // Moving and the way out first, so 60 columns keep them to click.
+        vec![("hl","strip"),("jk","control"),("enter","hold"),("esc","back"),("\u{232b}","reset"),
+             ("m","mute"),("s","solo"),("r","arm"),("e","EQ in"),("y/p","copy EQ"),("H/L","page")]
     } else if nav.playground_screen.open && nav.loop_fx().is_some() && nav.clip_view.focus == ClipViewFocus::FxPanel {
         // A circle's rack: a track's keys, and the way back to the circles.
         vec![("jk","slot"),("enter","open"),("tab","circles"),("a","add"),("d","remove"),("b","byp"),

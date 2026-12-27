@@ -194,6 +194,7 @@ impl App {
             Target::Transport(element) => {
                 nav.focused_pane == Pane::Transport && nav.transport_ui.element == element
             }
+            Target::Mixer(_) => self.mixer_picked(target),
             _ => false,
         }
     }
@@ -202,6 +203,7 @@ impl App {
     /// chip is not a value: a drag carries it to a knob (`drop_chip`).
     pub(super) fn turns(target: Target) -> bool {
         matches!(target, Target::Control(control) if !matches!(control, Control::Chip(_)))
+            || Self::mixer_turns(target)
             || matches!(
                 target,
                 Target::Transport(TransportElement::Bpm)
@@ -240,6 +242,7 @@ impl App {
             Target::Control(Control::Pad(_)) => cv.sampler.locked,
             Target::Control(Control::Seq(..)) => cv.sequencer.locked,
             Target::Control(Control::EqHeld(_)) => cv.fx.locked,
+            Target::Mixer(_) => self.nav.mixer.held,
             _ => true,
         }
     }
@@ -324,7 +327,7 @@ impl App {
                 self.drag_eq_band(band, 0, along);
             }
             Target::Control(Control::EqBand(band)) => self.drag_eq_band(band, across, up),
-            target @ (Target::Control(_) | Target::Transport(_) | Target::Track(..)) => {
+            target @ (Target::Control(_) | Target::Transport(_) | Target::Track(..) | Target::Mixer(_)) => {
                 grab.opened |= self.turn(target, along, true);
             }
             // A slot dragged down the rack moves later in the chain.

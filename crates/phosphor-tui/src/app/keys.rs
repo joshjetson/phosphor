@@ -257,6 +257,20 @@ impl App {
         {
             return;
         }
+        // The mixer's, the same way.
+        if self.nav.mixer.open
+            && !self.nav.input_modal.open
+            && !self.nav.file_picker.open
+            && !self.nav.export.open
+            && !self.nav.space_menu.open
+            && !self.nav.audio_setup.open
+            && !self.nav.versions.open
+            && !self.nav.history.open
+            && !self.nav.midi_learn.list_open
+            && self.handle_mixer_keys(key)
+        {
+            return;
+        }
 
         // After the input modal's check by way of the guard here: the name
         // prompt opens over the editor, and typing must land in the field.
@@ -1125,19 +1139,11 @@ impl App {
             }
             KeyCode::Char('s') if !self.nav.fx_menu.open => {
                 dbg::user("s → toggle solo");
-                if let Some(refusal) = self.nav.toggle_solo() {
-                    self.flash(refusal);
-                }
+                self.solo_key();
             }
             KeyCode::Char('r') if !self.nav.fx_menu.open => {
                 dbg::user("r → toggle arm");
-                if self.nav.current_track().is_some_and(|t| t.is_group()) {
-                    self.flash("a group records nothing \u{00b7} arm a track in it");
-                } else if self.nav.current_track().is_some_and(|t| t.is_bus()) {
-                    self.flash("a return or the master records nothing \u{00b7} arm a track");
-                } else {
-                    self.toggle_arm();
-                }
+                self.arm_key();
             }
             KeyCode::Char('R') if !self.nav.fx_menu.open => {
                 dbg::user("R → toggle loop record");

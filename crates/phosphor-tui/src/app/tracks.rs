@@ -26,9 +26,15 @@ impl App {
         if edits_track && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
             return;
         }
-        // The song screen's actions show it, from under the playground.
+        // The song screen's actions show it, from under the playground or
+        // the mixer — one room at a time, so the mixer puts the playground
+        // away as it comes up.
         if !action.keeps_playground() {
-            self.nav.leave_playground();
+            if action == SpaceAction::Mixer {
+                self.nav.leave_playground();
+            } else {
+                self.nav.leave_rooms();
+            }
         }
         // The two lists of the song's past hold the keys while they are up;
         // anything but the transport opens something that wants them
@@ -128,6 +134,7 @@ impl App {
             SpaceAction::Versions => self.open_versions(),
             SpaceAction::UndoHistory => self.toggle_history(),
             SpaceAction::FocusClipView => self.focus_clip_view(),
+            SpaceAction::Mixer => self.toggle_mixer(),
             SpaceAction::Quantize => {
                 if self.nav.clip_view_target.is_some() {
                     let grid = self.nav.clip_view.piano_roll.grid;
@@ -775,6 +782,11 @@ impl App {
     /// Push a strip's pan, sends and sidechain key to the audio thread.
     pub(crate) fn sync_routing(&self, track_index: usize) {
         let Some(track) = self.nav.tracks.get(track_index) else { return };
+        // The channel EQ on every strip that has one, flat or not: a knob
+        // brought back to zero has to reach the engine too.
+        if let Some(target) = track.fx_target().filter(|_| !track.is_master()) {
+            let _ = self.engine.shared.mixer_command_tx.send(engine_build::channel_eq(target, track));
+        }
         // A return's routing is its own: its pan, and where it takes its
         // sends from.
         if let Some(slot) = track.return_slot() {

@@ -18,9 +18,10 @@ impl NavState {
         match ch {
             // A pane of the song's screen is reached by leaving the
             // playground over it.
-            '1' => { self.leave_playground(); self.focus_pane(Pane::Transport); None }
-            '2' => { self.leave_playground(); self.focus_pane(Pane::Tracks); None }
+            '1' => { self.leave_rooms(); self.focus_pane(Pane::Transport); None }
+            '2' => { self.leave_rooms(); self.focus_pane(Pane::Tracks); None }
             '3' => Some(SpaceAction::FocusClipView),
+            '4' => Some(SpaceAction::Mixer),
             // Space Space: the transport key every DAW has.
             'p' | ' ' => Some(SpaceAction::PlayPause),
             '0' => Some(SpaceAction::Stop),
@@ -82,6 +83,14 @@ impl NavState {
         }
         self.space_menu.open = false;
         None
+    }
+
+    /// Back to the song's screen from whichever room covers it: the
+    /// playground, the mixer.
+    pub fn leave_rooms(&mut self) {
+        self.leave_playground();
+        self.mixer.open = false;
+        self.mixer.held = false;
     }
 
     // ── Pane focus ──

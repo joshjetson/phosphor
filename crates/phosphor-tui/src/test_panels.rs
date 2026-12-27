@@ -592,6 +592,7 @@ mod help {
                 "keys",
                 "effects",
                 "sends & master",
+                "mixer",
                 "tonnetz",
                 "lfo",
                 "instruments",

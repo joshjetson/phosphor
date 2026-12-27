@@ -12,6 +12,7 @@ pub(super) mod playground;
 pub(super) mod computer_keys;
 pub(super) mod effects;
 pub(super) mod sends;
+pub(super) mod mixer;
 pub(super) mod tonnetz;
 pub(super) mod lfo;
 pub(super) mod instruments;

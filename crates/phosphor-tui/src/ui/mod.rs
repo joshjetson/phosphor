@@ -86,12 +86,12 @@ use ruler::*;
 mod transport;
 use transport::{render_top_bar, transport_rows};
 mod master_panel;
+pub(crate) mod mixer;
 mod track_hints;
 mod strip_panel;
 mod tracks;
 use tracks::*;
 mod track_header;
-pub(crate) use track_header::row_letter;
 use track_header::{header_width, render_header};
 
 const TRACK_H: u16 = 3;
@@ -230,20 +230,25 @@ pub(crate) fn draw(
     // The practice room and the playground take the whole screen under the
     // top bar: the drill or the circles are the thing being looked at, and
     // the transport strip above still says where the song is.
-    if nav.practice.open || nav.playground_screen.open {
+    // The mixer too: every strip side by side, its meters as tall as the
+    // screen allows.
+    if nav.practice.open || nav.playground_screen.open || nav.mixer.open {
         let chunks = room_rows(nav, area);
         render_top_bar(frame, chunks[0], nav, transport, hits);
         if nav.practice.open {
             practice::render_practice(frame, chunks[1], nav, hits);
-        } else {
+        } else if nav.playground_screen.open {
             playground::render_playground(frame, chunks[1], nav, hits);
+        } else {
+            mixer::render(frame, chunks[1], nav, hits);
         }
         if let Some(text) = nav.deck_strip.as_deref() {
             render_deck_strip(frame, chunks[2], text);
         }
         render_bottom_bar(frame, chunks[3], nav, status, hits);
-        // The playground's pickers and questions open over it.
-        if nav.playground_screen.open {
+        // The playground's and the mixer's pickers and questions open over
+        // them.
+        if !nav.practice.open {
             overlays(frame, transport, nav, hits);
         }
         return;

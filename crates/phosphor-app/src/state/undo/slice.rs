@@ -130,6 +130,8 @@ pub enum StateSlice {
         /// An audio track's input: where its signal comes from is as much
         /// the mix as where it goes.
         input: phosphor_core::audio_input::InputChoice,
+        /// The channel EQ: the strip's tone is the mix too.
+        eq: phosphor_dsp::fx::channel_eq::EqSettings,
     },
     /// `None` when the track had no sequencer — captured for completeness,
     /// applied as a no-op, and never produced by the capture sites in
@@ -311,6 +313,7 @@ impl StateSlice {
                     pre_fader: track.is_some_and(|t| t.pre_fader),
                     muted: track.map(|t| t.muted).unwrap_or(false),
                     input: track.map(|t| t.input).unwrap_or_default(),
+                    eq: track.map(|t| t.eq).unwrap_or_default(),
                 }
             }
             UndoScope::Sequencer { track_idx } => Self::Sequencer {
@@ -440,12 +443,12 @@ impl StateSlice {
             }
             (
                 Self::TrackMix {
-                    track_idx: a, volume: va, pan: pa, sends: sa, pre_fader: fa, muted: ma, input: ia,
+                    track_idx: a, volume: va, pan: pa, sends: sa, pre_fader: fa, muted: ma, input: ia, eq: ea,
                 },
                 Self::TrackMix {
-                    track_idx: b, volume: vb, pan: pb, sends: sb, pre_fader: fb, muted: mb, input: ib,
+                    track_idx: b, volume: vb, pan: pb, sends: sb, pre_fader: fb, muted: mb, input: ib, eq: eb,
                 },
-            ) => a == b && va == vb && pa == pb && sa == sb && fa == fb && ma == mb && ia == ib,
+            ) => a == b && va == vb && pa == pb && sa == sb && fa == fb && ma == mb && ia == ib && ea == eb,
             (
                 Self::Sequencer { track_idx: a, content: ca },
                 Self::Sequencer { track_idx: b, content: cb },

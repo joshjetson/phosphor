@@ -38,6 +38,9 @@ pub struct SessionReturn {
     /// Whether the tracks feed it from before their faders; absent after.
     #[serde(default, skip_serializing_if = "is_false")]
     pub pre_fader: bool,
+    /// Its channel EQ, absent while flat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eq: Option<super::SessionEq>,
 }
 
 /// A strip's open sends, `[slot, gain]` each: a closed one is not written.
@@ -75,6 +78,7 @@ pub(super) fn returns_to_session(nav: &NavState) -> Vec<SessionReturn> {
                 muted: track.muted,
                 pan: track.pan,
                 pre_fader: track.pre_fader,
+                eq: super::channel_eq::to_session(track.eq),
             }
         })
         .collect()
@@ -105,6 +109,7 @@ pub fn returns_from_session(buses: Option<&SessionBuses>) -> Vec<TrackState> {
                 muted,
                 pan: 0.0,
                 pre_fader: false,
+                eq: None,
             })
             .collect(),
     };
@@ -128,6 +133,7 @@ pub fn returns_from_session(buses: Option<&SessionBuses>) -> Vec<TrackState> {
             track.muted = stored.muted;
             track.pan = if stored.pan.is_nan() { 0.0 } else { stored.pan.clamp(-1.0, 1.0) };
             track.pre_fader = stored.pre_fader;
+            track.eq = super::channel_eq::from_session(stored.eq.as_ref());
             Some(track)
         })
         .collect()

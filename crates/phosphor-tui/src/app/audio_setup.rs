@@ -214,6 +214,26 @@ impl App {
         self.toggle_arm_at(self.nav.track_cursor);
     }
 
+    /// `r` on a strip, from the tracks pane or the mixer: armed, or a
+    /// refusal in words where nothing can record.
+    pub(crate) fn arm_key(&mut self) {
+        if self.nav.current_track().is_some_and(|t| t.is_group()) {
+            self.flash("a group records nothing \u{00b7} arm a track in it");
+        } else if self.nav.current_track().is_some_and(|t| t.is_bus()) {
+            self.flash("a return or the master records nothing \u{00b7} arm a track");
+        } else {
+            self.toggle_arm();
+        }
+    }
+
+    /// `s` on a strip, from the tracks pane or the mixer: soloed, or a
+    /// refusal in words on a strip that is always heard.
+    pub(crate) fn solo_key(&mut self) {
+        if let Some(refusal) = self.nav.toggle_solo() {
+            self.flash(refusal);
+        }
+    }
+
     /// Arm or disarm the track at `track_idx`, opening the input if an
     /// audio track now wants it.
     pub(crate) fn toggle_arm_at(&mut self, track_idx: usize) {

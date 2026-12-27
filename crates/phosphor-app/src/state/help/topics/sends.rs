@@ -91,6 +91,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("mono check", "enter on mono \u{00b7} the master's"),
         Key("add return", "a"),
         Key("delete return\u{2026}", "spc d"),
+        Key("open the mixer", "spc 4 \u{00b7} the master's"),
         Note("A return and the master are always heard: solo a"),
         Note("track and it keeps its reverb."),
     ],

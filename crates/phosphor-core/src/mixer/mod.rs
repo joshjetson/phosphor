@@ -22,6 +22,7 @@ use crate::fx::{
     pan_gains, Effect, FxChain, FxContext, FxScratch, FxTarget, GrBallistics, GrMeter, ReturnSlot, MAX_RETURNS,
 };
 use crate::metronome::Metronome;
+use phosphor_dsp::fx::channel_eq::ChannelEq;
 use crate::parallel::{EachMut, Workers};
 use crate::pattern::{EventSink, PatternBlock, PatternEvent, PatternPlayer, PlaybackWindow};
 use crate::project::{TrackHandle, TrackKind};
@@ -600,3 +601,5 @@ mod tests_pressure;
 mod tests_takes;
 #[cfg(test)]
 mod tests_returns;
+#[cfg(test)]
+mod tests_channel_eq;

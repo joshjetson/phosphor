@@ -135,6 +135,10 @@ impl App {
         let nav = &self.nav;
         let cv = &nav.clip_view;
         let roll = &cv.piano_roll;
+        // The mixer covers the panes: its own hold is the one.
+        if nav.mixer.open {
+            return nav.mixer.held;
+        }
         match nav.focused_pane {
             Pane::Transport => nav.transport_ui.editing,
             Pane::Tracks => nav.element_locked,

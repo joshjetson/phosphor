@@ -28,6 +28,19 @@ impl App {
     /// one answer `M` and `~` both ask.
     pub(crate) fn control_here(&self) -> Option<Control> {
         let nav = &self.nav;
+        // The mixer's strip control under its cursor, while it is up: a
+        // knob there is taught the strip's fader, pan, send or EQ knob,
+        // which then follows the selected track as the row's does.
+        if nav.mixer.open {
+            use phosphor_app::state::mixer_view::MixControl as C;
+            return match nav.mix_control() {
+                C::Fader => Some(Control::Strip(Mix::Volume)),
+                C::Pan => Some(Control::Strip(Mix::Pan)),
+                C::Send(place) => nav.return_at_place(place).map(|slot| Control::Strip(Mix::Send(slot))),
+                C::Eq(knob) => Some(Control::Strip(Mix::Eq(knob))),
+                _ => None,
+            };
+        }
         match nav.focused_pane {
             Pane::Transport if !nav.transport_ui.editing => match nav.transport_ui.element {
                 TransportElement::Record => Some(Control::Switch(Button::Record)),

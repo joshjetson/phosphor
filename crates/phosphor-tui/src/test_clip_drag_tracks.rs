@@ -219,7 +219,7 @@ fn a_track_that_will_not_take_the_clip_refuses_it_in_a_pastes_words() {
     let start = 2 * BAR + moved(&song.app, from.0, to.0);
     song.hold(from, to, KeyModifiers::NONE);
     assert!(!song.app.mouse.grab.as_ref().unwrap().refused, "a clip in the way turned the outline red");
-    assert_eq!(song.status(), format!("move to {} synth at beat {} \u{b7} cuts clip 1", crate::ui::row_letter(b), start / PPQ + 1));
+    assert_eq!(song.status(), format!("move to {} synth at beat {} \u{b7} cuts clip 1", song.app.nav.row_tag(b), start / PPQ + 1));
     song.release(to, KeyModifiers::NONE);
     assert!(song.clips(a).is_empty());
     assert_eq!(song.clips(b), vec![(2 * BAR, start - 2 * BAR), (start, BAR), (start + BAR, 5 * BAR - start)]);
@@ -292,7 +292,7 @@ fn esc_while_carrying_calls_it_off() {
     let row = song.row(b);
     let ghost = song.app.mouse.grab.as_ref().filter(|g| g.landing.is_some_and(|(t, _)| t == b)).and_then(|g| g.ghost);
     assert!(ghost.is_some_and(|r| (r.y, r.height) == (row.y, row.height)), "no outline over the whole of B's lane: {ghost:?}");
-    assert!(song.status().starts_with(&format!("move to {} ", crate::ui::row_letter(b))), "{}", song.status());
+    assert!(song.status().starts_with(&format!("move to {} ", song.app.nav.row_tag(b))), "{}", song.status());
     press(&mut song.app, KeyCode::Esc);
     assert!(song.app.mouse.grab.is_none());
     song.release(onto, KeyModifiers::NONE);

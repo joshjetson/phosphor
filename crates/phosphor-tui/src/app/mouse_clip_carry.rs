@@ -136,12 +136,12 @@ impl App {
         )
     }
 
-    /// A track as the bottom bar names it: its row's letter and its name,
+    /// A track as the bottom bar names it: its row's number and its name,
     /// so two tracks both called "synth" are told apart — the name kept to
     /// `room` characters.
     pub(crate) fn track_words_in(&self, track: usize, room: usize) -> String {
         let name = self.nav.tracks.get(track).map_or("", |t| t.name.as_str());
-        format!("{} {}", crate::ui::row_letter(track), phosphor_app::state::elide_right(name, room))
+        format!("{} {}", self.nav.row_tag(track), phosphor_app::state::elide_right(name, room))
     }
 
     /// The outlines of where the carried clips would land, on their

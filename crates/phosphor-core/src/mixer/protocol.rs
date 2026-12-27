@@ -378,6 +378,14 @@ pub enum MixerCommand {
         track_id: usize,
         gains: [f32; MAX_RETURNS],
     },
+    /// A strip's channel EQ — a track's, a group's or a return's — as the
+    /// player set it: its three knobs, the mid's frequency, the low cut and
+    /// EQ IN. Smoothed into on the audio thread; flat, it sleeps (see
+    /// [`phosphor_dsp::fx::channel_eq`]). The master has none.
+    SetChannelEq {
+        target: FxTarget,
+        eq: phosphor_dsp::fx::channel_eq::EqSettings,
+    },
     /// Where this track sits in the image, −1 hard left to +1 hard right.
     SetPan {
         track_id: usize,

@@ -172,3 +172,13 @@ table_keys	Char('#')	snap on or off while drawing a table's frame: needs a keybo
 table_keys	Char('`')	the frame's column count: needs a keyboard; the default 64 is what most drawing wants
 table_keys	Char('f')	fill between frames: needs a keyboard; each frame can still be drawn on its own
 table_keys	Char('q')	alias of Esc: BACK does the same
+handle_mixer_keys	Backspace	a mixer control back to its default: needs a keyboard or a double-click; turning it back reaches the same place
+handle_mixer_keys	Delete	alias of Backspace in the mixer: as above
+handle_mixer_keys	Ctrl+Char(' ')	let through to the Space menu, as the playground lets it: not a key of the mixer's own
+handle_mixer_keys	Ctrl+Char('+')	let through to the tempo, as dispatch_event's: the deck has its own tempo
+handle_mixer_keys	Ctrl+Char('-')	let through to the tempo, as dispatch_event's: the deck has its own tempo
+handle_mixer_keys	Ctrl+Char('M')	let through to MIDI learn, as dispatch_event's: needs another controller and a keyboard
+handle_mixer_keys	Ctrl+Char('~')	let through to the LFO key, as dispatch_event's: needs a keyboard
+held_mix_key	Backspace	a held mixer control back to its default: needs a keyboard or a double-click; turning it back reaches the same place
+held_mix_key	Delete	alias of Backspace on a held mixer control: as above
+keys_of	Backspace	the mixer menu's back to default: the menu's items are run by its cursor and ENTER

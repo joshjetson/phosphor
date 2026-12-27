@@ -107,6 +107,7 @@ impl App {
             Mix::Volume => ladder::volume_rung(track.volume_db()),
             Mix::Pan => ladder::pan_rung(track.pan),
             Mix::Send(slot) => ladder::send_rung(track.send(slot)),
+            Mix::Eq(knob) => knob.rung(&track.eq),
         })
     }
 
@@ -116,6 +117,7 @@ impl App {
             Mix::Volume => Ladder::Volume,
             Mix::Pan => Ladder::Pan,
             Mix::Send(_) => Ladder::Send,
+            Mix::Eq(knob) => Ladder::Choices(knob.rungs()),
         };
         let Some(current) = self.mix_rung(mix) else { return };
         let Some(wanted) = self.take_over(index, Target::Mix(mix), position, ladder, current) else { return };

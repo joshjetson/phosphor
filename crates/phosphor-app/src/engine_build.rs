@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use phosphor_core::fx::{FxTarget, GrMeter};
 use phosphor_core::mixer::{Compensation, MixerCommand};
+use phosphor_dsp::fx::channel_eq::EqSettings;
 
 use crate::plugins::latency;
 use phosphor_core::project::{TrackHandle, TrackKind};
@@ -222,6 +223,22 @@ pub fn return_routing(slot: phosphor_core::fx::ReturnSlot, track: &TrackState) -
     MixerCommand::SetReturn { slot, pan: track.pan, pre_fader: track.pre_fader }
 }
 
+/// A strip's channel EQ as the engine is told it: what a knob turned, a
+/// switch thrown or an undo sends, flat or not.
+#[must_use]
+pub fn channel_eq(target: FxTarget, track: &TrackState) -> MixerCommand {
+    MixerCommand::SetChannelEq { target, eq: track.eq }
+}
+
+/// A strip being built: its channel EQ, unless it is where a new strip's
+/// already is — so a song nobody has turned an EQ on is the same commands
+/// it always was.
+fn fresh_eq(track: &TrackState, out: &mut Commands) {
+    if let (Some(target), false) = (track.fx_target(), track.eq == EqSettings::FLAT) {
+        out.push(channel_eq(target, track));
+    }
+}
+
 /// Pan, every send, the sidechain key and the group it plays into.
 pub fn routing(track_id: usize, track: &TrackState, out: &mut Commands) {
     out.push(MixerCommand::SetPan { track_id, pan: track.pan });
@@ -283,6 +300,7 @@ pub fn group(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     head(track_id, handle, None, None, out);
     let built = chain(target, &track.fx_chain, out);
     routing(track_id, track, out);
+    fresh_eq(track, out);
     crate::lfo::commands(track, out);
     built
 }
@@ -379,6 +397,7 @@ pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
         midi_fx_slot(track_id, slot, instance, out);
     }
     routing(track_id, track, out);
+    fresh_eq(track, out);
     if let Some(state) = track.sequencer.as_deref() {
         patterns(track_id, state, out);
     }
@@ -445,6 +464,7 @@ pub fn song(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, cho
         if let Some(slot) = bus.return_slot().filter(|_| bus.pan != 0.0 || bus.pre_fader) {
             out.push(return_routing(slot, bus));
         }
+        fresh_eq(bus, &mut out);
         let built = chain(target, &bus.fx_chain, &mut out);
         late.strip(bus, latency::path(None, &bus.fx_chain, built.keys));
     }

@@ -110,6 +110,8 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
             Some(Holding::Move) => ("-- MOVE --", theme::amber_bright()),
             None => ("-- PLAYGROUND --", theme::amber_bright()),
         }
+    } else if nav.mixer.open {
+        (if nav.mixer.held { "-- MIXER \u{b7} HOLD --" } else { "-- MIXER --" }, theme::amber_bright())
     } else if nav.key_listen.is_some() {
         (
             "-- KEY LISTEN --",

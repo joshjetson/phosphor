@@ -41,6 +41,8 @@ pub enum SpaceAction {
     Ruler,
     /// The keys to the clip view — when the track has one.
     FocusClipView,
+    /// The mixer: every strip side by side, as a console.
+    Mixer,
     /// The song's saved versions: browse them and go back to one.
     Versions,
     /// The undo history: every step, and a jump to any of them.
@@ -306,6 +308,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+1", "transport", "the transport: tempo, key, record, loop, click"),
     ("spc+2", "tracks",    "the tracks and their clips"),
     ("spc+3", "clip view", "the open clip: piano roll, instrument, effects"),
+    ("spc+4", "mixer",     "every strip side by side: EQ, sends, pan, faders, meters"),
     ("spc+f", "fingers",   "the practice room: technique drills"),
     ("spc+x", "playground","circles to launch, two decks to mix"),
     ("spc+=", "scope",     "the mix as a vectorscope and a spectrum"),
@@ -321,7 +324,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 8), ("SONG", 7), ("EDIT", 8), ("GO TO", 6), ("SETUP", 7)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 8), ("SONG", 7), ("EDIT", 8), ("GO TO", 7), ("SETUP", 7)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).

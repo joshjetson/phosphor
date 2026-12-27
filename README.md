@@ -192,6 +192,7 @@ Tell us what you think, and what you're making, on
 [Arranging](#arranging--sections-groups-freeze)
 
 **Finishing and keeping** — [Sends, returns and the master](#sends-returns-and-the-master) ·
+[The mixer](#the-mixer--every-strip-side-by-side-space4) ·
 [Export](#export--the-song-as-a-file) ·
 [Saved versions](#saved-versions--spaceu) ·
 [Undo history](#undo-history--spacez) ·
@@ -1557,7 +1558,8 @@ A **return** is a strip your tracks send some of their sound to — a reverb
 or a delay that every track can share. A new song has two: **A**, with a
 reverb in it, and **B**, with a delay. Their rows sit at the bottom of the
 tracks pane, under your tracks, lettered **A** and **B**; the master is
-**M**.
+**M**. Tracks are numbered **1**, **2**, **3**…, so a track and a return
+are never taken for each other.
 
 **Send a track to the reverb.** A track's third line reads like
 `<C> A▇▍ B··`: the pan (`<C>` is the centre, `L20` is 20% left), then one
@@ -1618,7 +1620,9 @@ one:
   from now.
 
 On a small screen the page keeps the meters and puts the reading on one
-line: `-14.2 LUFS-S · -9.8 I · pk -1.0 · GR 0.4`.
+line: `-14.2 LUFS-S · -9.8 I · pk -1.0 · GR 0.4`. Under the controls,
+`spc 4 · the whole mixer` (click it, or press `Space+4`) opens the mixer:
+every strip side by side — see The mixer.
 
 **Hear it in mono.** `Enter` on the master's `mono` cell (third line of
 its row) plays the mix in mono, so you can hear what a phone speaker will
@@ -1644,6 +1648,58 @@ computer the work.
 
 A return and the master are always heard: solo a track and you still hear
 its reverb. Right-click a return's or the master's name for its menu.
+
+## The mixer — every strip side by side (Space+4)
+
+Press **`Space+4`** and the whole song stands up like a mixing desk: one
+strip per track (numbered **1**, **2**, **3**…), then the returns (**A**,
+**B**…), and the master (**M**) always at the right. Each strip, top to
+bottom:
+
+- its number and name, in the track's colour (solid on the strip you're on);
+- **EQ** (in or out) and **LC**, a low cut that rolls off rumble below 80 Hz;
+- **HIGH**, **MID** and **LOW** — the three tone knobs of a real mixer.
+  HIGH lifts or cuts the top (12 kHz and up), LOW the bottom (80 Hz and
+  down), MID a band in between whose frequency you choose (100 Hz to
+  8 kHz). Each goes ±15 dB; the middle of the knob changes nothing;
+- one row per send, with a bar and the amount (a return shows `pre` or
+  `post` there instead);
+- **PAN**, then **M**ute, **S**olo and **●** arm;
+- the fader beside a tall left-and-right meter on one shared scale, so you
+  can see the headroom at a glance. The dot above each meter turns red on
+  a clip and stays red until you press play again. Under the fader: its
+  level in dB, and the loudest peak since play.
+
+The master strip shows how loud the mix is (LUFS short-term, integrated,
+momentary), its true peak, how hard the safety limiter is working, the
+mono check, and its own meter and fader.
+
+**Moving and turning.** `h`/`l` go from strip to strip (`H`/`L` a page),
+`j`/`k` up and down the controls of a strip. The control you're on stays
+put as you move across, so you can run along every strip's HIGH. `Enter`
+holds a knob or a fader: then `k`/`l` turn it up, `h`/`j` down, and the
+capitals take bigger steps (3 dB of EQ, an octave of the MID frequency,
+10% of a send, 6 dB of fader). `Enter` on a switch flips it. `Backspace`
+puts the control back where a new strip has it. `m`, `s` and `r` mute,
+solo and arm the strip you're on; `e` switches its EQ in or out (out keeps
+your settings, so you can compare); `y` copies a strip's EQ and `p` pastes
+it on another. `Esc` lets go, and `Esc` again goes back to the song.
+Everything undoes with `u`.
+
+**With the mouse.** Click a control to pick it, or a switch to flip it.
+Drag a knob or a fader up to turn it up. Double-click puts it back to its
+default. The mouse wheel turns the control you picked, and scrolls the
+strips anywhere else.
+
+**Small screens.** At 60×16 each strip shows its knobs as text (`H +2.5`)
+and keeps its meter and fader; on a wide screen the knobs are drawn as
+rings. When there are more strips than fit, `◂ 3` and `5 ▸` say how many
+are off to each side.
+
+The EQ comes after a track's effects and before its fader and sends, as on
+a console, so your reverb hears the EQ'd sound. It is saved with the song
+and is in every export. An EQ left flat costs nothing and changes nothing —
+songs made before it existed sound exactly as they did.
 
 ## Export — the song as a file
 
@@ -1888,7 +1944,8 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
 | A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space d` |
 | A return's name | rename `n`, effects `Space 3`, mute `m`, pre-fader sends (`Enter` on `pst`), add return `a`, delete return… `Space d` |
-| The master's name | effects `Space 3`, mute `m`, mono check (`Enter` on `mono`), add return `a` |
+| The master's name | effects `Space 3`, mute `m`, mono check (`Enter` on `mono`), add return `a`, open the mixer `Space 4` |
+| A strip in the mixer (`Space 4`) | back to default `⌫`, EQ in or out `e`, low cut `LC`, copy EQ `y`, paste EQ `p`, mute `m`, solo `s`, arm `r`, effects `Space 3` |
 | The bar numbers | loop this bar `Space l`, add section here `a`, song ends here `e`, snap `#`, grid ▸ `` ` `` |
 | The ruler's tempo row (`Space t`) | tempo here… `a`, ramp to the next `r`, delete change… `d` |
 | The ruler's time sig row | time sig here… `a`, delete change… `d` |
@@ -4545,6 +4602,14 @@ playback clears them. See [The main screen](#the-main-screen).
 **Metronome** — `Space+M` toggles the click while playing. The practice
 room's click is its own (see Fingers).
 
+**Mixer (every strip side by side, the EQ knobs)** — `Space+4` from
+anywhere. `h`/`l` pick a strip, `j`/`k` a control (EQ in, low cut, HIGH,
+MID and its frequency, LOW, the sends, pan, mute, solo, arm, the fader);
+`Enter` holds it and `k`/`l` turn it up, `h`/`j` down (capitals for big
+steps), or flips a switch; `Backspace` resets it; `m`/`s`/`r` mute, solo,
+arm; `e` EQ in/out; `y`/`p` copy an EQ to another strip; `Esc` lets go,
+then goes back. See The mixer.
+
 **Mix two loops (DJ style)** — In the playground (`Space+X`): launch one
 circle, then another — the second waits on deck B. `m` crossfades A into B
 over 8 bars (`[`/`]` change it), or `j` down to the mixer and `h`/`l` the
@@ -4916,6 +4981,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `1` | Focus transport |
 | `Space` `2` | Focus tracks |
 | `Space` `3` | Focus clip view |
+| `Space` `4` | The mixer: every strip side by side — EQ, sends, pan, faders, meters (again, or `Esc`, goes back) |
 | `Space` `Space` | Play / pause, the same as `Space` `p` (`Esc` closes the menu) |
 | `Space` `/` | Search every action and every key in help: type, `↑`/`↓` (or `Ctrl+J`/`K`) to pick, `Enter` runs it or opens its help card, `Backspace` on nothing goes back, `Esc` clears and then closes |
 | `Space` `p` | Play / pause |

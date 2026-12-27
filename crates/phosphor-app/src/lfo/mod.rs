@@ -181,6 +181,9 @@ pub enum Refusal {
     NotATrack,
     /// All eight places on the track are taken.
     Full,
+    /// The channel EQ's knobs: a learned knob or the Deck turns them, an
+    /// LFO does not yet.
+    Eq,
 }
 
 impl Refusal {
@@ -190,6 +193,7 @@ impl Refusal {
             Self::Switch => "a switch can't wobble \u{00b7} pick a knob",
             Self::NotATrack => "LFOs live on tracks for now",
             Self::Full => "all 8 LFOs in use \u{00b7} remove one in [trk fx]",
+            Self::Eq => "no LFO on the EQ yet \u{00b7} M teaches it a knob",
         }
     }
 }
@@ -429,13 +433,15 @@ pub fn released(before: &Lfos, track: &TrackState, lent: bool, out: &mut Vec<Mix
     }
 }
 
-/// The control an LFO on a strip control turns.
+/// The control an LFO on a strip control turns; `None` for the channel
+/// EQ's knobs, which no LFO reaches yet.
 #[must_use]
-pub fn strip_target(mix: Mix) -> Target {
+pub fn strip_target(mix: Mix) -> Option<Target> {
     match mix {
-        Mix::Volume => Target::Volume,
-        Mix::Pan => Target::Pan,
-        Mix::Send(slot) => Target::Send(slot),
+        Mix::Volume => Some(Target::Volume),
+        Mix::Pan => Some(Target::Pan),
+        Mix::Send(slot) => Some(Target::Send(slot)),
+        Mix::Eq(_) => None,
     }
 }
 

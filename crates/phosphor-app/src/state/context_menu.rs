@@ -62,6 +62,18 @@ pub enum MenuAction {
     PreFader,
     /// The master's mono check, as Enter on its `mono` cell throws it.
     Mono,
+    /// The mixer's: the control right-clicked back to its default, as
+    /// Backspace.
+    ResetControl,
+    /// The strip's EQ in or out, as `e` in the mixer.
+    EqIn,
+    /// The strip's low cut, as Enter on its `LC`.
+    LowCut,
+    /// The strip's EQ copied, and pasted on this strip, as `y` and `p`.
+    CopyEq,
+    PasteEq,
+    /// The mixer, from the master's menu, as Space 4 opens it.
+    OpenMixer,
     /// The ruler's: the brace on the bar right-clicked, switched on, its
     /// editor focused as Space L focuses it.
     LoopBar,
@@ -199,6 +211,23 @@ pub const MASTER: &[Line] = &[
     item(A::Mono, "mono check", "mono"),
     Line::Rule,
     item(A::AddReturn, "add return", "a"),
+    item(A::OpenMixer, "open the mixer", "spc 4"),
+];
+
+/// A strip's menu in the mixer (Space 4), about the control right-clicked.
+pub const MIXER: &[Line] = &[
+    item(A::ResetControl, "back to default", "\u{232b}"),
+    Line::Rule,
+    item(A::EqIn, "eq in or out", "e"),
+    item(A::LowCut, "low cut", "LC"),
+    item(A::CopyEq, "copy eq", "y"),
+    item(A::PasteEq, "paste eq", "p"),
+    Line::Rule,
+    item(A::Mute, "mute", "m"),
+    item(A::Solo, "solo", "s"),
+    item(A::Arm, "arm", "r"),
+    Line::Rule,
+    item(A::Effects, "effects", "spc 3"),
 ];
 
 /// The bar numbers' menu, about the bar right-clicked. The section and
@@ -265,8 +294,8 @@ pub const ROLL: &[Line] = &[
 ];
 
 /// Every menu, for the help card and the tests to read.
-pub const ALL: [&[Line]; 12] =
-    [CLIP, CLIPS, LANE, TRACK, RETURN, MASTER, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL];
+pub const ALL: [&[Line]; 13] =
+    [CLIP, CLIPS, LANE, TRACK, RETURN, MASTER, MIXER, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL];
 
 /// Which menu: what was right-clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -279,6 +308,8 @@ pub enum Scope {
     Return,
     /// The master's header.
     Master,
+    /// A strip in the mixer.
+    Mixer,
     /// The bar numbers over the lanes, and the strip's sections row.
     Ruler,
     /// The rows of the ruler's strip (Space+T) under the sections.
@@ -304,6 +335,7 @@ impl Scope {
             Self::Track => TRACK,
             Self::Return => RETURN,
             Self::Master => MASTER,
+            Self::Mixer => MIXER,
             Self::Ruler => RULER,
             Self::TempoRow => TEMPO_ROW,
             Self::SignatureRow => SIGNATURE_ROW,

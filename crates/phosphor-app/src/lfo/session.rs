@@ -89,7 +89,7 @@ pub fn target_from_key(key: &str) -> Option<Target> {
         "fx" => Target::Effect { slot: parts.next()?.parse().ok()?, param: parts.next()?.parse().ok()? },
         "mix" => {
             let word = parts.next()?;
-            strip_target(Mix::from_key(word)?)
+            strip_target(Mix::from_key(word)?)?
         }
         _ => return None,
     };

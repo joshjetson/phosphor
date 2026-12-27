@@ -163,6 +163,23 @@ pub(crate) enum Target {
     Razor,
     /// A place on the playground's screen, each a key's.
     Playground(Spot),
+    /// A place in the mixer (Space 4), each a key's — see [`MixHit`].
+    Mixer(MixHit),
+}
+
+/// The mixer's places.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MixHit {
+    /// A control on strip `row`: a click picks it as h/l and j/k walk
+    /// there (a switch throws, as Enter does), a drag turns it as the held
+    /// keys do, a double click puts it back to its default as Backspace.
+    Control(usize, phosphor_app::state::mixer_view::MixControl),
+    /// A strip's header: the cursor onto that strip, as h/l walk.
+    Strip(usize),
+    /// A scroll cue: the strips a page on, to the right when true, as H/L.
+    Scroll(bool),
+    /// The room under the strips: the wheel scrolls them along.
+    Room,
 }
 
 /// The playground's places, by the key each one is.
@@ -334,7 +351,9 @@ impl Target {
             | Self::Strip(_)
             | Self::RollRow { .. }
             | Self::LaneRow { .. }
-            | Self::Overview => false,
+            | Self::Overview
+            | Self::Mixer(MixHit::Room) => false,
+            Self::Mixer(_) => true,
             Self::Track(_, TrackElement::Clip(_)) | Self::ClipEdge(..) | Self::PianoKey(..) | Self::Control(_) => true,
             Self::Playground(Spot::Circle(_) | Spot::Add) => true,
             _ => rect.height == 1,
@@ -631,7 +650,9 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::PlayStop => format!("play/stop {d} click plays or stops {d} key spc spc"),
         Target::Razor => format!("razor {d} click cuts clips {d} again stops {d} key t"),
         Target::Playground(spot) => return super::playground::tip(spot, nav),
+        Target::Mixer(place) => return super::mixer::tip(place, nav),
         Target::Action(SpaceAction::Playground) => format!("playground {d} launch loops, mix decks {d} key spc x"),
+        Target::Action(SpaceAction::Mixer) => format!("mixer {d} every strip side by side {d} key spc 4"),
         // The buttons say what they are; the line teaches their key.
         Target::Press(KeyCode::Char(' '), _) => format!("menu {d} every action and the help {d} key spc"),
         Target::Press(KeyCode::Char('u'), _) => format!("undo {d} takes back the last change {d} key u"),
