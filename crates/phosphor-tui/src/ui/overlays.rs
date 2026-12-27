@@ -234,6 +234,9 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
 
     frame.render_widget(Clear, menu_area);
 
+    // A ruler value says whose it is before it is typed: the song's own at
+    // bar 1, a change from a later bar anywhere else.
+    let ruler_title;
     let title = match nav.input_modal.kind {
         InputModalKind::SaveAs => " save project ",
         InputModalKind::Open => " open project ",
@@ -244,11 +247,10 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::SamplePath => " load sample ",
         InputModalKind::ChopPath => " chop a recording ",
         InputModalKind::MidiPath => " import midi ",
-        InputModalKind::RulerValue => match nav.ruler.row {
-            crate::state::ruler::RulerRow::Tempo => " tempo here ",
-            crate::state::ruler::RulerRow::Chords => " chord here ",
-            _ => " signature here ",
-        },
+        InputModalKind::RulerValue => {
+            ruler_title = crate::state::ruler::value_title(&nav.tempo, nav.ruler.row, nav.ruler.cursor);
+            ruler_title.as_str()
+        }
         InputModalKind::LoopTempo => " the loop's own tempo ",
         InputModalKind::SectionName => " name section ",
         InputModalKind::ControlValue => " type a value ",
@@ -283,7 +285,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::RulerValue => match nav.ruler.row {
             crate::state::ruler::RulerRow::Tempo => "bpm: ",
             crate::state::ruler::RulerRow::Chords => "chord: ",
-            _ => "beats/note: ",
+            _ => "time sig: ",
         },
         InputModalKind::LoopTempo => "bpm: ",
         InputModalKind::SectionName => "name: ",

@@ -166,6 +166,7 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
         }
     }
 
+    shade_cursor_column(&mut cells, &view, nav);
     if let Some(px) = playhead_column(&view, snap, w) {
         let cell = &mut cells[px];
         *cell = (if cell.0 == ' ' { '\u{25BC}' } else { cell.0 }, theme::amber());
@@ -261,13 +262,17 @@ fn render_section_row(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Tran
 
 // ── The strip ──
 
-/// The tempo and signature rows, one line each — or, in `area` one line
-/// high, both on one line with their glyphs telling them apart.
-pub(super) fn render_ruler_strip(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+/// The strip's rows, one line each — or, in `area` one line high, all on
+/// one line with their glyphs telling them apart. A row with nothing of
+/// the player's on it says what it is for; the cursor's row names the
+/// cursor's bar, and the cursor's column is lit through every row so
+/// where `a` will land reads at a glance. Each row takes a click.
+pub(super) fn render_ruler_strip(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     if area.height == 0 {
         return;
     }
     let ruler = &nav.ruler;
+    let map = &nav.tempo;
     let rows: Vec<Vec<RulerRow>> = if area.height as usize >= RulerRow::ALL.len() {
         RulerRow::ALL.iter().map(|&r| vec![r]).collect()
     } else {
@@ -285,13 +290,23 @@ pub(super) fn render_ruler_strip(frame: &mut Frame, area: Rect, nav: &NavState, 
         let name = if drawn.len() == 1 { drawn[0] } else { ruler.row };
         let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::dim() };
         let marker = if here { "\u{25B8}" } else { " " };
-        frame.render_widget(Paragraph::new(Span::styled(format!("{marker}{}", name.label()), style)), cols[0]);
+        let head = format!("{marker}{}", name.label());
+        let mut spans = vec![Span::styled(head.clone(), style)];
+        // The cursor's bar beside its row's name, where it fits.
+        let bar = ruler_edits::at_words(map, ruler.cursor);
+        let room = usize::from(cols[0].width).saturating_sub(head.chars().count() + 1);
+        if here && room > bar.chars().count() {
+            spans.push(Span::raw(" ".repeat(room - bar.chars().count())));
+            spans.push(Span::styled(bar, theme::amber_bright()));
+        }
+        frame.render_widget(Paragraph::new(Line::from(spans)), cols[0]);
         frame.render_widget(Paragraph::new(Span::styled("\u{2502}", theme::border_style())), cols[1]);
 
         let w = cols[2].width as usize;
         if w == 0 {
             continue;
         }
+        hits.add(cols[2], Target::Strip(name));
         let view = lane_view(nav, snap);
         let mut cells: Vec<(char, Style)> = vec![(' ', theme::dim()); w];
         let mut labels = Vec::new();
@@ -308,6 +323,12 @@ pub(super) fn render_ruler_strip(frame: &mut Frame, area: Rect, nav: &NavState, 
             put(&mut cells, at, &text, style);
             free = at + text.chars().count() + 1;
         }
+        // A row with nothing of the player's on it says what it is for,
+        // after whatever it shows; on the folded line, the cursor's row.
+        if ruler_edits::row_is_bare(map, &nav.chords, name) && free < w {
+            let help = elide_right(ruler_edits::row_help(name), w - free);
+            put(&mut cells, free, &help, theme::dim());
+        }
         draw_cursor(&mut cells, &view, nav, here);
         frame.render_widget(Paragraph::new(Line::from(spans_of(cells))), cols[2]);
     }
@@ -315,6 +336,20 @@ pub(super) fn render_ruler_strip(frame: &mut Frame, area: Rect, nav: &NavState, 
 
 /// A label to write: the column its point is on, the text, its style.
 type Label = (usize, String, Style);
+
+/// The faint line a held tempo or signature draws on to the next change.
+const HOLD: char = '\u{2508}';
+
+/// `ch` from column `x` to the next point at `next` — or the window's edge
+/// when there is none: a value read across the song, not only where it
+/// starts. The labels are written over it after.
+fn run_to_next(cells: &mut [(char, Style)], view: &LaneWindow, x: usize, next: Option<i64>, ch: char) {
+    let w = cells.len();
+    let to = next.map_or(w, |tick| view.column(tick, w).clamp(0, w as i64) as usize);
+    for cell in cells.iter_mut().take(to).skip(x) {
+        *cell = (ch, theme::dim());
+    }
+}
 
 /// One row's points across the window: a section's name over a band of its
 /// colour, `♩128` for a tempo, `7/8` for a signature, as labels for the
@@ -362,13 +397,16 @@ fn draw_row(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, row:
                 let x = view.column(p.tick, w).max(0) as usize;
                 // A ramp's line and its arrow point the way it goes.
                 let falls = points.get(i + 1).is_some_and(|next| next.centibpm < p.centibpm);
-                if let (true, Some(next)) = (p.ramp, points.get(i + 1)) {
-                    let to = view.column(next.tick, w).clamp(0, w as i64) as usize;
-                    let ch = if falls { '\u{2572}' } else { '\u{2571}' };
-                    for cell in cells.iter_mut().take(to).skip(x) {
-                        *cell = (ch, theme::dim());
-                    }
-                }
+                // A ramp's slope, or a held tempo's level line, to the next
+                // change: the value reads across the song, not only where
+                // it starts.
+                // A ramp with nothing after it to ramp to plays level.
+                let ch = match (p.ramp && points.get(i + 1).is_some(), falls) {
+                    (false, _) => HOLD,
+                    (true, true) => '\u{2572}',
+                    (true, false) => '\u{2571}',
+                };
+                run_to_next(cells, view, x, points.get(i + 1).map(|n| n.tick), ch);
                 let ramp = match (p.ramp, falls) {
                     (false, _) => "",
                     (true, false) => "\u{2197}",
@@ -381,11 +419,13 @@ fn draw_row(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, row:
         }
         RulerRow::Signature => {
             let in_force = map.meter_point_at(first);
-            for p in map.meters().iter().skip(in_force) {
+            let meters = map.meters();
+            for (i, p) in meters.iter().enumerate().skip(in_force) {
                 if p.tick >= view.end_tick() {
                     break;
                 }
                 let x = view.column(p.tick, w).max(0) as usize;
+                run_to_next(cells, view, x, meters.get(i + 1).map(|n| n.tick), HOLD);
                 let style = if p.tick < first { theme::dim() } else { point_style(p.tick) };
                 labels.push((x, p.sig.to_string(), style));
             }
@@ -438,10 +478,15 @@ fn sections_shown<'a>(
 }
 
 /// The cursor: a lit cell on its row, over whatever is there. A point
-/// under it is lit whole, so `d` and Enter show what they will take.
+/// under it is lit whole, so `d` and Enter show what they will take. On
+/// the other rows its column is shaded, so the bar it is on reads through
+/// them all.
 fn draw_cursor(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, on_this_line: bool) {
     let ruler = &nav.ruler;
-    if !on_this_line || !view.shows(ruler.cursor, ruler.cursor + 1) {
+    if !on_this_line {
+        return shade_cursor_column(cells, view, nav);
+    }
+    if !view.shows(ruler.cursor, ruler.cursor + 1) {
         return;
     }
     let x = view.column(ruler.cursor, cells.len()).max(0) as usize;
@@ -453,13 +498,27 @@ fn draw_cursor(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, o
     let width = if on_point {
         // The label, not the ramp's line or the section's band that runs
         // on from it.
-        let label = |c: &&(char, Style)| !matches!(c.0, ' ' | '\u{2571}' | '\u{2572}' | '\u{2581}');
+        let label = |c: &&(char, Style)| !matches!(c.0, ' ' | '\u{2571}' | '\u{2572}' | '\u{2581}' | HOLD);
         cells[x..].iter().take_while(label).count().max(1)
     } else {
         1
     };
     for cell in cells.iter_mut().skip(x).take(width) {
         cell.1 = lit;
+    }
+}
+
+/// The ruler's cursor column shaded, while the strip is up: on its other
+/// rows and on the bar numbers, so the bar `a` will land on is one lit
+/// line from the tempo down to the numbers.
+fn shade_cursor_column(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState) {
+    let cursor = nav.ruler.cursor;
+    if !nav.ruler.open || !view.shows(cursor, cursor + 1) {
+        return;
+    }
+    let x = view.column(cursor, cells.len()).max(0) as usize;
+    if let Some(cell) = cells.get_mut(x) {
+        cell.1 = cell.1.bg(theme::col_highlight_bg());
     }
 }
 

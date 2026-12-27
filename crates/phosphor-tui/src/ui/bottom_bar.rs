@@ -331,13 +331,19 @@ pub(super) fn render_bottom_bar(
              ("enter","brace"),("J/K","move"),("y/p","copy/stamp"),("e","end")]
     } else if nav.ruler.open {
         use phosphor_app::state::ruler::RulerRow;
-        // The way out early, so a narrow terminal still shows it.
-        let mut keys = vec![("hl","move"),("jk","row"),("a","add"),("d","delete"),("esc","close"),("enter","hold")];
+        // What `a` types on this row, and the way out early, so a narrow
+        // terminal still shows both.
+        let what = match nav.ruler.row {
+            RulerRow::Tempo => "tempo",
+            RulerRow::Chords => "chord",
+            _ => "time sig",
+        };
+        let mut keys = vec![("hl","bar"),("jk","row"),("a",what),("d","delete"),("esc","close")];
         match nav.ruler.row {
-            RulerRow::Tempo => keys.extend([("r","ramp"),("g","beats")]),
-            RulerRow::Chords => keys.extend([("r","learn"),("P","progression"),("g","beats")]),
+            RulerRow::Tempo => keys.extend([("r","ramp"),("enter","move"),("g","beats")]),
+            RulerRow::Chords => keys.extend([("f","follow"),("P","progression"),("r","learn"),("enter","move"),("g","beats")]),
             // The sections row has its own keys, above.
-            RulerRow::Signature | RulerRow::Section => {}
+            RulerRow::Signature | RulerRow::Section => keys.push(("enter","move")),
         }
         keys.extend([("y/p","copy/paste"),("+/-","bpm")]);
         keys

@@ -111,6 +111,10 @@ pub(crate) enum Target {
     /// the playhead on a bar — but they span the lanes' columns, so a drag
     /// along the lanes reads its ticks off them.
     Ruler,
+    /// A row of the ruler's strip (Space+T) across the lanes' columns: a
+    /// click puts the cursor on that row at the bar under it, a double
+    /// click is `a` there, a right-click is that row's menu.
+    Strip(phosphor_app::state::ruler::RulerRow),
     /// The loop brace on the bar numbers: an edge, or the span between.
     Brace(BracePart),
     /// One of the first ten sections' names, by its place in the song —
@@ -312,6 +316,7 @@ impl Target {
             | Self::Sheet
             | Self::Pane(_)
             | Self::Ruler
+            | Self::Strip(_)
             | Self::RollRow { .. }
             | Self::LaneRow { .. } => false,
             Self::Track(_, TrackElement::Clip(_)) | Self::ClipEdge(..) | Self::PianoKey(..) | Self::Control(_) => true,
@@ -585,6 +590,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::Brace(BracePart::Start) => format!("loop start {d} drag moves it {d} key h/l"),
         Target::Brace(BracePart::End) => format!("loop end {d} drag moves it {d} key H/L"),
         Target::Brace(BracePart::Body) => format!("loop {d} drag slides it {d} key j/k"),
+        Target::Strip(row) => format!("{} {d} click moves here {d} dbl-click a {d} right-click menu", row.label()),
         Target::Section(i) => {
             // Cut to leave the line its 60 columns, however long the name.
             let name = nav.tempo.sections().get(i).map_or("section", |p| &*p.name);

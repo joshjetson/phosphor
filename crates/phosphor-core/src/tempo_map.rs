@@ -88,13 +88,21 @@ impl Signature {
         ((1..=Self::MAX_NUM).contains(&num) && matches!(den, 2 | 4 | 8 | 16)).then_some(Self { num, den })
     }
 
-    /// Read "7/8". The error is the sentence to show the player.
+    /// What a signature that will not read is told: short enough for the
+    /// smallest terminal's message line with a key after it.
+    pub const SAY: &'static str = "time sig like 3/4 or 6/8, over 2, 4, 8 or 16";
+
+    /// Read "7/8" — or "7 8", "7-8", "7:8", the ways a hand types it when
+    /// the slash is a shift away. The error is the sentence to show the
+    /// player.
     pub fn parse(text: &str) -> Result<Self, &'static str> {
-        const SAY: &str = "a signature looks like 7/8: 1 to 32 beats over 2, 4, 8 or 16";
-        let (num, den) = text.trim().split_once('/').ok_or(SAY)?;
-        let num = num.trim().parse::<u8>().map_err(|_| SAY)?;
-        let den = den.trim().parse::<u8>().map_err(|_| SAY)?;
-        Self::new(num, den).ok_or(SAY)
+        let mut parts = text.split(['/', ' ', '-', ':']).filter(|p| !p.is_empty());
+        let (Some(num), Some(den), None) = (parts.next(), parts.next(), parts.next()) else {
+            return Err(Self::SAY);
+        };
+        let num = num.parse::<u8>().map_err(|_| Self::SAY)?;
+        let den = den.parse::<u8>().map_err(|_| Self::SAY)?;
+        Self::new(num, den).ok_or(Self::SAY)
     }
 
     /// One beat — one `den`th note — in ticks.

@@ -23,6 +23,8 @@ use crate::timeline::{grid_after, grid_before};
 
 mod chords;
 pub use chords::*;
+mod words;
+pub use words::*;
 
 /// A row of the ruler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +47,9 @@ impl RulerRow {
         match self {
             Self::Section => "sections",
             Self::Tempo => "tempo",
-            Self::Signature => "sig",
+            // In words, not the abbreviation: "sig" is a name a musician
+            // has to stop and decode.
+            Self::Signature => "time sig",
             Self::Chords => "chords",
         }
     }

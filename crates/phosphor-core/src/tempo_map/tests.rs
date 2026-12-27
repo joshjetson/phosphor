@@ -223,6 +223,9 @@ fn the_click_follows_the_groups() {
 fn typed_values_are_read_or_refused_in_words() {
     assert_eq!(Signature::parse(" 7/8 "), Ok(Signature { num: 7, den: 8 }));
     assert_eq!(Signature::parse("12 / 8"), Ok(Signature { num: 12, den: 8 }));
+    for typed in ["3 4", "3-4", "3:4", " 3/4"] {
+        assert_eq!(Signature::parse(typed), Ok(Signature { num: 3, den: 4 }), "{typed:?}");
+    }
     for bad in ["7/9", "0/4", "33/4", "abc", "7", "/8", ""] {
         assert!(Signature::parse(bad).is_err(), "{bad:?} was accepted");
     }

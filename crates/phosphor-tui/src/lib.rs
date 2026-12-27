@@ -102,6 +102,8 @@ mod test_main_screen;
 #[cfg(test)]
 mod test_sections;
 #[cfg(test)]
+mod test_ruler_sense;
+#[cfg(test)]
 mod test_faces;
 mod test_organ_face;
 #[cfg(test)]
