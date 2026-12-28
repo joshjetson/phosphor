@@ -17,11 +17,33 @@ const SECONDS: usize = 10;
 /// The share of one core a scene costs at 48 kHz, on average and in its
 /// worst block against the time that block lasts: the least of three runs
 /// each, so a busy machine's other work does not count against it.
-pub(super) fn cost(settings: &[(usize, f32)]) -> (f64, f64) {
-    (0..3).map(|_| run_once(settings)).fold((f64::MAX, f64::MAX), |(a, w), (b, v)| (a.min(b), w.min(v)))
+pub(super) fn cost(settings: &[(usize, f32)], moves: Moves) -> (f64, f64) {
+    (0..3).map(|_| run_once(settings, moves)).fold((f64::MAX, f64::MAX), |(a, w), (b, v)| (a.min(b), w.min(v)))
 }
 
-fn run_once(settings: &[(usize, f32)]) -> (f64, f64) {
+/// What happens to the controls along the way, block by block.
+type Moves = fn(usize, &mut PitchShifter);
+
+/// Nothing moves.
+fn still(_: usize, _: &mut PitchShifter) {}
+
+/// The pitch walks somewhere new every quarter second, gliding.
+fn walking(block: usize, p: &mut PitchShifter) {
+    if block % 94 == 0 {
+        p.set_param_natural(PARAM_GLIDE, 200.0);
+        p.set_param_natural(PARAM_SEMI, ((block / 94 * 7) % 25) as f32 - 12.0);
+    }
+}
+
+/// The mode changes every second, round all three.
+fn changing(block: usize, p: &mut PitchShifter) {
+    if block % 375 == 0 {
+        p.set_param_natural(PARAM_SEMI, 5.0);
+        p.set_param_natural(PARAM_MODE, ((block / 375) % 3) as f32);
+    }
+}
+
+fn run_once(settings: &[(usize, f32)], moves: Moves) -> (f64, f64) {
     let mut p = shifter(FS, settings);
     let n = SECONDS * FS as usize;
     let input = (0..n).map(|i| {
@@ -33,10 +55,11 @@ fn run_once(settings: &[(usize, f32)]) -> (f64, f64) {
     let budget = BLOCK as f64 / FS;
     let mut worst = 0.0f64;
     let start = Instant::now();
-    for chunk in input.chunks(BLOCK) {
+    for (index, chunk) in input.chunks(BLOCK).enumerate() {
         left[..chunk.len()].copy_from_slice(chunk);
         right[..chunk.len()].copy_from_slice(chunk);
         let block = Instant::now();
+        moves(index, &mut p);
         p.process(&mut left[..chunk.len()], &mut right[..chunk.len()]);
         worst = worst.max(block.elapsed().as_secs_f64() / budget);
     }
@@ -46,21 +69,24 @@ fn run_once(settings: &[(usize, f32)]) -> (f64, f64) {
 #[test]
 #[ignore = "timing: run alone in a release build"]
 fn one_shifter_costs_little() {
-    let harmonizer = (PARAM_MODE, 1.0);
-    let scenes: [(&str, Vec<(usize, f32)>); 10] = [
-        ("tape, no shift", vec![]),
-        ("tape +5", vec![(PARAM_SEMI, 5.0)]),
-        ("tape -12", vec![(PARAM_SEMI, -12.0)]),
-        ("tape +12", vec![(PARAM_SEMI, 12.0)]),
-        ("harmonizer +7", vec![harmonizer, (PARAM_SEMI, 7.0)]),
-        ("harmonizer +7, fb 60, delay 50", vec![harmonizer, (PARAM_SEMI, 7.0), (PARAM_FEEDBACK, 60.0), (PARAM_DELAY, 50.0)]),
-        ("harmonizer doubler (detune 8)", vec![harmonizer, (PARAM_DETUNE, 8.0), (PARAM_DELAY, 12.0)]),
-        ("clean +5", vec![(PARAM_MODE, 2.0), (PARAM_SEMI, 5.0)]),
-        ("clean -12", vec![(PARAM_MODE, 2.0), (PARAM_SEMI, -12.0)]),
-        ("clean +3, formants kept", vec![(PARAM_MODE, 2.0), (PARAM_SEMI, 3.0), (PARAM_FORMANT, 1.0)]),
+    let (harmonizer, clean) = ((PARAM_MODE, 1.0), (PARAM_MODE, 2.0));
+    let scenes: [(&str, Vec<(usize, f32)>, Moves); 13] = [
+        ("tape, no shift", vec![], still),
+        ("tape +5", vec![(PARAM_SEMI, 5.0)], still),
+        ("tape -12", vec![(PARAM_SEMI, -12.0)], still),
+        ("tape +12", vec![(PARAM_SEMI, 12.0)], still),
+        ("tape, pitch walking", vec![], walking),
+        ("harmonizer +7", vec![harmonizer, (PARAM_SEMI, 7.0)], still),
+        ("harmonizer +7, fb 60, delay 50", vec![harmonizer, (PARAM_SEMI, 7.0), (PARAM_FEEDBACK, 60.0), (PARAM_DELAY, 50.0)], still),
+        ("harmonizer doubler (detune 8)", vec![harmonizer, (PARAM_DETUNE, 8.0), (PARAM_DELAY, 12.0)], still),
+        ("clean +5", vec![clean, (PARAM_SEMI, 5.0)], still),
+        ("clean -12", vec![clean, (PARAM_SEMI, -12.0)], still),
+        ("clean +3, formants kept", vec![clean, (PARAM_SEMI, 3.0), (PARAM_FORMANT, 1.0)], still),
+        ("clean, pitch walking", vec![clean], walking),
+        ("modes changing every second", vec![], changing),
     ];
-    for (name, settings) in scenes {
-        let (average, worst) = cost(&settings);
-        println!("{name:>28}: {:.2}% of one core, worst block {:.1}% of its time", 100.0 * average, 100.0 * worst);
+    for (name, settings, moves) in scenes {
+        let (average, worst) = cost(&settings, moves);
+        println!("{name:>32}: {:.2}% of one core, worst block {:.1}% of its time", 100.0 * average, 100.0 * worst);
     }
 }
