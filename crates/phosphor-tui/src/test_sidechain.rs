@@ -192,6 +192,33 @@ fn the_face_walks_to_the_source_and_enter_opens_the_list() {
     assert!(app.nav.side_picker.is_some(), "enter on the face's source did not open the list");
 }
 
+/// **A song saved with a pad key opens with it**, and the engine is told
+/// once — one set of pad buffers, not one per pass of the load.
+#[test]
+fn a_pad_key_round_trips_and_is_sent_once() {
+    let dir = std::env::temp_dir().join(format!("phosphor-sidechain-{}-roundtrip", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("pads.phos");
+    let mut saving = app();
+    let here = saving.nav.track_cursor;
+    let drums = drums_id(&saving);
+    saving.set_key(here, Some(drums), Some(KICK));
+    saving.do_save(&path.to_string_lossy());
+
+    let mut reopened = crate::test_mouse::app();
+    let _ = reopened.drain_mixer_commands();
+    reopened.do_load(&path.to_string_lossy());
+    let bass = reopened.nav.tracks.iter().find(|t| t.name == "Bass").unwrap();
+    assert_eq!(bass.key_pad, Some(KICK), "the pad did not come back");
+    let sent = reopened
+        .drain_mixer_commands()
+        .iter()
+        .filter(|c| matches!(c, MixerCommand::SetKeyPad { pad: Some(_), .. }))
+        .count();
+    assert_eq!(sent, 1, "the pad key was sent {sent} times on load");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// **A pad that goes says so**, and its key is kept for the undo that
 /// brings the pad back.
 #[test]

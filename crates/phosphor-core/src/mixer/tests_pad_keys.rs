@@ -134,8 +134,9 @@ fn key_listen_plays_the_pad_alone() {
 }
 
 /// **Nobody pays for taps nobody asked for.** A whole-track key gives its
-/// track no taps at all; a pad key put back to the whole track leaves its
-/// taps asking for nothing, so the instrument renders as it always did.
+/// track no taps at all; a pad key put back to the whole track hands its
+/// track's taps back to be freed, so the instrument renders as it always
+/// did.
 #[test]
 fn taps_cost_nothing_until_a_pad_is_asked_for() {
     let (mut mixer, tx, transport) = rig(Box::new(DrumRack::new()), None, true);
@@ -150,7 +151,8 @@ fn taps_cost_nothing_until_a_pad_is_asked_for() {
     tx.send(MixerCommand::SetKeySource { track_id: 1, source: Some(0) }).unwrap();
     apply_all(&mut mixer);
     let _ = play(&mut mixer, &transport, &[], 1);
-    assert!(mixer.tracks[0].pad_taps.as_ref().is_some_and(|t| t.is_empty()), "a gone pad key still asked for its pad");
+    assert!(mixer.tracks[0].pad_taps.is_none(), "a gone pad key's taps were kept");
+    assert!(mixer.tracks[1].spare_taps.is_none(), "a gone pad key's spare was kept");
 }
 
 /// A pad key whose track is deleted falls back to the keyed track's own

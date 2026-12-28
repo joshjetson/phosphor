@@ -205,8 +205,14 @@ impl Frozen {
 /// and in no group, with no sends and its channel EQ flat — the mixer's
 /// part goes on working live on the frozen sound — and the track its
 /// sidechain names, muted, so the key is the one it hears in the song.
+///
+/// A key track that is itself frozen — its audio good for `map` and
+/// `chords` — is left out: in the song the engine keys off a frozen track
+/// not at all but off the keyed track's own sound, and the stem has to do
+/// the same, or the frozen audio would duck to a kick the song never
+/// keyed it to.
 #[must_use]
-pub fn stem(tracks: &[TrackState], index: usize) -> Vec<TrackState> {
+pub fn stem(tracks: &[TrackState], index: usize, (map, chords): (&TempoMap, &ChordMap)) -> Vec<TrackState> {
     let Some(track) = tracks.get(index) else { return Vec::new() };
     let mut alone = track.clone();
     alone.volume = 1.0;
@@ -218,7 +224,8 @@ pub fn stem(tracks: &[TrackState], index: usize) -> Vec<TrackState> {
     alone.group = None;
     alone.frozen = None;
     let mut stem = vec![alone];
-    if let Some(key) = track.key_source.and_then(|id| tracks.iter().find(|t| t.mixer_id == Some(id))) {
+    let plays_live = |t: &TrackState| t.frozen.as_ref().is_none_or(|f| f.audio_for(map, chords).is_err());
+    if let Some(key) = track.key_source.and_then(|id| tracks.iter().find(|t| t.mixer_id == Some(id))).filter(|t| plays_live(t)) {
         let mut key = key.clone();
         key.muted = true;
         key.soloed = false;
@@ -268,7 +275,7 @@ impl Job {
         let file = free_file(&dir, &track.name);
         let stored = freeze_dir(Path::new(session.file_name().unwrap_or_default())).join(&file);
         Ok(Self {
-            song: Song { tracks: stem(tracks, index), tempo: Arc::clone(map), chords: Arc::clone(chords) },
+            song: Song { tracks: stem(tracks, index, (map, chords)), tempo: Arc::clone(map), chords: Arc::clone(chords) },
             span: Span { start: 0, end, tail: true },
             rate,
             target: dir.join(file),

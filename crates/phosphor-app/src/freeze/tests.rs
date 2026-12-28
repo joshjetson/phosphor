@@ -266,12 +266,36 @@ fn the_stem_is_the_track_alone_with_its_key() {
     tracks.push(kick);
     tracks[0].key_source = Some(7);
     tracks[0].group = Some(3);
-    let stem = stem(&tracks, 0);
+    let map = TempoMap::constant(12_000);
+    let stem = stem(&tracks, 0, (&map, &ChordMap::EMPTY));
     assert_eq!(stem.len(), 2);
     let (alone, key) = (&stem[0], &stem[1]);
     assert_eq!((alone.volume, alone.pan, alone.sends, alone.group), (1.0, 0.0, [0.0; phosphor_core::fx::MAX_RETURNS], None));
     assert_eq!(key.name, "kick");
     assert!(key.muted);
+}
+
+/// **A key track that is frozen is left out of the stem**, as the song
+/// leaves it out: live, a strip keyed off a frozen track keys off its own
+/// sound, so its freeze must too — whether the key named the whole track
+/// or one pad of it.
+#[test]
+fn a_frozen_key_track_is_left_out_of_the_stem() {
+    let map = Arc::new(TempoMap::constant(12_000));
+    let mut tracks = song(1);
+    let mut kick = tracks[0].clone();
+    kick.mixer_id = Some(7);
+    kick.name = "kick".into();
+    let pcm = Arc::new(SamplePcm { data: vec![0.0; 4], channels: 2, sample_rate: RATE as f32 });
+    kick.frozen = Some(Frozen::new(PathBuf::from("kick.wav"), Some(pcm), Arc::clone(&map), None));
+    tracks.push(kick);
+    tracks[0].key_source = Some(7);
+    tracks[0].key_pad = Some(phosphor_plugin::pad_tap::PadRange::note(36));
+    let stem = stem(&tracks, 0, (&map, &ChordMap::EMPTY));
+    assert_eq!(stem.len(), 1, "the frozen key track was rendered live into the stem");
+    // Out of date, it plays live in the song, and so in the stem.
+    let faster = crate::state::ruler::set_tempo(&map, 0, 14_000);
+    assert_eq!(super::stem(&tracks, 0, (&faster, &ChordMap::EMPTY)).len(), 2);
 }
 
 /// A track frozen on its own throws its chance for its seat in the song,
@@ -287,7 +311,7 @@ fn a_stem_keeps_the_tracks_seat_in_the_song() {
         track.take_seat(seat);
     }
     let span = Span { start: 0, end: BAR, tail: false };
-    let prepared = crate::render::prepare(&stem(&tracks, 1), span);
+    let prepared = crate::render::prepare(&stem(&tracks, 1, (&TempoMap::constant(12_000), &ChordMap::EMPTY)), span);
     assert_eq!(prepared[0].seat(0), 1, "the stem's track lost its seat");
     assert!(!std::sync::Arc::ptr_eq(prepared[0].handle.as_ref().unwrap(), tracks[1].handle.as_ref().unwrap()));
     // Headless, with no live engine to ask, the seat is the place in the list.

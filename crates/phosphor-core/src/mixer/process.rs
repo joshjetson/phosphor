@@ -496,6 +496,8 @@ impl Mixer {
         }
         // A key that names one pad of its track: see `pad_keys`.
         pad_keys::resolve(&mut self.tracks, num_frames);
+        let retire = self.retire.as_ref();
+        pad_keys::release_unused(&mut self.tracks, |taps| retire_to(retire, Retired::PadTaps(taps)));
 
         // Where the song is, for whatever syncs to it: a few binary searches
         // of the map, once a block. A song of one tempo is the transport's

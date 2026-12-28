@@ -762,8 +762,12 @@ impl Mixer {
                     // would read is its own pre-insert signal, which is the
                     // internal key by another name.
                     track.key_source = source.filter(|id| *id != track_id);
-                    // The whole track, until a pad is named after it.
+                    // The whole track, until a pad is named after it — and a
+                    // spare the old pad key brought is no longer wanted.
                     track.key_pad = None;
+                    if let Some(spare) = track.spare_taps.take() {
+                        retire_to(self.retire.as_ref(), Retired::PadTaps(spare));
+                    }
                 }
             }
             MixerCommand::SetKeyPad { track_id, pad, taps } => {

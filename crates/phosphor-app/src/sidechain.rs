@@ -12,7 +12,7 @@
 
 use phosphor_core::project::TrackKind;
 use phosphor_dsp::drum_rack::{DrumKit, DrumRole};
-use phosphor_plugin::pad_tap::PadRange;
+use phosphor_plugin::pad_tap::{PadRange, MAX_PAD_TAPS};
 
 use crate::sampler::{MapMode, SamplerState, PAD_BASE_NOTE};
 use crate::state::{elide_right, InstrumentType, NavState, TrackState};
@@ -73,60 +73,81 @@ pub fn pads(track: &TrackState) -> Vec<(PadRange, String)> {
         return sampler_pads(state);
     }
     let Some(kit) = track.drum_kit() else { return Vec::new() };
-    let mut notes = [false; 128];
-    for role in DrumRole::ALL {
-        if let Some(note) = kit.role_note(role) {
-            notes[usize::from(note & 0x7F)] = true;
-        }
-    }
-    for clip in &track.clips {
-        for note in &clip.notes {
-            notes[usize::from(note.note & 0x7F)] = true;
-        }
-    }
-    if let Some(sequencer) = track.sequencer.as_deref() {
-        for slot in 0..phosphor_core::pattern::SLOTS {
-            for lane in &sequencer.pattern_at(slot).lanes {
-                if lane.note < 128 && lane.steps.iter().any(|s| s.on) {
-                    notes[usize::from(lane.note)] = true;
-                }
-            }
-        }
-    }
-    (0u8..128).filter(|&n| notes[usize::from(n)]).map(|n| (PadRange::note(n), drum_pad_name(kit, n))).collect()
+    (0u8..128).filter(|&n| drum_plays(track, kit, n)).map(|n| (PadRange::note(n), drum_pad_name(kit, n))).collect()
+}
+
+/// Whether a drum machine offers `note` as a pad: the kit has a job for
+/// it, or the track's clips or patterns play it. Checked one note at a
+/// time, the kit first, and stopping at the first that plays it — what a
+/// panel drawn every frame asks, without building the whole list.
+fn drum_plays(track: &TrackState, kit: DrumKit, note: u8) -> bool {
+    DrumRole::ALL.iter().any(|&role| kit.role_note(role) == Some(note))
+        || track.clips.iter().any(|clip| clip.notes.iter().any(|n| n.note == note))
+        || track.sequencer.as_deref().is_some_and(|sequencer| {
+            (0..phosphor_core::pattern::SLOTS).any(|slot| {
+                sequencer.pattern_at(slot).lanes.iter().any(|lane| lane.note == note && lane.steps.iter().any(|s| s.on))
+            })
+        })
 }
 
 /// A sampler's pads that hold a sound, or its zones in keys mode.
 fn sampler_pads(state: &SamplerState) -> Vec<(PadRange, String)> {
-    let name_of = |layers: &[crate::sampler::LayerState]| layers.first().map(|l| elide_right(&l.name, PAD_NAME_CHARS));
     match state.mode {
-        MapMode::Pads => state
-            .pads
-            .iter()
-            .enumerate()
-            .filter(|(_, pad)| !pad.layers.is_empty())
-            .map(|(index, pad)| {
+        MapMode::Pads => (0..state.pads.len())
+            .filter_map(|index| {
                 let note = PAD_BASE_NOTE + index as u8;
-                let name = name_of(&pad.layers).unwrap_or_else(|| format!("{} pad", phosphor_midi::note::note_name(note)));
-                (PadRange::note(note), name)
+                let pad = PadRange::note(note);
+                sampler_pad_name(state, pad).map(|name| (pad, name))
             })
             .collect(),
         MapMode::Keys => state
             .zones
             .iter()
-            .filter(|zone| !zone.pad.layers.is_empty())
-            .map(|zone| {
-                let (lo, hi) = (PAD_BASE_NOTE + zone.lo as u8, PAD_BASE_NOTE + zone.hi as u8);
-                let span = format!(
-                    "{}-{}",
-                    phosphor_midi::note::note_name(lo),
-                    phosphor_midi::note::note_name(hi)
-                );
-                let name = name_of(&zone.pad.layers).map_or_else(|| format!("{span} zone"), |n| format!("{n} {span}"));
-                (PadRange::span(lo, hi), name)
+            .filter_map(|zone| {
+                let pad = PadRange::span(PAD_BASE_NOTE + zone.lo as u8, PAD_BASE_NOTE + zone.hi as u8);
+                sampler_pad_name(state, pad).map(|name| (pad, name))
             })
             .collect(),
     }
+}
+
+/// The name of the sampler's pad, or zone, on exactly `pad`'s keys, when
+/// one holds a sound there: its first sample's name, else where it is.
+fn sampler_pad_name(state: &SamplerState, pad: PadRange) -> Option<String> {
+    let name_of = |layers: &[crate::sampler::LayerState]| layers.first().map(|l| elide_right(&l.name, PAD_NAME_CHARS));
+    match state.mode {
+        MapMode::Pads => {
+            let held = state.pads.get(usize::from(pad.lo.checked_sub(PAD_BASE_NOTE)?)).filter(|p| pad.lo == pad.hi && !p.layers.is_empty())?;
+            Some(name_of(&held.layers).unwrap_or_else(|| format!("{} pad", phosphor_midi::note::note_name(pad.lo))))
+        }
+        MapMode::Keys => {
+            let zone = state.zones.iter().find(|z| {
+                !z.pad.layers.is_empty() && PadRange::span(PAD_BASE_NOTE + z.lo as u8, PAD_BASE_NOTE + z.hi as u8) == pad
+            })?;
+            let span = format!("{}-{}", phosphor_midi::note::note_name(pad.lo), phosphor_midi::note::note_name(pad.hi));
+            Some(name_of(&zone.pad.layers).map_or_else(|| format!("{span} zone"), |n| format!("{n} {span}")))
+        }
+    }
+}
+
+/// Whether `track` still has pad `pad`: one pad looked up, nothing built.
+#[must_use]
+pub fn has_pad(track: &TrackState, pad: PadRange) -> bool {
+    if !has_pads(track) {
+        return false;
+    }
+    if let Some(state) = track.engine_sampler() {
+        return match state.mode {
+            MapMode::Pads => {
+                pad.lo == pad.hi
+                    && pad.lo.checked_sub(PAD_BASE_NOTE).and_then(|i| state.pads.get(usize::from(i))).is_some_and(|p| !p.layers.is_empty())
+            }
+            MapMode::Keys => state.zones.iter().any(|z| {
+                !z.pad.layers.is_empty() && PadRange::span(PAD_BASE_NOTE + z.lo as u8, PAD_BASE_NOTE + z.hi as u8) == pad
+            }),
+        };
+    }
+    pad.lo == pad.hi && track.drum_kit().is_some_and(|kit| drum_plays(track, kit, pad.lo))
 }
 
 /// A drum machine's sound on `note`, as a player calls it: the kit's own
@@ -146,8 +167,58 @@ fn drum_pad_name(kit: DrumKit, note: u8) -> String {
 /// such pad any more — emptied, its kit changed, its instrument swapped.
 #[must_use]
 pub fn pad_name(track: &TrackState, pad: PadRange) -> Option<String> {
-    pads(track).into_iter().find(|(range, _)| *range == pad).map(|(_, name)| name)
+    if !has_pad(track, pad) {
+        return None;
+    }
+    match (track.engine_sampler(), track.drum_kit()) {
+        (Some(state), _) => sampler_pad_name(state, pad),
+        (None, Some(kit)) => Some(drum_pad_name(kit, pad.lo)),
+        (None, None) => None,
+    }
 }
+
+/// Why the engine cannot give the strip at `here` its own tap of pad
+/// `pad` on `source`, if it cannot: the instrument already renders
+/// [`MAX_PAD_TAPS`] other pads for the strips above it, or another strip
+/// above it keys a different stretch of keys that overlaps this one.
+/// The engine hands out taps in track order, and so does this.
+fn tap_refused(nav: &NavState, here: usize, source: usize, pad: PadRange) -> Option<&'static str> {
+    // The taps the strips above have taken, as the engine's own set holds
+    // them: a fixed array, since a panel asks this every frame.
+    let mut taken = [PadRange::note(0); MAX_PAD_TAPS];
+    let mut count = 0;
+    for track in nav.tracks.iter().take(here) {
+        // Only a strip the engine serves takes a tap: one keyed off this
+        // source's pad, with a compressor to hear it.
+        let Some(other) = track.key_pad.filter(|_| track.key_source == Some(source) && keys_from_chain(track)) else { continue };
+        let held = &taken[..count];
+        if count < MAX_PAD_TAPS && !held.contains(&other) && !held.iter().any(|t| t.overlaps(other)) {
+            taken[count] = other;
+            count += 1;
+        }
+    }
+    let held = &taken[..count];
+    if held.contains(&pad) {
+        return None;
+    }
+    if held.iter().any(|t| t.overlaps(pad)) {
+        return Some(OVERLAPS);
+    }
+    (count >= MAX_PAD_TAPS).then_some(TOO_MANY)
+}
+
+/// Whether a strip's chain listens to its key at all.
+fn keys_from_chain(track: &TrackState) -> bool {
+    track.fx_chain.iter().any(|fx| fx.fx_type == crate::state::FxType::Compressor)
+}
+
+/// Why a pad cannot be picked when another strip's key already covers
+/// keys inside it.
+pub const OVERLAPS: &str = "overlaps a zone another strip keys off";
+
+/// Why a pad cannot be picked when its instrument renders as many pads
+/// on their own as it can.
+pub const TOO_MANY: &str = "16 pads of this one already key \u{00b7} pick another";
 
 /// Every key the strip at `here` can take, in the order `h`/`l` walks them
 /// and the picker lists them: no key, then every other instrument and
@@ -165,7 +236,7 @@ pub fn choices(nav: &NavState, here: usize) -> Vec<Choice> {
                 source: Some((id, Some(range))),
                 label: name,
                 pad: true,
-                refused: frozen.then_some(FROZEN_PADS),
+                refused: if frozen { Some(FROZEN_PADS) } else { tap_refused(nav, here, id, range) },
             });
         }
     }
@@ -194,7 +265,13 @@ pub fn label(nav: &NavState, here: usize) -> String {
     match track.key_pad {
         None => whole.clone(),
         Some(pad) => match pad_name(source, pad) {
-            Some(name) => format!("{whole} \u{00b7} {name}"),
+            // The engine could not give it a tap: it keys off its own
+            // track, and says so rather than naming a pad it is not hearing.
+            Some(name) => match tap_refused(nav, here, id, pad) {
+                Some(OVERLAPS) => format!("{whole} \u{00b7} {name} \u{00b7} overlaps \u{00b7} own sound"),
+                Some(_) => format!("{whole} \u{00b7} {name} \u{00b7} too many pads \u{00b7} own sound"),
+                None => format!("{whole} \u{00b7} {name}"),
+            },
             // Its tap plays nothing now, so the compressor rests.
             None => format!("{whole} \u{00b7} pad gone \u{00b7} off"),
         },
@@ -211,18 +288,22 @@ pub fn position(nav: &NavState, here: usize, choices: &[Choice]) -> usize {
     choices.iter().position(|c| c.source == Some((id, track.key_pad))).unwrap_or(0)
 }
 
-/// What a pad key that no longer resolves should say, once: the pad it
-/// named has gone from its track. `None` for every key that is fine.
+/// The track whose pad the strip at `here` keys off, when that pad has
+/// gone from it: what the watch every frame asks, one pad looked up and
+/// nothing built. `None` for every key that is fine.
 #[must_use]
-pub fn gone_pad(nav: &NavState, here: usize) -> Option<String> {
+pub fn gone_pad(nav: &NavState, here: usize) -> Option<&TrackState> {
     let track = nav.tracks.get(here)?;
     let pad = track.key_pad?;
     let id = track.key_source?;
     let source = nav.tracks.iter().find(|t| t.mixer_id == Some(id))?;
-    if is_frozen(nav, source) || pad_name(source, pad).is_some() {
-        return None;
-    }
-    Some(format!("sidechain off \u{00b7} its pad on {} is gone \u{00b7} enter picks", source.name))
+    (!is_frozen(nav, source) && !has_pad(source, pad)).then_some(source)
+}
+
+/// What a pad key whose pad has gone from `source` says, once.
+#[must_use]
+pub fn gone_message(source: &TrackState) -> String {
+    format!("sidechain off \u{00b7} its pad on {} is gone \u{00b7} enter picks", source.name)
 }
 
 #[cfg(test)]
@@ -270,6 +351,49 @@ mod tests {
         assert!(choices.iter().all(|c| !matches!(c.source, Some((2, _)))), "a strip was offered itself");
     }
 
+    /// A bass with a compressor, keyed off `pad` of the drums.
+    fn keyed(id: usize, pad: PadRange) -> TrackState {
+        let mut track = synth(id);
+        track.fx_chain = vec![crate::state::FxInstance::new(
+            crate::state::FxType::Compressor,
+            crate::fx::default_params(crate::state::FxType::Compressor),
+        )];
+        track.key_source = Some(0);
+        track.key_pad = Some(pad);
+        track
+    }
+
+    /// **No silent fallbacks.** Past sixteen pads of one kit, or on keys
+    /// another strip's range already covers, the engine cannot give a
+    /// strip its pad: the picker refuses the line and says why, and a key
+    /// that lands there anyway says it hears its own track.
+    #[test]
+    fn a_pad_the_engine_cannot_serve_is_refused_and_said() {
+        let mut kit = drums();
+        kit.clips = vec![crate::state::Clip::of_notes(
+            0,
+            1920,
+            (36u8..80).map(|n| phosphor_core::clip::NoteSnapshot::new(n, 100, 0, 10)).collect(),
+        )];
+        let mut tracks = vec![kit];
+        for (i, note) in (36u8..52).enumerate() {
+            tracks.push(keyed(i + 1, PadRange::note(note)));
+        }
+        tracks.push(synth(17));
+        let mut nav = NavState::new(tracks);
+        let choices = choices(&nav, 17);
+        let line = |note: u8| choices.iter().find(|c| c.source == Some((0, Some(PadRange::note(note))))).unwrap();
+        assert_eq!(line(60).refused, Some(TOO_MANY), "a seventeenth pad was offered");
+        assert_eq!(line(40).refused, None, "a pad already tapped was refused");
+
+        nav.tracks[17] = keyed(17, PadRange::note(60));
+        assert!(label(&nav, 17).ends_with("too many pads \u{b7} own sound"), "{}", label(&nav, 17));
+
+        // A range above that covers this pad's key.
+        nav.tracks[1].key_pad = Some(PadRange::span(58, 62));
+        assert!(label(&nav, 17).contains("overlaps"), "{}", label(&nav, 17));
+    }
+
     /// The label names the track and the pad, and says when the pad has
     /// gone.
     #[test]
@@ -279,7 +403,7 @@ mod tests {
         assert_eq!(label(&nav, 1), "Drums");
         nav.tracks[1].key_pad = Some(PadRange::note(36));
         assert_eq!(label(&nav, 1), "Drums \u{00b7} kick");
-        assert_eq!(gone_pad(&nav, 1), None);
+        assert!(gone_pad(&nav, 1).is_none());
         nav.tracks[1].key_pad = Some(PadRange::note(5));
         assert_eq!(label(&nav, 1), "Drums \u{00b7} pad gone \u{00b7} off");
         assert!(gone_pad(&nav, 1).is_some());

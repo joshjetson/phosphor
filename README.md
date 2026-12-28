@@ -3198,8 +3198,12 @@ longer ducks the bass. An ordinary synth track offers just the whole track.
 - Every change undoes with `u` and comes back with `Ctrl+R`, and the
   source is saved with the song. Songs from before open unchanged.
 - A frozen track's pads can't be picked (it says so): its instrument is
-  resting. Unfreeze it first. A whole-track source that gets frozen makes
-  the compressor hear its own track until you unfreeze.
+  resting. Unfreeze it first. A source that gets frozen makes the
+  compressor hear its own track until you unfreeze, and freezing the
+  compressor's own track then keeps exactly that sound.
+- One kit or sampler can key up to 16 pads at once, across all your
+  compressors. Past that, or on a zone that overlaps one another
+  compressor already uses, the line is dimmed in the list with the reason.
 - If the pad goes — emptied, or its notes deleted — the source reads
   `pad gone · off` and the compressor rests. Pick another source, or
   undo and the pad comes back keyed.
