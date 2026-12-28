@@ -51,6 +51,41 @@ fn clean_keeps_chords_clean() {
     }
 }
 
+/// **Nothing is left at the old pitch, and a sub moves with the rest.** A
+/// 55 Hz saw shifted up a fourth, an octave, or down a fourth leaves its
+/// own fundamental more than 40 dB down (a sine an octave down too, where
+/// the saw's second harmonic would land on it); and a sub-octave sine at
+/// 27.5 Hz, as the house synth's bass patch has, comes out at its shifted
+/// pitch within 1.5 dB of its level. A beat's bass shifted an octave up
+/// once seemed to keep its fundamental only 6 dB down — it was the sub,
+/// moved up onto it, exactly as it should be.
+#[test]
+fn clean_leaves_nothing_at_the_old_pitch_and_moves_a_sub() {
+    use super::meter::power;
+    let frames = super::meter::N + FS as usize;
+    let near = |s: &[f64], hz: f64| {
+        let k = (hz * super::meter::N as f64 / FS).round() as usize;
+        s[k - 3..=k + 3].iter().copied().fold(0.0, f64::max)
+    };
+    let through = |x: &[f32], semi: f32| power(&mono(&mut shifter(FS, &[(PARAM_MODE, CLEAN), (PARAM_SEMI, semi)]), x, 128));
+    let saw: Vec<f32> =
+        (0..frames).map(|i| ((1..=30).map(|h| (TAU * 55.0 * f64::from(h) * i as f64 / FS).sin() / f64::from(h)).sum::<f64>() * 0.25) as f32).collect();
+    let dry = power(&saw);
+    for (semi, x) in [(12.0f32, &saw), (5.0, &saw), (-5.0, &saw), (-12.0, &sine(55.0, 0.25, frames, FS))] {
+        let left = 10.0 * (near(&through(x, semi), 55.0) / near(&dry, 55.0)).log10();
+        println!("{semi:+} st: 55 Hz left at {left:+.1} dB");
+        assert!(left < -40.0, "{semi:+} st: the old fundamental is only {left:+.1} dB down");
+    }
+    let sub = sine(27.5, 0.25, frames, FS);
+    let dry = power(&sub);
+    for semi in [12.0f32, 5.0, -5.0, -12.0] {
+        let moved = 27.5 * (f64::from(semi) / 12.0).exp2();
+        let level = 10.0 * (near(&through(&sub, semi), moved) / near(&dry, 27.5)).log10();
+        println!("{semi:+} st: the sub at {moved:.1} Hz, {level:+.1} dB");
+        assert!(level.abs() < 1.5, "{semi:+} st: the sub came out {level:+.1} dB");
+    }
+}
+
 /// Clicks through clean: reported, as the plan asks, and held to staying
 /// on their place on average and none lost.
 #[test]
