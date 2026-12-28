@@ -31,7 +31,7 @@
 //! the two heads crossed out of phase. So a head that wraps lands where
 //! the waveform already matches the head sounding at full weight — the
 //! 1981 glitch minimiser's idea, through tape's own `search` — up to a
-//! period of 62.5 Hz further back than the window's end, never nearer, so
+//! period of 29.4 Hz further back than the window's end, never nearer, so
 //! nothing is read before it is written and the declared latency holds.
 //! Both heads then read the same waveform in step, the note sits on its
 //! pitch, and the crossfade sums to its level. A strike — a hit, a pluck —
@@ -276,11 +276,19 @@ fn opposite(phase: f64) -> f64 {
 /// where the waveform best matches the head sounding at `sounding`, over
 /// the `compare` inner samples both have just read, somewhere in the
 /// `2 × reach` (and a sample) further back than `nominal`, never nearer.
+/// Of the places that match as well, the nearest to a quarter of the way
+/// into the span — so a note above 59 Hz, half of whose period fits
+/// between there and the near end, lands within half a period of it
+/// rather than half the span on, and the heads wander no further than
+/// they did before the search was widened for the sub — unless that
+/// match's peak lies past the span's near end, when the search is made
+/// again from the middle, where a whole period always fits either side.
 /// Both heads read at the same rate, so a match between the input at the
 /// two places is a match between what they will play.
 fn land(search: &mut Search, ring: &Ring, sounding: f64, nominal: f64, reach: f64, compare: usize) -> f64 {
     let centre = nominal - reach - 1.0;
     let back = compare as f64;
-    let join = search.join(ring, sounding - back, centre - back, compare);
+    let (from, to) = (sounding - back, centre - back);
+    let join = search.join_leaning(ring, from, to, compare, -(reach as i64) / 2).unwrap_or_else(|| search.join(ring, from, to, compare));
     (nominal - (join.start + back)).max(0.0)
 }

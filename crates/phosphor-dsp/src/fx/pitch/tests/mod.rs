@@ -13,6 +13,7 @@ mod cpu;
 mod formants;
 mod harmonizer;
 mod latency;
+mod low;
 mod meter;
 mod priming;
 mod render;

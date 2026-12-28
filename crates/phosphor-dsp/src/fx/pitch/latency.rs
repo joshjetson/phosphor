@@ -27,10 +27,16 @@ use super::params::{mode_of, Mode, CENTS_RANGE, SEMI_RANGE};
 pub(super) const TAPE_HOP_SECONDS: f64 = 0.010;
 pub(super) const TAPE_HEADS: usize = 4;
 /// How far either side of its place a tape splice may move to find the
-/// point where the waveform already matches: a period of 62.5 Hz across.
-/// The harmonizer's joins search the same span, all of it on the later
-/// side of their place (see `harmonizer`).
-pub(super) const TAPE_SEARCH_SECONDS: f64 = 0.008;
+/// point where the waveform already matches: a period of 29.4 Hz across,
+/// so an 808's sub and a five-string bass's low B (31 Hz) find a join a
+/// whole period on. A span shorter than a note's period has no matching
+/// place in it at most joins, and the note comes out beside its pitch:
+/// measured with 8 ms either side (62.5 Hz), a 41.2 Hz low E a fourth up
+/// put nothing on the wanted pitch at all. The reach is latency, 17 ms
+/// either side costing tape 9 ms more than 8 did. The harmonizer's joins
+/// search the same span, all of it on the later side of their place (see
+/// `harmonizer`), which costs it memory rather than latency.
+pub(super) const TAPE_SEARCH_SECONDS: f64 = 0.017;
 /// The span the harmonizer's heads sweep: 30 ms, so a head reads a long
 /// stretch between its jumps back and the delay it adds is half that.
 pub(super) const HARMONIZER_WINDOW_SECONDS: f64 = 0.030;

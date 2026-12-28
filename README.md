@@ -3356,7 +3356,7 @@ on it for whammy moves.
 
 **The delay.** Moving pitch while keeping time means listening a little
 ahead, so each mode adds a delay, shown at the top of the panel: about
-39 ms for tape, 15 ms for the harmonizer and a quarter of a second for
+48 ms for tape, 15 ms for the harmonizer and a quarter of a second for
 clean. Phosphor holds the rest of the mix back to match, bypassed or not,
 so everything stays in time. Change the mode while the song plays and the
 whole mix moves to the new delay together, in a 20 ms crossfade: you hear
@@ -3364,7 +3364,10 @@ a moment again (going to a slower mode) or skip one (going to a faster
 one) — to or from clean, about a fifth of a second. Clean takes a tenth
 of a second to get ready before it comes in, spreading its start-up work
 so no moment of audio is asked to do it all at once. If you play live
-through it, use tape or the harmonizer; clean is too late to play along to.
+through it, use the harmonizer: tape's 48 ms is late for tight playing,
+and clean is far too late to play along to. Picking either on a track
+you are playing says so. (Tape listens that far ahead so it can find a
+place to join even an 808's sub, down to 30 Hz, and keep it in tune.)
 On a group, the tracks' sends reach the reverb and delay buses early by the
 shifter's delay, because they leave before the group's effects.
 

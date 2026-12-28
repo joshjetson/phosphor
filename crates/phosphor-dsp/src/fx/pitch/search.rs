@@ -90,9 +90,28 @@ impl Search {
     /// would continue from `continuation`, compared over `window` inner
     /// samples of input.
     pub(super) fn join(&mut self, ring: &Ring, continuation: f64, nominal: f64, window: usize) -> Join {
+        self.find(ring, continuation, nominal, window, 0).0
+    }
+
+    /// [`Search::join`] with the coarse pass trying lags nearest `prefer`
+    /// first rather than nearest the nominal start, so among periods that
+    /// match as well the one nearest `prefer` is taken: the harmonizer's
+    /// heads, which may only land later than their place, lean back
+    /// towards it rather than wander half the reach late. `None` when the best match climbed onto an end of
+    /// the reach: its peak lies past it, and a join there is not a whole
+    /// number of periods on — a pitch error — so the caller searches again
+    /// from the middle, where a period always fits either side.
+    pub(super) fn join_leaning(&mut self, ring: &Ring, continuation: f64, nominal: f64, window: usize, prefer: i64) -> Option<Join> {
+        let (join, edge) = self.find(ring, continuation, nominal, window, prefer);
+        (!edge).then_some(join)
+    }
+
+    /// The search itself, and whether its best match is on an end of the
+    /// reach.
+    fn find(&mut self, ring: &Ring, continuation: f64, nominal: f64, window: usize, prefer: i64) -> (Join, bool) {
         let reach = self.reach as i64;
         if reach == 0 {
-            return Join { start: nominal, correlation: 1.0 };
+            return (Join { start: nominal, correlation: 1.0 }, false);
         }
         // Lags are counted from the continuation, so every candidate shares
         // its fraction: candidate `j` starts `centre + j` before it.
@@ -105,7 +124,7 @@ impl Search {
         if len > self.fine.len() {
             // Past what the scratch was sized for, which the reach of the
             // readers rules out: join blind rather than read out of bounds.
-            return Join { start: nominal, correlation: 0.0 };
+            return (Join { start: nominal, correlation: 0.0 }, false);
         }
         let window = window as usize;
 
@@ -124,7 +143,7 @@ impl Search {
             self.smooth[i] = running;
         }
         if self.struck(len) {
-            return self.join_at(ring, continuation, nominal, window);
+            return (self.join_at(ring, continuation, nominal, window), false);
         }
 
         // The old grain's window, weighted by the taper once: every
@@ -141,7 +160,7 @@ impl Search {
         // Coarse: every COARSE-th lag, nearest first, on every COARSE-th
         // sample of the smoothed copy.
         let mut best = (0i64, f64::MIN);
-        for j in nearest_first(reach / COARSE as i64).map(|k| k * COARSE as i64) {
+        for j in nearest_first(reach / COARSE as i64, prefer / COARSE as i64).map(|k| k * COARSE as i64) {
             let c = coarse.score(at(j));
             if c > best.1 + MARGIN {
                 best = (j, c);
@@ -175,7 +194,7 @@ impl Search {
         } else {
             0.0
         };
-        Join { start: continuation - (centre + j) as f64 - between, correlation: peak.clamp(0.0, 1.0) }
+        (Join { start: continuation - (centre + j) as f64 - between, correlation: peak.clamp(0.0, 1.0) }, j.abs() == reach)
     }
 
     /// The raised cosine over a window of `n`, into the weight scratch: by
@@ -262,9 +281,11 @@ impl<'a> Pass<'a> {
     }
 }
 
-/// `0, −1, 1, −2, 2, …` out to `±reach`: the lags, nearest first.
-fn nearest_first(reach: i64) -> impl Iterator<Item = i64> {
-    (0..=2 * reach).map(|i| if i % 2 == 0 { i / 2 } else { -(i + 1) / 2 })
+/// `p, p − 1, p + 1, p − 2, p + 2, …` within `±reach`: the lags, nearest
+/// `prefer` first, every one of them once.
+fn nearest_first(reach: i64, prefer: i64) -> impl Iterator<Item = i64> {
+    let prefer = prefer.clamp(-reach, reach);
+    (0..=4 * reach).map(move |i| prefer + if i % 2 == 0 { i / 2 } else { -(i + 1) / 2 }).filter(move |k| k.abs() <= reach)
 }
 
 #[cfg(test)]

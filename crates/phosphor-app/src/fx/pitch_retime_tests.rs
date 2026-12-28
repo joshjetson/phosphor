@@ -261,13 +261,20 @@ fn the_mix_stays_in_step_in_any_blocks_with_an_lfo_or_a_panic() {
 /// **No gap, no click on the other tracks**: a tone on a track held back
 /// for a shifter, the shifter's own track silent. Through every change of
 /// mode the tone never steps further from one sample to the next than it
-/// does steadily (give or take a tenth), and never drops below 40% of its
-/// level — a tone crossed against itself a moment earlier dips where the
-/// two are out of step, as any crossfade of one sound with itself does,
-/// and comes straight back.
+/// does steadily (give or take a tenth), and never drops further than a
+/// crossfade of the tone with itself the two delays apart must — a tone
+/// crossed against itself a moment earlier dips where the two are out of
+/// step, to `|cos(π·f·Δ)|` of its level halfway across, as any crossfade
+/// of one sound with itself does, and comes straight back. (This held a
+/// fixed 40% once; tape's longer reach for an 808's sub moved its delay
+/// and put 440 Hz across the tape-to-harmonizer change nearer opposite
+/// phase: 38% measured, over the 29% the crossfade's own law allows.)
 #[test]
 fn the_tracks_held_back_move_without_a_gap_or_a_click() {
+    let fs = f64::from(RATE);
     for (from, to) in [(Mode::Tape, Mode::Clean), (Mode::Clean, Mode::Tape), (Mode::Tape, Mode::Harmonizer), (Mode::Harmonizer, Mode::Clean)] {
+        let apart = mode_latency(from, fs).abs_diff(mode_latency(to, fs)) as f64;
+        let floor = (std::f64::consts::PI * 440.0 * apart / fs).cos().abs().min(0.4);
         let y = render(Source::Noise(0.0), Source::Tone, from, to);
         let step = |a: usize, b: usize| y[a..b].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
         // Into clean the crossing comes once clean has primed.
@@ -277,6 +284,6 @@ fn the_tracks_held_back_move_without_a_gap_or_a_click() {
         let (_, quietest) = windows(&y, SWITCH, over);
         println!("{from:?} to {to:?}: largest step {crossing:.4} against {steady:.4}, quietest {:.0}%", 100.0 * quietest / level);
         assert!(crossing <= 1.1 * steady, "{from:?} to {to:?}: a step of {crossing:.4} against the tone's {steady:.4}");
-        assert!(quietest >= 0.4 * level, "{from:?} to {to:?}: the tone fell to {quietest:.4} of {level:.4}");
+        assert!(quietest >= floor * level, "{from:?} to {to:?}: the tone fell to {quietest:.4} of {level:.4}, under {:.0}%", 100.0 * floor);
     }
 }

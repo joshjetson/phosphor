@@ -138,6 +138,31 @@ mod tests {
         }
     }
 
+    /// **On a track being played, a slow mode says how late it is** and
+    /// points to the harmonizer, the one quick enough to play through;
+    /// the harmonizer itself just says its delay.
+    #[test]
+    fn a_slow_mode_on_a_played_track_says_how_late() {
+        use std::sync::atomic::Ordering;
+        let mut rig = Rig::with_tone();
+        let track = rig.app.nav.track_cursor;
+        let handle = rig.app.nav.tracks[track].handle.clone().expect("a live track");
+        handle.config.armed.store(true, Ordering::Relaxed);
+        handle.config.midi_active.store(true, Ordering::Relaxed);
+        let slot = rig.add_fx(track, FxType::PitchShifter);
+        open_panel(&mut rig, slot);
+        rig.app.nav.clip_view.fx.band = PARAM_MODE;
+        let said = |rig: &Rig| rig.app.live_status().unwrap_or_default().to_string();
+        press(&mut rig.app, KeyCode::Char('l'));
+        assert!(said(&rig).starts_with("mode harmonizer"), "the harmonizer warned: {}", said(&rig));
+        press(&mut rig.app, KeyCode::Char('l'));
+        assert!(said(&rig).starts_with("clean lags") && said(&rig).ends_with("harmonizer is 15 ms"), "clean said {}", said(&rig));
+        press(&mut rig.app, KeyCode::Char('h'));
+        press(&mut rig.app, KeyCode::Char('h'));
+        assert!(said(&rig).starts_with("tape lags") && said(&rig).contains("ms live"), "tape said {}", said(&rig));
+        assert!(screen(&rig.app, 60, 16).contains(&said(&rig)), "the warning does not fit 60 columns");
+    }
+
     /// **A session brings it back, every control of it**, and two loads of
     /// the file render the same samples.
     #[test]
