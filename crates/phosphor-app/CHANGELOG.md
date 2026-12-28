@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.162 — Sidechain you can see, keyed off one drum
+
+The compressor's sidechain has its own section: pick what ducks this sound from a list, listen to that key on its own, and filter it so kicks key cleanly. A drum kit and a sampler offer each of their pads as a key, so a bass can duck only for the kick and not the snare; an ordinary synth track offers itself as a whole. The meter shows the pumping as it happens.
+
 ## 0.3.161 — No more ghost notes, easier note edges
 
 Recorded notes no longer come back doubled with ghost copies that hang on. A keyboard plugged in by USB and also cabled into an audio interface's MIDI in was heard twice; Phosphor now spots two inputs copying each other, says so once, and keeps one of each note. Controllers you've mapped and the Deck are never filtered. A key still held when you stop ends where you stopped.
