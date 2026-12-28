@@ -45,7 +45,6 @@ pub(crate) fn hann(n: usize, len: usize) -> f64 {
 
 /// A Kaiser window of shape `beta`: the one whose stopband a single number
 /// sets, which is why the limiter's long detector uses it.
-#[must_use]
 pub(crate) fn kaiser(beta: f64) -> impl Fn(usize, usize) -> f64 {
     move |n, len| {
         let centre = (len - 1) as f64 / 2.0;
@@ -132,14 +131,14 @@ pub(crate) fn dot(h: &[f32], window: &[f32]) -> f32 {
     let n = h.len().min(window.len());
     let (h, window) = (&h[..n], &window[..n]);
     let mut acc = [0.0f32; LANES];
-    let mut chunks_h = h.chunks_exact(LANES);
-    let mut chunks_w = window.chunks_exact(LANES);
-    for (a, b) in chunks_h.by_ref().zip(chunks_w.by_ref()) {
+    let (chunks_h, rest_h) = h.as_chunks::<LANES>();
+    let (chunks_w, rest_w) = window.as_chunks::<LANES>();
+    for (a, b) in chunks_h.iter().zip(chunks_w) {
         for k in 0..LANES {
             acc[k] += a[k] * b[k];
         }
     }
-    let tail: f32 = chunks_h.remainder().iter().zip(chunks_w.remainder()).map(|(a, b)| a * b).sum();
+    let tail: f32 = rest_h.iter().zip(rest_w).map(|(a, b)| a * b).sum();
     let mut width = LANES;
     while width > 1 {
         width /= 2;

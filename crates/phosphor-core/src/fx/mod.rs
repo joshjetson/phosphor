@@ -304,9 +304,9 @@ pub trait Effect: Send {
     }
 
     /// Samples of delay this effect adds. Zero for every effect built in
-    /// but the pitch shifter, which their tests hold them to; a hosted
-    /// plugin reports its own. The front end compensates from the plugin's
-    /// own report, and from the pitch shifter's settings (see
+    /// but the pitch shifter and the limiter, which their tests hold them
+    /// to; a hosted plugin reports its own. The front end compensates from
+    /// the plugin's own report, and from a built-in's settings (see
     /// `phosphor_app::plugins::latency`).
     fn latency(&self) -> usize {
         0

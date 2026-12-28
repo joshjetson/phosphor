@@ -13,14 +13,14 @@ fn under_the_line_it_is_a_delayed_wire() {
     let x: Vec<f32> = drums.iter().map(|v| v / top * lin(-7.0) as f32).collect();
     let y: Vec<f32> = x.iter().rev().copied().collect();
     for gate in [true, false] {
-        for style in 0..STYLES.len() {
+        for (style, named) in STYLES.iter().enumerate() {
             let mut lim = limiter(FS, style, -1.0);
             if !gate {
                 lim.hold_gate_off();
             }
             let (l, r) = run(&mut lim, &x, &y, 512);
-            assert_eq!(l, x, "{} (gate {gate}) changed the left", STYLES[style].name);
-            assert_eq!(r, y, "{} (gate {gate}) changed the right", STYLES[style].name);
+            assert_eq!(l, x, "{} (gate {gate}) changed the left", named.name);
+            assert_eq!(r, y, "{} (gate {gate}) changed the right", named.name);
         }
     }
 }
@@ -35,11 +35,11 @@ fn the_gate_changes_nothing() {
     // Loud for a second, quiet for one, loud again: the gate opens and
     // closes many times.
     let x: Vec<f32> = drums.iter().enumerate().map(|(i, v)| v / top * if (i / 48_000) % 2 == 0 { 3.0 } else { 0.2 }).collect();
-    for style in 0..STYLES.len() {
+    for (style, named) in STYLES.iter().enumerate() {
         let mut gated = limiter(FS, style, -1.0);
         let mut open = limiter(FS, style, -1.0);
         open.hold_gate_off();
-        assert_eq!(mono_run(&mut gated, &x), mono_run(&mut open, &x), "{}", STYLES[style].name);
+        assert_eq!(mono_run(&mut gated, &x), mono_run(&mut open, &x), "{}", named.name);
     }
 }
 

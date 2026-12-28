@@ -30,7 +30,10 @@ pub const PLUGINS_REFUSED: &str = "plugins go on a track \u{b7} loops take the s
 /// What an effect that delays its sound, offered to a circle, is told: a
 /// circle plays to the beat with nothing to hold the rest back by, so the
 /// loop would land late. On a track the mix keeps it in time.
-pub const LATENT_REFUSED: &str = "pitch shifter goes on a track \u{b7} loops can't keep its delay";
+#[must_use]
+pub fn latent_refused(fx_type: FxType) -> String {
+    format!("{} goes on a track \u{b7} loops can't keep its delay", fx_type.label())
+}
 
 /// A chain for one player, from a circle's slots, made and started here at
 /// the rate and the block the engine runs at; and the meters of its
@@ -113,7 +116,7 @@ impl PlaygroundState {
             return Err(PLUGINS_REFUSED.into());
         }
         if crate::fx::delays(instance.fx_type) {
-            return Err(LATENT_REFUSED.into());
+            return Err(latent_refused(instance.fx_type));
         }
         if slot.fx.len() >= MAX_FX_SLOTS {
             return Err(format!("{}: chain full \u{b7} remove one first", slot.name));
@@ -130,7 +133,7 @@ impl PlaygroundState {
             return Err(PLUGINS_REFUSED.into());
         }
         if crate::fx::delays(fx_type) {
-            return Err(LATENT_REFUSED.into());
+            return Err(latent_refused(fx_type));
         }
         if !crate::fx::is_built(fx_type) {
             return Err(format!("{} is not built yet", fx_type.label()));

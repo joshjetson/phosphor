@@ -93,9 +93,9 @@ fn the_bass_is_not_ridden() {
 #[test]
 fn the_gain_does_not_alias() {
     let mut report = Vec::new();
-    for style in 0..STYLES.len() {
+    for (style, named) in STYLES.iter().enumerate() {
         let (_, other) = distortion(&limited(style, 5_000.0, 12.0), 5_000.0, FS);
-        report.push(format!("{}: {other:.1} dBc", STYLES[style].name));
+        report.push(format!("{}: {other:.1} dBc", named.name));
         assert!(other < -110.0, "{}", report.join("\n"));
     }
     let x = sine(5_000.0, lin(11.0), 1.0, 0.0, FS);

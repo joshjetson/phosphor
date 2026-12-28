@@ -8,7 +8,7 @@
 /// Not 1.0: the samples we write are points on a waveform the converter
 /// reconstructs between, and that reconstruction can overshoot the samples
 /// themselves. A dB of margin is the usual allowance for it.
-pub(super) const LIMITER_CEILING: f32 = 0.891;
+pub const LIMITER_CEILING: f32 = 0.891;
 
 /// Release time constant, 50 ms.
 ///

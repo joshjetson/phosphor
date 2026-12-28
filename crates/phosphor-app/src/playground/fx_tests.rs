@@ -83,17 +83,22 @@ fn a_loop_takes_the_built_in_effects_and_six_at_most() {
     assert!(pg.add_fx(circle, FxType::Tape, &mut out).unwrap_err().contains("full"));
 }
 
-/// The pitch shifter delays its sound, and a circle has nothing to hold the
-/// rest back by, so it is refused there with where to put it instead.
+/// The pitch shifter and the limiter delay their sound, and a circle has
+/// nothing to hold the rest back by, so each is refused there with where to
+/// put it instead.
 #[test]
-fn a_loop_refuses_the_pitch_shifter() {
-    let mut pg = PlaygroundState::default();
-    let circle = read_slot(&mut pg);
-    let mut out = Commands::new();
-    assert_eq!(pg.add_fx(circle, FxType::PitchShifter, &mut out), Err(super::LATENT_REFUSED.to_string()));
-    let instance = crate::state::FxInstance::new(FxType::PitchShifter, crate::fx::default_params(FxType::PitchShifter));
-    assert_eq!(pg.add_fx_instance(circle, instance, &mut out), Err(super::LATENT_REFUSED.to_string()), "a paste is refused too");
-    assert!(pg.slots[circle].fx.is_empty() && out.is_empty());
+fn a_loop_refuses_the_effects_that_delay() {
+    for fx_type in [FxType::PitchShifter, FxType::Limiter] {
+        let mut pg = PlaygroundState::default();
+        let circle = read_slot(&mut pg);
+        let mut out = Commands::new();
+        let refused = Err(super::latent_refused(fx_type));
+        assert_eq!(pg.add_fx(circle, fx_type, &mut out), refused);
+        let instance = crate::state::FxInstance::new(fx_type, crate::fx::default_params(fx_type));
+        assert_eq!(pg.add_fx_instance(circle, instance, &mut out), refused, "a paste is refused too");
+        assert!(pg.slots[circle].fx.is_empty() && out.is_empty());
+    }
+    assert_eq!(super::latent_refused(FxType::Limiter), "limiter goes on a track \u{b7} loops can't keep its delay");
 }
 
 /// `B`: the whole chain out, then back in.

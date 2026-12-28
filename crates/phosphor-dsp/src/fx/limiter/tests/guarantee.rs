@@ -16,7 +16,7 @@ fn the_house_meter_never_reads_over() {
         for (seed, cut) in [(107, 8_000.0), (101, 14_000.0)] {
             signals.push((format!("noise to {cut} Hz"), bright_noise_seeded((0.25 * fs) as usize, cut, 4.0, fs, seed)));
         }
-        for style in 0..STYLES.len() {
+        for (style, named) in STYLES.iter().enumerate() {
             for ceiling in [-1.0f32, -6.0, -0.1] {
                 let line = f64::from(line(ceiling));
                 for (name, x) in &signals {
@@ -25,7 +25,7 @@ fn the_house_meter_never_reads_over() {
                     let over = db(house(&out, &out)) - db(line);
                     let sample = out.iter().fold(0.0f64, |m, v| m.max(f64::from(v.abs())));
                     worst = worst.max(over);
-                    assert!(over <= 0.0, "{name}, {} at {ceiling} dB, {fs} Hz: house meter {over:+.5} dB over", STYLES[style].name);
+                    assert!(over <= 0.0, "{name}, {} at {ceiling} dB, {fs} Hz: house meter {over:+.5} dB over", named.name);
                     assert!(sample < line, "{name}: a sample {sample:.6} over the line {line:.6}");
                 }
             }
@@ -46,7 +46,7 @@ fn an_ideal_reconstruction_stays_within_hundredths() {
     let signals = torture(FS);
     let mut report = Vec::new();
     let mut failed = Vec::new();
-    for style in 0..STYLES.len() {
+    for (style, named) in STYLES.iter().enumerate() {
         for (name, x) in &signals {
             let mut lim = limiter(FS, style, -1.0);
             let out = mono_run(&mut lim, x);
@@ -59,7 +59,7 @@ fn an_ideal_reconstruction_stays_within_hundredths() {
             } else {
                 0.05
             };
-            report.push(format!("{:6} {name:18} {over:+.4} (bound {bound})", STYLES[style].name));
+            report.push(format!("{:6} {name:18} {over:+.4} (bound {bound})", named.name));
             if over > bound {
                 failed.push(report.last().cloned().unwrap_or_default());
             }

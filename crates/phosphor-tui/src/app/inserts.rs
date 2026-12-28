@@ -50,7 +50,7 @@ impl App {
                 // An effect that delays what passes through it says so: the
                 // whole mix is held back that much to keep it in time. Read
                 // as the compensation reads it — a plugin from its live
-                // half, a pitch shifter from its settings.
+                // half, a built-in from its settings.
                 use phosphor_app::plugins::latency;
                 let instance = self.nav.tracks.iter().find(|t| t.fx_target() == Some(target)).and_then(|t| t.fx_chain.get(slot));
                 let rate = self.nav.sample_rate;

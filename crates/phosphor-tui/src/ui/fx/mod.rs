@@ -27,6 +27,7 @@ use crate::ui::device::face::{self, Face, FaceKnob};
 mod comp;
 mod delay;
 mod eq;
+mod limiter;
 mod pitch;
 mod rack;
 mod reverb;
@@ -251,6 +252,7 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
         FxType::VintageSampler => vintage::picture(buf, area, params, ink),
         FxType::TimeProcessor => time::picture(buf, area, fx, ink),
         FxType::PitchShifter => pitch::picture(buf, area, fx, ink),
+        FxType::Limiter => limiter::picture(buf, area, fx, ink),
         FxType::Plugin(_) => {}
     }
 }
@@ -271,6 +273,7 @@ pub(crate) fn row_reading(nav: &NavState, fx: &FxInstance, row: usize, value: f3
         FxType::VintageSampler => vintage::value(&params, row),
         FxType::TimeProcessor => time::value(&params, row),
         FxType::PitchShifter => pitch::value(&params, row),
+        FxType::Limiter => limiter::value(&params, row),
         FxType::Eq | FxType::Plugin(_) => return None,
     })
 }
@@ -291,6 +294,7 @@ pub(crate) fn open_row_name(nav: &NavState, row: usize) -> Option<String> {
         FxType::VintageSampler => phosphor_dsp::fx::vintage_sampler::natural_param(row)?.name,
         FxType::TimeProcessor => phosphor_dsp::fx::time_processor::natural_param(row)?.name,
         FxType::PitchShifter => phosphor_dsp::fx::pitch::natural_param(row)?.name,
+        FxType::Limiter => phosphor_dsp::fx::limiter::natural_param(row)?.name,
         FxType::Compressor => comp_row_name(row),
         FxType::Plugin(id) => return Some(phosphor_app::plugins::layout(id)?.params.get(row)?.name.clone()),
         FxType::Eq => return None,
@@ -346,6 +350,7 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
         FxType::VintageSampler => vintage::render(frame, area, nav, slot, index, hits),
         FxType::TimeProcessor => time::render(frame, area, nav, slot, index, ink, hits),
         FxType::PitchShifter => pitch::render(frame, area, nav, slot, index, ink, hits),
+        FxType::Limiter => limiter::render(frame, area, nav, slot, index, hits),
         // A plugin is a track's: one a hand-edited song put on a loop
         // passes the loop through.
         FxType::Plugin(_) if nav.loop_fx().is_some() => frame.render_widget(

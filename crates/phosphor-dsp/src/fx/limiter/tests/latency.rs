@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn the_declared_delay_is_the_measured_one() {
     for (fs, expected) in [(44_100.0, 287), (48_000.0, 303), (96_000.0, 495)] {
-        for style in 0..STYLES.len() {
+        for (style, named) in STYLES.iter().enumerate() {
             for amp in [0.1f32, 8.0] {
                 let mut lim = limiter(fs, style, -1.0);
                 assert_eq!(lim.latency(), expected, "{fs} Hz");
@@ -18,7 +18,7 @@ fn the_declared_delay_is_the_measured_one() {
                 let (mut l, mut r) = (x.clone(), x.clone());
                 lim.process(&mut l, &mut r);
                 let at = l.iter().enumerate().max_by(|a, b| a.1.abs().total_cmp(&b.1.abs())).map(|(i, _)| i).unwrap_or(0);
-                assert_eq!(at, 1_000 + expected, "{} at {fs} Hz, amplitude {amp}", STYLES[style].name);
+                assert_eq!(at, 1_000 + expected, "{} at {fs} Hz, amplitude {amp}", named.name);
                 let ms = expected as f64 * 1000.0 / fs;
                 assert!((5.0..7.0).contains(&ms), "{ms} ms");
             }

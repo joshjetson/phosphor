@@ -51,9 +51,9 @@ fn what_it_costs() {
     let top = drums.iter().fold(0.0f32, |m, v| m.max(v.abs()));
     let loud: Vec<f32> = drums.iter().map(|v| v / top * lin(9.0) as f32).collect();
     let quiet: Vec<f32> = drums.iter().map(|v| v / top * lin(-11.0) as f32).collect();
-    for style in 0..STYLES.len() {
+    for (style, named) in STYLES.iter().enumerate() {
         let (average, worst) = cost(style, &loud, false);
-        println!("{:6} limiting: {:.3}% average, {:.2}% worst block", STYLES[style].name, 100.0 * average, 100.0 * worst);
+        println!("{:6} limiting: {:.3}% average, {:.2}% worst block", named.name, 100.0 * average, 100.0 * worst);
     }
     let (average, worst) = cost(0, &quiet, false);
     println!("idle (gated): {:.3}% average, {:.2}% worst block", 100.0 * average, 100.0 * worst);

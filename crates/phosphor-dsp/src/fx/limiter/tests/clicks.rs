@@ -13,7 +13,7 @@ fn bend(x: &[f32], range: std::ops::Range<usize>) -> f64 {
 /// gain comes back bends no more sharply than 6 dB over the tone alone.
 #[test]
 fn letting_go_does_not_click() {
-    for style in 0..STYLES.len() {
+    for (style, named) in STYLES.iter().enumerate() {
         let mut x = sine(60.0, lin(11.0), 0.2, 0.0, FS);
         x.extend(sine(1_000.0, lin(-31.0), 1.5, 0.0, FS));
         let mut lim = limiter(FS, style, -1.0);
@@ -22,7 +22,7 @@ fn letting_go_does_not_click() {
         let releasing = bend(&out, burst_end + 50..burst_end + (0.5 * FS) as usize);
         let steady = bend(&out, out.len() - (0.2 * FS) as usize..out.len());
         let ratio = db(releasing / steady);
-        assert!(ratio <= 6.0, "{} clicked letting go: {ratio:+.2} dB over the steady tone", STYLES[style].name);
+        assert!(ratio <= 6.0, "{} clicked letting go: {ratio:+.2} dB over the steady tone", named.name);
     }
 }
 
@@ -92,7 +92,7 @@ fn bypass_never_combs() {
 /// tone coming, it is already down when it arrives.
 #[test]
 fn a_sudden_start_does_not_click() {
-    for style in 0..STYLES.len() {
+    for (style, named) in STYLES.iter().enumerate() {
         let mut x = vec![0.0f32; (0.1 * FS) as usize];
         x.extend(sine(1_000.0, lin(11.0), 0.5, 0.5, FS));
         let mut lim = limiter(FS, style, -1.0);
@@ -101,6 +101,6 @@ fn a_sudden_start_does_not_click() {
         let onset = bend(&out, start - 400..start + 400) / bend(&x, start - 400..start + 400);
         let steady = bend(&out, out.len() - 4_800..out.len()) / bend(&x, x.len() - 4_800..x.len());
         let ratio = db(onset / steady);
-        assert!(ratio <= 6.0, "{} clicked at the start: {ratio:+.2} dB", STYLES[style].name);
+        assert!(ratio <= 6.0, "{} clicked at the start: {ratio:+.2} dB", named.name);
     }
 }
