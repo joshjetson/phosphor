@@ -233,9 +233,13 @@ impl Limiter {
         let input = [finite(left), finite(right)];
         let dry = self.dry.next(input);
         let drive = self.gain.advance(self.glide_a) as f32;
-        let driven = [input[0] * drive, input[1] * drive];
+        // Driven, a sample near the top of f32 can overflow to infinity,
+        // and the clip stage's filters would make that a NaN: both are
+        // silenced again on the way in.
+        let driven = [finite(input[0] * drive), finite(input[1] * drive)];
         let ceiling = self.ceiling.advance(self.glide_a) as f32;
-        let x = self.clip.next(driven, ceiling);
+        let clipped = self.clip.next(driven, ceiling);
+        let x = [finite(clipped[0]), finite(clipped[1])];
         // The detector is told the line a peak is aimed at, which is what
         // its gate and its finer look are measured against.
         let reach = self.detector.push(x[0], x[1], ceiling * reduction::AIM);
@@ -245,8 +249,9 @@ impl Limiter {
         // The belt: the gain cannot leave a sample over its line, and this
         // clamp is here because it is the cost of being wrong that decides,
         // as in the safety limiter.
-        let limited = [(held[0] * g).clamp(-line, line), (held[1] * g).clamp(-line, line)];
-        let wet = self.listener.next(input, driven, limited);
+        // A NaN passes a clamp, so it is turned to silence first.
+        let limited = [finite(held[0] * g).clamp(-line, line), finite(held[1] * g).clamp(-line, line)];
+        let wet = self.listener.next(input, (driven, drive), limited);
         let engaged = self.engaged.advance_linear(self.engage_step);
         self.block_min = self.block_min.min(if engaged > 0.0 { g } else { 1.0 });
         if engaged >= 1.0 {
@@ -272,8 +277,4 @@ pub fn line(ceiling_db: f32) -> f32 {
 
 fn finite(x: f32) -> f32 {
     if x.is_finite() { x } else { 0.0 }
-}
-
-fn valid_rate(sample_rate: f64) -> f64 {
-    if sample_rate.is_finite() && sample_rate > 0.0 { sample_rate } else { 48_000.0 }
 }

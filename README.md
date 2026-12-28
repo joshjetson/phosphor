@@ -3418,7 +3418,10 @@ louder than −14 LUFS buys nothing there: they turn it down to match.
 `gain` from the whole song (with a progress line; `Esc` stops it and
 changes nothing), and sets it as one step `u` takes back. If that would
 take more than 12 dB of limiting it asks again, since that will sound
-squashed. Aim needs the limiter to be the last effect on the master.
+squashed. Aim needs the limiter to be the last effect on the master, its
+ceiling at −1.0 or lower and the master fader at 0 dB or lower; if you
+change the song while it works, it asks you to aim again rather than set a
+gain worked out for something else.
 
 The master keeps its own always-on safety limiter at −1 dB. With the
 limiter's ceiling at −1.0 or lower the safety limiter never has anything to

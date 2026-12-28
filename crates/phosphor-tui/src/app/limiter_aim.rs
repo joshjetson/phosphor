@@ -10,7 +10,6 @@ use std::sync::atomic::Ordering;
 
 use phosphor_app::fx::limiter_aim::{master_limiter, Aim, Aimed, AIM_LUFS, PASSES, SQUASHED_DB};
 use phosphor_app::render::{Progress, Stopped};
-use phosphor_app::state::FxType;
 use phosphor_dsp::fx::limiter::{GAIN_MAX_DB, PARAM_GAIN};
 
 use super::*;
@@ -21,16 +20,33 @@ pub(crate) struct AimJob {
     progress: Arc<Progress>,
     /// Frames one pass goes through: the render's and each measure's.
     frames: u64,
-    /// The master's place and its limiter's slot when the aim began.
+    target: AimTarget,
+}
+
+/// What an aim was of: the master's place, its limiter's slot and settings,
+/// and the song's undo state — so a result is only put on a knob that is
+/// still the one it was worked out for.
+#[derive(Clone, PartialEq)]
+pub(crate) struct AimTarget {
     master: usize,
     slot: usize,
+    params: Vec<f32>,
+    song: u64,
 }
 
 /// A finished aim waiting on the squashed question.
 pub(crate) struct PendingAim {
-    master: usize,
-    slot: usize,
+    target: AimTarget,
     aimed: Aimed,
+}
+
+impl App {
+    /// The aim's target as the song stands now.
+    fn aim_target(&self) -> Option<AimTarget> {
+        let (master, slot) = master_limiter(&self.nav.tracks).ok()?;
+        let params = self.nav.tracks[master].fx_chain[slot].params.clone();
+        Some(AimTarget { master, slot, params, song: self.nav.undo_stack.newest_id() })
+    }
 }
 
 impl App {
@@ -57,7 +73,7 @@ impl App {
         // The render builds its own plugins from the state each slot holds,
         // so that state is read from the live ones first, as an export does.
         self.nav.refresh_plugins();
-        let Ok((master, slot)) = master_limiter(&self.nav.tracks) else { return };
+        let Some(target) = self.aim_target() else { return };
         let aim = match Aim::new(phosphor_app::render::Song::of(&self.nav), self.nav.sample_rate) {
             Ok(aim) => aim,
             Err(why) => return self.flash(why),
@@ -69,7 +85,7 @@ impl App {
         let watched = Arc::clone(&progress);
         match std::thread::Builder::new().name("phosphor-aim".into()).spawn(move || aim.run(&watched)) {
             Ok(thread) => {
-                self.aim_job = Some(AimJob { thread, progress, frames, master, slot });
+                self.aim_job = Some(AimJob { thread, progress, frames, target });
                 self.say_aim_progress();
             }
             Err(e) => self.flash(format!("the aim could not start: {e}")),
@@ -112,7 +128,7 @@ impl App {
         }
         let Some(job) = self.aim_job.take() else { return };
         match job.thread.join() {
-            Ok(Ok(aimed)) => self.aim_found(job.master, job.slot, aimed),
+            Ok(Ok(aimed)) => self.aim_found(job.target, aimed),
             Ok(Err(Stopped::Cancelled)) => self.flash("aim cancelled \u{00b7} the gain is as it was"),
             Ok(Err(Stopped::Sink(e))) => self.flash(format!("the aim could not use its scratch file: {e}")),
             Err(_) => self.flash("the aim stopped \u{00b7} the gain is as it was"),
@@ -129,7 +145,7 @@ impl App {
 
     /// What came of an aim: out of reach said plainly, too much limiting
     /// asked about, anything else put on the knob.
-    fn aim_found(&mut self, master: usize, slot: usize, aimed: Aimed) {
+    fn aim_found(&mut self, target: AimTarget, aimed: Aimed) {
         if !aimed.reached {
             return self.flash(if aimed.gain_db >= GAIN_MAX_DB {
                 format!("even +{GAIN_MAX_DB:.0} dB only reaches {:.1} LUFS \u{00b7} turn the mix up before the limiter", aimed.lufs)
@@ -137,7 +153,7 @@ impl App {
                 format!("already {:.1} LUFS with no gain \u{00b7} turn the mix down before the limiter", aimed.lufs)
             });
         }
-        self.aim_pending = Some(PendingAim { master, slot, aimed });
+        self.aim_pending = Some(PendingAim { target, aimed });
         if aimed.most_reduction_db > SQUASHED_DB {
             let question = format!(
                 "{AIM_LUFS:.0} LUFS needs {:.0} dB of limiting and will sound squashed \u{00b7} streaming turns loud songs down anyway \u{00b7} aim anyway? y/n",
@@ -149,13 +165,13 @@ impl App {
     }
 
     /// Put the found gain on the master's limiter as one undo step — if
-    /// that limiter is still where it was.
+    /// the song and that limiter are still what the aim measured.
     pub(crate) fn apply_pending_aim(&mut self) {
-        let Some(PendingAim { master, slot, aimed }) = self.aim_pending.take() else { return };
-        let still = self.nav.tracks.get(master).filter(|t| t.is_master()).and_then(|t| t.fx_chain.get(slot)).is_some_and(|s| s.fx_type == FxType::Limiter);
-        if !still {
-            return self.flash("the master's limiter moved while aiming \u{00b7} aim again");
+        let Some(PendingAim { target, aimed }) = self.aim_pending.take() else { return };
+        if self.aim_target().as_ref() != Some(&target) {
+            return self.flash("the song changed while aiming \u{00b7} aim again");
         }
+        let (master, slot) = (target.master, target.slot);
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: master });
         self.write_fx_param(master, slot, PARAM_GAIN, aimed.gain_db);
         self.nav.commit_undo(before, "aim the limiter");

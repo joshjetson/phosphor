@@ -58,7 +58,13 @@ impl GrTrail {
             self.head = (self.head + 1) % TRAIL_LEN;
             self.len = (self.len + 1).min(TRAIL_LEN);
         }
-        self.last = Some(now);
+        // On by whole steps, the part of a step left over kept for the next
+        // frame: a trail drawn at 30 frames a second still takes a reading
+        // every step, not one a frame.
+        self.last = Some(match self.last {
+            Some(last) if owed < TRAIL_LEN => last + self.step * owed as u32,
+            _ => now,
+        });
     }
 
     /// Oldest first.

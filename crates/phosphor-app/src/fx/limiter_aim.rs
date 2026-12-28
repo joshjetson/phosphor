@@ -10,15 +10,16 @@
 //! walk strays, lands within ±0.05 LU in a few passes. What it finds is
 //! exact for this song, not a guess from five seconds of it.
 //!
-//! The safety limiter is not run: a limiter at its default −1.0 dB keeps
-//! it from ever acting (its own test proves it), so it changes nothing the
-//! measure would see.
+//! The safety limiter is not run: a limiter at −1.0 dB or under, with the
+//! fader at 0 dB or under, keeps it from ever acting (its own test proves
+//! it), so it changes nothing the measure would see — and an aim asked for
+//! with either set higher is refused, saying which.
 
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
-use phosphor_dsp::fx::limiter::{Limiter, GAIN_MAX_DB, PARAM_GAIN};
+use phosphor_dsp::fx::limiter::{Limiter, CEILING_DEFAULT_DB, GAIN_MAX_DB, PARAM_CEILING, PARAM_GAIN};
 use phosphor_dsp::meter::{LoudnessMeter, TruePeak};
 
 use crate::audio_file::part::{part_path, PartFile};
@@ -75,6 +76,15 @@ pub fn master_limiter(tracks: &[TrackState]) -> Result<(usize, usize), &'static 
             "aim works on the master's limiter"
         });
     }
+    // The aim measures the limiter and the fader, not the safety limiter
+    // behind them, which is exact only while that one has nothing to do:
+    // a ceiling at or under −1 dB and a fader at or under 0 dB.
+    if chain[last].params.get(PARAM_CEILING).is_some_and(|&c| c > CEILING_DEFAULT_DB) {
+        return Err("aim needs the ceiling at \u{2212}1.0 dB or lower");
+    }
+    if tracks[master].volume > 1.0 {
+        return Err("aim needs the master fader at 0 dB or lower");
+    }
     Ok((master, last))
 }
 
@@ -105,6 +115,7 @@ impl Aim {
         // share a scratch file.
         static AIMS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = AIMS.fetch_add(1, Ordering::Relaxed);
+        sweep_stale();
         let scratch = std::env::temp_dir().join(format!("phosphor-aim-{}-{n}.f32", std::process::id()));
         Ok(Self { before, span: Span { start: 0, end, tail: true }, rate, params, fader, scratch })
     }
@@ -196,6 +207,21 @@ impl Aim {
             // Plus nought, so no reduction reads 0.0 rather than −0.0.
             most_reduction_db: -20.0 * most.max(1e-9).log10() + 0.0,
         })
+    }
+}
+
+/// Scratch files an aim left when Phosphor was killed mid-way (a finished
+/// or cancelled one takes its own): any more than a day old go. A day, so
+/// another Phosphor's aim running now is never touched.
+fn sweep_stale() {
+    let Ok(dir) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    let day = std::time::Duration::from_secs(24 * 60 * 60);
+    for entry in dir.flatten() {
+        let name = entry.file_name();
+        let stale = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > day);
+        if name.to_string_lossy().starts_with("phosphor-aim-") && stale {
+            let _ = std::fs::remove_file(entry.path());
+        }
     }
 }
 
@@ -320,5 +346,10 @@ mod tests {
         assert_eq!(master_limiter(&tracks), Ok((master, 0)), "a bypassed effect after it is not in the way");
         tracks[master].fx_chain = vec![eq, lim];
         assert_eq!(master_limiter(&tracks), Ok((master, 1)));
+        tracks[master].fx_chain[1].params[PARAM_CEILING] = -0.3;
+        assert_eq!(master_limiter(&tracks), Err("aim needs the ceiling at \u{2212}1.0 dB or lower"));
+        tracks[master].fx_chain[1].params[PARAM_CEILING] = -1.0;
+        tracks[master].volume = 1.4;
+        assert_eq!(master_limiter(&tracks), Err("aim needs the master fader at 0 dB or lower"));
     }
 }

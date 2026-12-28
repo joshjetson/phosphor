@@ -106,6 +106,11 @@ impl App {
         if slot.bypass && listen != Listen::Off {
             return self.flash("bypassed \u{00b7} nothing to compare");
         }
+        // The set recorder takes what leaves for the speakers, so listening
+        // in would be recorded: refused while it runs.
+        if self.set_recorder.recording().is_some() && listen != Listen::Off {
+            return self.flash("recording the set \u{00b7} listening in would be in the file");
+        }
         let Some(meter) = slot.gr.clone() else { return };
         let mode = match listen {
             Listen::Off => LISTEN_OFF,
@@ -116,8 +121,8 @@ impl App {
         self.limiter_watch = Some(meter);
         self.flash(match listen {
             Listen::Off => "listen off \u{00b7} the limiter as it renders",
-            Listen::Matched => "listen: matched loudness \u{00b7} esc puts it back",
-            Listen::Delta => "listen: only what the limiter removes \u{00b7} esc puts it back",
+            Listen::Matched => "listen: matched loudness \u{00b7} leaving the panel puts it back",
+            Listen::Delta => "listen: only what the limiter removes \u{00b7} leaving the panel puts it back",
         });
     }
 
@@ -126,7 +131,8 @@ impl App {
     /// deleted, a song loaded — is covered by one rule, as the compressor's
     /// key listen is. While its panel shows, the limiter measures loudness
     /// (so matching starts at once); when it goes, the speakers get the
-    /// limiter back and the measuring stops. A bypassed limiter cannot be
+    /// limiter back and the measuring stops. Nor is it listened to while a
+    /// set records, whose file takes what the speakers play. A bypassed limiter cannot be
     /// listened to.
     pub(crate) fn enforce_limiter_listen(&mut self) {
         let here = self.limiter_here().and_then(|slot| Some((slot.gr.clone()?, slot.bypass)));
@@ -134,8 +140,9 @@ impl App {
         if let Some(old) = self.limiter_watch.take_if(|old| !same(old)) {
             old.set_monitor(LISTEN_OFF);
         }
+        let recording = self.set_recorder.recording().is_some();
         if let Some((meter, bypassed)) = here {
-            let mode = if bypassed { LISTEN_OFF } else { meter.monitor() & 3 };
+            let mode = if bypassed || recording { LISTEN_OFF } else { meter.monitor() & 3 };
             meter.set_monitor(mode | LISTEN_WATCHED);
             self.limiter_watch = Some(meter);
         }

@@ -8,8 +8,9 @@
 //!   loudness, what is left is what it did to the sound. Unlike a plain
 //!   "minus the gain", it also gives back what the limiter itself took away.
 //! * **delta**: only what the clipper and the limiter take away, the input
-//!   (after the gain) held back by the latency minus the output. Distortion
-//!   and pumping are easy to hear on their own and hard to hear in the mix.
+//!   (after the gain) held back by the latency minus the output, heard at
+//!   the input's own level. Distortion and pumping are easy to hear on their
+//!   own and hard to hear in the mix.
 //!
 //! The switch is not a control: it comes from the panel through the meter's
 //! monitor (see the effect's adapter), a render's limiter is always built
@@ -63,6 +64,9 @@ pub(super) struct Listener {
     /// The input after the gain, held back by the whole latency: the
     /// reference the delta subtracts the output from.
     reference: FrameDelay,
+    /// The drive each frame took, held back as long, to bring the delta
+    /// back to the input's level.
+    drives: FrameDelay,
     mode: Listen,
     /// Whether to measure: the panel is watching, or matching is on.
     measuring: bool,
@@ -79,6 +83,7 @@ impl Listener {
         let rate = sample_rate.round() as u32;
         Self {
             reference: FrameDelay::new(latency),
+            drives: FrameDelay::new(latency),
             mode: Listen::Off,
             measuring: false,
             loud_in: Quarters::new(rate),
@@ -90,6 +95,7 @@ impl Listener {
 
     pub(super) fn clear(&mut self) {
         self.reference.clear();
+        self.drives.clear();
         self.loud_in.clear();
         self.loud_out.clear();
         self.matching.snap(1.0);
@@ -109,12 +115,13 @@ impl Listener {
         self.measuring = measuring;
     }
 
-    /// One frame: `input` before the gain, `driven` after it, `out` the
-    /// limiter's output for the frame `latency` earlier. Answers what to
-    /// play.
+    /// One frame: `input` before the gain, `driven` after it with the
+    /// `drive` it took, `out` the limiter's output for the frame `latency`
+    /// earlier. Answers what to play.
     #[inline]
-    pub(super) fn next(&mut self, input: [f32; 2], driven: [f32; 2], out: [f32; 2]) -> [f32; 2] {
+    pub(super) fn next(&mut self, input: [f32; 2], (driven, drive): ([f32; 2], f32), out: [f32; 2]) -> [f32; 2] {
         let reference = self.reference.next(driven);
+        let [drive_then, _] = self.drives.next([drive, 0.0]);
         if self.measuring {
             let closed = self.loud_in.feed(input[0], input[1]) | self.loud_out.feed(out[0], out[1]);
             if closed {
@@ -127,7 +134,13 @@ impl Listener {
                 let g = self.matching.advance(self.matching_a) as f32;
                 [out[0] * g, out[1] * g]
             }
-            Listen::Delta => [reference[0] - out[0], reference[1] - out[1]],
+            // At the input's level, not the drive's: what is taken away,
+            // heard as loud as it was before the gain pushed it, so
+            // switching to it is not a blast of twenty-odd dB.
+            Listen::Delta => {
+                let level = if drive_then > 0.0 { drive_then.recip() } else { 1.0 };
+                [(reference[0] - out[0]) * level, (reference[1] - out[1]) * level]
+            }
         }
     }
 }

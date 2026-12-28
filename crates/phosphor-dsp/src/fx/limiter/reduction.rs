@@ -89,6 +89,9 @@ impl Reduction {
     /// style under way lands at once: there is nothing to cross over from.
     pub(super) fn clear(&mut self, ceiling: f32) {
         self.ring.clear(ceiling);
+        // The count starts again, so everything scheduled by it — the boxes'
+        // fresh sums — falls where it does in a render that starts here.
+        self.clock = self.ring.depth() as u64;
         if self.fading.take().is_some() {
             self.active = 1 - self.active;
         }

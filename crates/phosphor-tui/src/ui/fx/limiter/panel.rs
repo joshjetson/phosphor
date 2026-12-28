@@ -86,7 +86,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index
             let mut h = h.borrow_mut();
             h.read(meter, Instant::now());
             gr_history(frame.buffer_mut(), history, h.iter(), HISTORY_SPAN_DB);
-            let shown = usize::from(history.width) * 2;
+            let shown = (usize::from(history.width) * 2).min(phosphor_app::fx::trail::TRAIL_LEN);
             let seconds = shown as f64 * h.step().as_secs_f64();
             let tag = format!("last {seconds:.0} s ");
             put_str(frame.buffer_mut(), area.right().saturating_sub(tag.len() as u16), y, &tag, theme::dim());

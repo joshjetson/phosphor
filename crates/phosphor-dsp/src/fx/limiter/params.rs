@@ -102,6 +102,11 @@ pub(super) fn seconds_to_samples(seconds: f64, sample_rate: f64) -> usize {
 /// and the mix never re-plans for one. About 6 ms at 44.1, 48 and 96 kHz.
 #[must_use]
 pub fn latency(sample_rate: f64) -> usize {
-    let fs = if sample_rate.is_finite() && sample_rate > 0.0 { sample_rate } else { 48_000.0 };
-    DETECT_DELAY + REACH + look_max(fs) + CLIP_DELAY
+    DETECT_DELAY + REACH + look_max(valid_rate(sample_rate)) + CLIP_DELAY
+}
+
+/// A rate to build at: the one asked for, or 48 kHz for one that is not a
+/// rate at all.
+pub(super) fn valid_rate(sample_rate: f64) -> f64 {
+    if sample_rate.is_finite() && sample_rate > 0.0 { sample_rate } else { 48_000.0 }
 }

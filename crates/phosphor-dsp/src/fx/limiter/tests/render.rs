@@ -99,6 +99,21 @@ fn silence_is_silent_and_nan_is_silence() {
     assert!(out.iter().all(|v| v.is_finite() && v.abs() < 0.891), "a NaN got through or poisoned the gain");
     let tail = &out[out.len() - 4_800..];
     assert!(tail.iter().fold(0.0f32, |m, v| m.max(v.abs())) > 0.8, "the gain never recovered after the NaN");
+
+    // A sample so big that the drive overflows it, through the clipper's
+    // filters: still silence, never a NaN, in every listening mode.
+    for monitor in [LISTEN_OFF, LISTEN_MATCHED | LISTEN_WATCHED, LISTEN_DELTA] {
+        let mut lim = limiter(FS, 0, -1.0);
+        lim.set_param_natural(PARAM_GAIN, GAIN_MAX_DB);
+        lim.set_param_natural(PARAM_CLIP, 3.0);
+        lim.snap();
+        lim.set_monitor(monitor);
+        let mut huge = sine(440.0, 0.5, 0.5, 0.0, FS);
+        huge[1_000] = 3.0e37;
+        huge[1_001] = -3.0e37;
+        let out = mono_run(&mut lim, &huge);
+        assert!(out.iter().all(|v| v.is_finite()), "monitor {monitor}: a NaN came out of an overflowing drive");
+    }
 }
 
 /// **The two channels are one.** A left twice the right comes out twice

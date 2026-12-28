@@ -43,14 +43,18 @@ fn watching_changes_nothing() {
     assert_eq!(listening(LISTEN_WATCHED, &x), listening(LISTEN_OFF, &x));
 }
 
-/// **The delta is exactly what is taken away**: added back to the output,
-/// it is the driven input held back by the latency, to a rounding.
+/// **The delta is exactly what is taken away, at the input's level**: with
+/// the output brought back down by the drive, the two add up to the input
+/// held back by the latency, to a rounding — so switching to it is never
+/// louder than what went in.
 #[test]
 fn the_delta_is_what_is_taken_away() {
     let x = noise((0.5 * FS) as usize, 0.75, 4);
     let out = listening(LISTEN_OFF, &x);
     let delta = listening(LISTEN_DELTA, &x);
-    let driven = lin(12.0) as f32;
-    let worst = out.iter().zip(&delta).zip(&x).map(|((o, d), v)| f64::from((o + d - v * driven).abs())).fold(0.0, f64::max);
-    assert!(worst < 1e-5, "delta and output come to {worst:e} away from the driven input");
+    let drive = crate::meter::level_of(12.0);
+    let worst = out.iter().zip(&delta).zip(&x).map(|((o, d), v)| f64::from((o / drive + d - v).abs())).fold(0.0, f64::max);
+    assert!(worst < 1e-5, "delta and output come to {worst:e} away from the input");
+    let loudest = delta.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    assert!(loudest <= 0.75 + 1e-4, "the delta came out at {loudest}, louder than the input");
 }

@@ -114,9 +114,15 @@ impl Lane {
         let (n1, n2) = split(look + 1);
         let [gains, averages] = &mut self.scratch;
         let history = &gains[..=look];
+        // The first box's average at each of the last `n2` samples, slid
+        // along one sample at a time: a sum kept, not re-added, so the whole
+        // rebuild is linear in the look-ahead.
+        let mut sum: f64 = history[..n1].iter().sum();
         for (k, slot) in averages[..n2].iter_mut().enumerate() {
-            let end = look + 1 - (n2 - 1 - k);
-            *slot = history[end - n1..end].iter().sum::<f64>() / n1 as f64;
+            if k > 0 {
+                sum += history[n1 - 1 + k] - history[k - 1];
+            }
+            *slot = sum / n1 as f64;
         }
         self.boxes[0].fill(n1, history);
         self.boxes[1].fill(n2, &averages[..n2]);
