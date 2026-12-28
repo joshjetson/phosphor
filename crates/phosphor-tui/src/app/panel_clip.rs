@@ -39,10 +39,15 @@ impl App {
     }
 
     /// `values` laid onto the panel from control `first`, as one undo step,
-    /// every one of them heard at once.
+    /// every one of them heard at once. A paste goes where it is put: a
+    /// control a lane plays is taken off it first, not turned from the
+    /// lane's place.
     pub(crate) fn paste_panel_range(&mut self, first: usize, values: &[f32]) {
+        let track = self.nav.track_cursor;
         self.as_one_step(|app| {
             for (offset, &value) in values.iter().enumerate() {
+                let lane = phosphor_app::envelope::Param::Control(phosphor_app::lfo::Target::Instrument(first + offset));
+                app.nav.take_over_lane(track, lane);
                 app.nav.set_synth_param(first + offset, value);
                 app.send_panel_param(first + offset);
             }

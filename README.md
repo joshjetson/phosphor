@@ -2306,7 +2306,9 @@ starts from where the lane had the knob, so nothing jumps. A value you
 type, a controller knob or fader that sends where it sits, a Deck fader
 or a drawbar pulled to a place goes where it is put: such a knob takes
 over at its own position from its first move, with no pick-up to wait
-for. `Backspace` on the lane, a click on `auto`, or `Space` then a
+for. `u` takes the turn back and gives the lane its control again; `Ctrl+R`
+turns it once more. A pasted panel goes where it is put, and recalling an
+effect's sound or character leaves its lanes playing. `Backspace` on the lane, a click on `auto`, or `Space` then a
 capital `R` plays every lane again (`Space` then a small `r` is still
 record). Starting the song does not; opening a song always plays what is
 drawn. Loading a preset or picking a patch does not count as a turn: the

@@ -53,6 +53,8 @@ impl App {
         let step = self.nav.undo_stack.pop_undo()?;
         crate::debug_log::system(&format!("undo: {}", step.label));
         self.apply_slice(&step.before);
+        // A turn undone gives its lanes their control back.
+        self.nav.set_turned(&step.turned, false);
         self.open_input_if_armed();
         let label = step.label;
         self.nav.undo_stack.push_redo(step);
@@ -64,6 +66,7 @@ impl App {
         let step = self.nav.undo_stack.pop_redo()?;
         crate::debug_log::system(&format!("redo: {}", step.label));
         self.apply_slice(&step.after);
+        self.nav.set_turned(&step.turned, true);
         self.open_input_if_armed();
         let label = step.label;
         self.nav.undo_stack.push_undo_only(step);

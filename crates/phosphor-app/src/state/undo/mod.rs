@@ -133,6 +133,10 @@ pub struct UndoStep {
     /// Which state of the song this step leaves it in, unique for the life
     /// of the stack — see [`UndoStack::is_changed`]. Given by the stack.
     id: u64,
+    /// The automation lanes the step's turn of a knob took off their
+    /// lanes, by track id and lane index: an undo plays them again, a redo
+    /// overrides them again — what was heard either side of the turn.
+    pub turned: Vec<(usize, usize)>,
 }
 
 impl NavState {
@@ -156,12 +160,14 @@ impl NavState {
     fn commit_step(&mut self, before: StateSlice, label: &'static str, is_take: bool) {
         // A turn of an automated knob lands before the step is taken, so
         // the step holds what is heard (see `NavState::land_turns`).
-        self.land_turns();
+        let turned = self.land_turns();
         let after = StateSlice::capture(self, before.scope());
         if before.same_as(&after) {
             return;
         }
-        self.undo_stack.push(UndoStep::new(before, after, label, is_take, None));
+        let mut step = UndoStep::new(before, after, label, is_take, None);
+        step.turned = turned;
+        self.undo_stack.push(step);
     }
 
     /// [`Self::commit_undo`] for a continuous control: successive commits
@@ -178,7 +184,7 @@ impl NavState {
         label: &'static str,
         gesture: UndoGesture,
     ) {
-        self.land_turns();
+        let turned = self.land_turns();
         let after = StateSlice::capture(self, before.scope());
         if before.same_as(&after) {
             return;
@@ -195,6 +201,7 @@ impl NavState {
                 {
                     top.after = after;
                     top.at = now;
+                    top.turned.extend(turned);
                     if top.before.same_as(&top.after) {
                         self.undo_stack.drop_top();
                     } else {
@@ -206,7 +213,9 @@ impl NavState {
                 }
             }
         }
-        self.undo_stack.push(UndoStep::new(before, after, label, false, Some(gesture)));
+        let mut step = UndoStep::new(before, after, label, false, Some(gesture));
+        step.turned = turned;
+        self.undo_stack.push(step);
     }
 
     /// A gesture begins — a press of the mouse that a drag may follow.
@@ -281,6 +290,6 @@ impl UndoStep {
         is_take: bool,
         gesture: Option<UndoGesture>,
     ) -> Self {
-        Self { before, after, label, is_take, gesture, at: std::time::Instant::now(), id: 0 }
+        Self { before, after, label, is_take, gesture, at: std::time::Instant::now(), id: 0, turned: Vec::new() }
     }
 }

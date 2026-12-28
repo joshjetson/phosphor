@@ -78,11 +78,7 @@ impl App {
         let Some(mut params) = self.fx_params().map(<[f32]>::to_vec) else { return };
         let before = params.clone();
         recall(index, &mut params);
-        for (control, (&now, &was)) in params.iter().zip(&before).enumerate() {
-            if now != was {
-                self.set_fx_param_here(slot, control, now);
-            }
-        }
+        self.recall_fx_params(slot, crate::app::inserts::changes(&before, &params));
         let style = &STYLES[index.min(STYLES.len() - 1)];
         self.flash(format!("style: {} \u{00b7} release {:.0} ms", style.name, style.release_ms));
     }

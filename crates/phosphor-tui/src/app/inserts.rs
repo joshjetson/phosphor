@@ -197,6 +197,26 @@ impl App {
         }
     }
 
+    /// An effect's sound recalled — a time processor's sound, a pitch
+    /// shifter's, a limiter's style, a compressor's character: each of
+    /// `writes` set as [`Self::set_fx_param_here`] sets it. A recall is no
+    /// hand on a knob, so the lanes forget what they saw before every write
+    /// — each takes an undo step, where turns are landed — and after the
+    /// last: the controls it moves stay their lanes'.
+    pub(crate) fn recall_fx_params(&mut self, slot: usize, writes: impl IntoIterator<Item = (usize, f32)>) {
+        let track = self.nav.track_cursor;
+        let forget = |app: &mut Self| {
+            if let Some(t) = app.nav.tracks.get_mut(track) {
+                t.automation.forget_seen();
+            }
+        };
+        for (control, value) in writes {
+            forget(self);
+            self.set_fx_param_here(slot, control, value);
+        }
+        forget(self);
+    }
+
     /// [`Self::set_fx_param`] without the undo step — the half that undo
     /// itself applies a captured chain through.
     pub(crate) fn write_fx_param(&mut self, track_index: usize, slot: usize, param: usize, value: f32) {
@@ -251,4 +271,10 @@ impl App {
             .mixer_command_tx
             .send(MixerCommand::SetFxBypass { target, slot, bypass });
     }
+}
+
+/// The controls `after` holds otherwise than `before`, as writes for
+/// [`App::recall_fx_params`].
+pub(crate) fn changes(before: &[f32], after: &[f32]) -> Vec<(usize, f32)> {
+    after.iter().zip(before).enumerate().filter(|(_, (now, was))| now != was).map(|(control, (&now, _))| (control, now)).collect()
 }

@@ -87,6 +87,61 @@ fn a_lane_the_stretch_does_not_touch_stays_bit_for_bit() {
     assert!(lane(&[(0, 0.0), (3000, 1.0)]).touched(1000, 2000));
 }
 
+/// A stretch laid whose first value is not the curve's there: the step on
+/// the tick before it must not flatten the curve after the stretch. A ramp
+/// from 0 to 1 over 0..4000, a level 0.9 laid on 1000..2000: at 3000 the
+/// ramp still reads 0.75. Straight, the curve outside is exact to the last
+/// bit of rounding; bent, within the split tolerance.
+#[test]
+fn a_laid_head_that_differs_leaves_the_curve_after_the_stretch() {
+    for bend in [0.0, 0.8, -0.8] {
+        let mut original = lane(&[(0, 0.0), (4000, 1.0)]);
+        original.points[0].bend = bend;
+        let laid = [Point::new(0, 0.9), Point::new(999, 0.9)];
+        let mut moved = original.clone();
+        moved.lay(1000, 1000, &laid);
+        let off = worst(&moved, &original, (0..999).chain(2000..5000));
+        let allowed = if bend == 0.0 { 1e-6 } else { SPLIT_TOLERANCE };
+        assert!(off <= allowed, "bend {bend}: the curve outside the stretch moved by {off}");
+        assert!((moved.position_at(1500).unwrap() - 0.9).abs() < 1e-6, "bend {bend}: the stretch was not laid");
+    }
+}
+
+/// Twenty edits a few ticks apart in one bent stretch — each splitting the
+/// pieces the one before it fitted — keep the curve within the tolerance
+/// of the one first drawn: the error does not pile up.
+#[test]
+fn twenty_splits_near_one_spot_stay_within_tolerance() {
+    for bend in [-1.0, -0.6, 0.6, 1.0] {
+        let mut original = lane(&[(0, 0.0), (3840, 1.0)]);
+        original.points[0].bend = bend;
+        let mut edited = original.clone();
+        for n in 0..20 {
+            cut_at(&mut edited.points, 900 + n * 37);
+        }
+        let off = worst(&edited, &original, 0..3840);
+        assert!(off <= SPLIT_TOLERANCE, "bend {bend}: twenty splits strayed {off}");
+    }
+}
+
+/// A split's cost is bounded whatever the segment: the worst over every
+/// bend and a segment a hundred thousand ticks long.
+#[test]
+fn a_split_costs_a_bounded_time() {
+    let mut worst_time = std::time::Duration::ZERO;
+    for bend in [-1.0, -0.5, 0.5, 1.0] {
+        for at in [1, 25_000, 50_000, 99_999] {
+            let mut l = lane(&[(0, 0.0), (100_000, 1.0)]);
+            l.points[0].bend = bend;
+            let started = std::time::Instant::now();
+            cut_at(&mut l.points, at);
+            worst_time = worst_time.max(started.elapsed());
+        }
+    }
+    // Debug builds run the arithmetic many times slower than a release.
+    assert!(worst_time < std::time::Duration::from_millis(40), "a split took {worst_time:?}");
+}
+
 #[test]
 fn a_cut_keeps_the_curve_either_side() {
     let mut l = lane(&[(0, 0.0), (1000, 1.0), (2000, 0.0)]);

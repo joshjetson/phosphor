@@ -157,6 +157,34 @@ mod tests {
         assert!(small.contains("tp1") && small.contains("sound"), "60×16:\n{small}");
     }
 
+    /// **A sound recalled is no hand on a knob**: the controls it moves
+    /// that automation lanes play stay their lanes'.
+    #[test]
+    fn a_recalled_sound_leaves_its_lanes_playing() {
+        use phosphor_app::envelope::{self, Param};
+        let mut rig = Rig::with_tone();
+        let track = rig.app.nav.track_cursor;
+        let slot = rig.add_fx(track, FxType::TimeProcessor);
+        open_panel(&mut rig, slot);
+        let mut want = default_natural_params().to_vec();
+        recall(1, &mut want);
+        let moved: Vec<usize> = (0..PARAM_COUNT)
+            .filter(|&i| want[i] != default_natural_params()[i])
+            .filter(|&i| envelope::taper(&rig.app.nav.tracks[track], Param::Control(phosphor_app::lfo::Target::Effect { slot, param: i })).is_ok())
+            .collect();
+        assert!(!moved.is_empty(), "the sound moves no knob a lane can carry");
+        for &i in &moved {
+            let param = Param::Control(phosphor_app::lfo::Target::Effect { slot, param: i });
+            let at = envelope::show_param(&mut rig.app.nav.tracks[track], param).unwrap();
+            rig.app.nav.tracks[track].automation.get_mut(at).unwrap().write(0, 0.5);
+        }
+        rig.app.follow_automation();
+        press(&mut rig.app, KeyCode::Char('l'));
+        rig.app.follow_automation();
+        assert_eq!(rig.app.nav.tracks[track].fx_chain[slot].params, want, "the sound was not recalled");
+        assert!(rig.app.nav.tracks[track].automation.iter().all(|l| !l.overridden), "the recall overrode a lane");
+    }
+
     /// **The keys turn it, a sound recalls, a greyed row says why, and `u`
     /// takes it all back.**
     #[test]

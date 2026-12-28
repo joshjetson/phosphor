@@ -601,8 +601,36 @@ fn a_redo_puts_back_where_a_turn_landed() {
     let landed = app.nav.tracks[t].volume;
     press(&mut app, KeyCode::Char('u'));
     assert_eq!(app.nav.tracks[t].volume, 1.0, "the undo put the fader back");
+    // What was heard before the turn: the lane, playing again.
+    assert!(!lane(&app).unwrap().overridden, "the undo left the lane overridden");
     press_ctrl(&mut app, 'r');
     assert_eq!(app.nav.tracks[t].volume.to_bits(), landed.to_bits(), "the redo is not what was heard");
+    assert!(lane(&app).unwrap().overridden, "the redo did not take the fader off its lane again");
+}
+
+/// A paste onto a panel goes where it is put: a pasted control a lane
+/// plays is taken off it at the pasted value, not turned from the lane's
+/// place (setting 0.3, lane 0.8, paste 0.35 is 0.35, never 0.85).
+#[test]
+fn a_panel_paste_goes_where_it_is_put() {
+    use crate::state::InstrumentType;
+    use crate::test_mouse_controls::panel_app;
+    let mut app = panel_app(InstrumentType::Synth);
+    let t = app.nav.track_cursor;
+    let param = 2;
+    let control = Param::Control(Control::Instrument(param));
+    app.nav.tracks[t].synth_params[param] = 0.3;
+    let at = envelope::show_param(&mut app.nav.tracks[t], control).unwrap();
+    app.nav.tracks[t].automation.get_mut(at).unwrap().write(0, 0.8);
+    app.follow_automation();
+    app.paste_panel_range(param, &[0.35]);
+    app.follow_automation();
+    assert_eq!(app.nav.tracks[t].synth_params[param], 0.35, "the paste was taken as a turn");
+    assert!(app.nav.tracks[t].automation.get(at).unwrap().overridden);
+    // Undone, the lane has the control again, as before the paste.
+    app.perform_undo();
+    assert_eq!(app.nav.tracks[t].synth_params[param], 0.3);
+    assert!(!app.nav.tracks[t].automation.get(at).unwrap().overridden, "the undone paste kept the lane off");
 }
 
 /// Item A: a mouse drag of six cells on an automated knob, all in one

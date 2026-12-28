@@ -149,15 +149,30 @@ fn best_bend(a: &Point, b: &Point, p: i64, q: i64) -> (f32, f32) {
             })
             .fold(0.0f32, f32::max)
     };
-    let search = |centre: f32, reach: f32, steps: i32| {
-        (-steps..=steps)
-            .map(|i| (centre + reach * i as f32 / steps as f32).clamp(-1.0, 1.0))
-            .map(|bend| (bend, error(bend)))
-            .fold((0.0, f32::MAX), |best, this| if this.1 < best.1 { this } else { best })
-    };
-    let (coarse, _) = search(0.0, 1.0, 100);
-    search(coarse, 0.01, 20)
+    // Twenty-one bends a tenth apart, then a golden-section search in the
+    // tenth either side of the best: a bounded number of trials, so a
+    // split costs the same whatever the segment.
+    let (coarse, _) = (-10..=10)
+        .map(|i| i as f32 / 10.0)
+        .map(|bend| (bend, error(bend)))
+        .fold((0.0, f32::MAX), |best, this| if this.1 < best.1 { this } else { best });
+    let ratio = (5f32.sqrt() - 1.0) / 2.0;
+    let (mut lo, mut hi) = ((coarse - 0.1).max(-1.0), (coarse + 0.1).min(1.0));
+    for _ in 0..GOLDEN_TRIALS {
+        let (x1, x2) = (hi - ratio * (hi - lo), lo + ratio * (hi - lo));
+        if error(x1) < error(x2) {
+            hi = x2;
+        } else {
+            lo = x1;
+        }
+    }
+    let bend = (lo + hi) / 2.0;
+    (bend, error(bend))
 }
+
+/// How many times the golden-section search narrows its bracket: a tenth
+/// of a bend down to a few millionths.
+const GOLDEN_TRIALS: usize = 24;
 
 impl Lane {
     /// Whether `[start, end)` touches the lane's curve.
@@ -212,17 +227,20 @@ impl Lane {
         let before = position_at(&self.points, at as f64);
         let after_last = self.points.last().is_none_or(|p| p.tick < end);
         let held_after = position_at(&self.points, end as f64);
-        if at > 0 && before.is_some_and(|v| v != head) {
-            cut_at(&mut self.points, at - 1);
-            if let Some(i) = self.point_at(at - 1) {
-                self.points[i].hold = true;
-            }
-        }
+        // Both edges split while the curve is still whole; only then the
+        // step before `at` — held before the end was split, it would have
+        // flattened the curve on past the stretch.
         cut_at(&mut self.points, at);
         // Past the last point the curve holds its value: a point at the end
         // keeps it only where the laid curve ends somewhere else.
         if !(after_last && held_after == Some(tail)) {
             cut_at(&mut self.points, end);
+        }
+        if at > 0 && before.is_some_and(|v| v != head) {
+            cut_at(&mut self.points, at - 1);
+            if let Some(i) = self.point_at(at - 1) {
+                self.points[i].hold = true;
+            }
         }
         self.points.retain(|p| !(at..end).contains(&p.tick));
         let start = self.points.partition_point(|p| p.tick < at);

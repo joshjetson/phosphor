@@ -66,11 +66,7 @@ impl App {
         let before = params.clone();
         let mode_before = mode_of(&before);
         recall(index, &mut params);
-        for (control, (&now, &was)) in params.iter().zip(&before).enumerate() {
-            if now != was {
-                self.set_fx_param_here(slot, control, now);
-            }
-        }
+        self.recall_fx_params(slot, crate::app::inserts::changes(&before, &params));
         if mode_of(&params) != mode_before {
             self.say_pitch_mode();
         } else {

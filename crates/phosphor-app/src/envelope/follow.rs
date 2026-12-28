@@ -73,6 +73,9 @@ pub struct Follow {
     /// What a turn landed between frames tells the engine — the setting a
     /// turn from the lane's place comes to — sent ahead of the frame's own.
     pending: Vec<MixerCommand>,
+    /// Lanes an absolute input took over since the last undo step, by
+    /// track id and lane index: the next step keeps them as its own.
+    taken: Vec<(usize, usize)>,
 }
 
 /// The engine's commands print nothing of themselves: the count stands in.
@@ -82,6 +85,7 @@ impl std::fmt::Debug for Follow {
             .field("sent", &self.sent)
             .field("marks", &self.marks)
             .field("pending", &self.pending.len())
+            .field("taken", &self.taken)
             .finish()
     }
 }
@@ -93,10 +97,14 @@ impl Follow {
     /// instrument lanes wait; `playhead` is where the marks are read.
     pub fn follow(&mut self, tracks: &mut [TrackState], lent: Option<usize>, playhead: i64) -> Vec<MixerCommand> {
         let mut out = std::mem::take(&mut self.pending);
+        // A take-over no undo step claimed within its frame belongs to none.
+        self.taken.clear();
         self.marks.clear();
         for (index, track) in tracks.iter_mut().enumerate() {
             let Some(id) = track.mixer_id else { continue };
-            watch(track, playhead, &mut out);
+            // Overridden between undo steps, by a road that takes none: no
+            // step to keep it in.
+            watch(track, playhead, &mut out, &mut Vec::new());
             for i in 0..track.automation.len() {
                 let Some(lane) = track.automation.get(i).filter(|l| !l.points.is_empty()) else { continue };
                 let Some(param) = resolved(track, i) else { continue };
@@ -156,7 +164,9 @@ impl Follow {
 /// charge, as in Ableton. An absolute input — a typed value, a learned
 /// knob's position, a click on a place — overrides its lane itself
 /// ([`crate::state::NavState::take_over_lane`]) and goes where it was put.
-fn watch(track: &mut TrackState, playhead: i64, out: &mut Vec<MixerCommand>) {
+///
+/// The lanes a turn overrode are added to `overrode`, by index.
+fn watch(track: &mut TrackState, playhead: i64, out: &mut Vec<MixerCommand>, overrode: &mut Vec<usize>) {
     for i in 0..track.automation.len() {
         let param = resolved(track, i);
         let Some(lane) = track.automation.watch_mut(i) else { continue };
@@ -174,6 +184,9 @@ fn watch(track: &mut TrackState, playhead: i64, out: &mut Vec<MixerCommand>) {
         if let Some(lane) = track.automation.watch_mut(i) {
             lane.overridden |= turned;
             lane.seen = Some(landed);
+        }
+        if turned {
+            overrode.push(i);
         }
     }
 }
@@ -236,12 +249,34 @@ impl crate::state::NavState {
     /// Every turn since the last look landed now — taken from the lane's
     /// place — rather than at the next frame: what an undo step records
     /// as done is then what the player hears, and a redo puts back the
-    /// same. The engine is told with the next frame's commands.
-    pub fn land_turns(&mut self) {
+    /// same. The engine is told with the next frame's commands. Answers the
+    /// lanes the turns overrode — by track id and lane index — for the
+    /// step to keep, so an undo of the turn gives them back their control.
+    pub fn land_turns(&mut self) -> Vec<(usize, usize)> {
         let playhead = self.playhead_ticks;
+        let mut overrode = std::mem::take(&mut self.automation.follow.taken);
         let pending = &mut self.automation.follow.pending;
+        let mut here = Vec::new();
         for track in &mut self.tracks {
-            watch(track, playhead, pending);
+            watch(track, playhead, pending, &mut here);
+            if let Some(id) = track.mixer_id {
+                overrode.extend(here.drain(..).map(|lane| (id, lane)));
+            }
+            here.clear();
+        }
+        overrode
+    }
+
+    /// Lanes an undo step kept as overridden by its turn, `overridden` again
+    /// (a redo) or playing again (an undo): what was heard either side of
+    /// the step. Each looks at its control afresh.
+    pub fn set_turned(&mut self, turned: &[(usize, usize)], overridden: bool) {
+        for &(id, index) in turned {
+            let Some(track) = self.tracks.iter_mut().find(|t| t.mixer_id == Some(id)) else { continue };
+            if let Some(lane) = track.automation.watch_mut(index) {
+                lane.overridden = overridden;
+                lane.seen = None;
+            }
         }
     }
 
@@ -254,6 +289,10 @@ impl crate::state::NavState {
         let Some(index) = self.playing_lane(track_idx, param) else { return false };
         if let Some(lane) = self.tracks[track_idx].automation.watch_mut(index) {
             lane.overridden = true;
+        }
+        // Kept by the undo step the input takes, as a turn's is.
+        if let Some(id) = self.tracks[track_idx].mixer_id {
+            self.automation.follow.taken.push((id, index));
         }
         true
     }

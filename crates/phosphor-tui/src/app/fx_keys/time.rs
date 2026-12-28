@@ -69,11 +69,7 @@ impl App {
         let Some(mut params) = self.fx_params().map(<[f32]>::to_vec) else { return };
         let before = params.clone();
         recall(index, &mut params);
-        for (control, (&now, &was)) in params.iter().zip(&before).enumerate() {
-            if now != was {
-                self.set_fx_param_here(slot, control, now);
-            }
-        }
+        self.recall_fx_params(slot, crate::app::inserts::changes(&before, &params));
         // Every sound sweeps at a rate of its own, so a recall turns sync
         // off: a sound recalled under the player's tempo would not be the
         // sound its name promises.

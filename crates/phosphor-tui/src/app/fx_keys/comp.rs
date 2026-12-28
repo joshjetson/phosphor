@@ -176,11 +176,8 @@ impl App {
     /// Write a character's whole parameter set, on both sides.
     fn recall_comp_character(&mut self, slot: usize, index: f32) {
         let wanted = character_params(index.round().max(0.0) as usize);
-        for (control, &value) in wanted.iter().enumerate() {
-            if control != PARAM_CHARACTER {
-                self.set_fx_param_here(slot, control, value);
-            }
-        }
+        let writes: Vec<(usize, f32)> = wanted.iter().copied().enumerate().filter(|&(control, _)| control != PARAM_CHARACTER).collect();
+        self.recall_fx_params(slot, writes);
         let name = phosphor_app::fx::CHARACTERS[(index.round().max(0.0) as usize).min(CHARACTER_COUNT - 1)];
         self.status_message = Some((format!("{}: {}", name.name, name.note), std::time::Instant::now()));
     }

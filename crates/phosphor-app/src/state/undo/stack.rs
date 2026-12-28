@@ -122,6 +122,8 @@ impl UndoStack {
         let mut made = self.undo.split_off(first);
         let Some(mut step) = made.pop() else { return mark };
         let first = made.swap_remove(0);
+        // The lanes any part of the gesture took over go with the one step.
+        step.turned.extend(first.turned.iter().chain(made.iter().flat_map(|s| &s.turned)).copied());
         step.before = first.before;
         step.label = first.label;
         step.gesture = None;
