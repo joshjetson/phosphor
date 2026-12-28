@@ -77,12 +77,19 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     // there — its tones and its scale as pitch-class masks, the song key's
     // scale where there is no chord — worked out once per frame, so a row
     // asks one bit per cell. Only on an instrument whose notes are pitches:
-    // a drum kit's rows are sounds.
-    let harmony: Vec<(u16, u16)> = if clip.is_some() && !nav.chord_map.nothing_to_follow() && track.follow_refusal().is_none() {
+    // a drum kit's rows are sounds. A wingman on the track tints by what
+    // its source sounds instead — the chord tones only, as heard and as
+    // the keys to press — so the player sees where its chords change.
+    let cell_tick = |x: usize| {
+        let frac = scroll_frac + (x as f64 + 0.5) / note_w as f64 * visible_frac;
+        clip_start + (frac * clip_len as f64) as i64
+    };
+    let harmony: Vec<(u16, u16)> = if clip.is_some() && nav.wingman.view().lit {
+        (0..note_w).map(|x| (phosphor_app::wingman::classes(nav.wingman.keys_at(cell_tick(x))), 0)).collect()
+    } else if clip.is_some() && !nav.chord_map.nothing_to_follow() && track.follow_refusal().is_none() {
         (0..note_w)
             .map(|x| {
-                let frac = scroll_frac + (x as f64 + 0.5) / note_w as f64 * visible_frac;
-                let tick = clip_start + (frac * clip_len as f64) as i64;
+                let tick = cell_tick(x);
                 (nav.chord_map.at(tick).map_or(0, |c| c.tones), nav.chord_map.scale_at(tick))
             })
             .collect()
@@ -106,6 +113,8 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     // key's and the clip's own. Short at the top of the range, where the
     // rows above are drawn blank.
     let window: Vec<u8> = pr.window(rows_for_notes).collect();
+    let (shown_lo, shown_hi) = (window.first().copied().unwrap_or(0), window.last().copied().unwrap_or(127));
+    let (beyond_below, beyond_above) = glow.beyond(shown_lo, shown_hi);
     // Folded, a row outside the key holds a note — named in the warning
     // colour, so the out-of-key note is seen rather than hidden.
     let key_mask = nav.chords.key().filter(|_| pr.rows != phosphor_app::state::ALL_ROWS).map_or(0x0FFF, |k| k.mask());
@@ -178,7 +187,22 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             Some(kit) => super::sequencer_labels::key_label(note, kit, key_w - 1),
             None => phosphor_app::format::note_name(note),
         };
-        spans.push(Span::styled(format!("{label:>kw$} ", kw = key_w - 1), Style::default().fg(key_fg).bg(key_bg)));
+        let mut key_text = format!("{label:>kw$} ", kw = key_w - 1);
+        // A note played on a key the wingman's track is sounding: in tune,
+        // marked in the key's first cell, which a note name leaves blank.
+        // Wingman keys lit off the rows shown: an arrow on the edge row
+        // points to them, rather than them going unseen.
+        let edge = if note == shown_hi && beyond_above {
+            Some("\u{25B2}")
+        } else if note == shown_lo && beyond_below {
+            Some("\u{25BC}")
+        } else {
+            None
+        };
+        if let Some(mark) = glow.agrees(note).then_some("\u{25CF}").or(edge).filter(|_| key_text.starts_with(' ')) {
+            key_text.replace_range(..1, mark);
+        }
+        spans.push(Span::styled(key_text, Style::default().fg(key_fg).bg(key_bg)));
         spans.push(Span::styled("\u{2502}",
             if note % 12 == 0 { Style::default().fg(theme::grid_major()).bg(theme::bg_val()) }
             else { theme::border_style() }));
@@ -354,6 +378,12 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         visible_frac,
     };
     super::motion::sparks::draw_roll(frame.buffer_mut(), &map, nav);
+
+    // The wingman's chord over the top row's right end, on the overview
+    // strip or the column numbers — never over a row of notes.
+    if super::roll_overview::rows(h) > 0 || roll_lane::header_row(h, focused, lane_open) {
+        super::wingman_panel::readout(frame, Rect { x: grid_x, width: note_w as u16, height: 1, ..area }, nav);
+    }
 }
 
 /// Where a note is drawn on its row: its first cell, one past its last,

@@ -49,6 +49,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
     topics::sends::TOPIC,
     topics::mixer::TOPIC,
     topics::tonnetz::TOPIC,
+    topics::wingman::TOPIC,
     topics::lfo::TOPIC,
     topics::automation::TOPIC,
     topics::instruments::TOPIC,

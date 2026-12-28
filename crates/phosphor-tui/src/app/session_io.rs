@@ -615,6 +615,14 @@ impl App {
             }
         }
         self.send_built(|out| engine_build::keys(&self.nav.tracks, out));
+        // ...and each wingman's source, on the same terms.
+        for (track_id, source_id) in phosphor_app::session_load::resolve_wingmen(&session, &created_ids) {
+            let source = self.nav.tracks.iter().position(|t| t.mixer_id == Some(source_id)).and_then(|i| phosphor_app::wingman::sources::source_of(&self.nav.tracks, i));
+            let Some(track) = self.nav.tracks.iter_mut().find(|t| t.mixer_id == Some(track_id)) else { continue };
+            if let Some(slot) = phosphor_app::wingman::sources::wingman_slot(track) {
+                track.midi_fx[slot].source = source;
+            }
+        }
 
         // ── Groups ──
         //

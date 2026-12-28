@@ -114,24 +114,30 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
         for (index, slot) in midi.iter().enumerate() {
             let here = focused && cursor == index;
             let open = nav.clip_view.fx.midi_slot == Some(index);
+            // Switched on, rather than in the signal path: the wingman is
+            // never in it, and its switch still shows or hides its keys.
+            let on = !slot.bypass;
             let style = if here {
                 theme::amber_bright().add_modifier(Modifier::BOLD)
-            } else if slot.is_active() {
+            } else if on {
                 theme::normal()
             } else {
                 theme::dim()
             };
+            // The wingman plays no notes, so it says what it does show.
+            let tag = match (on, slot.fx_type.in_signal_path()) {
+                (false, _) => "byp",
+                (true, true) => "midi",
+                (true, false) => "keys",
+            };
             slot_hit(&mut pending, lines.len(), index, true);
             lines.push(Line::from(vec![
                 Span::styled(if here { " \u{25B6} " } else { "   " }, style),
-                Span::styled(
-                    if slot.is_active() { "\u{25CF} " } else { "\u{25CB} " },
-                    if slot.is_active() { style } else { theme::dim() },
-                ),
+                Span::styled(if on { "\u{25CF} " } else { "\u{25CB} " }, if on { style } else { theme::dim() }),
                 // A space always follows the name, so a long one never runs
                 // into its tag.
                 Span::styled(format!("{:<5} ", slot.fx_type.label()), style),
-                Span::styled(if slot.is_active() { "midi" } else { "byp" }, theme::dim()),
+                Span::styled(tag, theme::dim()),
                 Span::styled(if open { "\u{25B8}" } else { "" }, theme::amber()),
             ]));
         }

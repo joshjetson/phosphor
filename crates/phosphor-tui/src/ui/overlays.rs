@@ -672,8 +672,12 @@ pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState, hits: &mut HitMa
         items.push((m.menu_label().into(), false));
     }
 
+    // A screen too short for every row shows a window of them with the
+    // cursor's among them: the smallest one is a row short of the whole
+    // list, the plugins row included.
+    let first = super::knobs::window_start(items.len() + 1, usize::from(inner.height), nav.fx_menu.cursor);
     let mut lines: Vec<Line> = Vec::new();
-    for (i, (label, active)) in items.iter().enumerate() {
+    for (i, (label, active)) in items.iter().enumerate().skip(first) {
         hits.line(inner, lines.len(), Target::Row(List::FxMenu, i));
         let is_cur = nav.fx_menu.cursor == i;
         let indicator = if is_cur { "\u{25B6} " } else { "  " };

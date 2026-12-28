@@ -310,6 +310,10 @@ fn derived() -> &'static Derived {
 pub fn chord_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 22) }
 pub fn scale_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 9) }
 
+/// A key the wingman lights: the left hand's cool colour, the chord's —
+/// never the track's own, nor the accent the fingers' keys light in.
+pub(crate) fn wingman_key() -> Color { glow().left_hand }
+
 /// The Tonnetz's grounds, each a whole triangle's colour. At rest the
 /// lattice is a quiet two-tone tiling, the triangles pointing up a shade
 /// off the ones pointing down; a triangle a key reaches is tinted — warm,

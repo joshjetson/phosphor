@@ -148,6 +148,7 @@ mod update_ops;
 mod versions;
 mod wavetables;
 mod whats_new;
+mod wingman;
 use crate::ui;
 use arrows::{capital, Arrows};
 
@@ -1182,6 +1183,9 @@ impl App {
                 // is whatever gets played from here on.
                 if is_recording {
                     self.live_take_notes = 0;
+                    // The pass is a take: the flash below and the
+                    // transport's `take N` count it.
+                    self.nav.take_count += 1;
                     committed_while_recording = true;
                 }
             }
@@ -1223,6 +1227,8 @@ impl App {
             self.nav.meters.update(&self.nav.tracks, snapshot.playing, phosphor_midi::clock::now_micros() / 1_000);
             // ...and motion's sparks, readouts and scope, the same way.
             self.follow_motion(&snapshot, frame_ms);
+            // ...and the keys a wingman lights on the roll.
+            self.follow_wingman(&snapshot);
             // ...and the automation lanes: overrides seen, the engine told.
             self.follow_automation();
             // ...and the song's name, for the transport — copied only when

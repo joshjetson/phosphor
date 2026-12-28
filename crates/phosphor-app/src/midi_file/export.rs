@@ -134,7 +134,7 @@ pub fn song_to_midi(
         if events.is_empty() {
             continue;
         }
-        if track.midi_fx.iter().any(|fx| !fx.bypass) {
+        if track.midi_fx.iter().any(crate::state::MidiFxInstance::is_active) {
             summary.midi_fx_tracks += 1;
         }
         let instrument = track.instrument_type.unwrap_or(InstrumentType::Synth);

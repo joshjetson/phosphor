@@ -594,6 +594,7 @@ mod help {
                 "sends & master",
                 "mixer",
                 "tonnetz",
+                "wingman",
                 "lfo",
                 "automation",
                 "instruments",

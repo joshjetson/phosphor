@@ -182,28 +182,33 @@ impl App {
 
     /// Open a MIDI slot's panel in the wide pane.
     fn open_midi_fx_panel(&mut self, slot: usize) {
-        if self.nav.current_track().and_then(|t| t.midi_fx.get(slot)).is_none() {
+        let Some(plays) = self.nav.current_track().and_then(|t| t.midi_fx.get(slot)).map(|i| i.fx_type.in_signal_path()) else {
             return;
-        }
+        };
         self.nav.clip_view.fx.open_midi(slot);
         self.nav.clip_view.clip_tab = ClipTab::Fx;
         self.nav.clip_view.focus = ClipViewFocus::PianoRoll;
-        self.status_message = Some((
-            "j/k picks a knob, h/l adjusts \u{00b7} plays live and on playback".into(),
-            std::time::Instant::now(),
-        ));
+        let words = if plays {
+            "j/k picks a knob, h/l adjusts \u{00b7} plays live and on playback"
+        } else {
+            "h/l picks the track whose keys light here"
+        };
+        self.status_message = Some((words.into(), std::time::Instant::now()));
     }
 
-    fn toggle_midi_fx_bypass(&mut self, slot: usize) {
+    pub(crate) fn toggle_midi_fx_bypass(&mut self, slot: usize) {
         let index = self.nav.track_cursor;
         let Some(track) = self.nav.tracks.get(index) else { return };
         let Some(instance) = track.midi_fx.get(slot) else { return };
-        let (bypass, label) = (!instance.bypass, instance.fx_type.label());
+        let (bypass, label, plays) = (!instance.bypass, instance.fx_type.label(), instance.fx_type.in_signal_path());
         self.set_midi_fx_bypass(index, slot, bypass);
-        self.status_message = Some((
-            format!("{label}: {}", if bypass { "bypassed" } else { "in the chain" }),
-            std::time::Instant::now(),
-        ));
+        // The wingman is in no chain: its switch shows or hides its keys.
+        let words = match (plays, bypass) {
+            (true, _) => format!("{label}: {}", if bypass { "bypassed" } else { "in the chain" }),
+            (false, true) => "wingman off \u{00b7} its keys are hidden".to_string(),
+            (false, false) => self.wingman_words(index),
+        };
+        self.status_message = Some((words, std::time::Instant::now()));
     }
 
     /// The MIDI half of the delete flow: same modal, its own arm.
@@ -559,6 +564,11 @@ impl App {
 
     /// The MIDI-effect panel: a knob list, the reverb panel's manners.
     fn handle_midi_fx_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
+        if let Some(slot) = self.nav.clip_view.fx.midi_slot.filter(|&slot| {
+            self.nav.current_track().and_then(|t| t.midi_fx.get(slot)).is_some_and(|i| i.fx_type == crate::state::MidiFxType::Wingman)
+        }) {
+            return self.handle_wingman_panel_keys(key, slot);
+        }
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         let count = self.midi_fx_param_count();
         match key.code {

@@ -1,11 +1,13 @@
 //! The piano roll's keys lighting while their notes sound: in the track's
 //! glow for what the clip is playing under the playhead, brighter in the
 //! accent for the keys the player is holding — so what the fingers play
-//! and what the clip plays are told apart at a glance.
+//! and what the clip plays are told apart at a glance — and, with a
+//! wingman on the track, in the chord's cool colour for the keys another
+//! track is sounding, the same notes an octave away tinted softly.
 //!
-//! Worked out once a frame into two bitsets, a bit a note, and asked one
-//! bit a row: the roll's rows never search the notes. The live lanes
-//! beside the roll light their sounding notes from the same search.
+//! Worked out once a frame into bitsets, a bit a note, and asked one bit
+//! a row: the roll's rows never search the notes. The live lanes beside
+//! the roll light their sounding notes from the same search.
 
 use super::*;
 use phosphor_app::state::Clip;
@@ -15,12 +17,16 @@ use phosphor_app::state::Clip;
 pub(super) struct KeyGlow {
     playing: u128,
     live: u128,
+    /// The keys the wingman's source is sounding, as the keys to press.
+    wingman: u128,
+    /// The pitch classes of those, in every octave.
+    tones: u16,
 }
 
 impl KeyGlow {
     /// What lights the keys of `clip` on `track` now: its notes under the
-    /// playhead while the song plays, and the held keys when the keys play
-    /// this track.
+    /// playhead while the song plays, the held keys when the keys play
+    /// this track, and what the wingman reads.
     pub(super) fn of(nav: &NavState, track: &TrackState, clip: Option<&Clip>, snap: &TransportSnapshot) -> Self {
         let mut glow = Self::default();
         // The open clip's notes under the playhead, found in start order —
@@ -32,11 +38,16 @@ impl KeyGlow {
         if track.is_midi_target() {
             glow.live = nav.live_keys.bits();
         }
+        let view = nav.wingman.view();
+        if view.lit {
+            (glow.wingman, glow.tones) = (view.keys, view.classes);
+        }
         glow
     }
 
     /// The key's colours when it is lit — its fill and its label — or
-    /// `None` for a key at rest.
+    /// `None` for a key at rest. The player's own notes come first: where
+    /// one lands on a wingman's key, [`Self::agrees`] marks it.
     pub(super) fn colours(self, note: u8, tc: Color) -> Option<(Color, Color)> {
         let bit = 1u128 << (note & 0x7F);
         if self.live & bit != 0 {
@@ -44,9 +55,29 @@ impl KeyGlow {
             Some((accent, theme::bg_val()))
         } else if self.playing & bit != 0 {
             Some((theme::clip_tint(tc, 75), theme::bg_val()))
+        } else if self.wingman & bit != 0 {
+            let key = theme::wingman_key();
+            Some((key, theme::ink_on(key)))
+        } else if self.tones & 1 << (note % 12) != 0 {
+            Some((theme::chord_tone_bg(), theme::normal_val()))
         } else {
             None
         }
+    }
+
+    /// Whether wingman keys are lit below `lo` and above `hi` — off the
+    /// rows the roll shows, so the edge rows can say so.
+    pub(super) fn beyond(self, lo: u8, hi: u8) -> (bool, bool) {
+        let below = self.wingman & ((1u128 << (lo & 0x7F)) - 1) != 0;
+        let above = hi < 127 && self.wingman >> (hi + 1) != 0;
+        (below, above)
+    }
+
+    /// Whether a note the player plays — held, or sounding from the clip
+    /// — is one the wingman's track is sounding too: in tune with it.
+    pub(super) fn agrees(self, note: u8) -> bool {
+        let bit = 1u128 << (note & 0x7F);
+        (self.live | self.playing) & self.wingman & bit != 0
     }
 }
 
@@ -72,5 +103,22 @@ mod tests {
         assert_eq!(still.colours(60, tc).map(|c| c.0), Some(theme::glow().accent));
         app.engine.transport.play();
         assert!(glow(&app).colours(62, tc).is_some(), "the playing note did not light");
+    }
+
+    /// The wingman's keys light in their own colour, their other octaves
+    /// softly, and a held key on one of them agrees with it.
+    #[test]
+    fn the_wingmans_keys_light_in_their_own_colour() {
+        let glow = KeyGlow { live: 1 << 57, wingman: 1 << 57 | 1 << 60, tones: 1 << 9 | 1, ..KeyGlow::default() };
+        let tc = theme::track_color(0);
+        assert_eq!(glow.colours(60, tc).map(|c| c.0), Some(theme::wingman_key()));
+        assert_eq!(glow.colours(72, tc).map(|c| c.0), Some(theme::chord_tone_bg()), "another octave");
+        assert_eq!(glow.colours(57, tc).map(|c| c.0), Some(theme::glow().accent), "the held key is the player's");
+        assert!(glow.agrees(57));
+        assert!(!glow.agrees(60), "nothing is held there");
+        assert!(glow.colours(62, tc).is_none());
+        assert_eq!(glow.beyond(58, 59), (true, true), "keys lit both sides of the rows shown");
+        assert_eq!(glow.beyond(57, 60), (false, false));
+        assert_eq!(glow.beyond(0, 127), (false, false));
     }
 }

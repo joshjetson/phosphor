@@ -13,8 +13,14 @@ impl App {
     /// Put a fresh effect of `fx_type` in its place in the track's MIDI
     /// rack.
     pub(crate) fn add_midi_fx(&mut self, track_index: usize, fx_type: MidiFxType) {
-        if self.place_midi_fx(track_index, MidiFxInstance::new(fx_type), "add midi effect") {
+        if !self.place_midi_fx(track_index, MidiFxInstance::new(fx_type), "add midi effect") {
+            return;
+        }
+        if fx_type.in_signal_path() {
             self.flash(format!("{} added \u{00b7} plays live and on playback", fx_type.label()));
+        } else {
+            let words = self.wingman_words(track_index);
+            self.flash(words);
         }
     }
 
@@ -30,7 +36,10 @@ impl App {
         if track.midi_fx.iter().any(|s| s.fx_type == fx_type) {
             return Some(format!("this track already has a {}", fx_type.label()));
         }
-        (track.midi_fx.len() >= MAX_MIDI_FX_SLOTS).then(|| "the midi rack is full".to_string())
+        // The audio thread's rack holds the devices that play; the
+        // wingman takes none of its room.
+        let playing = track.midi_fx.iter().filter(|s| s.fx_type.in_signal_path()).count();
+        (fx_type.in_signal_path() && playing >= MAX_MIDI_FX_SLOTS).then(|| "the midi rack is full".to_string())
     }
 
     /// Install `instance` in its canonical place — the chord device leads,
@@ -38,11 +47,12 @@ impl App {
     /// order they were added in — as one undo step. Says why and changes
     /// nothing when the track will not take it. The one door the add menu
     /// and a paste both go through.
-    fn place_midi_fx(&mut self, track_index: usize, instance: MidiFxInstance, what: &'static str) -> bool {
+    fn place_midi_fx(&mut self, track_index: usize, mut instance: MidiFxInstance, what: &'static str) -> bool {
         if let Some(why) = self.midi_fx_refusal(track_index, instance.fx_type) {
             self.flash(why);
             return false;
         }
+        self.aim_wingman(track_index, &mut instance);
         let before = self.nav.undo_checkpoint(
             crate::state::undo::UndoScope::TrackMidiFx { track_idx: track_index },
         );
@@ -102,8 +112,9 @@ impl App {
     /// The answer to "replace …?": the copied device's settings over the
     /// one of its kind this track holds, its place kept, as one undo step.
     pub(crate) fn replace_midi_fx(&mut self) {
-        let Some(copied) = self.nav.midi_fx_copied.clone() else { return };
+        let Some(mut copied) = self.nav.midi_fx_copied.clone() else { return };
         let track_index = self.nav.track_cursor;
+        self.aim_wingman(track_index, &mut copied);
         let Some(track) = self.nav.tracks.get(track_index) else { return };
         let Some(slot) = track.midi_fx.iter().position(|s| s.fx_type == copied.fx_type) else { return };
         let mut chain = track.midi_fx.clone();
@@ -278,6 +289,13 @@ impl App {
             for (slot, bypass) in switches {
                 self.write_midi_fx_bypass(track_idx, slot, bypass);
             }
+            // A wingman's source is the front end's alone: nothing to tell
+            // the audio thread.
+            if let Some(track) = self.nav.tracks.get_mut(track_idx) {
+                for (current, wanted) in track.midi_fx.iter_mut().zip(chain) {
+                    current.source.clone_from(&wanted.source);
+                }
+            }
             for (slot, name, chords) in progressions {
                 if let Some(track) = self.nav.tracks.get_mut(track_idx) {
                     let track_id = track.mixer_id;
@@ -316,7 +334,7 @@ impl App {
         };
         let Some(track) = self.nav.tracks.get(ti) else { return };
         let follow = self.print_follow(track);
-        let rack = track.midi_fx.iter().any(|s| !s.bypass);
+        let rack = track.midi_fx.iter().any(MidiFxInstance::is_active);
         if !rack && follow == phosphor_core::midi_fx::Follow::Off {
             self.flash("nothing to print \u{00b7} no active midi fx or chord follow");
             return;
@@ -330,16 +348,8 @@ impl App {
             crate::state::undo::UndoScope::ClipsAndMidiFx { track_idx: ti },
         );
         let rolled = phosphor_app::chance::left_to_chance(&clip.notes);
-        let events = crate::state::render_clip_through_rack(
-            clip,
-            &track.midi_fx,
-            (follow, &self.nav.chord_map),
-            (clip.start_tick, track.seat(ti)),
-            self.engine.config.sample_rate as f32,
-            self.engine.transport.tempo_bpm(),
-        );
-        let notes =
-            crate::state::rendered_events_to_notes(events, clip.length_ticks.max(1));
+        // What the ghosts showed: the one offline road (see `played_notes`).
+        let notes = self.nav.played_notes(ti, clip, self.engine.config.sample_rate as f32);
         let count = notes.len();
         // The rack and the follow go off for the whole track, so its clips
         // stop sounding like their linked copies elsewhere: each leaves its
@@ -356,8 +366,12 @@ impl App {
             clip.unroll();
             clip.notes = notes;
         }
-        let slots = self.nav.tracks.get(ti).map(|t| t.midi_fx.len()).unwrap_or(0);
-        for slot in 0..slots {
+        // The devices that played the notes; the wingman played none, and
+        // keeps lighting the keys.
+        let played: Vec<usize> = self.nav.tracks.get(ti).map_or_else(Vec::new, |t| {
+            (0..t.midi_fx.len()).filter(|&slot| t.midi_fx[slot].fx_type.in_signal_path()).collect()
+        });
+        for slot in played {
             self.write_midi_fx_bypass(ti, slot, true);
         }
         let following = follow != phosphor_core::midi_fx::Follow::Off;
@@ -514,7 +528,7 @@ impl App {
         let Some((ti, ci)) = target else { return };
         let Some(track) = self.nav.tracks.get(ti) else { return };
         let follow = self.print_follow(track);
-        if !track.midi_fx.iter().any(|s| !s.bypass) && follow == phosphor_core::midi_fx::Follow::Off {
+        if !track.midi_fx.iter().any(MidiFxInstance::is_active) && follow == phosphor_core::midi_fx::Follow::Off {
             return;
         }
         let Some(clip) = track.clips.get(ci) else { return };
@@ -524,7 +538,7 @@ impl App {
         // The split trap, said out loud: a left-hand device whose whole
         // clip sits at or above the split hears no left hand, and every knob
         // is silent by construction. One flash per clip, not a storm.
-        let split = track.midi_fx.iter().filter(|s| !s.bypass).find_map(|s| {
+        let split = track.midi_fx.iter().filter(|s| s.is_active()).find_map(|s| {
             let param = s.fx_type.split_param()?;
             Some((s.fx_type, param, s.params.get(param).copied()?))
         });
@@ -537,18 +551,8 @@ impl App {
                 self.flash(format!("{}: no notes below the split ({name}) \u{00b7} no change", fx_type.label()));
             }
         }
-        let Some(track) = self.nav.tracks.get(ti) else { return };
-        let Some(clip) = track.clips.get(ci) else { return };
-        let events = crate::state::render_clip_through_rack(
-            clip,
-            &track.midi_fx,
-            (follow, &self.nav.chord_map),
-            (clip.start_tick, track.seat(ti)),
-            self.engine.config.sample_rate as f32,
-            self.engine.transport.tempo_bpm(),
-        );
-        self.nav.ghost_notes =
-            crate::state::rendered_events_to_notes(events, clip.length_ticks.max(1));
+        let Some(clip) = self.nav.tracks.get(ti).and_then(|t| t.clips.get(ci)) else { return };
+        self.nav.ghost_notes = self.nav.played_notes(ti, clip, self.engine.config.sample_rate as f32);
     }
 
     /// Build the effect from a mirror slot and send it to the audio thread.

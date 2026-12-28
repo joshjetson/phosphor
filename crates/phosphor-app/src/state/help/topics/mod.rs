@@ -14,6 +14,7 @@ pub(super) mod effects;
 pub(super) mod sends;
 pub(super) mod mixer;
 pub(super) mod tonnetz;
+pub(super) mod wingman;
 pub(super) mod lfo;
 pub(super) mod automation;
 pub(super) mod instruments;

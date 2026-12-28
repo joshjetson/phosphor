@@ -145,8 +145,8 @@ pub(super) fn label(name: &str) -> [char; 4] {
     out
 }
 
-/// The lanes: the open clip's track always, the track the keys play while
-/// keys are held, then the tracks with notes in the window nearest the open
+/// The lanes: the open clip's track always, its wingman's source, the
+/// track the keys play while keys are held, then the tracks with notes in the window nearest the open
 /// one, up to [`MAX_LANES`], laid out in track order.
 pub(super) fn lanes(nav: &NavState, snap: &TransportSnapshot, window: Window, live: bool) -> Lanes {
     let mut out = Lanes::default();
@@ -161,6 +161,11 @@ pub(super) fn lanes(nav: &NavState, snap: &TransportSnapshot, window: Window, li
         }
     };
     pick(open, &mut count);
+    // The track a wingman on the open one lights: the chords the player is
+    // playing over always have their lane.
+    if let Some((_, source)) = phosphor_app::wingman::lit_pair(nav) {
+        pick(source, &mut count);
+    }
     let keys_track = tracks.iter().position(|t| t.is_midi_target() && has_notes(t));
     if let Some(k) = keys_track.filter(|_| live) {
         pick(k, &mut count);

@@ -267,6 +267,11 @@ pub struct SessionTrack {
     /// before pad keys has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_pad: Option<[u8; 2]>,
+    /// Which track this one's wingman lights, as a position in this file's
+    /// own track list, for the reason `key_track` gives. Absent with no
+    /// wingman, or one not pointed anywhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wingman_track: Option<usize>,
     /// The plugin this track's `instrument_type: "plugin"` is, and its saved
     /// state. Absent on every other track — see [`crate::plugins::session`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -508,8 +513,15 @@ pub fn midi_fx_from_session(stored: &[SessionFx]) -> (Vec<crate::state::MidiFxIn
                 .map(crate::progressions::StoredChord::to_wire)
                 .collect(),
             custom_name: slot.chords_name.clone(),
+            // A track, named by its place in the file: resolved once every
+            // track exists (see [`SessionTrack::wingman_track`]).
+            source: None,
         });
     }
+    // In the chain's own order, whatever order a file holds: the audio
+    // thread's rack numbers its devices as this one does only while the
+    // wingman, which it never holds, stands last.
+    rack.sort_by_key(|slot| crate::state::MidiFxType::ALL.iter().position(|&t| t == slot.fx_type));
     (rack, dropped)
 }
 
@@ -778,6 +790,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             sends: returns::sends_to_session(track),
             key_track: track.key_source.and_then(position_of),
             key_pad: track.key_source.and_then(position_of).and(track.key_pad).map(|pad| [pad.lo, pad.hi]),
+            wingman_track: crate::wingman::sources::of_track(track).and_then(|s| position_of(s.id)),
             // `/` between the parts on every host, like every sidecar path.
             frozen: track.frozen.as_ref().map(|f| crate::sampler::session::portable_path(&f.path)),
             frozen_map: track
@@ -1148,6 +1161,7 @@ mod tests {
                     sends: Vec::new(),
                     key_track: Some(1),
                     key_pad: Some([36, 36]),
+                    wingman_track: None,
                     plugin: None,
                     frozen: None,
                     frozen_map: None,
@@ -1273,6 +1287,7 @@ mod tests {
                 sends: Vec::new(),
                 key_track: None,
                 key_pad: None,
+                wingman_track: None,
                 plugin: None,
                 frozen: None,
                 frozen_map: None,
@@ -1287,7 +1302,7 @@ mod tests {
             }],
         };
         let json = serde_json::to_string_pretty(&session).unwrap();
-        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"key_pad\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\"", "\"follow\"", "\"chords\""] {
+        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"key_pad\"", "\"wingman_track\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\"", "\"follow\"", "\"chords\""] {
             assert!(
                 !json.contains(absent),
                 "an unused {absent} was written into the file:\n{json}"

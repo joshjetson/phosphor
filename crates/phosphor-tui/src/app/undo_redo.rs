@@ -522,7 +522,8 @@ impl App {
         ));
     }
 
-    /// Point any dangling sidechain key that named this track back at it.
+    /// Point any dangling sidechain key — and any wingman — that named this
+    /// track back at it.
     ///
     /// A key is stored as a track *identity*, and a track that comes back
     /// from the undo stack comes back with a new one — so the key would stay
@@ -554,6 +555,15 @@ impl App {
         for index in repaired {
             let pad = self.nav.tracks[index].key_pad;
             self.write_key_source(index, Some(restored_id), pad);
+        }
+        // A wingman that lit it lights it again, on the same terms: only
+        // one whose source is gone, and only by the name it was chosen by.
+        for track in &mut self.nav.tracks {
+            for slot in track.midi_fx.iter_mut() {
+                if let Some(source) = slot.source.as_mut().filter(|s| !live.contains(&s.id) && s.name == name) {
+                    source.id = restored_id;
+                }
+            }
         }
     }
 }
