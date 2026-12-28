@@ -61,6 +61,10 @@ impl App {
             if key.kind != KeyEventKind::Release && self.side_picker_key(*key) {
                 return;
             }
+            // And an automation lane's control picker.
+            if key.kind != KeyEventKind::Release && self.lane_picker_key(*key) {
+                return;
+            }
         }
         // Ctrl+K's computer keyboard, ahead of the filter below: a key
         // coming up is when its note ends. See `computer_keys`.
@@ -792,6 +796,10 @@ impl App {
         // on a frozen track asks for itself.
         if self.nav.razor.on {
             self.handle_razor_key(key);
+            return;
+        }
+        // `A`, and the automation lanes' rows — see `envelope_keys`.
+        if self.automation_key(key) {
             return;
         }
         // `#`, the grid's key, `?` and unheld J/K — see `lane_keys`.

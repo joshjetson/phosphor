@@ -106,7 +106,7 @@ pub fn from_session(track: &mut TrackState, saved: &[SessionLane]) -> usize {
         for p in &stored.points {
             let at = lane.write(p.t.max(0), if p.v.is_finite() { p.v } else { 0.0 });
             lane.points[at].bend = if p.bend.is_finite() { p.bend.clamp(-1.0, 1.0) } else { 0.0 };
-            lane.points[at].hold = p.hold;
+            lane.points[at].hold |= p.hold;
         }
         if track.automation.add(lane).is_none() {
             dropped += 1;

@@ -174,6 +174,13 @@ impl App {
             }
             return true;
         }
+        // So is a lane's control picker, for a right-click.
+        if self.nav.automation.picker.is_some() {
+            if !matches!(target, Target::PickRow(_) | Target::Cover) {
+                self.nav.automation.picker = None;
+            }
+            return true;
+        }
         if self.is_side_source(target) {
             if let Target::Control(control) = target {
                 self.click_control(control, false);

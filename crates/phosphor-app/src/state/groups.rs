@@ -187,18 +187,22 @@ impl NavState {
             && self.group_row(index).is_some_and(|g| g != index && self.tracks[g].folded)
     }
 
-    /// The rows the pane shows from its scroll position down, at most a
-    /// pane's worth — what is drawn, and what the cursor walks. A pane's
-    /// worth of indices, walked once a frame over a list of a few dozen
-    /// tracks at most.
+    /// The tracks whose own rows the pane shows, top to bottom — the
+    /// tracks of [`NavState::pane_rows`], automation's lane rows left out.
     #[must_use]
     pub fn shown_rows(&self) -> Vec<usize> {
-        self.shown_from(self.track_scroll).take(self.track_rows.max(1)).collect()
+        self.pane_rows()
+            .into_iter()
+            .filter_map(|row| match row {
+                crate::envelope::rows::PaneRow::Track(i) => Some(i),
+                crate::envelope::rows::PaneRow::Lane(_) => None,
+            })
+            .collect()
     }
 
     /// Shown rows from `start` down. A folded group's rows are skipped by
     /// remembering the last group passed: its tracks always follow it.
-    fn shown_from(&self, start: usize) -> impl Iterator<Item = usize> + '_ {
+    pub(crate) fn shown_from(&self, start: usize) -> impl Iterator<Item = usize> + '_ {
         let mut folded: Option<Option<usize>> = None;
         // Starting inside a folded group still hides its rows.
         if let Some(g) = start.checked_sub(1).and_then(|before| self.group_row(before)) {
@@ -235,37 +239,6 @@ impl NavState {
         (0..index).rev().find(|&i| !self.is_folded_away(i))
     }
 
-    /// The pane's rows moved on by one shown row, down or up, the cursor
-    /// left where it is: a clip held at the pane's edge while it is dragged
-    /// to a track out of sight. Answers whether they moved.
-    pub fn scroll_rows(&mut self, down: bool) -> bool {
-        let next = if down {
-            self.more_rows_below().then(|| self.next_shown(self.track_scroll)).flatten()
-        } else {
-            self.prev_shown(self.track_scroll)
-        };
-        next.inspect(|&row| self.track_scroll = row).is_some()
-    }
-
-    /// Scroll so the cursor's row is among the shown rows.
-    pub fn keep_cursor_in_view(&mut self) {
-        if self.track_cursor < self.track_scroll {
-            self.track_scroll = self.track_cursor;
-            return;
-        }
-        while !self.shown_rows().contains(&self.track_cursor) {
-            match self.next_shown(self.track_scroll) {
-                Some(next) if next <= self.track_cursor => self.track_scroll = next,
-                _ => break,
-            }
-        }
-    }
-
-    /// Whether there are shown rows below the pane.
-    #[must_use]
-    pub fn more_rows_below(&self) -> bool {
-        self.shown_from(self.track_scroll).nth(self.track_rows.max(1)).is_some()
-    }
 }
 
 /// Whether a track can go in a group: an instrument or audio track.

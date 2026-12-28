@@ -114,6 +114,7 @@ impl App {
             ConfirmKind::DeleteReturn => self.delete_return_here(),
             ConfirmKind::AimLimiter => self.start_aim(),
             ConfirmKind::AimSquashed => self.apply_pending_aim(),
+            ConfirmKind::ClearLanePoints => self.clear_lane_points_asked(),
         }
     }
 
@@ -175,7 +176,8 @@ impl App {
             | ConfirmKind::Unlink
             | ConfirmKind::DeleteReturn
             | ConfirmKind::AimLimiter
-            | ConfirmKind::AimSquashed => {}
+            | ConfirmKind::AimSquashed
+            | ConfirmKind::ClearLanePoints => {}
         }
     }
 

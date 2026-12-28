@@ -295,6 +295,7 @@ impl App {
             Target::Wave => self.drag_wave(grab),
             Target::CurvePlot => self.drag_curve(grab),
             Target::TablePlot => self.drag_table(grab),
+            Target::Envelope(_) => self.drag_envelope(grab),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.drag_crossfader(grab),
             Target::Playground(crate::ui::hit::Spot::Name(i)) => self.drag_circle(grab, i),
             Target::Playground(crate::ui::hit::Spot::Port(i)) => self.drag_port(grab, i),
@@ -326,6 +327,9 @@ impl App {
             self.drop_band(&grab);
             if grab.target == Target::CurvePlot {
                 self.put_down_curve(&grab);
+            }
+            if matches!(grab.target, Target::Envelope(_)) {
+                self.put_down_envelope(&grab);
             }
             if let (Target::Control(crate::ui::hit::Control::Chip(chip)), true) = (grab.target, grab.travelled) {
                 let over = self.mouse.hits.at_where(grab.at.0, grab.at.1, |_| true).map(|(_, t)| t);
@@ -382,6 +386,7 @@ impl App {
             Target::Step(..) | Target::SeqLane(_) => self.press_step(target, event),
             Target::CurvePlot => self.press_curve(event),
             Target::TablePlot => self.press_table(event),
+            Target::Envelope(track) => self.press_envelope(target, event, track),
             // The second press of a double click on a clip takes hold of it
             // too: a press that then travels is a drag, and only one let go
             // where it was pressed opens the clip — see `put_down`.

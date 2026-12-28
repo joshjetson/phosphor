@@ -47,7 +47,7 @@ pub(super) fn playhead_column(view: &LaneWindow, snap: &TransportSnapshot, width
 
 /// Whether the brace is something to show: while it is being edited, or
 /// while the song is looping on it.
-pub(super) fn brace_shown(nav: &NavState) -> bool {
+pub(crate) fn brace_shown(nav: &NavState) -> bool {
     nav.loop_editor.active || nav.loop_editor.enabled
 }
 
@@ -199,7 +199,7 @@ fn draw_razor(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, nav: &NavState
 /// Bar lines, a heavier one every four bars, and beat lines once the lanes
 /// are zoomed in far enough for beats to be worth telling apart. Bars and
 /// beats are the song's — a bar of 7/8 has seven eighth-note beats.
-fn draw_gridlines(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, map: &TempoMap, w: usize) {
+pub(super) fn draw_gridlines(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, map: &TempoMap, w: usize) {
     let quarter = phosphor_core::transport::Transport::PPQ;
     let show_beats = w as i64 * quarter / view.ticks() >= 4;
     for_each_line(view, map, show_beats, |tick, bar| {
@@ -221,7 +221,7 @@ fn draw_gridlines(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, map: &Temp
 /// shows — dotted in where its lines fall between the others, once its
 /// lines are two columns apart or more. Counted from each bar line, as
 /// clips snap to it. One walk of the lines on screen.
-fn draw_chosen_grid(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, map: &TempoMap, step: LoopStep, w: usize) {
+pub(super) fn draw_chosen_grid(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, map: &TempoMap, step: LoopStep, w: usize) {
     let fits = step.step_at(map, view.first_tick()).is_some_and(|ticks| ticks * w as i64 >= 2 * view.ticks());
     if !fits {
         return;

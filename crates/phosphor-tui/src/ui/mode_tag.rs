@@ -152,6 +152,9 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         ("-- LOOP --", Style::default().fg(theme::glow().brace).bg(theme::bg_val()))
     } else if nav.razor.on {
         ("-- RAZOR --", theme::amber_bright())
+    } else if nav.lane_has_keys() {
+        // A lane has the keys: h/l walk it, j/k draw, Esc hands them back.
+        ("-- AUTOMATION --", theme::amber_bright())
     } else if nav.focused_pane == Pane::Transport && nav.transport_ui.editing {
         if nav.transport_ui.element == TransportElement::Key {
             ("-- KEY --", theme::amber_bright())

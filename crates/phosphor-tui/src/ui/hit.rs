@@ -74,6 +74,8 @@ pub(crate) enum Target {
     /// Line `n` of the sidechain source picker: the pointer on it puts the
     /// picker's cursor there, a click chooses it as Enter does.
     SideRow(usize),
+    /// Line `n` of an automation lane's control picker, as `SideRow`.
+    PickRow(usize),
     /// A row of the piano roll's grid as drawn: its pitch, the column at
     /// its left edge and how many columns its width holds (see
     /// `RollWindow`). The map hands out the cell under the pointer instead
@@ -124,6 +126,15 @@ pub(crate) enum Target {
     /// A clip's first or last column on its lane, by track and clip: the
     /// edge a drag trims or stretches.
     ClipEdge(usize, usize, Edge),
+    /// A track's automation lane, by the track's index: a click adds a
+    /// point on the line, a press on a point picks it up and a drag moves
+    /// it, a drag from empty lane draws a ramp, a right-click deletes a
+    /// point — each the lane's keys' own edit.
+    Envelope(usize),
+    /// An automation lane's header, by the track's index: a click puts the
+    /// cursor on the lane, as j/k walk there; a double click picks the
+    /// control it draws, as `c`.
+    EnvelopeHead(usize),
     /// The bar numbers over the lanes. No click of their own — no key puts
     /// the playhead on a bar — but they span the lanes' columns, so a drag
     /// along the lanes reads its ticks off them.
@@ -359,6 +370,7 @@ impl Target {
             | Self::Strip(_)
             | Self::RollRow { .. }
             | Self::LaneRow { .. }
+            | Self::Envelope(_)
             | Self::Overview
             | Self::Mixer(MixHit::Room) => false,
             Self::Mixer(_) => true,
@@ -608,7 +620,8 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         | Target::Key(..)
         | Target::MenuRow(_)
         | Target::ContextRow(_)
-        | Target::SideRow(_) => {
+        | Target::SideRow(_)
+        | Target::PickRow(_) => {
             return None;
         }
         Target::Control(_) | Target::Row(..) | Target::RowKey(..) | Target::Page(_) | Target::Answer(_) | Target::Drawbar { .. } => {
@@ -641,6 +654,8 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::GridKey(key) => super::tonnetz_panel::grid_tip(nav, key)?,
         Target::Step(_, step) => format!("step {} {d} click toggles {d} drag paints {d} n", step + 1),
         Target::SeqLane(_) => format!("lane {d} click selects it {d} key [ ]"),
+        Target::Envelope(_) => format!("automation {d} click adds a point {d} drag moves or ramps {d} right-click deletes"),
+        Target::EnvelopeHead(_) => format!("automation lane {d} click selects {d} dbl-click picks {d} key c"),
         Target::ClipEdge(_, _, Edge::Left) => format!("clip start {d} drag trims it {d} key ctrl+h/l held"),
         Target::ClipEdge(_, _, Edge::Right) => format!("clip end {d} drag stretches it {d} key H/L held"),
         Target::Brace(BracePart::Start) => format!("loop start {d} drag moves it {d} key h/l"),

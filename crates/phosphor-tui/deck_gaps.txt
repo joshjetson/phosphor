@@ -183,3 +183,16 @@ handle_mixer_keys	Ctrl+Char('~')	let through to the LFO key, as dispatch_event's
 held_mix_key	Backspace	a held mixer control back to its default: needs a keyboard or a double-click; turning it back reaches the same place
 held_mix_key	Delete	alias of Backspace on a held mixer control: as above
 keys_of	Backspace	the mixer menu's back to default: the menu's items are run by its cursor and ENTER
+automation_key	Backspace	an overridden lane played again: needs a keyboard; the transport's auto cell re-enables every lane
+automation_key	Char('#')	let through to the lanes' snap: not a key of the lane's own
+automation_key	Char('?')	let through to the menu here: not a key of the lane's own
+automation_key	Char('`')	let through to the lanes' grid: not a key of the lane's own
+automation_key	Char('q')	let through to quit: not a key of the lane's own
+lane_edit_key	Backspace	an overridden lane played again: needs a keyboard; the transport's auto cell re-enables every lane
+lane_edit_key	Char('#')	let through to the lanes' snap: not a key of the lane's own
+lane_edit_key	Char('?')	let through to the menu here: not a key of the lane's own
+lane_edit_key	Char('`')	let through to the lanes' grid: not a key of the lane's own
+lane_edit_key	Char('q')	let through to quit: not a key of the lane's own
+lane_edit_key	Char('|')	a segment made a step: needs a keyboard; a bend of the same segment draws the ramp
+lane_picker_key	Backspace	a letter of the picker's find taken back: needs a keyboard, as the find does
+lane_picker_key	Char('N')	the picker's find back a match: needs a keyboard, as the find does

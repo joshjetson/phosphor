@@ -236,6 +236,8 @@ pub(super) fn render_bottom_bar(
         vec![("jk","move"),("enter","run"),("esc","close"),("letter","its key runs it")]
     } else if nav.side_picker.is_some() {
         vec![("jk","move"),("enter","pick"),("esc","close")]
+    } else if nav.automation.picker.is_some() {
+        vec![("jk","move"),("/","find"),("enter","pick"),("esc","close")]
     } else if nav.confirm_modal.open {
         vec![("y","yes"),("n","no"),("esc","no")]
     } else if nav.input_modal.open {

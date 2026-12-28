@@ -129,8 +129,9 @@ impl App {
             // The right-click menu's cursor follows the pointer.
             match self.mouse.hits.at(event.column, event.row) {
                 Some((_, Target::ContextRow(line))) => self.point_context_line(line),
-                // So does the sidechain source picker's.
+                // So does the sidechain source picker's, and a lane's.
                 Some((_, Target::SideRow(line))) => self.point_side_line(line),
+                Some((_, Target::PickRow(line))) => self.point_pick_line(line),
                 _ => {}
             }
             return;
@@ -170,7 +171,13 @@ impl App {
                 let right = button == MouseButton::Right;
                 let deletes = matches!(
                     target,
-                    Target::Note(_) | Target::NoteStart(_) | Target::NoteEnd(_) | Target::RollCell { .. } | Target::Step(..) | Target::CurvePlot
+                    Target::Note(_)
+                        | Target::NoteStart(_)
+                        | Target::NoteEnd(_)
+                        | Target::RollCell { .. }
+                        | Target::Step(..)
+                        | Target::CurvePlot
+                        | Target::Envelope(_)
                 );
                 // A Ctrl+click on what a drag can carry — a clip, a box on
                 // the lanes — waits for the button: let go where it was
@@ -255,6 +262,10 @@ impl App {
             }
             Target::ContextRow(line) => self.run_context_line(line),
             Target::SideRow(line) => self.choose_side_line(Some(line)),
+            Target::PickRow(line) => self.choose_pick_line(Some(line)),
+            Target::EnvelopeHead(track) => self.click_lane_head(track, double),
+            // The curve is all press and drag (`mouse_envelope`).
+            Target::Envelope(_) => {}
             Target::Control(control) => self.click_control(control, double),
             Target::Row(list, row) => self.click_row(list, row, double),
             Target::RowKey(list, row, key) => self.click_row_key(list, row, key),
@@ -315,7 +326,7 @@ impl App {
             // A menu, its search, a help card, the what's-new card: the
             // arrows, which every one of them walks — j and k would type
             // into a search.
-            Target::Sheet | Target::MenuRow(_) | Target::ContextRow(_) | Target::SideRow(_) if !sideways => {
+            Target::Sheet | Target::MenuRow(_) | Target::ContextRow(_) | Target::SideRow(_) | Target::PickRow(_) if !sideways => {
                 self.press_code(if down { KeyCode::Down } else { KeyCode::Up }, KeyModifiers::NONE);
             }
             Target::Playground(spot) => self.wheel_playground(spot, down, sideways),
@@ -326,8 +337,10 @@ impl App {
             Target::Mixer(_) => self.wheel_mixer(down),
             Target::Row(list, _) if !sideways => self.wheel_list(list, down),
             // Along the song, as [ and ] move the lanes' window.
-            Target::Track(..) if sideways => self.nav.timeline.scroll_halves(if down { 1 } else { -1 }),
-            Target::Track(..) => self.wheel_tracks(down),
+            Target::Track(..) | Target::Envelope(_) | Target::EnvelopeHead(_) if sideways => {
+                self.nav.timeline.scroll_halves(if down { 1 } else { -1 });
+            }
+            Target::Track(..) | Target::Envelope(_) | Target::EnvelopeHead(_) => self.wheel_tracks(down),
             Target::Tab(ViewTab::Main(ClipTab::PianoRoll))
             | Target::RollCell { .. }
             | Target::Note(_)

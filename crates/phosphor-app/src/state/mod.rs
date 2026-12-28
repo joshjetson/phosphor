@@ -653,7 +653,6 @@ impl NavState {
             .find(|t| t.mixer_id == Some(id))
             .map(|t| t.name.as_str())
     }
-    pub fn can_scroll_up(&self) -> bool { self.track_scroll > 0 }
 
     pub fn current_track(&self) -> Option<&TrackState> { self.tracks.get(self.track_cursor) }
 

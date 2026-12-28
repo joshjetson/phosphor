@@ -34,10 +34,11 @@ impl Lane {
     }
 
     /// A point at `tick` at `position`, replacing one on that tick (its
-    /// bend and hold kept). Answers where it is.
+    /// bend and hold kept). Answers where it is. A switch's lane — mute —
+    /// holds every segment: it has no travel between its two places.
     pub fn write(&mut self, tick: i64, position: f32) -> usize {
         let position = position.clamp(0.0, 1.0);
-        match self.points.binary_search_by_key(&tick, |p| p.tick) {
+        let at = match self.points.binary_search_by_key(&tick, |p| p.tick) {
             Ok(at) => {
                 self.points[at].position = position;
                 at
@@ -46,7 +47,11 @@ impl Lane {
                 self.points.insert(at, Point::new(tick, position));
                 at
             }
+        };
+        if self.param.steps() {
+            self.points[at].hold = true;
         }
+        at
     }
 
     /// Point `index` moved to `tick` and `position`, kept between its
@@ -66,8 +71,12 @@ impl Lane {
     }
 
     /// The segment leaving point `index` bent `steps` of [`BEND_STEP`];
-    /// a held segment stops holding. Answers the bend it has now.
+    /// a held segment stops holding. Answers the bend it has now — `None`
+    /// on a switch's lane, which only holds.
     pub fn bend(&mut self, index: usize, steps: i32) -> Option<f32> {
+        if self.param.steps() {
+            return None;
+        }
         let point = self.points.get_mut(index)?;
         point.hold = false;
         let bend = ((point.bend / BEND_STEP).round() as i32 + steps).clamp(-10, 10);
@@ -76,8 +85,12 @@ impl Lane {
     }
 
     /// The segment leaving point `index` holds its value to the next
-    /// point, or stops holding. Answers whether it holds now.
+    /// point, or stops holding. Answers whether it holds now — `None` on a
+    /// switch's lane, which always holds.
     pub fn toggle_hold(&mut self, index: usize) -> Option<bool> {
+        if self.param.steps() {
+            return None;
+        }
         let point = self.points.get_mut(index)?;
         point.hold = !point.hold;
         Some(point.hold)
@@ -109,7 +122,7 @@ impl Lane {
         for p in copied {
             let index = self.write(at + p.tick, p.position);
             self.points[index].bend = p.bend;
-            self.points[index].hold = p.hold;
+            self.points[index].hold |= p.hold;
         }
     }
 
@@ -120,7 +133,7 @@ impl Lane {
         self.clear_range(a.0, b.0 + 1);
         let first = self.write(a.0, a.1);
         self.points[first].bend = 0.0;
-        self.points[first].hold = false;
+        self.points[first].hold = self.param.steps();
         if b.0 != a.0 {
             self.write(b.0, b.1);
         }
@@ -143,7 +156,7 @@ mod tests {
 
     fn lane(points: &[(i64, f32)]) -> Lane {
         Lane {
-            param: Param::Mute,
+            param: Param::Control(phosphor_core::modulation::Target::Pan),
             points: points.iter().map(|&(t, p)| Point::new(t, p)).collect(),
             made_on: None,
             param_id: None,
@@ -203,6 +216,15 @@ mod tests {
         assert_eq!(ticks(&l), [0, 90, 200, 300]);
         assert_eq!(l.points[1].position, 0.1);
         assert_eq!(l.clear_range(0, 1000), 4);
+    }
+
+    #[test]
+    fn a_mute_lane_only_holds() {
+        let mut l = Lane { param: Param::Mute, ..lane(&[]) };
+        let at = l.write(0, 1.0);
+        assert!(l.points[at].hold, "every segment of a switch holds");
+        assert_eq!(l.bend(at, 1), None);
+        assert_eq!(l.toggle_hold(at), None);
     }
 
     #[test]

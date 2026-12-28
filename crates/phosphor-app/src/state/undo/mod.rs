@@ -96,6 +96,11 @@ pub enum UndoGesture {
     ClipTempo { track_idx: usize, clip_idx: usize },
     /// One LFO's settings, turned on its panel.
     Lfo { track_idx: usize, slot: usize },
+    /// A point on a track's automation lane raised, lowered, bent or moved
+    /// by held keys: a ride of j is one step back to where it began. By the
+    /// tick the ride started on, so the next point drawn is a step of its
+    /// own.
+    Lane { track_idx: usize, tick: i64 },
     /// One effect slot's controls on a playground circle, by the circle's
     /// id — the track's `FxSlot`, for a loop's own chain.
     LoopFx { circle: u16, slot: usize },

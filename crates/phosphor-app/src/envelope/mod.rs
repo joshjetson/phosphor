@@ -22,6 +22,8 @@
 
 pub mod edit;
 pub mod follow;
+pub mod picker;
+pub mod rows;
 pub mod session;
 pub mod view;
 
@@ -187,6 +189,58 @@ impl Lanes {
         self.list.retain(keep);
         self.shown = self.shown.min(self.list.len().saturating_sub(1));
     }
+}
+
+/// What a track with no lanes offers to draw: its fader, as Ableton's
+/// chooser opens on the track's volume.
+pub const FIRST_PARAM: Param = Param::Control(Target::Volume);
+
+/// The control the lane under `track` draws: its shown lane's, or the
+/// fader on a track with none yet.
+#[must_use]
+pub fn shown_param(track: &TrackState) -> Param {
+    track.automation.shown_lane().map_or(FIRST_PARAM, |lane| lane.param)
+}
+
+/// The shown lane's place on `track`, made — on the fader — when the
+/// track has none: what an edit of the lane under a track writes into.
+/// `None` when the track holds no more.
+pub fn shown_lane_made(track: &mut TrackState) -> Option<usize> {
+    if track.automation.is_empty() {
+        let lane = Lane::on(track, FIRST_PARAM);
+        track.automation.add(lane)?;
+        track.automation.shown = 0;
+    }
+    Some(track.automation.shown)
+}
+
+/// The lane on `param` shown under `track`: its own when it has one, or a
+/// new one with no points — put in place of a shown lane that has none,
+/// so browsing controls leaves no empty lanes behind. `Err` when the
+/// control cannot take one.
+///
+/// # Errors
+///
+/// [`Refusal::Switch`] for a stepped control, [`Refusal::Full`] at
+/// [`MAX_LANES`].
+pub fn show_param(track: &mut TrackState, param: Param) -> Result<usize, Refusal> {
+    taper(track, param)?;
+    if let Some(at) = track.automation.find(param) {
+        track.automation.shown = at;
+        return Ok(at);
+    }
+    let lane = Lane::on(track, param);
+    let empty_shown = track.automation.shown_lane().is_some_and(|l| l.points.is_empty());
+    if empty_shown {
+        let at = track.automation.shown;
+        if let Some(slot) = track.automation.get_mut(at) {
+            *slot = lane;
+        }
+        return Ok(at);
+    }
+    let at = track.automation.add(lane).ok_or(Refusal::Full)?;
+    track.automation.shown = at;
+    Ok(at)
 }
 
 /// Why a control cannot take a lane, in the player's words.

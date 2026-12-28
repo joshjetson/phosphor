@@ -4,7 +4,8 @@
 use super::*;
 
 pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
-    let shown = nav.shown_rows();
+    use phosphor_app::envelope::rows::PaneRow;
+    let rows = nav.pane_rows();
     let solo_on = nav.tracks.iter().any(|t| t.soloed);
     let links = phosphor_app::state::LinkCensus::of(&nav.tracks);
     let held_link = match nav.track_element {
@@ -14,12 +15,19 @@ pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap:
         _ => None,
     };
 
-    for (vi, &ai) in shown.iter().enumerate() {
-        let track = &nav.tracks[ai];
+    for (vi, &row) in rows.iter().enumerate() {
         let y = area.y + vi as u16 * TRACK_H;
         if y + TRACK_H > area.y + area.height { break; }
+        let ai = match row {
+            PaneRow::Track(ai) => ai,
+            PaneRow::Lane(ai) => {
+                super::envelope_lane::render_lane_row(frame, Rect::new(area.x, y, area.width, TRACK_H), nav, ai, snap, hits);
+                continue;
+            }
+        };
+        let track = &nav.tracks[ai];
 
-        let cur = nav.focused_pane == Pane::Tracks && nav.track_cursor == ai;
+        let cur = nav.focused_pane == Pane::Tracks && nav.track_cursor == ai && !nav.cursor_on_lane();
         let sel = cur && nav.track_selected;
         let dim = track.muted || (solo_on && !nav.heard_under_solo(ai));
         let (vu_l, vu_r) = track.vu_levels();

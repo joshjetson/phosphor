@@ -8,12 +8,14 @@ use super::Point;
 /// The automation view, kept with the screen's state.
 #[derive(Debug, Default)]
 pub struct View {
-    /// `A` on the tracks pane: every automated track, and the cursor's,
-    /// shows a lane under its row.
+    /// `A` on the tracks pane: every track that takes lanes shows one
+    /// under its row.
     pub open: bool,
-    /// The cursor is on the lane row under the cursor's track, rather than
-    /// on the track's own row.
-    pub on_lane: bool,
+    /// The track whose lane row has the cursor, by mixer id — the cursor
+    /// is on it while that track is the cursor's. An identity, not a row,
+    /// so a track put in above, or the cursor moved by a click, never
+    /// lands it on another track's lane.
+    pub lane_row: Option<usize>,
     /// The lane has the keys: `-- AUTOMATION --`.
     pub editing: bool,
     /// The lane cursor, in song ticks.
@@ -24,8 +26,13 @@ pub struct View {
     /// What `y` copied: the points, their ticks from the start of the span,
     /// and how long the span is.
     pub copied: Option<(Vec<Point>, i64)>,
-    /// The pane's first row is the lane of the track at the scroll, its
-    /// track's row scrolled off above.
-    pub scroll_on_lane: bool,
+    /// The stretch a "delete points?" question asks about, waiting for the
+    /// answer: the brace, or the whole lane.
+    pub clearing: Option<(i64, i64)>,
+    /// The control picker, while it is up (`c`).
+    pub picker: Option<super::picker::Picker>,
+    /// The track at the scroll whose own row is scrolled off above, its
+    /// lane the pane's first row — by mixer id, as `lane_row` is.
+    pub scroll_lane: Option<usize>,
     pub follow: Follow,
 }

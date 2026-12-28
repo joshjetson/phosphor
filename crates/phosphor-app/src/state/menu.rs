@@ -626,6 +626,10 @@ pub enum ConfirmKind {
     /// An aim that would take more limiting than sounds good: applied only
     /// on a yes.
     AimSquashed,
+    /// Taking the points of an automation lane away — those in the brace,
+    /// or the whole lane. Undoable, and asked about: a drawn curve is work,
+    /// and one point goes with `d` without a word.
+    ClearLanePoints,
 }
 
 #[derive(Debug)]

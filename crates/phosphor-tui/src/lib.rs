@@ -86,6 +86,8 @@ mod test_tonnetz;
 #[cfg(test)]
 mod test_lfo;
 #[cfg(test)]
+mod test_automation_lanes;
+#[cfg(test)]
 mod test_midi_learn;
 #[cfg(test)]
 mod test_plugins;

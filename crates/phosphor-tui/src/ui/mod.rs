@@ -59,7 +59,7 @@ pub(crate) mod kit;
 mod knobs;
 mod lanes;
 use lanes::*;
-pub(crate) use lanes::span_columns;
+pub(crate) use lanes::{brace_shown, span_columns};
 mod lfo;
 mod midi_fx_panel;
 mod chordulator_panel;
@@ -92,6 +92,9 @@ mod track_hints;
 mod strip_panel;
 mod tracks;
 use tracks::*;
+mod envelope_lane;
+mod envelope_picker;
+pub(crate) use envelope_lane::readout as envelope_readout;
 mod track_header;
 use track_header::{header_width, render_header};
 
@@ -307,7 +310,7 @@ pub(crate) fn playground_shape(nav: &NavState, w: u16, h: u16) -> playground::Sh
 fn panes(nav: &NavState, area: Rect) -> std::rc::Rc<[Rect]> {
     // The front end sizes `track_rows` from the screen each frame; a frame
     // drawn without it (a test's, the first) still fits the rows it has.
-    let actual_track_count = nav.shown_rows().len().min(track_rows(nav, area.height));
+    let actual_track_count = nav.pane_rows().len().min(track_rows(nav, area.height));
     let tracks_h = (actual_track_count as u16) * TRACK_H;
 
     let strip_h = strip_height(nav, area.height);
@@ -413,6 +416,8 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         context_menu::render_context_menu(frame, menu, hits);
     } else if let Some(picker) = nav.side_picker.as_ref() {
         side_picker::render(frame, nav, picker, hits);
+    } else if let Some(picker) = nav.automation.picker.as_ref() {
+        envelope_picker::render(frame, nav, picker, hits);
     } else if nav.confirm_modal.open {
         cover(hits);
         render_confirm_modal(frame, nav, hits);

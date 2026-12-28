@@ -31,6 +31,8 @@ impl App {
         if let Some(track) = self.nav.tracks.get_mut(track_idx) {
             track.automation = lanes.clone();
         }
+        // A held point's place may be another point's now.
+        self.nav.automation.held = None;
         self.follow_automation();
     }
 }
