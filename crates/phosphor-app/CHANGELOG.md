@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.159 — The mixer
+
+Space 4 opens a mixer with every track side by side, then the returns, with the master on the right. Each strip has HIGH, MID and LOW knobs (the mid sweeps from 100 Hz to 8 kHz) and a low cut, its sends in percent, a pan knob, mute, solo and arm, and a tall fader with a stereo meter that holds its peaks. Move with h, l, j and k, press Enter to hold a knob or fader and turn it, Backspace puts it back; or drag anything with the mouse and double-click to reset. A song whose EQs are flat sounds exactly as it did.
+
+Tracks are now numbered 1, 2, 3; returns keep their letters A, B, C, and the master is M. The master page links to the mixer.
+
 ## 0.3.158 — No more stuck notes
 
 Holding a note and then selecting another track, a return or the master no longer leaves the note droning forever. A note now ends on the track it started on, whichever track you have moved to; held notes keep sounding until you let go, and new notes go to the track you picked. The sustain pedal lifts where it went down, chord, arpeggio and Tonnetz effects let go of every note they made, and a note bent with the wheel keeps its bend through its release.
