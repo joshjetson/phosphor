@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.167 — Record your knob moves
+
+Arm writing with Space then capital A (or the write cell beside rec on the transport) and every control you turn while the song plays is written into its automation lane — by keys, mouse, a learned MIDI knob, the Deck or a mixer fader; a control with no lane gets one. Space then capital W picks touch (writes while you move, then glides back to the lane) or latch (holds your last value until you stop). Each pass round a loop replaces only where you moved; a whole run is one undo step, and u while it plays scraps the run. Moves land exactly when you made them, a stream of moves is kept to a few clean points, and a plugin reading back its own value is never mistaken for you. Mute throws flip what you hear, so a second m unmutes.
+
 ## 0.3.166 — The harmonizer in tune, sub-bass that follows, and returns that say so
 
 The pitch shifter's harmonizer now lands on the note: it used to drift up to a semitone and a half off and lose a little level, and now every shift is within half a cent. Tape and the harmonizer also keep sub-bass in tune down to 30 Hz, so an 808 or a low bass note moves with the rest of the beat; tape's delay grows from 39 to 48 ms to do it, the mix still lines up, and on an armed track you play through it says which mode answers quicker. The harmonizer no longer roughens held chords — its character comes from feedback, delay and detune. Its search costs the same at any sample rate, so 96 and 192 kHz sessions stay smooth.
