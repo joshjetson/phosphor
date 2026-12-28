@@ -78,18 +78,40 @@ fn shifters<'a>(tracks: &'a [TrackState], track: &'a TrackState) -> impl Iterato
     .flat_map(|t| t.fx_chain.iter().filter_map(shifter_move))
 }
 
-/// The offsets `track`'s notes are heard at.
-#[must_use]
-pub fn heard(tracks: &[TrackState], track: &TrackState) -> Heard {
-    shifters(tracks, track).fold(Heard::AS_WRITTEN, |heard, (k, full)| heard.then(k, full))
+/// How far `track`'s instrument moves every key it is played: the octave,
+/// range or transpose switch of the instruments that have one, read by
+/// the instrument's own decoding. Oscillator tunings are timbre, not a
+/// move of the key, and a sample's pitch is the player's to set, so they
+/// are left alone; a DX7 voice's own transpose lives in the cartridge,
+/// not on the panel, and is not seen.
+fn instrument_shift(track: &TrackState) -> i32 {
+    use crate::state::InstrumentType;
+    let params = track.synth_params.as_slice();
+    match track.instrument_type {
+        Some(InstrumentType::Odyssey) => phosphor_dsp::odyssey::key_shift(params),
+        Some(InstrumentType::LittlePhatty) => phosphor_dsp::phatty::key_shift(params),
+        Some(InstrumentType::Juno60) => phosphor_dsp::juno::key_shift(params),
+        Some(InstrumentType::Juno106) => phosphor_dsp::juno::j106::key_shift(params),
+        Some(InstrumentType::Teo5) => phosphor_dsp::teo5::key_shift(params),
+        _ => 0,
+    }
 }
 
-/// How far a key pressed on `track` is heard from where it is: the
-/// shifters at full mix only, for a shifter mixed in part leaves the key's
-/// own pitch sounding, and that is the pitch the player is matching.
+/// The offsets `track`'s notes are heard at: its instrument's own move,
+/// then every shifter after it.
+#[must_use]
+pub fn heard(tracks: &[TrackState], track: &TrackState) -> Heard {
+    let start = Heard::AS_WRITTEN.then(instrument_shift(track), true);
+    shifters(tracks, track).fold(start, |heard, (k, full)| heard.then(k, full))
+}
+
+/// How far a key pressed on `track` is heard from where it is: its
+/// instrument's move and the shifters at full mix only, for a shifter
+/// mixed in part leaves the key's own pitch sounding, and that is the
+/// pitch the player is matching.
 #[must_use]
 pub fn carried(tracks: &[TrackState], track: &TrackState) -> i32 {
-    shifters(tracks, track).filter(|&(_, full)| full).map(|(k, _)| k).sum()
+    instrument_shift(track) + shifters(tracks, track).filter(|&(_, full)| full).map(|(k, _)| k).sum::<i32>()
 }
 
 #[cfg(test)]
@@ -152,6 +174,20 @@ mod tests {
         t.group = Some(9);
         let tracks = vec![group];
         assert_eq!(carried(&tracks, &t), -2);
+    }
+
+    /// A Little Phatty with its octave switch down one plays every key an
+    /// octave low: heard there, and carried there on the player's own
+    /// track; its other knobs move nothing.
+    #[test]
+    fn an_instruments_octave_switch_moves_the_keys() {
+        let mut t = track(Vec::new());
+        t.instrument_type = Some(InstrumentType::LittlePhatty);
+        t.synth_params = crate::preset::defaults(InstrumentType::LittlePhatty);
+        assert_eq!(carried(&[], &t), 0, "the default octave moved the keys");
+        t.synth_params[phosphor_dsp::phatty::P_OCTAVE] = 0.25;
+        assert_eq!(carried(&[], &t), -12);
+        assert_eq!(heard(&[], &t).of(1 << 60), 1 << 48);
     }
 
     #[test]

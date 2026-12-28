@@ -22,7 +22,7 @@ use super::env_digital::{DigitalEnv, EnvSettings};
 use super::panel::{
     byte, BEND_DCO_MAX_SEMITONES, PARAM_COUNT, P_ATTACK, P_BEND_DCO, P_BEND_VCF, P_CUTOFF, P_DCO_LFO, P_DECAY, P_ENV_MOD,
     P_ENV_POLARITY, P_KEY_FOLLOW, P_LFO_DELAY, P_LFO_MOD, P_LFO_RATE, P_PORTA, P_PORTA_TIME, P_PWM,
-    P_PWM_MODE, P_RANGE, P_RELEASE, P_SUSTAIN, P_VCA_MODE, P_VCF_LFO,
+    P_PWM_MODE, P_RELEASE, P_SUSTAIN, P_VCA_MODE, P_VCF_LFO,
 };
 
 pub(super) const VOICES: usize = 6;
@@ -92,7 +92,7 @@ impl Settings {
             lfo_mod_depth: curves::lfo_depth(b(P_LFO_MOD)),
             pwm_lfo: selector(p[P_PWM_MODE], 2) == 0,
             pwm_depth: curves::pwm_depth(b(P_PWM)),
-            range: [-12, 0, 12][selector(p[P_RANGE], 3)],
+            range: super::panel::key_shift(p),
             cutoff_cv: i32::from(b(P_CUTOFF)) * 128,
             env_mod: i32::from(b(P_ENV_MOD)) * 2 * if selector(p[P_ENV_POLARITY], 2) == 1 { -1 } else { 1 },
             vcf_lfo: f64::from(b(P_VCF_LFO)) / 127.0 * VCF_LFO_FULL_CV,
