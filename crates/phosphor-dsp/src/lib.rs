@@ -32,6 +32,7 @@ mod oversample;
 pub mod phatty;
 pub mod prophet6;
 pub mod reading;
+pub mod resample;
 pub mod rhodes;
 pub mod sampler;
 mod slop;
