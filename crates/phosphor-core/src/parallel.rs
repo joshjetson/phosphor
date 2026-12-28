@@ -16,9 +16,18 @@
 //!   batch as well as the job, so a worker that wakes late can never take a
 //!   job from a batch that has already finished and run it against the next
 //!   batch's data.
-//! * Between batches the workers spin for a moment — the next batch is
-//!   usually a fraction of a millisecond away — and then sleep, so an idle
-//!   Phosphor costs nothing.
+//! * The audio thread asks for help only when a block has work enough to
+//!   share. A block starts on the audio thread alone, and the workers are
+//!   woken only once its jobs look set to take an eighth of the block
+//!   between them; a song that is steadily that heavy has them woken at
+//!   the start of each block instead. A stopped song, an empty one, or a
+//!   few quiet tracks do not wake a worker and cost what one thread costs.
+//!   Woken at all, a worker spins only briefly for the next batch of the
+//!   same block, and goes back to sleep when the block is over
+//!   ([`Workers::rest`]) rather than burn a core waiting for the next one.
+//! * Whether a batch is shared, and how far, never changes what it makes:
+//!   every job writes only what is its own, so the same jobs come out the
+//!   same on one thread or on eight.
 //! * A job that panics is caught where it ran and raised again on the audio
 //!   thread once the whole batch has finished, which is where it would have
 //!   been raised before there were workers, and never while another job
@@ -35,15 +44,43 @@ use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 /// The most threads the audio work is spread over, the audio thread
 /// included. Past this a block's tracks are too few to share out.
 const MAX_THREADS: usize = 8;
 
-/// How many times a worker checks for the next batch before sleeping:
-/// tens of microseconds, enough to stay awake between the batches of one
-/// block.
-const SPINS: u32 = 20_000;
+/// What share of a block's length a worker spins for the next batch before
+/// it sleeps: a sixteenth, meant to bridge the mixer's short serial
+/// stretches between the batches of one block, and far short of the gap to
+/// the next block. A worker that slept is woken by the next batch that
+/// wants it, a system call's worth later.
+const SPIN_SHARE: u64 = 16;
+
+/// What share of a block's length its jobs may take between them, on the
+/// audio thread alone, before the workers are woken to share the rest: an
+/// eighth. Below it one thread makes the block with seven eighths of its
+/// time to spare, and doing so is cheaper than the waking — an unpark is a
+/// system call, and woken workers spin while the block lasts. Measured on
+/// an M1 Max: an empty song takes about one percent of a block, a stopped
+/// five-synth song ringing out its reverb five to ten; the engine tests'
+/// busy song takes a fifth or more, and is shared as it was before this
+/// rule.
+const HELP_SHARE: u64 = 8;
+
+/// How many heavy blocks running make a song steadily heavy, so that its
+/// blocks are shared from their first job.
+const HEAVY_RUN: u8 = 4;
+
+/// The block length assumed until the first [`Workers::rest`] says what it
+/// is: 128 frames at 48 kHz.
+const FIRST_BLOCK: Duration = block_length(128, 48_000);
+
+/// How long `frames` frames last at `rate`.
+const fn block_length(frames: usize, rate: u32) -> Duration {
+    let rate = if rate == 0 { 1 } else { rate as u64 };
+    Duration::from_nanos(frames as u64 * 1_000_000_000 / rate)
+}
 
 /// How many times the caller checks for a batch to finish before it starts
 /// yielding its core. Under real-time scheduling a thread of equal priority
@@ -95,6 +132,15 @@ struct Shared {
     ticket: AtomicU64,
     job: AtomicPtr<Job>,
     done: AtomicUsize,
+    /// Nanoseconds the batch's finished jobs took between them, whichever
+    /// thread ran them: what the batch would cost on one thread.
+    busy: AtomicU64,
+    /// The block is over: a worker with nothing to do sleeps at once
+    /// instead of spinning. Cleared when the workers are woken.
+    resting: AtomicBool,
+    /// Nanoseconds a worker spins for the next batch: [`SPIN_SHARE`] of
+    /// the last block's length.
+    spin_for: AtomicU64,
     stop: AtomicBool,
     /// Set when a job panicked, so the audio thread only touches the lock
     /// below on the way to re-raising it.
@@ -105,8 +151,9 @@ struct Shared {
 }
 
 impl Shared {
-    /// Claim and run jobs from batch `round` until none are left.
-    fn work(&self, round: u32) {
+    /// Claim and run jobs from batch `round` until none are left, calling
+    /// `after` after each one (with whether any are left to claim).
+    fn work(&self, round: u32, mut after: impl FnMut(bool)) {
         loop {
             let ticket = self.ticket.load(Ordering::Acquire);
             let (r, count, next) = unpack(ticket);
@@ -124,13 +171,19 @@ impl Shared {
             // The batch cannot finish while this job is unfinished, so the
             // job it was published with is still alive.
             let job = unsafe { &*self.job.load(Ordering::Acquire) };
+            // A clock read either side, which is no system call where the
+            // engine runs: the commpage on macOS, the vDSO on Linux, the
+            // performance counter on Windows.
+            let started = Instant::now();
             if let Err(payload) = catch_unwind(AssertUnwindSafe(|| unsafe { (job.call)(job.data, next) })) {
                 if let Ok(mut slot) = self.panic.lock() {
                     slot.get_or_insert(payload);
                 }
                 self.panicked.store(true, Ordering::Release);
             }
+            self.busy.fetch_add(nanos(started.elapsed()), Ordering::Relaxed);
             self.done.fetch_add(1, Ordering::Release);
+            after(next + 1 < count);
         }
     }
 }
@@ -140,6 +193,18 @@ pub struct Workers {
     shared: Arc<Shared>,
     threads: Vec<JoinHandle<()>>,
     round: Cell<u32>,
+    /// Nanoseconds of a block's jobs the caller does alone before it wakes
+    /// the workers: [`HELP_SHARE`] of the last block's length.
+    help_after: Cell<u64>,
+    /// [`Workers::set_help_after`]'s fixed line, in place of the share.
+    pinned: Option<u64>,
+    /// Nanoseconds this block's finished batches took between them.
+    block_busy: Cell<u64>,
+    /// This block shares every batch from its first job. See
+    /// [`Workers::rest`].
+    eager: Cell<bool>,
+    /// How many blocks running, begun alone, have reached the line.
+    heavy: Cell<u8>,
 }
 
 impl Workers {
@@ -156,6 +221,10 @@ impl Workers {
             ticket: AtomicU64::new(0),
             job: AtomicPtr::new(std::ptr::null_mut()),
             done: AtomicUsize::new(0),
+            busy: AtomicU64::new(0),
+            // Nothing to do until the first batch that needs them.
+            resting: AtomicBool::new(true),
+            spin_for: AtomicU64::new(nanos(FIRST_BLOCK) / SPIN_SHARE),
             stop: AtomicBool::new(false),
             panicked: AtomicBool::new(false),
             panic: Mutex::new(None),
@@ -176,7 +245,63 @@ impl Workers {
                     .ok()
             })
             .collect();
-        Self { shared, threads, round: Cell::new(0) }
+        Self {
+            shared,
+            threads,
+            round: Cell::new(0),
+            help_after: Cell::new(nanos(FIRST_BLOCK) / HELP_SHARE),
+            pinned: None,
+            block_busy: Cell::new(0),
+            eager: Cell::new(false),
+            heavy: Cell::new(0),
+        }
+    }
+
+    /// Hold the caller to doing `after` of a block's jobs alone before it
+    /// wakes the workers, whatever the block's length, in place of the
+    /// usual eighth of it. The tests that prove sharing never changes the
+    /// sound hold it at zero (every batch shared from its first job) and at
+    /// [`Duration::MAX`] (nothing ever shared).
+    pub fn set_help_after(&mut self, after: Duration) {
+        self.pinned = Some(nanos(after));
+        self.help_after.set(nanos(after));
+    }
+
+    /// The block just made, `frames` frames at `rate`, is over. The workers
+    /// sleep until the next batch that needs them, and whether recent
+    /// blocks needed them decides whether the next one asks from its first
+    /// job. Cheap enough to call after every block.
+    pub fn rest(&self, frames: usize, rate: u32) {
+        let block = block_length(frames, rate);
+        let line = self.pinned.unwrap_or(nanos(block) / HELP_SHARE);
+        self.help_after.set(line);
+        let busy = self.block_busy.replace(0);
+        let eager = if self.eager.get() {
+            // Shared from its first job, a block must look clearly heavy to
+            // keep the help: small jobs spread over cores take longer
+            // between them than on one (a stopped five-synth song's took
+            // about half as long again), so a light song that was shared
+            // would otherwise look heavy for as long as it stayed shared.
+            busy >= line.saturating_mul(2)
+        } else {
+            // Begun alone, a few heavy blocks running: one or two are a
+            // burst of notes, or the thread pre-empted mid-job, and got
+            // their help within themselves.
+            let heavy = if busy >= line { self.heavy.get().saturating_add(1).min(HEAVY_RUN) } else { 0 };
+            self.heavy.set(heavy);
+            heavy >= HEAVY_RUN
+        };
+        self.eager.set(eager);
+        self.shared.spin_for.store(nanos(block) / SPIN_SHARE, Ordering::Relaxed);
+        self.shared.resting.store(true, Ordering::Release);
+    }
+
+    /// Wake up to `count` workers for the batch just published.
+    fn wake(&self, count: usize) {
+        self.shared.resting.store(false, Ordering::Release);
+        for thread in self.threads.iter().take(count) {
+            thread.thread().unpark();
+        }
     }
 
     /// How many threads the work is spread over, the caller included.
@@ -200,12 +325,34 @@ impl Workers {
         let round = self.round.get().wrapping_add(1);
         self.round.set(round);
         shared.done.store(0, Ordering::Relaxed);
+        shared.busy.store(0, Ordering::Relaxed);
         shared.job.store((&published as *const Job).cast_mut(), Ordering::Release);
         shared.ticket.store(pack(round, count, 0), Ordering::Release);
-        for thread in &self.threads {
-            thread.thread().unpark();
+        // The caller takes the first job whatever happens, so one worker
+        // fewer than the batch has jobs is all it can use.
+        let helpers = count - 1;
+        let before = self.block_busy.get();
+        let line = self.help_after.get();
+        let woken = Cell::new(self.eager.get() || before >= line);
+        if woken.get() {
+            self.wake(helpers);
         }
-        shared.work(round);
+        // Not woken yet: the caller works alone, and asks for help as soon
+        // as the block looks set to pass the line — the jobs done so far
+        // standing for the ones still to come — so a heavy block waits a
+        // job or two for its help, not the whole line. Workers still awake
+        // from an earlier batch of this block join in regardless: they are
+        // looking already.
+        shared.work(round, |left| {
+            if left && !woken.get() {
+                let finished = shared.done.load(Ordering::Relaxed).max(1) as u64;
+                let batch = shared.busy.load(Ordering::Relaxed).saturating_mul(count as u64) / finished;
+                if before.saturating_add(batch) >= line {
+                    woken.set(true);
+                    self.wake(helpers);
+                }
+            }
+        });
         let mut spins = 0u32;
         while shared.done.load(Ordering::Acquire) < count {
             if spins < WAIT_SPINS {
@@ -216,6 +363,7 @@ impl Workers {
             }
         }
         shared.job.store(std::ptr::null_mut(), Ordering::Release);
+        self.block_busy.set(before.saturating_add(shared.busy.load(Ordering::Relaxed)));
         if shared.panicked.swap(false, Ordering::Acquire) {
             if let Some(payload) = shared.panic.lock().ok().and_then(|mut slot| slot.take()) {
                 resume_unwind(payload);
@@ -252,7 +400,12 @@ fn worker(shared: &Shared) {
     let _no_denormals = crate::denormal::NoDenormals::new();
     let mut seen = 0u32;
     loop {
+        // Spin for the next batch of this block for a while, then sleep:
+        // the time a clock read, every so many spins, says.
+        let waiting = Instant::now();
+        let window = Duration::from_nanos(shared.spin_for.load(Ordering::Relaxed));
         let mut spins = 0u32;
+        let mut spun_out = false;
         loop {
             if shared.stop.load(Ordering::Acquire) {
                 return;
@@ -262,15 +415,22 @@ fn worker(shared: &Shared) {
                 seen = round;
                 break;
             }
-            if spins < SPINS {
-                spins += 1;
+            spins = spins.wrapping_add(1);
+            if !spun_out && spins.is_multiple_of(64) {
+                spun_out = waiting.elapsed() >= window;
+            }
+            if !spun_out && !shared.resting.load(Ordering::Acquire) {
                 std::hint::spin_loop();
             } else {
                 std::thread::park();
             }
         }
-        shared.work(seen);
+        shared.work(seen, |_| {});
     }
+}
+
+fn nanos(span: Duration) -> u64 {
+    u64::try_from(span.as_nanos()).unwrap_or(u64::MAX)
 }
 
 /// A slice lent out to a batch one element per job: job `i` gets element
@@ -390,6 +550,71 @@ mod tests {
         }
         assert!(seen.lock().unwrap().len() > 1, "every job ran on one thread");
         assert_eq!(kept.load(Ordering::Relaxed), 0, "a job ran with subnormals switched on");
+    }
+
+    /// Blocks of little work — a stopped song, an empty one — are done on
+    /// the caller alone: no worker is woken, so none spins.
+    #[test]
+    fn cheap_blocks_never_wake_a_worker() {
+        let workers = Workers::new(4, None);
+        // Let the threads start and settle asleep.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let here = std::thread::current().id();
+        let elsewhere = AtomicU32::new(0);
+        for _ in 0..2_000 {
+            for _ in 0..3 {
+                workers.for_each(8, &|_| {
+                    if std::thread::current().id() != here {
+                        elsewhere.fetch_add(1, Ordering::Relaxed);
+                    }
+                });
+            }
+            workers.rest(128, 48_000);
+        }
+        assert_eq!(elsewhere.load(Ordering::Relaxed), 0, "a cheap block woke a worker");
+    }
+
+    /// A run of heavy blocks gets help from the first job of the next, a
+    /// slow block or two does not, a light block lets the help go — and a
+    /// pool told never to ask keeps every job on the caller however long
+    /// they take.
+    #[test]
+    fn help_follows_what_the_last_block_needed() {
+        let slow = |_: usize| std::thread::sleep(std::time::Duration::from_micros(300));
+        let mut workers = Workers::new(4, None);
+        if workers.threads() < 2 {
+            return; // a machine that could not start a worker
+        }
+        for _ in 1..HEAVY_RUN {
+            workers.for_each(8, &slow);
+            workers.rest(128, 48_000);
+            assert!(!workers.eager.get(), "a slow block or two made the next ask for help");
+        }
+        workers.for_each(8, &slow);
+        workers.rest(128, 48_000);
+        assert!(workers.eager.get(), "a run of slow blocks did not ask for help");
+        workers.for_each(8, &slow);
+        workers.rest(128, 48_000);
+        assert!(workers.eager.get(), "a slow block shared from its start let the help go");
+        workers.for_each(2, &|_| {});
+        workers.rest(128, 48_000);
+        assert!(!workers.eager.get(), "a block of nothing kept the workers awake");
+
+        workers.set_help_after(Duration::MAX);
+        // Let the workers woken above finish waking and fall asleep again.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let here = std::thread::current().id();
+        let elsewhere = AtomicU32::new(0);
+        for _ in 0..4 {
+            workers.for_each(8, &|i| {
+                slow(i);
+                if std::thread::current().id() != here {
+                    elsewhere.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+            workers.rest(128, 48_000);
+        }
+        assert_eq!(elsewhere.load(Ordering::Relaxed), 0, "a pool told never to ask for help shared a job");
     }
 
     #[test]
