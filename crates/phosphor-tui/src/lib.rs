@@ -88,6 +88,8 @@ mod test_lfo;
 #[cfg(test)]
 mod test_automation_lanes;
 #[cfg(test)]
+mod test_automation_record;
+#[cfg(test)]
 mod test_midi_learn;
 #[cfg(test)]
 mod test_plugins;
@@ -284,5 +286,7 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool, enable_
     // Motion is a preference of this computer, read only here: every test
     // draws with it off, the screen as it always was.
     app.nav.motion.level = phosphor_app::motion::Level::load();
+    // So is the automation write mode, touch or latch.
+    app.nav.automation.record.mode = phosphor_app::envelope::record::Mode::load();
     app.run()
 }

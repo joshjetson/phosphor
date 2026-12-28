@@ -293,7 +293,8 @@ mod tests {
         let mut app = synth_app();
         let track = app.nav.track_cursor;
         app.nav.focus_pane(Pane::Transport);
-        app.nav.transport_ui.element = TransportElement::Record;
+        // From the cell before it: automation's write, beside record.
+        app.nav.transport_ui.element = TransportElement::Write;
         press(&mut app, KeyCode::Char('l'));
         assert_eq!(app.nav.transport_ui.element, TransportElement::Keep);
         assert!(screen(&app, 120, 32).contains("keep"), "no keep cell on a wide screen");

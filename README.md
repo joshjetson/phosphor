@@ -161,7 +161,7 @@ Tell us what you think, and what you're making, on
 [No sound (WSL, servers)](#no-sound-or-nothing-moves-wsl-servers)
 
 **Sounds** — [Instruments](#instruments) ·
-[Adding a track](#adding-a-track--spacea) ·
+[Adding a track](#adding-a-track--space-then-small-a) ·
 [Plugins — CLAP and VST3](#plugins--clap-and-vst3) ·
 [Sampler](#sampler--a-sound-on-every-key) ·
 [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
@@ -1025,7 +1025,7 @@ runs 1–8 and counts *hits*.
 | **lofi** | Lo-Fi — dusty, warm, laid-back drums: forty-seven sounds, from knocking kicks and dark, roomy snares to worn hats, a shaker and found sounds |
 
 Past `lofi`, the `kit` knob goes on into drum kits you made yourself on a
-sampler — see [Your own drum kits](#your-own-drum-kits--spacew-on-a-sampler).
+sampler — see [Your own drum kits](#your-own-drum-kits--space-then-small-w-on-a-sampler).
 
 The jazz, funk and studio kits have been retired. A song or preset that used
 one opens on LinnDrum, which plays the same drum parts, and the bottom bar
@@ -1335,7 +1335,7 @@ program with `program` — stepping the program stays in its bank (see
   are shown. See [Where files live](#where-files-live)
 
 **User Presets**
-- `Space+W` opens a preset browser for the selected instrument
+- `Space` then small `w` opens a preset browser for the selected instrument
 - Every instrument has its own bank, the drum rack included — the whole parameter
   block, including the factory patch it was dialled in from
 - One human-readable file per instrument (`<app dir>/presets/<instrument>.json`),
@@ -1400,9 +1400,9 @@ program with `program` — stepping the program stays in its bank (see
 
 ---
 
-## Adding a track — Space+A
+## Adding a track — Space then small a
 
-`Space+A` opens the add browser over the song. Everything you can add is in
+`Space` then small `a` opens the add browser over the song. Everything you can add is in
 one place:
 
 - **The families**, down the left: **Recent**, **Favourites**, **Synths**,
@@ -1429,7 +1429,7 @@ How to use it:
   Favourites are kept on this computer, like the theme.
 - `1`–`4` add one of your last four adds again. Before you've added
   anything, `1` is an audio track, `2` the Phosphor Synth and `3` a drum
-  kit, so `Space+A` `1` makes a track to record your voice.
+  kit, so `Space` then small `a` `1` makes a track to record your voice.
 - `Esc` closes. The browser opens where you left it next time.
 
 On a small terminal the card folds into two lines at the bottom. A sampler
@@ -1440,7 +1440,7 @@ what the pad records from.
 
 Phosphor plays the CLAP and VST3 instruments and effects you already have.
 
-**Add one.** For an instrument, press `Space+A` and open the **Plugins**
+**Add one.** For an instrument, press `Space` then small `a` and open the **Plugins**
 family. For an effect, open a track's effect menu (`a` in `[trk fx]`)
 and go to its last row. The first time, Phosphor scans for plugins and shows
 its progress; `Esc` stops it. In the add browser `/` narrows the list; in
@@ -1464,7 +1464,7 @@ effect, and the knob keeps its control even if an update reorders the
 plugin's. Values read the way the plugin writes them ("-6.0 dB", "Saw").
 On a long panel, `/` finds a control as you type its name: the arrows go
 to the next match, `Enter` keeps it, `Esc` goes back. Controls a plugin
-keeps hidden or read-only are left out. `Space+W` keeps presets of the
+keeps hidden or read-only are left out. `Space` then small `w` keeps presets of the
 panel, a bank for each plugin. Plugin windows do not open — the panel is
 the plugin. What a plugin prints for its makers never draws over the
 screen: it goes to `phosphor_debug.log` when Phosphor runs with
@@ -2336,6 +2336,41 @@ sends and mute lanes stay live. Switches and selectors (a patch, a
 waveform) can't be drawn yet, and the buses and the master don't take
 lanes yet.
 
+### Recording knob moves (`Space` then capital `A`)
+
+Ride the filter while the song plays and keep the ride.
+
+1. Press `Space` then a capital `A` (a small `a` adds a track). A red
+   `touch` appears on the transport next to `rec` — a red `W` on a narrow
+   screen (with the transport cursor there, `Enter` on that cell does the
+   same).
+2. Play the song (no need to press record) and turn anything a lane can
+   draw — with the keys, the mouse, a learned controller knob, the Deck
+   or the mixer's faders. Its lane is written as you go, drawn red, and
+   made if it had none.
+3. Stop. The whole run is one `u`. `u` while the song still plays throws
+   away what this run wrote and keeps writing.
+
+**Touch** goes back to what the lane had once you let go — the mouse button
+up, or three quarters of a second with no move — ramping back over a fifth
+of a second. **Latch** keeps the last value until you stop or the loop goes
+round. `Space` then a capital `W` switches between them; Phosphor remembers
+your choice. A mute switch holds each throw in both, and each `m` flips
+what you hear: mute, unmute, mute again. Editing another track's lanes
+while you write leaves your latch alone; moving a section ends every
+write, as stopping does, and takes what you wrote along with the music.
+
+A turn starts from what you hear, so nothing jumps; a typed value or a
+controller knob goes where it is put — while writing, a knob on a lane
+that is playing waits until you turn it through the value you hear
+("turn up to pick it up"). The knob's own setting is left alone, so
+deleting the lane gives back the sound from before. Only your hands are
+recorded: a plugin settling its own value is not. A move lands where you
+played it, timed the way recorded notes are. Each loop pass only
+changes where you moved. A frozen track's synth and effect knobs can't be
+recorded (unfreeze it first); its fader, pan, sends and mute can. Arming
+is never saved: a song always opens with writing off.
+
 ---
 
 ## Device faces — see the sound, eight knobs at a time (`v`)
@@ -2422,7 +2457,7 @@ a mono speaker), `WIDTH` and `BAL`. `Esc` closes it, and so do `Space`
 Plug a microphone or a guitar into your audio interface (or use the
 computer's own microphone), then:
 
-1. **`Space+A`**, open the **Tracks** family (`h`, down to it, `l`), and
+1. **`Space` then small `a`**, open the **Tracks** family (`h`, down to it, `l`), and
    **`Enter`** on **Audio track · voice, guitar, mic**. The track arrives
    armed, recording **in 1**. The first
    time, macOS asks whether the terminal may use the microphone — say yes.
@@ -3522,7 +3557,7 @@ a core (about 2% with the clipper on), and nearly nothing on a quiet track.
 
 ## Sampler — a sound on every key
 
-An instrument like the others, except the sound is yours. **`Space+A`**,
+An instrument like the others, except the sound is yours. **`Space` then small `a`**,
 choose **Sampler**, and the track opens on its **`[pads]`** tab with a
 keyboard drawn across it: eighty-eight pads, one per piano key, each holding
 up to eight sampled sounds stacked on top of one another, each with its own trigger,
@@ -3545,7 +3580,7 @@ a root. Drum kit or piano, on the same bed.
 
 ### Getting started
 
-1. Press `Space+A`, open the **Samplers** family, `Enter` on **Sampler**. The track arrives
+1. Press `Space` then small `a`, open the **Samplers** family, `Enter` on **Sampler**. The track arrives
    selected, the pad map open, your controller routed to it.
 2. Play a key. The caret `▼` on the keyboard band moves to that pad — on an
    88-key controller that is the fastest pad selector there is. Without one,
@@ -3603,7 +3638,7 @@ stores both.
 
 **A sampled piano across the whole keyboard, from a fresh app:**
 
-1. `Space+A`, the **Samplers** family, `Enter` on **Sampler**.
+1. `Space` then small `a`, the **Samplers** family, `Enter` on **Sampler**.
 2. Press `K`. The bar reads `-- KEYS --` and the panel says there is no zone
    on this key yet, naming the three keys that make one.
 3. Press `w`. A zone covers the whole bed. (`o` covers just the octave the
@@ -4002,7 +4037,7 @@ while the mode is on, which is the point: they used to be, over a slot
 holding a synth, so turning `level` sent an unlabelled patch change to an
 instrument nobody was looking at.
 
-One gap, honestly: `Space+W`'s preset browser cannot be opened while the mode
+One gap, honestly: the preset browser (`Space` then small `w`) cannot be opened while the mode
 is on, because `Space` is refused from every tab while the slot is on loan.
 The factory patch selector at the top of the panel is how a sound is chosen
 here; a named user preset has to wait for the browser to grow a door that
@@ -4049,7 +4084,7 @@ not fill up with recordings nothing points at. Only inside that folder, and
 only files it wrote itself: a WAV you put in there by hand stays where you
 put it, and so does anything outside it.
 
-`Space+W` saves and loads a sampler preset, which is the two globals on the
+`Space` then small `w` saves and loads a sampler preset, which is the two globals on the
 flat panel — `level` and `vel` — and nothing else. The pads, the sounds on
 them, the zones and the takes belong to the session; a preset leaves them
 exactly where they were.
@@ -4062,12 +4097,12 @@ file into `samples/` and reopen.
 WAV in, 16-, 24- or 32-bit integer or float, mono or stereo (anything past two
 channels is dropped), up to ten minutes a file.
 
-### Your own drum kits — `Space+W` on a sampler
+### Your own drum kits — `Space` then small `w` on a sampler
 
 Pads you like can become a drum kit, and a drum kit can be played on any Drum
 Rack track, in this session or any later one, the same way you pick the 808.
 
-**Make one.** Put sounds on a sampler's pads. Press `Space+W`, go down to
+**Make one.** Put sounds on a sampler's pads. Press `Space` then small `w`, go down to
 `[ save pads as a drum kit ]`, press `Enter` and type a name. The kit keeps
 its own copy of every sound, so it still works after the files you loaded
 are moved or deleted. A sampler with nothing on it has nothing to save, and
@@ -4079,7 +4114,7 @@ name. Turn it back to get the machines again. While your kit is on, the panel
 says it plays its own samples: only `kit` and `gain` do anything, because the
 other knobs shape the machines. `u` undoes the change like any other knob.
 
-**Change one.** On a sampler, press `Space+W`, pick the kit in the
+**Change one.** On a sampler, press `Space` then small `w`, pick the kit in the
 `drum kit` rows and press `Enter`. Its pads land on the sampler (one `u`
 takes them back off). Edit them with all the usual sampler tools, then save
 it again under the **same name** and answer `y` to the overwrite question.
@@ -4099,7 +4134,7 @@ per kit.
 
 | Key | Action |
 |-----|--------|
-| `Space+A` → *Samplers* → *Sampler* | Make a sampler track; it opens on `[pads]` |
+| `Space` then small `a` → *Samplers* → *Sampler* | Make a sampler track; it opens on `[pads]` |
 | `h` / `l` | Walk the bed one key |
 | `H` / `L` | Walk the bed an octave |
 | *play a key* | Jump the caret to that pad |
@@ -4208,7 +4243,7 @@ lights up with the finger number that belongs on it, 1 = thumb through
 
 ### Getting started
 
-1. Add or select an instrument track (`Space+A` if you don't have one).
+1. Add or select an instrument track (`Space` then small `a` if you don't have one).
 2. Press `Space+F`. The drill list opens.
 3. Pick **major scale · C** (the top row), leave it on **RH** and **wait**
    mode, and press `Enter`.
@@ -4565,13 +4600,13 @@ Below, "select the track" always means: `Space+2`, `j`/`k` to it, `Enter`.
 sampler track — it opens on `[pads]` by itself — or, if you have tabbed away,
 `Space+3` then `Tab` until `[pads]` is lit.
 
-**Add a track** — From anywhere: `Space+A` opens the add browser. `h`/`l`
+**Add a track** — From anywhere: `Space` then small `a` opens the add browser. `h`/`l`
 move between the families, the instruments and their patches, `j`/`k` move
 down a column, `/` searches every patch name, `Enter` adds — right after the
 track you are on, armed, panel open, MIDI routed to it. `f` stars a
 favourite, `1`–`4` add a recent. The **Tracks** family holds the **Audio
 track**, for recording a voice, a guitar or a mic — see
-[Adding a track](#adding-a-track--spacea) and
+[Adding a track](#adding-a-track--space-then-small-a) and
 [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic).
 
 **Add an effect** — Select the track, then `h`/`l` to its `fx` cell and
@@ -4589,7 +4624,7 @@ not selected.
 input's meters, the measured latency, `h`/`l` to nudge it, `t` for a test
 tone, `o` for where the cue (headphones) goes, `Esc` to close.
 
-**Audio track (record a voice or a guitar)** — `Space+A`, the **Tracks**
+**Audio track (record a voice or a guitar)** — `Space` then small `a`, the **Tracks**
 family, `Enter` on **Audio track**, then `R` to record and `R` to stop. Loop passes stack as takes: lock the
 clip and `[`/`]` pick one, `j`/`k` set its gain. `Enter` on `in1` picks the
 input, `i` turns monitoring on and off. Full section:
@@ -4605,7 +4640,10 @@ knob keeps a chord running after your hands lift.
 sweep, a send swell, a plugin's knob — are drawn on the tracks pane:
 `Space+2`, `A` shows the lanes, `j` onto one, `Enter`, then `h`/`l` and
 `k`/`j` draw; `c` picks the control. `Space` then capital `R` (or the orange `auto` on the
-transport) plays lanes you overrode by turning their knob. Full section:
+transport) plays lanes you overrode by turning their knob. To record a
+ride instead of drawing it, `Space` then capital `A` arms the transport's
+`write` cell; play and turn the knob (`Space` then capital `W` picks touch
+or latch). Full section:
 [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a).
 
 **Controller lanes** — Open the piano roll, press `A`: a lane opens under the
@@ -4809,7 +4847,7 @@ bar (`/` types a path). `u` takes the whole import back. `Space+O` on a
 [MIDI files](#midi-files--bring-a-song-in-send-one-out).
 
 **Favourites (instruments, kits, patches)** — In the add browser
-(`Space+A`), `f` stars the row under the cursor — an instrument, a kit, or
+(`Space` then small `a`), `f` stars the row under the cursor — an instrument, a kit, or
 one patch in its patch list. The **Favourites** family lists them; `f`
 again takes the star off. Kept on this computer, not in the song.
 
@@ -5060,14 +5098,14 @@ song clip), `Enter` or a click launches it, `m` mixes deck A into deck B,
 song while the decks play on. Full section:
 [The playground](#the-playground--launch-loops-mix-two-decks-spacex).
 
-**Plugins (CLAP, VST3)** — An instrument: `Space+A`, the **Plugins**
+**Plugins (CLAP, VST3)** — An instrument: `Space` then small `a`, the **Plugins**
 family, `Enter`. An effect: select the track, `h`/`l` to its `fx`
 cell, `Enter`, `j`/`k` to the last row, **plugins**, `Enter`. Type to narrow
 the list, `Enter` picks; **rescan** at the bottom looks again. Its panel is the
 same keys as any instrument's or effect's. See
 [Plugins](#plugins--clap-and-vst3).
 
-**Presets** — Select an instrument track, `Space+W`: its preset browser
+**Presets** — Select an instrument track, `Space` then small `w`: its preset browser
 opens. `j`/`k` rows, `Enter` on a preset loads it, `Enter` on the save row
 names and saves the current panel, `d` deletes (confirmed), `Esc` closes.
 
@@ -5137,7 +5175,7 @@ is on (`Space` `?` from anywhere). See
 **Returns (add, name, delete)** — On a return's row (lettered **A**, **B**
 … under your tracks) or the master's: `a` adds a return with its effect
 menu open, `n` names it, `d` deletes it (asking; `u` brings it back with
-its sends). Eight at most. `Space+A` → **Tracks** → **Return track** adds
+its sends). Eight at most. `Space` then small `a` → **Tracks** → **Return track** adds
 one from anywhere.
 
 **Resample (record an instrument onto a pad)** — Open the pad map, stand on
@@ -5174,7 +5212,7 @@ names a section there. `J`/`K` move it with its music, `Enter` loops it,
 `y`/`p` copy and stamp it, `n` renames, `d` deletes. See
 [Arranging](#arranging--sections-groups-freeze).
 
-**Sampler** — `Space+A`, the **Samplers** family, *Sampler*: the track arrives with its pad
+**Sampler** — `Space` then small `a`, the **Samplers** family, *Sampler*: the track arrives with its pad
 map open and the keyboard drawn across it, eighty-eight pads, one per key.
 `h`/`l` walk the bed and `H`/`L` an octave — or play a key and the caret goes
 there. `a` opens a list of your samples folder and puts the WAV you choose on
@@ -5195,7 +5233,7 @@ as it leaves, in the clip view's place, with CORR, WIDTH and BAL on its top
 line. `Space+=` again closes it. See
 [Motion](#motion--the-screen-moves-with-the-music-space).
 
-**Sequencer** — `Space+A`, the **Tracks** family, *Step sequencer*: it arrives with its
+**Sequencer** — `Space` then small `a`, the **Tracks** family, *Step sequencer*: it arrives with its
 grid open. On the grid `j`/`k`/`h`/`l` move, `n` writes a step, `a`
 accents it, `x` clears it, `[`/`]` jump rows, and `y`/`p` copy one step
 with its chord, gate and accent to another spot. `j` below the grid
@@ -5372,12 +5410,14 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `0` | Stop and return to bar 1 |
 | `Space` `r` | Toggle recording |
 | `Space` `R` | Automation: every lane you overrode by turning its knob plays again (capital R); see [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) |
+| `Space` then capital `A` | Write automation on or off: knob moves record into their lanes while the song plays (the transport's `write` cell; a small `a` adds a track); see [Recording knob moves](#recording-knob-moves-space-then-capital-a) |
+| `Space` then capital `W` | Automation write mode: touch or latch (a small `w` is presets) |
 | `Space` `K` | Keep what you just played — a clip of it on the track you played; see [Keep what you just played](#keep-what-you-just-played-spacek) |
 | `Space` `l` | Edit loop region |
 | `Space` `m` | Toggle metronome |
 | `Space` `C` | Count-in — off, 1, 2 or 4 bars of click before recording; see [Count-in](#count-in--a-bar-of-click-before-you-record-spacec) |
 | `Space` `!` | Panic — kill all sound |
-| `Space` `a` | Add a track — the add browser: families (recent, favourites, synths, drum kits, samplers, plugins, audio track · sequencer · group), `l` for an instrument's patches, `/` searches every patch name, `Enter` adds after the track you are on; see [Adding a track](#adding-a-track--spacea) |
+| `Space` `a` | Add a track — the add browser: families (recent, favourites, synths, drum kits, samplers, plugins, audio track · sequencer · group), `l` for an instrument's patches, `/` searches every patch name, `Enter` adds after the track you are on; see [Adding a track](#adding-a-track--space-then-small-a) |
 | `Space` `s` | Save project — the save picker: the folder listed, a name line to type into |
 | `Space` `o` | Open project — a list of that same folder; `/` types a path instead. A `.mid` there opens as a new song. Asks first if the open song has unsaved changes |
 | `Space` `i` | Import a MIDI file — its tracks join the song; see [MIDI files](#midi-files--bring-a-song-in-send-one-out) |
@@ -5403,7 +5443,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `z` | Undo history — every step, newest first; `Enter` moves the song to one; see [Undo history](#undo-history--spacez) |
 | `Space` `h` | Open help — a topic for every part of the program, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
-### Preset Browser (Space+W, on an instrument track)
+### Preset Browser (Space then small w, on an instrument track)
 
 | Key | Action |
 |-----|--------|

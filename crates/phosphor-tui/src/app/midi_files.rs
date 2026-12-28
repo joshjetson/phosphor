@@ -117,6 +117,7 @@ impl App {
         let imported = self.import_midi(&song);
         // Like any load, the song starts with no history.
         self.nav.undo_stack.clear();
+        self.nav.automation.record.new_song();
         if let Some(plan) = imported {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
             let tracks = phosphor_app::midi_file::counted(plan.tracks.len(), "track", "tracks");

@@ -385,6 +385,8 @@ pub(super) fn render_bottom_bar(
             Pane::Transport if matches!(nav.transport_ui.element,
                 TransportElement::Record | TransportElement::Keep | TransportElement::Loop | TransportElement::Metronome) =>
                 vec![("hl","nav"),("enter","sel"),("M","learn"),("+/-","bpm"),("tab","pane")],
+            Pane::Transport if nav.transport_ui.element == TransportElement::Write =>
+                vec![("hl","nav"),("enter","arm"),("spc W","touch/latch"),("tab","pane")],
             Pane::Transport if nav.transport_ui.element == TransportElement::CountIn =>
                 vec![("hl","nav"),("enter","count-in off\u{b7}1\u{b7}2\u{b7}4 bars"),("+/-","bpm"),("tab","pane")],
             Pane::Transport => vec![("hl","nav"),("enter","sel"),("+/-","bpm"),("tab","pane")],

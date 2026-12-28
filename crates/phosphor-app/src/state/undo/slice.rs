@@ -87,6 +87,19 @@ pub enum UndoScope {
     Playground,
 }
 
+impl UndoScope {
+    /// Whether the slice holds automation lanes: an edit under it can move
+    /// or replace them, so knob moves being recorded are closed into a
+    /// step of their own before it is taken (see `envelope::record`).
+    #[must_use]
+    pub fn holds_lanes(self) -> bool {
+        matches!(
+            self,
+            Self::TrackFx { .. } | Self::TrackAutomation { .. } | Self::Song | Self::Arrangement | Self::Track { .. }
+        )
+    }
+}
+
 /// A strip's sidechain key as an undo step keeps it: the key track's mixer
 /// id and the pad of it, as [`TrackState::key_source`] and
 /// [`TrackState::key_pad`] hold them.
@@ -236,6 +249,35 @@ impl StateSlice {
                 .or_else(|| track.fx_chain.iter().find_map(|fx| fx.fx_type.plugin())),
             Self::Return { strip: Some(strip), .. } => strip.fx_chain.iter().find_map(|fx| fx.fx_type.plugin()),
             Self::Group(slices) => slices.iter().find_map(Self::plugin_brought_back),
+            _ => None,
+        }
+    }
+
+    /// Track `track_idx`'s automation lanes in the slice, when it holds them.
+    #[must_use]
+    pub fn lanes(&self, track_idx: usize) -> Option<&crate::envelope::Lanes> {
+        match self {
+            Self::TrackFx { track_idx: at, lanes, .. } | Self::TrackAutomation { track_idx: at, lanes } => {
+                (*at == track_idx).then_some(&**lanes)
+            }
+            Self::Song { lanes, .. } | Self::Arrangement { lanes, .. } => {
+                lanes.iter().find(|(at, _)| *at == track_idx).map(|(_, l)| l)
+            }
+            Self::Track { track_idx: at, track: Some(track) } => (*at == track_idx).then_some(&track.automation),
+            _ => None,
+        }
+    }
+
+    /// [`Self::lanes`], to change.
+    pub fn lanes_mut(&mut self, track_idx: usize) -> Option<&mut crate::envelope::Lanes> {
+        match self {
+            Self::TrackFx { track_idx: at, lanes, .. } | Self::TrackAutomation { track_idx: at, lanes } => {
+                (*at == track_idx).then_some(&mut **lanes)
+            }
+            Self::Song { lanes, .. } | Self::Arrangement { lanes, .. } => {
+                lanes.iter_mut().find(|(at, _)| *at == track_idx).map(|(_, l)| l)
+            }
+            Self::Track { track_idx: at, track: Some(track) } => (*at == track_idx).then_some(&mut track.automation),
             _ => None,
         }
     }

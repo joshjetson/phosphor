@@ -64,6 +64,12 @@ impl<'a> Shown<'a> {
     fn at(&self, tick: i64) -> Option<f32> {
         envelope::position_at(self.points, tick as f64).or(self.setting)
     }
+
+    /// Whether a knob is being recorded into this lane now: drawn in
+    /// record's red while it is.
+    fn writing(&self, nav: &NavState, track: &TrackState) -> bool {
+        track.mixer_id.zip(self.param).is_some_and(|(id, param)| nav.automation.record.writes(id, param))
+    }
 }
 
 /// The header: the control's name and the lane's place among the track's
@@ -99,7 +105,8 @@ fn render_head(frame: &mut Frame, area: Rect, nav: &NavState, index: usize, snap
             .zip(shown.at(tick))
             .and_then(|(p, at)| Some(readout(nav, track, p, envelope::value_of(track, p, at)?)))
             .unwrap_or_default();
-        Span::styled(format!(" {reading}"), theme::normal())
+        let ink = if shown.writing(nav, track) { Style::default().fg(theme::rec_active_val()) } else { theme::normal() };
+        Span::styled(format!(" {reading}"), ink)
     };
     let keys = if w >= 20 { " c pick \u{00b7} [ ] lane" } else { " c [ ]" };
     let lines = vec![
@@ -146,7 +153,9 @@ fn render_curve(frame: &mut Frame, area: Rect, nav: &NavState, index: usize, sna
 
     let shown = Shown::of(track);
     let tc = theme::track_color(track.color_index);
-    let ink = if shown.points.is_empty() || shown.param.is_none() {
+    let ink = if shown.writing(nav, track) {
+        theme::rec_active_val()
+    } else if shown.points.is_empty() || shown.param.is_none() {
         theme::dim_val()
     } else if shown.overridden {
         theme::quiet_val()

@@ -188,7 +188,9 @@ impl App {
     /// slot's controls folds into a single step, so `u` takes the player
     /// back to where the sweep began rather than one tick along it.
     pub(crate) fn set_fx_param(&mut self, track_index: usize, slot: usize, param: usize, value: f32) {
-        let before = self.nav.undo_checkpoint(
+        // A turn, which a recording writes into the knob's lane: it does
+        // not close the recording, as an edit of the chain does.
+        let before = self.nav.undo_checkpoint_turn(
             crate::state::undo::UndoScope::TrackFx { track_idx: track_index },
         );
         self.write_fx_param(track_index, slot, param, value);

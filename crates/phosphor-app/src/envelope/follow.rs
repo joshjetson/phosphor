@@ -138,6 +138,12 @@ impl Follow {
         self.marks.get(&(id, param)).copied()
     }
 
+    /// What the engine is to be told ahead of the next frame's own
+    /// commands: where the recorder puts a setting back.
+    pub(super) fn pending_mut(&mut self) -> &mut Vec<MixerCommand> {
+        &mut self.pending
+    }
+
     /// A new song: nothing sent — the build sends each track its lanes,
     /// and the first frame takes up from there.
     pub fn forget(&mut self) {
@@ -253,6 +259,9 @@ impl crate::state::NavState {
     /// lanes the turns overrode — by track id and lane index — for the
     /// step to keep, so an undo of the turn gives them back their control.
     pub fn land_turns(&mut self) -> Vec<(usize, usize)> {
+        // Writing, a turn goes into its lane, its setting put back: the
+        // watch below then finds nothing turned.
+        self.record_turns(std::time::Instant::now());
         let playhead = self.playhead_ticks;
         let mut overrode = std::mem::take(&mut self.automation.follow.taken);
         let pending = &mut self.automation.follow.pending;
@@ -287,6 +296,14 @@ impl crate::state::NavState {
     /// the lane's place. Answers whether a lane was taken over.
     pub fn take_over_lane(&mut self, track_idx: usize, param: Param) -> bool {
         let Some(index) = self.playing_lane(track_idx, param) else { return false };
+        // Writing, the input goes into the lane where it was put, and the
+        // lane plays on (see `envelope::record`).
+        if self.automation.record.writing() {
+            if let Some(id) = self.tracks[track_idx].mixer_id {
+                self.automation.record.mark_absolute(id, param);
+            }
+            return true;
+        }
         if let Some(lane) = self.tracks[track_idx].automation.watch_mut(index) {
             lane.overridden = true;
         }

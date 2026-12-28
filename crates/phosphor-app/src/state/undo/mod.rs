@@ -141,8 +141,38 @@ pub struct UndoStep {
 
 impl NavState {
     /// Capture `scope` before mutating it. Pair with [`Self::commit_undo`].
+    ///
+    /// A scope that holds lanes closes the knob moves being recorded on the
+    /// tracks it covers into a step of their own first, while those lanes
+    /// are still as the recording left them: the edit then lands on
+    /// finished lanes, and nothing the recording lays down afterwards can
+    /// be laid over it. Writes on other tracks — a latch held to stop —
+    /// carry on.
     #[must_use]
-    pub fn undo_checkpoint(&self, scope: UndoScope) -> StateSlice {
+    pub fn undo_checkpoint(&mut self, scope: UndoScope) -> StateSlice {
+        if scope.holds_lanes() && self.automation.record.writing() {
+            let ids = match scope {
+                UndoScope::TrackFx { track_idx } | UndoScope::TrackAutomation { track_idx } | UndoScope::Track { track_idx } => {
+                    Some(self.tracks.get(track_idx).and_then(|t| t.mixer_id).into_iter().collect::<Vec<_>>())
+                }
+                // A section's move carries every track's lanes.
+                _ => None,
+            };
+            match ids {
+                Some(ids) => self.end_writes_on(&ids),
+                None => {
+                    self.end_run(true);
+                }
+            }
+        }
+        StateSlice::capture(self, scope)
+    }
+
+    /// [`Self::undo_checkpoint`] for a turn of a knob, which a recording
+    /// writes into its lane rather than being closed by it: an effect's
+    /// knob, whose slice holds the lanes that move with the effect.
+    #[must_use]
+    pub fn undo_checkpoint_turn(&self, scope: UndoScope) -> StateSlice {
         StateSlice::capture(self, scope)
     }
 
@@ -157,17 +187,36 @@ impl NavState {
         self.commit_step(before, "take", true);
     }
 
-    fn commit_step(&mut self, before: StateSlice, label: &'static str, is_take: bool) {
+    fn commit_step(&mut self, mut before: StateSlice, label: &'static str, is_take: bool) {
         // A turn of an automated knob lands before the step is taken, so
         // the step holds what is heard (see `NavState::land_turns`).
         let turned = self.land_turns();
         let after = StateSlice::capture(self, before.scope());
+        let recorded = self.automation.record.take_written_tracks();
+        keep_recording_out(&mut before, &after, &recorded);
         if before.same_as(&after) {
             return;
         }
         let mut step = UndoStep::new(before, after, label, is_take, None);
         step.turned = turned;
+        // A recording carries on past it: a step whose slice held lanes
+        // closed the writes it covers at its checkpoint, and any other
+        // never touches what the recording writes.
         self.undo_stack.push(step);
+    }
+
+    /// An undo or a redo about to be applied, `u` scrapping a run, or a
+    /// step built by hand going on the stack, while knob moves are being
+    /// recorded: what the run wrote so far becomes its step first, and a
+    /// fresh run carries on — so two steps never cover one change. Answers
+    /// whether a step was made.
+    pub fn close_record_run(&mut self) -> bool {
+        self.automation.record.writing() && self.end_run(true)
+    }
+
+    /// The recording's own step, pushed without closing the recording.
+    pub(crate) fn push_recorded_step(&mut self, before: StateSlice, after: StateSlice) {
+        self.undo_stack.push(UndoStep::new(before, after, "record automation", false, None));
     }
 
     /// [`Self::commit_undo`] for a continuous control: successive commits
@@ -180,12 +229,14 @@ impl NavState {
     /// than left as a change that changes nothing.
     pub fn commit_undo_coalesced(
         &mut self,
-        before: StateSlice,
+        mut before: StateSlice,
         label: &'static str,
         gesture: UndoGesture,
     ) {
         let turned = self.land_turns();
         let after = StateSlice::capture(self, before.scope());
+        let recorded = self.automation.record.take_written_tracks();
+        keep_recording_out(&mut before, &after, &recorded);
         if before.same_as(&after) {
             return;
         }
@@ -199,6 +250,7 @@ impl NavState {
                     && now.duration_since(top.at) <= GESTURE_WINDOW
                     && top.before.scope() == before.scope()
                 {
+                    keep_recording_out(&mut top.before, &after, &recorded);
                     top.after = after;
                     top.at = now;
                     top.turned.extend(turned);
@@ -277,7 +329,20 @@ impl NavState {
     /// would redo into the wrong track. Deleting and creating construct
     /// their `Some`/`None` sides explicitly instead.
     pub fn push_undo_step(&mut self, before: StateSlice, after: StateSlice, label: &'static str) {
+        self.close_record_run();
         self.undo_stack.push(UndoStep::new(before, after, label, false, None));
+    }
+}
+
+/// What knob moves being recorded wrote on tracks `recorded` while a step
+/// was being taken stays out of it: copied into its `before` from its
+/// `after`, so a recorded knob's own turn holds nothing of the lane — the
+/// writes are the recording's one step (see `envelope::record`).
+fn keep_recording_out(before: &mut StateSlice, after: &StateSlice, recorded: &[usize]) {
+    for &track_idx in recorded {
+        if let (Some(now), Some(was)) = (after.lanes(track_idx), before.lanes_mut(track_idx)) {
+            was.clone_from(now);
+        }
     }
 }
 

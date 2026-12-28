@@ -9,6 +9,9 @@ pub enum TransportElement {
     /// The song's key, beside the tempo it shares the song with.
     Key,
     Record,
+    /// Knob moves written into the automation lanes while the song plays
+    /// — Space+A. Beside record, as Ableton's automation arm is.
+    Write,
     /// Keep what was just played — Space+K from the transport row.
     Keep,
     Loop,
@@ -23,7 +26,8 @@ impl TransportElement {
         match self {
             Self::Bpm => Self::Key,
             Self::Key => Self::Record,
-            Self::Record => Self::Keep,
+            Self::Record => Self::Write,
+            Self::Write => Self::Keep,
             Self::Keep => Self::Loop,
             Self::Loop => Self::Metronome,
             Self::Metronome => Self::CountIn,
@@ -37,7 +41,8 @@ impl TransportElement {
             Self::Bpm => Self::Bpm,
             Self::Key => Self::Bpm,
             Self::Record => Self::Key,
-            Self::Keep => Self::Record,
+            Self::Write => Self::Record,
+            Self::Keep => Self::Write,
             Self::Loop => Self::Keep,
             Self::Metronome => Self::Loop,
             Self::CountIn => Self::Metronome,
@@ -50,6 +55,7 @@ impl TransportElement {
             Self::Bpm => "bpm",
             Self::Key => "key",
             Self::Record => "rec",
+            Self::Write => "write",
             Self::Keep => "keep",
             Self::Loop => "loop",
             Self::Metronome => "met",
@@ -94,7 +100,8 @@ mod tests {
         let e = TransportElement::Bpm;
         assert_eq!(e.move_right(), TransportElement::Key);
         assert_eq!(e.move_right().move_right(), TransportElement::Record);
-        assert_eq!(TransportElement::Record.move_right(), TransportElement::Keep);
+        assert_eq!(TransportElement::Record.move_right(), TransportElement::Write);
+        assert_eq!(TransportElement::Write.move_right(), TransportElement::Keep);
         assert_eq!(TransportElement::Keep.move_right(), TransportElement::Loop);
         assert_eq!(TransportElement::Loop.move_right(), TransportElement::Metronome);
         assert_eq!(TransportElement::Metronome.move_right(), TransportElement::CountIn);
@@ -108,7 +115,8 @@ mod tests {
         assert_eq!(TransportElement::CountIn.move_left(), TransportElement::Metronome);
         assert_eq!(TransportElement::Metronome.move_left(), TransportElement::Loop);
         assert_eq!(TransportElement::Loop.move_left(), TransportElement::Keep);
-        assert_eq!(TransportElement::Keep.move_left(), TransportElement::Record);
+        assert_eq!(TransportElement::Keep.move_left(), TransportElement::Write);
+        assert_eq!(TransportElement::Write.move_left(), TransportElement::Record);
         assert_eq!(TransportElement::Record.move_left(), TransportElement::Key);
         assert_eq!(TransportElement::Key.move_left(), TransportElement::Bpm);
         assert_eq!(TransportElement::Bpm.move_left(), TransportElement::Bpm);

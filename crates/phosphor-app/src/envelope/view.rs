@@ -35,4 +35,6 @@ pub struct View {
     /// lane the pane's first row — by mixer id, as `lane_row` is.
     pub scroll_lane: Option<usize>,
     pub follow: Follow,
+    /// Knob moves recorded into the lanes while armed and playing.
+    pub record: super::record::Recorder,
 }

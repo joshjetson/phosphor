@@ -32,8 +32,9 @@ impl App {
 
     /// The transport and the mix as a message arriving now meets them.
     /// Rolling, the anchor is the block the recorder last drained MIDI at;
-    /// stopped — or with no audio running — it is the playhead now.
-    fn heard(&self, now: u64) -> Heard<'_> {
+    /// stopped — or with no audio running — it is the playhead now. A knob
+    /// move being recorded is placed by the same pair.
+    pub(crate) fn heard(&self, now: u64) -> Heard<'_> {
         let transport = &self.engine.transport;
         let here = (transport.position_ticks(), now);
         Heard {

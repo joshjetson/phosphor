@@ -25,6 +25,12 @@ impl App {
         self.drop_held_edit();
         // The clips put back are not the ones that were selected.
         self.nav.clip_marks.clear();
+        // Knob moves being recorded: `u` scraps what this run wrote, and
+        // the song plays on, still armed — as an undo scraps a pass.
+        if self.nav.close_record_run() {
+            self.step_back();
+            return self.flash("scrapped this run \u{00b7} still writing");
+        }
         if self.undo_while_recording() {
             return;
         }
@@ -50,6 +56,9 @@ impl App {
     /// the undo history's jump both take. Answers the step's label, or
     /// `None` when there was nothing to undo.
     pub(crate) fn step_back(&mut self) -> Option<&'static str> {
+        // A run's writes are a step of their own before anything is put
+        // back under them.
+        self.nav.close_record_run();
         let step = self.nav.undo_stack.pop_undo()?;
         crate::debug_log::system(&format!("undo: {}", step.label));
         self.apply_slice(&step.before);
@@ -63,6 +72,7 @@ impl App {
 
     /// [`Self::step_back`]'s other direction: one redo.
     pub(crate) fn step_forward(&mut self) -> Option<&'static str> {
+        self.nav.close_record_run();
         let step = self.nav.undo_stack.pop_redo()?;
         crate::debug_log::system(&format!("redo: {}", step.label));
         self.apply_slice(&step.after);
@@ -82,7 +92,7 @@ impl App {
     /// `None` when it is looking at nothing, which is also when the piano
     /// roll's edits have nothing to land on. Pair with
     /// [`App::commit_viewed_track`].
-    pub(crate) fn checkpoint_viewed_track(&self) -> Option<StateSlice> {
+    pub(crate) fn checkpoint_viewed_track(&mut self) -> Option<StateSlice> {
         let (track_idx, clip_idx) = self.nav.clip_view_target?;
         // The whole song's clips when a linked copy is on another track.
         Some(self.nav.undo_checkpoint(self.nav.clip_edit_scope(track_idx, clip_idx)))

@@ -56,6 +56,9 @@ impl NavState {
             '`' => Some(SpaceAction::LaneGrid),
             '?' => Some(SpaceAction::ContextMenu),
             'R' => Some(SpaceAction::ReenableAutomation),
+            // Beside R, as Ableton puts the two buttons side by side.
+            'A' => Some(SpaceAction::WriteAutomation),
+            'W' => Some(SpaceAction::WriteMode),
             '=' => Some(SpaceAction::Scope),
             '*' => Some(SpaceAction::Motion),
             'h' => {

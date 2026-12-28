@@ -135,6 +135,9 @@ impl App {
         // Folded back to here unless the press began earlier — see
         // `press_editor`, which counts the press's own step in.
         let undo_mark = self.nav.undo_stack.newest_id();
+        // A knob recorded under the button is held until it comes up, not
+        // let go after a rest (see `envelope::record`).
+        self.nav.record_grab(true);
         self.mouse.grab.insert(Grab {
             target,
             button: match event.kind {
@@ -185,7 +188,10 @@ impl App {
         let wobble = grab.menu && !grab.travelled && grab.at.1 == grab.pressed.1 && grab.at.0.abs_diff(grab.pressed.0) <= 1;
         if !wobble && (grab.at != grab.settled || std::mem::take(&mut grab.stale)) {
             grab.settled = grab.at;
+            // The hand on the mouse: a knob the drag turns may be recorded.
+            self.open_input(phosphor_midi::clock::now_micros());
             self.drag(&mut grab);
+            self.close_input();
             grab.travelled = true;
             self.fold_grab(&mut grab);
         }
@@ -347,6 +353,8 @@ impl App {
         self.put_down_on_canvas(&grab, keep);
         let _ = self.nav.fold_undo_since(grab.undo_mark);
         self.nav.end_undo_gesture();
+        // A touch the mouse was writing lets go with the button.
+        self.nav.record_grab(false);
         if !keep {
             return;
         }

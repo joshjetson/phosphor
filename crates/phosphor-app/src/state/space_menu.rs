@@ -60,6 +60,11 @@ pub enum SpaceAction {
     /// Every overridden automation lane plays again (`R`; the transport's
     /// `auto` cell).
     ReenableAutomation,
+    /// Knob moves written into the automation lanes while the song plays,
+    /// or not (`A`; the transport's `write` cell).
+    WriteAutomation,
+    /// Writing in touch or latch (`W`): a preference of this computer.
+    WriteMode,
     /// The scope — the mix as a vectorscope and a spectrum — up in the
     /// clip view's place, or put away.
     Scope,
@@ -78,7 +83,7 @@ impl SpaceAction {
             self,
             Self::PlayPause | Self::Stop | Self::ToggleRecord | Self::KeepPlayed
                 | Self::ToggleMetronome | Self::CountIn | Self::Panic | Self::CycleTheme | Self::ToggleMouse
-                | Self::Motion
+                | Self::Motion | Self::WriteAutomation | Self::WriteMode
         )
     }
 
@@ -308,6 +313,8 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+`", "grid",      "the grid clips snap to: auto, a note, a triplet"),
     ("spc+?", "actions",   "the right-click menu for the clip or track you're on"),
     ("spc+R", "re-enable", "overridden automation lanes play again"),
+    ("spc+A", "write",     "knob moves record into automation while the song plays"),
+    ("spc+W", "write mode","writing automation: touch, or latch to stop"),
     // GO TO
     ("spc+1", "transport", "the transport: tempo, key, record, loop, click"),
     ("spc+2", "tracks",    "the tracks and their clips"),
@@ -328,7 +335,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 8), ("SONG", 7), ("EDIT", 9), ("GO TO", 7), ("SETUP", 7)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 8), ("SONG", 7), ("EDIT", 11), ("GO TO", 7), ("SETUP", 7)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).

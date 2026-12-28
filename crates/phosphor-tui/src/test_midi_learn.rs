@@ -8,7 +8,7 @@
 //! that routing let through.
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::PathBuf;
 
     use crossterm::event::KeyCode;
@@ -36,13 +36,14 @@ mod tests {
         App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false)
     }
 
-    /// A controller plugged in on a port called `name`.
-    struct Controller {
+    /// A controller plugged in on a port called `name`. The automation
+    /// recording journeys play one too.
+    pub(crate) struct Controller {
         port: u8,
     }
 
     impl Controller {
-        fn plug(app: &App, name: &str) -> Self {
+        pub(crate) fn plug(app: &App, name: &str) -> Self {
             Self { port: app.learn_route.port(name) }
         }
 
@@ -54,7 +55,7 @@ mod tests {
             routed.engine.map(|m| m.message_type)
         }
 
-        fn cc(&self, app: &mut App, number: u8, value: u8) -> Option<MidiMessageType> {
+        pub(crate) fn cc(&self, app: &mut App, number: u8, value: u8) -> Option<MidiMessageType> {
             self.send(app, [0xB0, number, value])
         }
 

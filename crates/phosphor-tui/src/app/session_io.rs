@@ -298,6 +298,8 @@ impl App {
         // tracks that are about to stop existing; undoing one afterwards
         // would restore a piece of the old session into the new one.
         self.nav.undo_stack.clear();
+        // Nor does a recording of knob moves: it wrote on those tracks.
+        self.nav.automation.record.new_song();
         // A chop set up on the old session's kit has nowhere to land.
         self.nav.sampler_chop = None;
         // Nor does what was played to its tracks: Space+K keeps nothing

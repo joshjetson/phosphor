@@ -118,6 +118,8 @@ impl App {
             SpaceAction::LaneGrid => self.open_grid_menu_here(),
             SpaceAction::ContextMenu => self.open_menu_here(),
             SpaceAction::ReenableAutomation => self.reenable_all_lanes(),
+            SpaceAction::WriteAutomation => self.toggle_write_arm(),
+            SpaceAction::WriteMode => self.flip_write_mode(),
             SpaceAction::Scope => self.toggle_scope(),
             SpaceAction::Motion => self.step_motion(),
             SpaceAction::Presets => {
