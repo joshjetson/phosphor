@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.164 — The limiter
+
+A new effect, limiter, for a track, a return or the master. It looks ahead and never lets a peak over its ceiling, including the peaks that land between samples, so a master set to −1 dBTP stays there. Four styles shape it: clean is transparent and leaves bass untouched, punch keeps drums lively, loud pushes hardest, glue holds a mix together. Gain drives it, ceiling sets the line, release sets how it lets go, and an optional clip takes the very tips off first. Listen matched hears it at the loudness you started with, and delta plays only what it takes away. On the master it shows the gain reduction over the last few seconds, the song's loudness and how much Spotify, Apple Music and YouTube will turn it down, and A sets the gain to land the song at −14 LUFS (u takes it back). Its 6 ms delay is reported and the mix stays in time.
+
 ## 0.3.163 — The pitch shifter
 
 A new effect, pitch shifter 1, moves a track, a return or the whole mix up or down by semitones and cents, and every mode lands in tune. Tape, the default, sounds like a warm tape varispeed and is quick enough to play through; harmonizer has the classic 1970s harmonizer character, with feedback for the endless falling spiral and a detune for width; clean is the most transparent, for whole mixes, and can keep a voice's character when you shift it. Glide moves the pitch smoothly. Its delay is reported and the rest of the mix is held back to match, so everything stays in time; changing mode while playing moves the whole mix together without a gap. Twelve sounds come with it.
