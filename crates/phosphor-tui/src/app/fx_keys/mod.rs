@@ -42,7 +42,7 @@ use phosphor_dsp::fx::tape::PARAM_COUNT as TAPE_PARAMS;
 use phosphor_dsp::fx::time_processor::PARAM_COUNT as TIME_PARAMS;
 use phosphor_dsp::fx::vintage_sampler::PARAM_COUNT as VINTAGE_PARAMS;
 
-mod comp;
+pub(super) mod comp;
 mod delay;
 mod eq;
 mod reverb;

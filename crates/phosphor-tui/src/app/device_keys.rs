@@ -37,6 +37,8 @@ use super::*;
 use phosphor_app::device::DeviceRef;
 use phosphor_app::state::FxType;
 
+use crate::ui::hit::{Control, Target};
+
 impl App {
     /// `v`, `{` and `}`: the keys every device page answers alike. Answers
     /// whether the key was one of them.
@@ -193,6 +195,11 @@ impl App {
             KeyCode::Char('L') => self.face_turn(1, true),
             KeyCode::Char('[') => self.face_page(-1),
             KeyCode::Char(']') => self.face_page(1),
+            // The sidechain's source is chosen from its list, as on the
+            // panel; every other knob types its value.
+            KeyCode::Enter if !on_instrument && self.is_side_source(Target::Control(Control::Fx(self.nav.clip_view.fx.band))) => {
+                self.open_side_picker();
+            }
             KeyCode::Enter => self.ask_control_value(),
             KeyCode::Char('b') | KeyCode::Char('m') if !on_instrument => {
                 let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
@@ -220,6 +227,11 @@ impl App {
         if self.open_fx_type() == Some(FxType::Eq) {
             let view = &mut self.nav.clip_view.fx;
             view.face_knob = (view.face_knob as i32 + delta).clamp(0, crate::ui::fx::EQ_FACE_KNOBS.len() as i32 - 1) as usize;
+            return;
+        }
+        // The compressor's knobs come in the order its panel lists them.
+        if self.open_fx_type() == Some(FxType::Compressor) {
+            self.walk_comp_rows(delta);
             return;
         }
         let count = self.fx_row_count();

@@ -261,6 +261,12 @@ pub struct SessionTrack {
     /// a position in the file is exactly as stable as the file is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_track: Option<usize>,
+    /// The pad of the key track's drum kit or sampler the key is, as the
+    /// lowest and highest key it covers — `[36, 36]` for a kick on C1.
+    /// Absent for the whole track, which is every key a session written
+    /// before pad keys has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_pad: Option<[u8; 2]>,
     /// The plugin this track's `instrument_type: "plugin"` is, and its saved
     /// state. Absent on every other track — see [`crate::plugins::session`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -766,6 +772,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             send_b: 0.0,
             sends: returns::sends_to_session(track),
             key_track: track.key_source.and_then(position_of),
+            key_pad: track.key_source.and_then(position_of).and(track.key_pad).map(|pad| [pad.lo, pad.hi]),
             // `/` between the parts on every host, like every sidecar path.
             frozen: track.frozen.as_ref().map(|f| crate::sampler::session::portable_path(&f.path)),
             frozen_map: track
@@ -1134,6 +1141,7 @@ mod tests {
                     send_b: 0.0,
                     sends: Vec::new(),
                     key_track: Some(1),
+                    key_pad: Some([36, 36]),
                     plugin: None,
                     frozen: None,
                     frozen_map: None,
@@ -1190,6 +1198,7 @@ mod tests {
         assert_eq!(loaded.tracks[0].send_a, 0.5);
         assert_eq!(loaded.tracks[0].send_b, 0.0);
         assert_eq!(loaded.tracks[0].key_track, Some(1));
+        assert_eq!(loaded.tracks[0].key_pad, Some([36, 36]));
         // The chord track by name, and the track's follow.
         assert_eq!(loaded.tracks[0].follow, 2);
         assert_eq!(loaded.chords.len(), 2);
@@ -1256,6 +1265,7 @@ mod tests {
                 send_b: 0.0,
                 sends: Vec::new(),
                 key_track: None,
+                key_pad: None,
                 plugin: None,
                 frozen: None,
                 frozen_map: None,
@@ -1269,7 +1279,7 @@ mod tests {
             }],
         };
         let json = serde_json::to_string_pretty(&session).unwrap();
-        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\"", "\"follow\"", "\"chords\""] {
+        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"key_pad\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\"", "\"follow\"", "\"chords\""] {
             assert!(
                 !json.contains(absent),
                 "an unused {absent} was written into the file:\n{json}"

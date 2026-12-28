@@ -84,6 +84,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             alarm: &|control| alarming(params, control),
             picture: Some(&|buf, r| picture(buf, r, slot, ink)),
             meter: None,
+            order: ListOrder::PLAIN,
         },
         hits,
     );

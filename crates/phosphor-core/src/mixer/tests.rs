@@ -2319,7 +2319,7 @@ fn add_track(tx: &Sender<MixerCommand>, id: usize) -> Arc<TrackHandle> {
     handle
 }
 
-fn apply_all(mixer: &mut Mixer) {
+pub(super) fn apply_all(mixer: &mut Mixer) {
     while !mixer.command_rx.is_empty() {
         mixer.drain_commands();
     }
@@ -3406,7 +3406,7 @@ fn the_master_chain_runs_before_the_limiter() {
 
 /// An effect that replaces its input with the key it was given, so a test
 /// can see exactly which block of which track reached it.
-struct KeyCopy;
+pub(super) struct KeyCopy;
 
 impl Effect for KeyCopy {
     fn name(&self) -> &'static str {

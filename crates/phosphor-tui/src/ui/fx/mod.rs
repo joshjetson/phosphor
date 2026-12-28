@@ -36,7 +36,7 @@ mod vintage;
 pub(crate) use time::time_why_not;
 #[cfg(test)]
 pub(crate) use comp::comp_key_label;
-pub(crate) use comp::{comp_row_name, COMP_ROWS, COMP_ROW_KEY, COMP_ROW_KEY_LISTEN};
+pub(crate) use comp::{comp_row_name, COMP_LIST_ORDER, COMP_ROWS, COMP_ROW_KEY, COMP_ROW_KEY_LISTEN};
 pub(crate) use delay::delay_why_not;
 pub(crate) use eq::{CONTROL_NAMES, FACE_KNOBS as EQ_FACE_KNOBS};
 pub(crate) use reverb::reverb_algorithm;
@@ -453,6 +453,54 @@ pub(in crate::ui) struct KnobList<'a> {
     pub picture: Option<Picture<'a>>,
     /// A meter under the readout, for an effect whose working is a level.
     pub meter: Option<Line<'static>>,
+    /// The order the controls are listed in, and a heading over a group of
+    /// them.
+    pub order: ListOrder<'a>,
+}
+
+/// The order a list panel's controls are drawn and walked in, when it is
+/// not their own: the compressor gathers its sidechain rows under one
+/// heading, its filter after its source.
+#[derive(Clone, Copy)]
+pub(crate) struct ListOrder<'a> {
+    /// The controls in the order drawn; empty is their own order.
+    pub rows: &'a [usize],
+    /// A heading drawn over the control at this place in the order.
+    pub section: Option<(usize, &'static str)>,
+}
+
+impl ListOrder<'_> {
+    /// Every control in its own order, no heading.
+    pub const PLAIN: ListOrder<'static> = ListOrder { rows: &[], section: None };
+
+    /// The control drawn at place `at` of `count`.
+    #[must_use]
+    pub fn row(&self, at: usize) -> usize {
+        self.rows.get(at).copied().unwrap_or(at)
+    }
+
+    /// Where control `row` is drawn.
+    #[must_use]
+    pub fn place(&self, row: usize) -> usize {
+        self.rows.iter().position(|&r| r == row).unwrap_or(row)
+    }
+
+    /// The control `delta` places on from `row`, held to the `count` there
+    /// are: what j and k walk.
+    #[must_use]
+    pub fn step(&self, row: usize, delta: i32, count: usize) -> usize {
+        let at = (self.place(row) as i32 + delta).clamp(0, count as i32 - 1) as usize;
+        self.row(at)
+    }
+
+    /// The lines drawn, in order: each a control, or the heading.
+    fn lines(&self, count: usize) -> Vec<Option<usize>> {
+        let mut lines: Vec<Option<usize>> = (0..count).map(|at| Some(self.row(at))).collect();
+        if let Some((at, _)) = self.section.filter(|(at, _)| *at <= count) {
+            lines.insert(at, None);
+        }
+        lines
+    }
 }
 
 /// The narrowest pane that has a picture beside its list.
@@ -486,10 +534,15 @@ pub(in crate::ui) fn render_knob_list(frame: &mut Frame, area: Rect, nav: &NavSt
 
     // Two columns where there is room, one where there is not. The list is
     // the same entries either way: what changes is how many rows it costs.
+    // A heading is a line of the list like a control is.
+    let entries = list.order.lines(list.count);
     let columns = if is_wide(w) && h >= list.split_rows { 2 } else { 1 };
-    let rows = list.count.div_ceil(columns);
+    let rows = entries.len().div_ceil(columns);
     let visible = h.saturating_sub(lines.len() + 1).max(1);
-    let first_row = if columns == 1 { cursor.saturating_sub(visible.saturating_sub(1)).min(rows.saturating_sub(1)) } else { 0 };
+    let cursor_line = entries.iter().position(|e| *e == Some(cursor)).unwrap_or(cursor);
+    let first_row =
+        if columns == 1 { cursor_line.saturating_sub(visible.saturating_sub(1)).min(rows.saturating_sub(1)) } else { 0 };
+    let cell_width = 8 + list.width;
 
     for row in first_row..rows {
         if lines.len() + 1 > h {
@@ -497,10 +550,15 @@ pub(in crate::ui) fn render_knob_list(frame: &mut Frame, area: Rect, nav: &NavSt
         }
         let mut spans: Vec<Span> = Vec::new();
         for column in 0..columns {
-            let control = column * rows + row;
-            if control >= list.count {
+            let Some(&entry) = entries.get(column * rows + row) else { continue };
+            let Some(control) = entry else {
+                let heading = list.order.section.map_or("", |(_, name)| name);
+                spans.push(Span::styled(format!("{:<cell_width$}", format!(" \u{2500}\u{2500} {heading} \u{2500}\u{2500}")), theme::muted()));
+                if column + 1 < columns {
+                    spans.push(Span::styled("  ", theme::dim()));
+                }
                 continue;
-            }
+            };
             let here = cursor == control;
             let x = spans.iter().map(Span::width).sum::<usize>();
             spans.push(Span::styled(
@@ -567,6 +625,8 @@ pub(in crate::ui) struct ListFace<'a> {
     /// Where the row's knob points, 0..1, and whether it is centred.
     pub position: &'a dyn Fn(usize) -> (f32, bool),
     pub picture: &'a dyn Fn(&mut Buffer, Rect),
+    /// The order the knobs come in, as the panel lists them.
+    pub order: ListOrder<'a>,
 }
 
 /// A row's knob position from its natural range: across it, and centred
@@ -587,11 +647,13 @@ pub(in crate::ui) fn natural_position(value: f32, min: f32, max: f32) -> (f32, b
 /// eight at a time and the cursor's row its selected knob.
 pub(in crate::ui) fn render_list_face(frame: &mut Frame, area: Rect, nav: &NavState, ink: Color, f: ListFace<'_>, hits: &mut HitMap) {
     let cursor = nav.clip_view.fx.band.min(f.count.saturating_sub(1));
-    let page = cursor / phosphor_app::device::sections::PAGE;
+    let place = f.order.place(cursor);
+    let page = place / phosphor_app::device::sections::PAGE;
     let start = page * phosphor_app::device::sections::PAGE;
     let end = (start + phosphor_app::device::sections::PAGE).min(f.count);
     let knobs = (start..end)
-        .map(|row| {
+        .map(|at| {
+            let row = f.order.row(at);
             let (value, bipolar) = (f.position)(row);
             FaceKnob { name: (f.name)(row).to_string(), value, bipolar, text: (f.value)(row), live: (f.live)(row), swing: None }
         })
@@ -610,14 +672,14 @@ pub(in crate::ui) fn render_list_face(frame: &mut Frame, area: Rect, nav: &NavSt
             pages: f.pages.to_vec(),
             page,
             knobs,
-            selected: Some(cursor - start),
+            selected: Some(place - start),
             readout,
             ink,
             picture: f.picture,
         },
         panel_focused(nav),
         hits,
-        &|knob| Control::Fx(start + knob),
+        &|knob| Control::Fx(f.order.row(start + knob)),
     );
 }
 

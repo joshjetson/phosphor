@@ -342,6 +342,17 @@
       "Esc": "back to the chain"
     },
     "comp_panel": "the compressor's panel: its rows beside its picture — the transfer curve with a dot where the detector's level is hitting it (none while it is under the threshold and taking nothing off), the gain reduction now with its peak, the input level, and the last few seconds of reduction",
+    "sidechain": {
+      "description": "the compressor's sidechain, under its ── sidechain ── heading: another sound ducks this one — the classic pumping",
+      "source": "what turns this track down: off, every other track, and under a drum kit or a sampler each pad on its own (Drums · kick) — an ordinary synth offers the whole track only",
+      "h/l": "on source: step through that list",
+      "Enter": "on source: open the list (j/k move, Enter picks, Esc closes) · on listen: play the source alone, Esc puts it back",
+      "click": "on source: open the list · a line chooses it · a right-click on source opens it too · a click off closes it",
+      "sc hpf": "a high-pass on what the compressor hears, off by default",
+      "frozen": "a frozen kit's pads can't be picked — unfreeze it first",
+      "gone": "a pad that goes reads 'pad gone · off' and the compressor rests; undo brings the pad back keyed",
+      "undo": "every source change undoes with u and comes back with Ctrl+R; saved with the song"
+    },
     "fx_pictures": "every effect in [trk fx] carries a small picture of what it is doing at the end of its row: the EQ's curve, the compressor's curve, the delay's repeats, the reverb's decay (a sketch, from its settings)",
     "settings_tab": {
       "j/k": "navigate settings (grid, snap, velocity)",

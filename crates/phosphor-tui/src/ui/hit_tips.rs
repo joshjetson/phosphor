@@ -20,6 +20,10 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 _ => "key h/l",
             };
             match control {
+                // The sidechain's source is a list, opened by a click.
+                Control::Fx(fx::COMP_ROW_KEY) if nav.open_fx_type() == Some(phosphor_app::state::FxType::Compressor) => {
+                    format!("sidechain source {d} click lists them {d} drag steps {d} key enter")
+                }
                 // The trim is all gain: the wheel turns it.
                 Control::EqBand(band) if band >= phosphor_app::state::FxView::TRIM => {
                     format!("{name} {d} drag moves it {d} wheel turns it")

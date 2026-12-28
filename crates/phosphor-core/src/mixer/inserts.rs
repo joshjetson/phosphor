@@ -25,6 +25,7 @@ use std::ptr::{addr_of, addr_of_mut};
 use super::lfo::TrackLfos;
 use super::{AudioTrack, BusStrip};
 use crate::fx::{Effect, FxChain, FxContext, FxScratch};
+use phosphor_plugin::pad_tap::PadTaps;
 
 /// A strip's channel processing, if it has any.
 type Channel = Option<Box<dyn Effect>>;
@@ -41,8 +42,8 @@ pub(super) struct Strips<'a> {
 // SAFETY: a `Strips` hands out, for each track, a mutable borrow of fields
 // pass one does not touch afterwards (`chain`, `channel`, `work_l`, `work_r`,
 // `fx_scratch`) to exactly one job, and shared borrows of fields nothing
-// writes while it is alive (`buf_l`, `buf_r`, `id`, `key_from`, `lfos`) to
-// any job.
+// writes while it is alive (`buf_l`, `buf_r`, `pad_taps`, `id`, `key_from`,
+// `key_tap`, `lfos`) to any job.
 // Those sets are disjoint, so no two threads ever reach the same memory with
 // one of them writing. `AudioTrack` is `Send`, so its fields may be used from
 // another thread.
@@ -70,6 +71,22 @@ impl<'a> Strips<'a> {
         }
     }
 
+    /// Track `i`'s key as track `keyed` reads it: the pad its key names
+    /// (`tap` in `i`'s taps), or `i`'s whole pass-one output.
+    fn key_of(&self, i: usize, tap: Option<usize>) -> (&[f32], &[f32]) {
+        assert!(i < self.len);
+        let Some(tap) = tap else { return self.tap(i) };
+        // SAFETY: in bounds; `pad_taps` is only read while the strips are
+        // out (see the `Sync` impl).
+        let taps: &Option<Box<PadTaps>> = unsafe { &*addr_of!((*self.tracks.add(i)).pad_taps) };
+        // A tap is only resolved for a track that has taps sized for this
+        // block (`pad_keys`), so this is the pad, `frames` long.
+        match taps.as_deref() {
+            Some(taps) => taps.tap(tap),
+            None => self.tap(i),
+        }
+    }
+
     /// Run track `i`'s inserts into its own work buffers.
     ///
     /// # Safety
@@ -81,7 +98,8 @@ impl<'a> Strips<'a> {
         let frames = self.frames;
         let track = self.tracks.add(i);
         let id = *addr_of!((*track).id);
-        let key = (*addr_of!((*track).key_from)).map(|source| self.tap(source));
+        let tap = *addr_of!((*track).key_tap);
+        let key = (*addr_of!((*track).key_from)).map(|source| self.key_of(source, tap));
         let own = self.tap(i);
         let chain = &mut *addr_of_mut!((*track).chain);
         let channel: &mut Channel = &mut *addr_of_mut!((*track).channel);

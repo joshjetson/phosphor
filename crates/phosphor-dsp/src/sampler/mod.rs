@@ -36,6 +36,7 @@ pub use phrase::{MAX_PHRASES, PHRASE_RUNNERS};
 
 use std::sync::Arc;
 
+use phosphor_plugin::pad_tap::PadTaps;
 use phosphor_plugin::sample::{PadConfig, PadLayer, PadPhrase, PreviewLayer, TrigMode};
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
@@ -467,41 +468,16 @@ impl Sampler {
     }
 }
 
-impl Default for Sampler {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Plugin for Sampler {
-    fn info(&self) -> PluginInfo {
-        PluginInfo {
-            name: "Sampler".into(),
-            version: "0.1.0".into(),
-            author: "Phosphor".into(),
-            category: PluginCategory::Instrument,
-        }
-    }
-
-    fn init(&mut self, sample_rate: f64, max_buffer_size: usize) {
-        self.sample_rate = sample_rate;
-        self.voices = (0..VOICE_POOL).map(|_| SamplerVoice::new()).collect();
-        self.mix_l = vec![0.0; max_buffer_size];
-        self.mix_r = vec![0.0; max_buffer_size];
-        // A child delivered before the sampler was started has been waiting
-        // for this: it is started here, with the rate and the block size the
-        // sampler itself was just given.
-        self.child.init(sample_rate, max_buffer_size);
-        // And the runners learn the rate they will be counting engine frames
-        // at, so a phrase captured on another device plays at its own speed.
-        self.runners.set_rate(sample_rate);
-        self.dc_l.set_rate(sample_rate);
-        self.dc_r.set_rate(sample_rate);
-        self.dc_l.reset();
-        self.dc_r.reset();
-    }
-
-    fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
+impl Sampler {
+    /// The block, into `outputs` — and, when `taps` asks for pads, each
+    /// of those pads' sample voices into its own tap as well.
+    ///
+    /// One body for both, so a pad's tap can never drift from what the
+    /// pad plays in the mix. A pad's tap is its voices after the level
+    /// knob, before the DC blocker and the saturator, which are the mix's.
+    /// The audition is no pad's, and a phrase's child is one instrument
+    /// for every pad, so neither feeds a tap.
+    fn render(&mut self, outputs: &mut [&mut [f32]], midi_events: &[MidiEvent], mut taps: Option<&mut PadTaps>) {
         if outputs.is_empty() {
             return;
         }
@@ -573,6 +549,13 @@ impl Plugin for Sampler {
                     let (l, r) = v.tick();
                     sum_l += l;
                     sum_r += r;
+                    // A voice feeds the tap of the key its pad sits on: one
+                    // table lookup, and only while some pad is asked for.
+                    if let Some(taps) = taps.as_deref_mut() {
+                        if let Some(tap) = taps.tap_of(PAD_BASE_NOTE.saturating_add(v.pad as u8)) {
+                            taps.add(tap, i, l * gain, r * gain);
+                        }
+                    }
                 }
             }
             self.mix_l[i] = sum_l;
@@ -603,6 +586,49 @@ impl Plugin for Sampler {
                 outputs[0][i] = (left + right) * 0.5;
             }
         }
+    }
+}
+
+impl Default for Sampler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Plugin for Sampler {
+    fn info(&self) -> PluginInfo {
+        PluginInfo {
+            name: "Sampler".into(),
+            version: "0.1.0".into(),
+            author: "Phosphor".into(),
+            category: PluginCategory::Instrument,
+        }
+    }
+
+    fn init(&mut self, sample_rate: f64, max_buffer_size: usize) {
+        self.sample_rate = sample_rate;
+        self.voices = (0..VOICE_POOL).map(|_| SamplerVoice::new()).collect();
+        self.mix_l = vec![0.0; max_buffer_size];
+        self.mix_r = vec![0.0; max_buffer_size];
+        // A child delivered before the sampler was started has been waiting
+        // for this: it is started here, with the rate and the block size the
+        // sampler itself was just given.
+        self.child.init(sample_rate, max_buffer_size);
+        // And the runners learn the rate they will be counting engine frames
+        // at, so a phrase captured on another device plays at its own speed.
+        self.runners.set_rate(sample_rate);
+        self.dc_l.set_rate(sample_rate);
+        self.dc_r.set_rate(sample_rate);
+        self.dc_l.reset();
+        self.dc_r.reset();
+    }
+
+    fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
+        self.render(outputs, midi_events, None);
+    }
+
+    fn process_with_taps(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent], taps: &mut PadTaps) {
+        self.render(outputs, midi_events, Some(taps));
     }
 
     fn parameter_count(&self) -> usize {

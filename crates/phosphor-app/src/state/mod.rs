@@ -39,6 +39,7 @@ pub mod ruler;
 pub mod razor;
 pub mod rack_clipboard;
 pub mod returns;
+pub mod side_picker;
 pub mod channel_eq;
 pub mod mixer_view;
 mod space_menu;
@@ -371,6 +372,9 @@ pub struct NavState {
     /// stop; this is the mirror the status bar and the track strip blink from.
     /// Never written to a session — it is a monitoring switch, not a setting.
     pub key_listen: Option<usize>,
+    /// The compressor's sidechain source picker, while it is up. See
+    /// [`side_picker`].
+    pub side_picker: Option<side_picker::SidePicker>,
     /// What the player's own MIDI controllers have been taught: the map of
     /// learned knobs and pads, a learn waiting for one, and the list of them.
     /// A preference of the machine's, never written to a session — see
@@ -506,6 +510,7 @@ impl NavState {
             tempo_bpm: 120.0,
             playhead_ticks: 0,
             key_listen: None,
+            side_picker: None,
             midi_learn: crate::midi_learn::LearnState::default(),
             versions: crate::versions::Browser::default(),
             history: history::UndoHistory::default(),

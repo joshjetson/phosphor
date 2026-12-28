@@ -161,6 +161,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             alarm: &|control| sings(params, control),
             picture: Some(&repeats),
             meter: None,
+            order: ListOrder::PLAIN,
         },
         hits,
     );
@@ -193,6 +194,7 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
                 delay_param(control).map_or((0.0, false), |p| natural_position(params.get(control).copied().unwrap_or(0.0), p.min, p.max))
             },
             picture: &repeats,
+            order: ListOrder::PLAIN,
         },
         hits,
     );

@@ -494,6 +494,8 @@ impl Mixer {
                 track.work_r.resize(num_frames, 0.0);
             }
         }
+        // A key that names one pad of its track: see `pad_keys`.
+        pad_keys::resolve(&mut self.tracks, num_frames);
 
         // Where the song is, for whatever syncs to it: a few binary searches
         // of the map, once a block. A song of one tempo is the transport's

@@ -33,7 +33,9 @@ impl TrackShape {
     ///   built track's [`MixerCommand::InstallTrack`];
     /// * a `SetInstrument`, `AddFx`, `AddChannel`, `AddMidiFx` or `SetSamplerChild` has
     ///   its box started (`init`) here and becomes the matching `Install…`
-    ///   command.
+    ///   command;
+    /// * a `SetKeyPad` naming a pad gets the buffers that pad is rendered
+    ///   into.
     ///
     /// Every other command — the buses' and the master's `AddTrack` among
     /// them — is as it was. A hosted plugin's `init` only checks its rate:
@@ -69,6 +71,11 @@ impl TrackShape {
                     child.init(rate, block);
                 }
                 MixerCommand::InstallSamplerChild { track_id, child }
+            }
+            // A pad key brings the buffers its pad is rendered into, sized
+            // to the engine's largest block.
+            MixerCommand::SetKeyPad { track_id, pad: Some(pad), taps: None } => {
+                MixerCommand::SetKeyPad { track_id, pad: Some(pad), taps: Some(Box::new(PadTaps::new(block))) }
             }
             other => other,
         }

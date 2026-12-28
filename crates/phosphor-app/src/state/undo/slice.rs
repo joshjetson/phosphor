@@ -18,7 +18,8 @@ pub enum UndoScope {
     /// and the LFOs listed under it: an LFO on an effect moves and goes
     /// with its effect, so one undo has to bring both back together. The
     /// bus strips are rows in the same list, so one scope covers a track's
-    /// inserts and a bus's alike.
+    /// inserts and a bus's alike. The sidechain key rides with them: it is
+    /// set on the compressor's panel, so it is that panel's undo.
     TrackFx { track_idx: usize },
     /// A track's pre-instrument MIDI effects, and how it follows the chord
     /// track — the stage in front of them.
@@ -82,6 +83,11 @@ pub enum UndoScope {
     Playground,
 }
 
+/// A strip's sidechain key as an undo step keeps it: the key track's mixer
+/// id and the pad of it, as [`TrackState::key_source`] and
+/// [`TrackState::key_pad`] hold them.
+pub type SideKey = (Option<usize>, Option<phosphor_plugin::pad_tap::PadRange>);
+
 /// A captured slice: the scope plus everything that was in it.
 #[derive(Debug, Clone)]
 pub enum StateSlice {
@@ -90,7 +96,7 @@ pub enum StateSlice {
     /// type captures delete (before: some, after: none) and create
     /// (before: none, after: some) without either being a special case.
     Track { track_idx: usize, track: Option<Box<TrackState>> },
-    TrackFx { track_idx: usize, chain: Vec<FxInstance>, lfos: Box<crate::lfo::Lfos> },
+    TrackFx { track_idx: usize, chain: Vec<FxInstance>, lfos: Box<crate::lfo::Lfos>, key: SideKey },
     TrackMidiFx {
         track_idx: usize,
         chain: Vec<crate::state::MidiFxInstance>,
@@ -273,6 +279,7 @@ impl StateSlice {
                     })
                     .unwrap_or_default(),
                 lfos: Box::new(nav.tracks.get(track_idx).map(|t| t.lfos).unwrap_or_default()),
+                key: nav.tracks.get(track_idx).map_or((None, None), |t| (t.key_source, t.key_pad)),
             },
             UndoScope::TrackMidiFx { track_idx } => Self::TrackMidiFx {
                 track_idx,
@@ -414,9 +421,9 @@ impl StateSlice {
                 Self::TrackClips { track_idx: b, clips: cb },
             ) => a == b && ca == cb,
             (
-                Self::TrackFx { track_idx: a, chain: ca, lfos: la },
-                Self::TrackFx { track_idx: b, chain: cb, lfos: lb },
-            ) => a == b && ca == cb && la == lb,
+                Self::TrackFx { track_idx: a, chain: ca, lfos: la, key: ka },
+                Self::TrackFx { track_idx: b, chain: cb, lfos: lb, key: kb },
+            ) => a == b && ca == cb && la == lb && ka == kb,
             (
                 Self::TrackMidiFx { track_idx: a, chain: ca, follow: fa },
                 Self::TrackMidiFx { track_idx: b, chain: cb, follow: fb },

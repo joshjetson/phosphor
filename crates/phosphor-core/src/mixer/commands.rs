@@ -111,6 +111,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetChannelParam { .. }
         | MixerCommand::SetPan { .. }
         | MixerCommand::SetKeySource { .. }
+        // A pad key arrives with its buffers built: a field and a pointer,
+        // and the spare it replaces goes home.
+        | MixerCommand::SetKeyPad { .. }
         | MixerCommand::SetKeyListen { .. }
         // A membership is one field; finding every group's position after
         // it is a walk of the list per track — n² comparisons, a few
@@ -334,7 +337,8 @@ impl Mixer {
             | MixerCommand::AddFx { .. }
             | MixerCommand::AddChannel { .. }
             | MixerCommand::AddMidiFx { .. }
-            | MixerCommand::SetSamplerChild { .. }) => {
+            | MixerCommand::SetSamplerChild { .. }
+            | MixerCommand::SetKeyPad { pad: Some(_), taps: None, .. }) => {
                 let built = self.track_shape().built(raw);
                 self.apply_one(built);
             }
@@ -758,6 +762,23 @@ impl Mixer {
                     // would read is its own pre-insert signal, which is the
                     // internal key by another name.
                     track.key_source = source.filter(|id| *id != track_id);
+                    // The whole track, until a pad is named after it.
+                    track.key_pad = None;
+                }
+            }
+            MixerCommand::SetKeyPad { track_id, pad, taps } => {
+                let gone = match self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    Some(track) => {
+                        track.key_pad = pad;
+                        match taps {
+                            Some(taps) => track.spare_taps.replace(taps),
+                            None => None,
+                        }
+                    }
+                    None => taps,
+                };
+                if let Some(gone) = gone {
+                    self.retire(Retired::PadTaps(gone));
                 }
             }
             MixerCommand::SetFrozen { track_id, region, ring_from } => {

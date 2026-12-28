@@ -294,6 +294,8 @@ mod tests {
             MixerCommand::SetKeySource { track_id, source } => {
                 format!("SetKeySource t{track_id} {source:?}")
             }
+            // Its buffers are built on the way, the same pad either way.
+            MixerCommand::SetKeyPad { track_id, pad, .. } => format!("SetKeyPad t{track_id} {pad:?}"),
             MixerCommand::SetKeyListen { track } => format!("SetKeyListen {track:?}"),
             MixerCommand::SetTestTone { on } => format!("SetTestTone {on}"),
             MixerCommand::SetRecordTap { track_id, .. } => format!("SetRecordTap t{track_id}"),

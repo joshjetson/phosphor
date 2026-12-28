@@ -435,7 +435,7 @@ mod tests {
         // that is what makes the measurement the pad alone.
         rig.app.nav.tracks[kick_track].muted = true;
         rig.app.nav.tracks[kick_track].sync_to_audio();
-        rig.app.set_key_source(pad_track, Some(kick_id));
+        rig.app.set_key(pad_track, Some(kick_id), None);
 
         rig.transport.play();
         rig.warm_up();
@@ -531,7 +531,7 @@ mod tests {
 
         // With the key back on internal, the pad's own level is under the
         // threshold and the gain stops moving at all.
-        rig.app.set_key_source(pad_track, None);
+        rig.app.set_key(pad_track, None, None);
         rig.warm_up();
         let (_, internal) = rig.render_with_gr(blocks, pad_track);
         let moved = internal.iter().fold(0.0f32, |worst, g| worst.min(*g));
@@ -567,7 +567,7 @@ mod tests {
             dial_the_pump(&mut rig, pad_track, slot);
             rig.app.nav.tracks[kick_track].muted = true;
             rig.app.nav.tracks[kick_track].sync_to_audio();
-            rig.app.set_key_source(pad_track, Some(kick_id));
+            rig.app.set_key(pad_track, Some(kick_id), None);
             rig.transport.play();
             rig.warm_up();
             let (out, _) = rig.render_with_gr(2 * (FS as usize) / BLOCK, pad_track);
@@ -606,7 +606,7 @@ mod tests {
         dial_the_pump(&mut rig, pad_track, slot);
         rig.app.nav.tracks[kick_track].muted = true;
         rig.app.nav.tracks[kick_track].sync_to_audio();
-        rig.app.set_key_source(pad_track, Some(kick_id));
+        rig.app.set_key(pad_track, Some(kick_id), None);
         rig.transport.play();
         rig.warm_up();
 
@@ -636,7 +636,7 @@ mod tests {
         let kick_id = rig.app.nav.tracks[kick_track].mixer_id.unwrap();
         let slot = rig.add_comp(pad_track);
         dial_the_pump(&mut rig, pad_track, slot);
-        rig.app.set_key_source(pad_track, Some(kick_id));
+        rig.app.set_key(pad_track, Some(kick_id), None);
         rig.transport.play();
         rig.warm_up();
 
@@ -690,7 +690,7 @@ mod tests {
         let kick_id = rig.app.nav.tracks[kick_track].mixer_id.unwrap();
         let slot = rig.add_comp(pad_track);
         dial_the_pump(&mut rig, pad_track, slot);
-        rig.app.set_key_source(pad_track, Some(kick_id));
+        rig.app.set_key(pad_track, Some(kick_id), None);
         assert_eq!(crate::ui::fx::comp_key_label(&rig.app.nav), "Kick");
 
         rig.app.nav.track_cursor = kick_track;
@@ -769,7 +769,7 @@ mod tests {
         // A compressor doing nothing at all, so what is measured is the swap.
         rig.app.set_fx_param(pad_track, slot, PARAM_THRESHOLD_DB, 0.0);
         rig.app.set_fx_param(pad_track, slot, PARAM_AUTO_MAKEUP, 0.0);
-        rig.app.set_key_source(pad_track, Some(kick_id));
+        rig.app.set_key(pad_track, Some(kick_id), None);
         rig.app.nav.tracks[kick_track].muted = true;
         rig.app.nav.tracks[kick_track].sync_to_audio();
         rig.transport.play();
@@ -885,7 +885,7 @@ mod tests {
         dial_the_pump(&mut rig, pad_track, slot);
         rig.app.nav.tracks[kick_track].muted = true;
         rig.app.nav.tracks[kick_track].sync_to_audio();
-        rig.app.set_key_source(pad_track, Some(kick_id));
+        rig.app.set_key(pad_track, Some(kick_id), None);
         rig.transport.play();
         rig.warm_up();
 
@@ -976,7 +976,7 @@ mod tests {
         for (index, value) in written {
             saving.set_fx_param(keyed_index, slot, index, value);
         }
-        saving.set_key_source(keyed_index, Some(source_id));
+        saving.set_key(keyed_index, Some(source_id), None);
         saving.do_save(&path.to_string_lossy());
 
         let mut reopened = App::new(
@@ -1073,14 +1073,14 @@ mod tests {
         assert!(text.contains("latency 0"), "the panel does not say it adds no delay:\n{text}");
         for name in [
             "char", "thresh", "ratio", "knee", "attack", "releas", "arel", "makeup", "mkauto",
-            "mix", "sense", "schpf", "key", "klistn",
+            "mix", "sense", "sidechain", "source", "listen", "sc hpf",
         ] {
             assert!(text.contains(name), "the panel is missing `{name}`:\n{text}");
         }
         assert!(text.contains("3.0:1"), "the ratio does not read as a ratio:\n{text}");
         assert!(text.contains("basic"), "the character does not read:\n{text}");
         assert!(text.contains("gr "), "the gain-reduction meter is not on the panel:\n{text}");
-        assert!(text.contains("internal"), "the key row does not read:\n{text}");
+        assert!(text.contains("source off"), "the key row does not read:\n{text}");
         // The makeup is greyed because the automatic has it, and says so.
         assert!(text.contains("auto"), "the automatic makeup does not read:\n{text}");
     }

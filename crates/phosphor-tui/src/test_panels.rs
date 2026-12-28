@@ -1912,12 +1912,15 @@ mod fx {
         app
     }
 
-    /// The cursor walked to a named row.
+    /// The cursor walked to a named row, in the order the panel lists its
+    /// rows — the sidechain's together at the end, its filter last.
     fn to_comp_row(app: &mut App, row: usize) {
-        while app.nav.clip_view.fx.band < row {
+        use crate::ui::fx::COMP_LIST_ORDER;
+        let place = COMP_LIST_ORDER.place(row);
+        while COMP_LIST_ORDER.place(app.nav.clip_view.fx.band) < place {
             press(app, KeyCode::Char('j'));
         }
-        while app.nav.clip_view.fx.band > row {
+        while COMP_LIST_ORDER.place(app.nav.clip_view.fx.band) > place {
             press(app, KeyCode::Char('k'));
         }
         assert_eq!(app.nav.clip_view.fx.band, row);
@@ -1937,11 +1940,12 @@ mod fx {
                 comp_row_name(row)
             );
         }
-        // ...and the cursor stops at the end rather than running off it.
+        // ...and the cursor stops at the end rather than running off it: the
+        // last row listed, the sidechain's filter.
         for _ in 0..4 {
             press(&mut app, KeyCode::Char('j'));
         }
-        assert_eq!(app.nav.clip_view.fx.band, COMP_ROWS - 1);
+        assert_eq!(app.nav.clip_view.fx.band, crate::ui::fx::COMP_LIST_ORDER.row(COMP_ROWS - 1));
     }
 
     /// **The ratio turns in slope and strides between printed ratios.**
@@ -2087,7 +2091,7 @@ mod fx {
         use crate::ui::fx::{comp_key_label, COMP_ROW_KEY};
         let mut app = comp_app();
         to_comp_row(&mut app, COMP_ROW_KEY);
-        assert_eq!(comp_key_label(&app.nav), "internal");
+        assert_eq!(comp_key_label(&app.nav), "off");
 
         press(&mut app, KeyCode::Char('l'));
         let source = app.nav.tracks[0].mixer_id;
@@ -2111,7 +2115,7 @@ mod fx {
         assert_eq!(app.nav.current_track().unwrap().key_source, source);
         press(&mut app, KeyCode::Char('h'));
         assert_eq!(app.nav.current_track().unwrap().key_source, None);
-        assert_eq!(comp_key_label(&app.nav), "internal");
+        assert_eq!(comp_key_label(&app.nav), "off");
     }
 
     /// **Key listen arms from the panel, and leaving the panel disarms it.**
