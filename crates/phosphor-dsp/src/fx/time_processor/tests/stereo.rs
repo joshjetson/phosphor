@@ -1,6 +1,8 @@
 //! Tests 8 (idle), 9 to 12 and 14: the whole processor — its null, its
 //! feedback, its tails, its dry path and its rates.
 
+use phosphor_plugin::TransportInfo;
+
 use super::super::*;
 use super::*;
 use crate::testkit::{peak, rms, tone_amplitude};
@@ -17,12 +19,24 @@ pub(super) fn processor(rate: f64, settings: &[(usize, f32)]) -> TimeProcessor {
     tp
 }
 
-/// Run a mono signal through in blocks of `block`, both sides fed the same.
+/// Run a mono signal through in blocks of `block`, both sides fed the same,
+/// with the song stopped.
 pub(super) fn run(tp: &mut TimeProcessor, input: impl Fn(usize) -> f64, n: usize, block: usize) -> (Vec<f32>, Vec<f32>) {
+    run_at(tp, input, n, block, None)
+}
+
+/// The same, with the song playing from `from_beats` at 120 BPM when asked:
+/// every block told where the song is at its start, as the mixer tells it.
+pub(super) fn run_at(tp: &mut TimeProcessor, input: impl Fn(usize) -> f64, n: usize, block: usize, from_beats: Option<f64>) -> (Vec<f32>, Vec<f32>) {
+    let rate = tp.sample_rate;
     let mut left: Vec<f32> = (0..n).map(|i| input(i) as f32).collect();
     let mut right = left.clone();
-    for (l, r) in left.chunks_mut(block).zip(right.chunks_mut(block)) {
-        tp.process(l, r);
+    for (index, (l, r)) in left.chunks_mut(block).zip(right.chunks_mut(block)).enumerate() {
+        let transport = from_beats.map_or_else(TransportInfo::default, |beats| {
+            let start = TransportInfo { playing: true, beats, seconds: beats / 2.0, ..TransportInfo::default() };
+            start.ahead((index * block) as f64 / rate)
+        });
+        tp.process(l, r, &transport);
     }
     (left, right)
 }
@@ -113,8 +127,13 @@ fn knob_torture_leaves_a_tail_that_dies() {
         for (k, v) in buffer.iter_mut().enumerate() {
             *v = tone(step * flick + k) as f32;
         }
+        tp.set_param_natural(PARAM_DEPTH_A, if odd { 100.0 } else { 0.0 });
+        tp.set_param_natural(PARAM_DEPTH_B, (step * 37 % 101) as f32);
+        tp.set_param_natural(PARAM_RATE, if odd { 20.0 } else { 0.02 });
+        tp.set_param_natural(PARAM_WAVE, (step % Wave::ALL.len()) as f32);
+        tp.set_param_natural(PARAM_SWEEP_B, (step / 3 % 2) as f32);
         let mut right = buffer.clone();
-        tp.process(&mut buffer, &mut right);
+        tp.process(&mut buffer, &mut right, &TransportInfo::default());
         worst = worst.max(peak(&buffer)).max(peak(&right));
         assert!(buffer.iter().chain(&right).all(|v| v.is_finite()));
     }
@@ -140,7 +159,7 @@ fn a_long_tail_never_turns_subnormal() {
         left.fill(0.0);
         right.fill(0.0);
         let start = std::time::Instant::now();
-        tp.process(&mut left, &mut right);
+        tp.process(&mut left, &mut right, &TransportInfo::default());
         times.push(start.elapsed().as_secs_f64());
         assert!(left.iter().chain(&right).all(|v| *v == 0.0 || v.abs() >= f32::MIN_POSITIVE), "a subnormal came out");
     }

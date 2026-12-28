@@ -33,19 +33,24 @@
 mod compander;
 mod filters;
 mod line;
+mod modulation;
 mod params;
 mod sounds;
 mod stereo;
 #[cfg(test)]
 mod tests;
 
+pub use modulation::sweep_ms;
 pub use params::*;
 pub use sounds::{matches_sound, recall, Sound, SOUNDS};
+
+use phosphor_plugin::TransportInfo;
 
 use crate::glide::{Smoother, SMOOTH_SECONDS};
 use crate::level::db_to_gain;
 use crate::oversample::Oversampler;
 use line::Voicing;
+use modulation::Sweep;
 use stereo::{Controls, Pair};
 
 /// Stages in each line: twice the mono unit's 1024, for 50 ms at the
@@ -65,6 +70,7 @@ pub struct TimeProcessor {
     rate: f64,
     params: [f32; PARAM_COUNT],
     pair: Pair,
+    sweep: Sweep,
     voicing: Voicing,
     oversampler: [Oversampler; 2],
     /// The glides' one-pole coefficients at the lines' rate and at the
@@ -92,6 +98,7 @@ impl TimeProcessor {
             rate,
             params: default_natural_params(),
             pair: Pair::new(STAGES, rate),
+            sweep: Sweep::new(),
             voicing: Voicing::new(rate),
             oversampler: [Oversampler::new(), Oversampler::new()],
             smooth_a: 1.0,
@@ -123,6 +130,7 @@ impl TimeProcessor {
         self.rate = internal_rate(fs);
         self.voicing = Voicing::new(self.rate);
         self.pair.set_rate(self.rate);
+        self.sweep.set_rate(self.rate);
         self.smooth_a = 1.0 - (-1.0 / (SMOOTH_SECONDS * self.rate)).exp();
         self.host_a = 1.0 - (-1.0 / (SMOOTH_SECONDS * fs)).exp();
         self.snap();
@@ -132,7 +140,8 @@ impl TimeProcessor {
     /// Drop every tail: the lines empty and resting, the oversamplers
     /// clear.
     pub fn reset(&mut self) {
-        self.pair.reset(self.delays());
+        self.pair.reset(self.samples(self.delay.map(|d| d.value)));
+        self.sweep.reset();
         self.oversampler.iter_mut().for_each(Oversampler::clear);
         self.until_flush = FLUSH_EVERY;
     }
@@ -142,12 +151,13 @@ impl TimeProcessor {
     /// be the processor that was saved rather than the factory one gliding
     /// towards it.
     pub fn snap(&mut self) {
-        self.resolve();
+        self.resolve(&TransportInfo::default(), 0);
         let gains = [&mut self.input, &mut self.feedback, &mut self.balance, &mut self.spread, &mut self.mix, &mut self.output];
         for s in self.delay.iter_mut().chain(gains) {
             s.snap(s.target);
         }
         self.pair.snap();
+        self.sweep.snap(self.delay.map(|d| d.value));
     }
 
     /// One control, in its own unit. Real-time safe.
@@ -164,13 +174,15 @@ impl TimeProcessor {
         self.params.get(index).copied().unwrap_or(0.0)
     }
 
-    /// Each line's delay now, in samples at the lines' rate.
-    fn delays(&self) -> [f64; 2] {
-        self.delay.map(|d| d.value * self.rate / 1000.0)
+    /// Milliseconds to samples at the lines' rate.
+    fn samples(&self, ms: [f64; 2]) -> [f64; 2] {
+        ms.map(|ms| ms * self.rate / 1000.0)
     }
 
-    /// The controls' targets, settled once a block.
-    fn resolve(&mut self) {
+    /// The controls' targets and the sweep's place, settled once a block of
+    /// `frames` at the song's position `transport`.
+    fn resolve(&mut self, transport: &TransportInfo, frames: usize) {
+        self.sweep.resolve(&self.params, transport, self.rate, self.sample_rate, frames);
         let p = self.params.map(f64::from);
         self.delay[0].target = p[PARAM_DELAY_A];
         self.delay[1].target = p[PARAM_DELAY_B];
@@ -186,9 +198,9 @@ impl TimeProcessor {
         self.pair.set_route(route_of(&self.params));
     }
 
-    /// Rewrite one block in place.
-    pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        self.resolve();
+    /// Rewrite one block in place, at the song's position at its start.
+    pub fn process(&mut self, left: &mut [f32], right: &mut [f32], transport: &TransportInfo) {
+        self.resolve(transport, left.len().min(right.len()));
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             (*l, *r) = self.process_sample(*l, *r);
         }
@@ -230,15 +242,14 @@ impl TimeProcessor {
             self.pair.flush();
         }
         let a = self.smooth_a;
-        for d in &mut self.delay {
-            d.advance(a);
-        }
+        let centre = [self.delay[0].advance(a), self.delay[1].advance(a)];
+        let swept = self.sweep.tick(centre, a);
         let controls = Controls {
             input: self.input.advance(a),
             feedback: self.feedback.advance(a),
             balance: self.balance.advance(a),
             spread: self.spread.advance(a),
-            delay: self.delays(),
+            delay: self.samples(swept),
         };
         self.pair.tick(left, right, &controls, &self.voicing)
     }
