@@ -47,7 +47,7 @@ fn run_once(settings: &[(usize, f32)]) -> (f64, f64) {
 #[ignore = "timing: run alone in a release build"]
 fn one_shifter_costs_little() {
     let harmonizer = (PARAM_MODE, 1.0);
-    let scenes: [(&str, Vec<(usize, f32)>); 7] = [
+    let scenes: [(&str, Vec<(usize, f32)>); 10] = [
         ("tape, no shift", vec![]),
         ("tape +5", vec![(PARAM_SEMI, 5.0)]),
         ("tape -12", vec![(PARAM_SEMI, -12.0)]),
@@ -55,6 +55,9 @@ fn one_shifter_costs_little() {
         ("harmonizer +7", vec![harmonizer, (PARAM_SEMI, 7.0)]),
         ("harmonizer +7, fb 60, delay 50", vec![harmonizer, (PARAM_SEMI, 7.0), (PARAM_FEEDBACK, 60.0), (PARAM_DELAY, 50.0)]),
         ("harmonizer doubler (detune 8)", vec![harmonizer, (PARAM_DETUNE, 8.0), (PARAM_DELAY, 12.0)]),
+        ("clean +5", vec![(PARAM_MODE, 2.0), (PARAM_SEMI, 5.0)]),
+        ("clean -12", vec![(PARAM_MODE, 2.0), (PARAM_SEMI, -12.0)]),
+        ("clean +3, formants kept", vec![(PARAM_MODE, 2.0), (PARAM_SEMI, 3.0), (PARAM_FORMANT, 1.0)]),
     ];
     for (name, settings) in scenes {
         let (average, worst) = cost(&settings);

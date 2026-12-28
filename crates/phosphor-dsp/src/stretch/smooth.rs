@@ -32,8 +32,9 @@ const CHUNK: usize = 512;
 
 /// The stretcher's random phases (used past twice as slow) are seeded, so
 /// two renders of the same thing are the same render — what lets an export
-/// equal what played.
-const SEED: u64 = 0x7068_6f73;
+/// equal what played. The pitch shifter's clean mode seeds its own with
+/// the same.
+pub(crate) const SEED: u64 = 0x7068_6f73;
 
 /// `pcm` laid out along `warp`, pitch kept. `keep_going` hears the fraction
 /// done after every chunk; answering `false` abandons the render and the

@@ -51,6 +51,7 @@ pub(super) fn the_bypass_lands_on_the_delayed_dry(mode: f32) {
     y.extend(mono(&mut p, &x[2 * half..], 128));
     let worst = steps(&y[late..]);
     let still = steps(&sine(330.0 * (5.0f64 / 12.0).exp2(), 0.5, 4_800, FS));
+    println!("mode {mode}: worst step through the bypass {worst:.4}, the shifted tone's {still:.4}");
     assert!(worst <= 1.5 * still, "mode {mode}: the bypass stepped {worst:.4} against {still:.4}");
     // Landed: the delayed input, sample for sample, through the same 2×
     // pair the wet takes.

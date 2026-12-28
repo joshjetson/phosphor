@@ -31,6 +31,7 @@ mod params;
 mod ring;
 mod search;
 mod sounds;
+mod spectral;
 mod splice;
 #[cfg(test)]
 mod tests;
@@ -143,6 +144,7 @@ impl PitchShifter {
     /// Drop every tail and every history, and start the engines afresh.
     pub fn reset(&mut self) {
         self.input.clear();
+        self.engines.clear();
         self.dry.clear();
         self.leaving = None;
         self.crossing.snap(1.0);
@@ -213,6 +215,7 @@ impl PitchShifter {
         self.detune.target = p[PARAM_DETUNE];
         self.delay.target = p[PARAM_DELAY] * self.sample_rate / 1000.0;
         self.shift_target = shift_of(&self.params);
+        self.engines.keep_formants(keeps_formants(&self.params));
         let glide = p[PARAM_GLIDE].max(f64::from(GLIDE_FLOOR_MS)) / 1000.0;
         self.glide_a = 1.0 - (-1.0 / (glide * self.sample_rate)).exp();
         let wanted = mode_of(&self.params);
@@ -254,13 +257,14 @@ impl PitchShifter {
         // instant where it should: see `Splicer::start`.
         let frame = [f64::from(left), f64::from(right)];
         self.input.push(frame[0], frame[1]);
+        self.engines.remember(frame);
 
         let mut dry = self.dry.now(&self.input, self.mode);
-        let mut wet = if resting { dry } else { self.engines.next(self.mode, &self.input, frame, dry, controls) };
+        let mut wet = if resting { dry } else { self.engines.next(self.mode, &self.input, frame, controls) };
         if let Some(leaving) = self.leaving {
             let f = self.crossing.advance_linear(self.cross_step);
             let dry_old = self.dry.leaving(&self.input, leaving);
-            let wet_old = if resting { dry_old } else { self.engines.next(leaving, &self.input, frame, dry_old, controls) };
+            let wet_old = if resting { dry_old } else { self.engines.next(leaving, &self.input, frame, controls) };
             for c in 0..2 {
                 dry[c] = f.mul_add(dry[c] - dry_old[c], dry_old[c]);
                 wet[c] = f.mul_add(wet[c] - wet_old[c], wet_old[c]);

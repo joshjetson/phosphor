@@ -19,7 +19,7 @@ fn shifts() -> Vec<(f32, f32)> {
 }
 
 /// A mode's worst pitch error in cents over every shift, on a sine at `hz`.
-fn worst_error(mode: Mode, hz: f64) -> f64 {
+pub(super) fn worst_error(mode: Mode, hz: f64) -> f64 {
     let mut worst = 0.0f64;
     for (semi, cent) in shifts() {
         let index = Mode::ALL.iter().position(|&m| m == mode).unwrap() as f32;
@@ -82,7 +82,7 @@ fn tape_lands_on_the_note_at_3k() {
 /// every harmonic from the second to the twentieth lands within a cent,
 /// as the fundamental does — the stretcher's own transpose had the
 /// fundamental 18 cents sharp with the upper harmonics right.
-fn saw_harmonics(mode: Mode) {
+pub(super) fn saw_harmonics(mode: Mode) {
     let index = Mode::ALL.iter().position(|&m| m == mode).unwrap() as f32;
     for semi in [2.0f32, -7.0] {
         let mut p = shifter(FS, &[(PARAM_MODE, index), (PARAM_SEMI, semi)]);

@@ -122,5 +122,5 @@ fn the_harmonizer_renders_the_same_in_any_blocks() {
 
 #[test]
 fn the_harmonizer_keeps_mono_mono_without_detune() {
-    super::stereo::mono_stays_mono(HARMONIZER);
+    super::stereo::mono_stays_mono(HARMONIZER, 0.0);
 }

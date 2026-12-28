@@ -7,6 +7,7 @@ use super::*;
 
 mod accuracy;
 mod artefacts;
+mod clean;
 mod clicks;
 mod cpu;
 mod harmonizer;

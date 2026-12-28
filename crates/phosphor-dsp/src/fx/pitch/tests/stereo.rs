@@ -16,18 +16,22 @@ fn chord(frames: usize) -> Vec<f32> {
         .collect()
 }
 
-/// **A mono input stays mono, bit for bit.**
-pub(super) fn mono_stays_mono(mode: f32) {
+/// **A mono input stays mono**: to the bit (`within` zero), or no further
+/// apart than `within`. The splice engines share every read between the
+/// sides; the spectral stretcher works each side on its own, and its sides
+/// part by rounding, under 0.0003 of full scale.
+pub(super) fn mono_stays_mono(mode: f32, within: f32) {
     let mut p = shifter(FS, &[(PARAM_MODE, mode), (PARAM_SEMI, -5.0), (PARAM_CENTS, 20.0)]);
     let x = chord(FS as usize);
     let (l, r) = run(&mut p, &x, &x, 256);
-    let first = l.iter().zip(&r).position(|(a, b)| a.to_bits() != b.to_bits());
-    assert_eq!(first, None, "mode {mode}: the sides parted at sample {first:?}");
+    let worst = l.iter().zip(&r).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    println!("mode {mode}: the sides part by {worst:e} at most");
+    assert!(worst <= within, "mode {mode}: the sides parted by {worst:e}");
 }
 
 #[test]
 fn tape_keeps_mono_mono() {
-    mono_stays_mono(0.0);
+    mono_stays_mono(0.0, 0.0);
 }
 
 /// The lag of `b` behind `a` in samples, to a fraction, by the peak of

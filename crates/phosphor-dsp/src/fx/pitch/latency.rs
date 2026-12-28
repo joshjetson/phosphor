@@ -140,8 +140,22 @@ pub(super) fn spectral_reach(input: usize, output: usize, slowest: f64) -> usize
 }
 
 /// The stretcher's window and interval for a session rate, in samples, and
-/// whether it splits its work across the interval. Chosen in the clean
-/// mode's stage by measurement; see `spectral`.
+/// whether it splits its work across the interval: 120 ms every 30 ms,
+/// split. Chosen by measurement, 48 kHz, through the whole clean path:
+///
+/// | window | chord, worst | bass + chord, worst | worst 128-frame block |
+/// |---|---|---|---|
+/// | 120 ms, split | −46.0 dB | −36.7 dB (ideal −37.0) | 4.7% |
+/// | 120 ms | −45.9 dB | −36.7 dB | 14.2% |
+/// | 80 ms | −13.5 dB | −14.9 dB | 4.5–9.1% |
+/// | 60 ms | +0.9 dB | −2.1 dB | 4.2–7.5% |
+///
+/// A shorter window cannot tell the notes of a chord apart, and the pitch
+/// no longer needs a long one (the resampler gives the bass its pitch), so
+/// only the chords decide — and they need 120 ms. Splitting the work costs
+/// an interval of delay (252 ms in all against 189) and cuts the worst
+/// block to a third, which is the difference between a small device keeping
+/// up and not.
 pub(super) fn spectral_window(sample_rate: f64) -> (usize, usize, bool) {
     ((sample_rate * 0.12) as usize, (sample_rate * 0.03) as usize, true)
 }
