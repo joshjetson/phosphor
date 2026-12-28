@@ -77,7 +77,8 @@ impl Plugin for Player {
     fn reset(&mut self) {}
 }
 
-/// The plan with track 0's pitch shifter in `mode` and track 1 plain.
+/// The plan with track 0's pitch shifter in `mode` and track 1 plain, its
+/// lines told to wait what the shifter waits, as the panel sends it.
 fn plan(mode: Mode) -> Box<Compensation> {
     let rate = f64::from(RATE);
     let latencies = Latencies {
@@ -85,7 +86,16 @@ fn plan(mode: Mode) -> Box<Compensation> {
         reach: most_latency(rate),
         ..Latencies::default()
     };
-    Box::new(Compensation::plan(&latencies))
+    let mut plan = Box::new(Compensation::plan(&latencies));
+    plan.wait = wait(mode);
+    plan
+}
+
+/// Frames a change into `mode` waits before it crosses.
+fn wait(mode: Mode) -> usize {
+    let mut params = crate::fx::default_params(FxType::PitchShifter);
+    params[PARAM_MODE] = mode_value(mode);
+    crate::fx::change_wait(FxType::PitchShifter, &params, RATE)
 }
 
 fn mode_value(mode: Mode) -> f32 {
@@ -178,9 +188,11 @@ fn the_tracks_held_back_move_without_a_gap_or_a_click() {
     for (from, to) in [(Mode::Tape, Mode::Clean), (Mode::Clean, Mode::Tape), (Mode::Tape, Mode::Harmonizer), (Mode::Harmonizer, Mode::Clean)] {
         let y = render(Source::Noise(0.0), Source::Tone, from, to);
         let step = |a: usize, b: usize| y[a..b].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
-        let (steady, crossing) = (step(SWITCH / 2, SWITCH), step(SWITCH - BLOCK, SWITCH + 2 * 960));
+        // Into clean the crossing comes once clean has primed.
+        let over = SWITCH + wait(to) + BLOCK + 2 * 960;
+        let (steady, crossing) = (step(SWITCH / 2, SWITCH), step(SWITCH - BLOCK, over));
         let (level, _) = windows(&y, SWITCH / 2, SWITCH);
-        let (_, quietest) = windows(&y, SWITCH, SWITCH + 2 * 960);
+        let (_, quietest) = windows(&y, SWITCH, over);
         println!("{from:?} to {to:?}: largest step {crossing:.4} against {steady:.4}, quietest {:.0}%", 100.0 * quietest / level);
         assert!(crossing <= 1.1 * steady, "{from:?} to {to:?}: a step of {crossing:.4} against the tone's {steady:.4}");
         assert!(quietest >= 0.4 * level, "{from:?} to {to:?}: the tone fell to {quietest:.4} of {level:.4}");

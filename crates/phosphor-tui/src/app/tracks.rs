@@ -751,10 +751,15 @@ impl App {
         if let Some(stored) = instance.params.get_mut(param) {
             *stored = value;
         }
+        let wait = phosphor_app::fx::change_wait(instance.fx_type, &instance.params, rate);
         // A control that moves the effect's delay goes with the plan for
-        // the new delay in one command, so the effect and every line held
-        // back for it move in the same block.
-        let retimed = (late(instance) != before).then(|| self.fresh_compensation()).flatten();
+        // the new delay in one command, the lines told to wait what the
+        // effect waits, so the effect and every line held back for it move
+        // in the same block.
+        let retimed = (late(instance) != before).then(|| self.fresh_compensation()).flatten().map(|mut plan| {
+            plan.wait = wait;
+            plan
+        });
         let command = match retimed {
             Some(plan) => MixerCommand::SetFxParamRetimed { target, slot, param, value, plan },
             None => MixerCommand::SetFxParam { target, slot, param, value },

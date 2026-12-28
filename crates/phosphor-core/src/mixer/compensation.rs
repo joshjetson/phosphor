@@ -28,145 +28,14 @@
 //! longest delay the mix could move to ([`Latencies::reach`]), so the new
 //! delay reads sound that is already there, and it crosses from the old
 //! read to the new over [`RETIME_SECONDS`], the time an effect takes to
-//! cross between its own delays, starting in the same block. The whole mix
-//! moves together: it plays a moment again (the delay grew) or skips one
-//! (it shrank), smoothly, with no gap and no click.
+//! cross between its own delays, starting in the same block — after the
+//! same wait, when the effect has to get ready first ([`Compensation::wait`]).
+//! The whole mix moves together: it plays a moment again (the delay grew)
+//! or skips one (it shrank), smoothly, with no gap and no click. When a
+//! chain edit has every line keep more past, the bigger lines take over a
+//! strip a block ([`grow`]), never all at once.
 
-/// How long a line takes to cross from one delay to another. The pitch
-/// shifter crosses between its modes in the same time, so a track moving
-/// through one and the tracks held back for it move as one.
-pub const RETIME_SECONDS: f64 = 0.020;
-
-/// A stereo delay that can change how late it is without a gap: a ring of
-/// the strip's recent sound, read some frames back.
-pub struct DelayLine {
-    left: Vec<f32>,
-    right: Vec<f32>,
-    /// The next frame written.
-    at: usize,
-    /// The delay heard, or being crossed to.
-    delay: usize,
-    /// The delay being crossed from, and how far over, 0 to 1 (1: there).
-    from: usize,
-    crossed: f64,
-    /// How far a crossing goes a frame.
-    step: f64,
-    /// A delay asked for while a crossing is under way, begun once it lands.
-    next: usize,
-}
-
-impl DelayLine {
-    /// A line delaying by `frames`, keeping no more of the past than that:
-    /// the plain delay the tests' late inserts are.
-    #[cfg(test)]
-    pub(super) fn new(frames: usize) -> Self {
-        Self::keeping(frames, frames)
-    }
-
-    /// A line delaying by `frames` (none at all is a line that only keeps)
-    /// that keeps `room` frames of its strip's past, enough to move to any
-    /// delay up to that.
-    pub(super) fn keeping(frames: usize, room: usize) -> Self {
-        let size = room.max(frames) + 1;
-        Self { left: vec![0.0; size], right: vec![0.0; size], at: 0, delay: frames, from: frames, crossed: 1.0, step: 1.0, next: frames }
-    }
-
-    /// How many frames it delays by, or is on its way to.
-    #[must_use]
-    pub fn frames(&self) -> usize {
-        self.next
-    }
-
-    /// The longest delay it can move to.
-    fn room(&self) -> usize {
-        self.left.len() - 1
-    }
-
-    /// Move to `frames` of delay, crossing over `step` a frame from the
-    /// next block on — or, while a crossing is under way, once it lands.
-    pub(super) fn retime(&mut self, frames: usize, step: f64) {
-        self.next = frames.min(self.room());
-        self.step = step;
-    }
-
-    /// Take up where `old` left off: its past, and where its delay stands,
-    /// then move to this line's own delay. What `old` never kept is
-    /// silence, as it would have been in `old`. Once per plan, a frame per
-    /// frame of room, which only a chain edit changes.
-    pub(super) fn take_over(&mut self, old: &Self, step: f64) {
-        let frames = self.next;
-        let (size, old_size) = (self.left.len(), old.left.len());
-        for back in 1..=size.min(old_size) {
-            let (to, from) = (size - back, (old.at + old_size - back) % old_size);
-            self.left[to] = old.left[from];
-            self.right[to] = old.right[from];
-        }
-        self.at = 0;
-        let room = self.room();
-        (self.delay, self.from, self.crossed) = (old.delay.min(room), old.from.min(room), old.crossed);
-        self.retime(frames, step);
-    }
-
-    /// At the top of a block, a delay asked for begins once any crossing
-    /// has landed, as an effect's change of mode does.
-    fn begin(&mut self) {
-        if self.crossed >= 1.0 && self.next != self.delay {
-            (self.from, self.delay, self.crossed) = (self.delay, self.next, 0.0);
-        }
-    }
-
-    /// Where the frame `back` frames before the one just written sits.
-    #[inline]
-    fn behind(&self, back: usize) -> usize {
-        if self.at >= back { self.at - back } else { self.at + self.left.len() - back }
-    }
-
-    /// Write one frame and move the crossing on: the read now, and the one
-    /// crossed from with how far over, while crossing.
-    #[inline]
-    fn write(&mut self, l: f32, r: f32) -> (usize, Option<(usize, f32)>) {
-        self.left[self.at] = l;
-        self.right[self.at] = r;
-        let now = self.behind(self.delay);
-        let crossing = (self.crossed < 1.0).then(|| {
-            self.crossed = (self.crossed + self.step).min(1.0);
-            (self.behind(self.from), self.crossed as f32)
-        });
-        self.at += 1;
-        if self.at == self.left.len() {
-            self.at = 0;
-        }
-        (now, crossing)
-    }
-
-    /// Delay a block in place: each sample out is the one that went in
-    /// [`DelayLine::frames`] samples ago, or a linear crossing from the old
-    /// delay to it.
-    pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        self.begin();
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            let (now, crossing) = self.write(*l, *r);
-            (*l, *r) = (self.left[now], self.right[now]);
-            // Plain arithmetic rather than `mul_add`, which is a library
-            // call on processors without a fused multiply-add.
-            if let Some((then, f)) = crossing {
-                *l = self.left[then] + f * (*l - self.left[then]);
-                *r = self.right[then] + f * (*r - self.right[then]);
-            }
-        }
-    }
-
-    /// Take a block in without giving one out: what a strip heard ahead of
-    /// the compensation still goes through its line, so the line holds the
-    /// strip's own recent sound — not what it held when it was last used —
-    /// the moment the strip is held back again.
-    pub fn feed(&mut self, left: &[f32], right: &[f32]) {
-        self.begin();
-        for (&l, &r) in left.iter().zip(right) {
-            self.write(l, r);
-        }
-    }
-}
+pub use super::delay_line::{DelayLine, RETIME_SECONDS};
 
 /// One plan: the line each track, each bus and the tracks' direct sum is
 /// held back by — `None` where nothing is.
@@ -182,37 +51,96 @@ pub struct Compensation {
     /// How late everything is heard, in frames: the latest track, the latest
     /// bus and the master's own inserts. What the screen reports.
     pub total: usize,
+    /// Frames every line waits before it crosses to its new delay: the
+    /// time the effect that moved waits too (a pitch shifter priming its
+    /// clean mode), so the two still cross in the same block. Set by the
+    /// caller; none for a plan of its own.
+    pub wait: usize,
 }
 
-/// Put `plan` in `mixer`'s strips, none made or freed. A strip whose line
-/// keeps as much past as the plan's moves its own line to the new delay —
-/// nothing at all where the delay is the same — and the plan's goes back
-/// unused; otherwise the plan's line takes over from the old one, its past
-/// and where its delay stands, and the plan goes back holding the old. A
-/// track the plan does not name keeps its line until the next plan does.
-/// A walk of the tracks per track the plan names: tens, once per change.
-pub(super) fn apply(mixer: &mut super::Mixer, plan: &mut Compensation) {
-    fn take(slot: &mut Option<DelayLine>, new: &mut Option<DelayLine>, step: f64) {
+/// Put `plan` in `mixer`'s strips, none made or freed, every line moving
+/// to its new delay from the next block. A strip whose line keeps at least
+/// as much past as the plan's moves its own line, and the plan's goes back
+/// unused; a strip with no line, or one the plan takes away, swaps. A
+/// strip whose line keeps less moves its own as far as it reaches for now,
+/// and the plan's bigger line takes over later, a few a block ([`grow`]):
+/// the answer is whether any is left to, and then the mixer keeps the plan
+/// until they have. A track the plan does not name keeps its line until the
+/// next plan does. A walk of the tracks per track the plan names: tens,
+/// once per change.
+pub(super) fn apply(mixer: &mut super::Mixer, plan: &mut Compensation) -> bool {
+    fn take(slot: &mut Option<DelayLine>, new: &mut Option<DelayLine>, step: f64, wait: usize) -> bool {
         if let (Some(old), Some(line)) = (slot.as_mut(), new.as_mut()) {
-            if old.room() == line.room() {
-                old.retime(line.frames(), step);
-                return;
-            }
-            line.take_over(old, step);
+            old.retime(line.frames(), step, wait);
+            return line.room() > old.room();
         }
         std::mem::swap(slot, new);
+        false
     }
-    let step = 1.0 / (RETIME_SECONDS * f64::from(mixer.sample_rate));
+    let (step, wait) = (step(mixer), plan.wait);
+    let mut grows = false;
     for (id, line) in &mut plan.tracks {
         if let Some(track) = mixer.tracks.iter_mut().find(|t| t.id == *id) {
-            take(&mut track.pdc, line, step);
+            grows |= take(&mut track.pdc, line, step, wait);
         }
     }
-    take(&mut mixer.direct_pdc, &mut plan.direct, step);
+    grows |= take(&mut mixer.direct_pdc, &mut plan.direct, step, wait);
     for (bus, line) in mixer.returns.iter_mut().zip(&mut plan.buses) {
-        take(&mut bus.pdc, line, step);
+        grows |= take(&mut bus.pdc, line, step, wait);
     }
     mixer.pdc_total = plan.total;
+    grows
+}
+
+/// How far a crossing goes a frame at the mixer's rate.
+fn step(mixer: &super::Mixer) -> f64 {
+    1.0 / (RETIME_SECONDS * f64::from(mixer.sample_rate))
+}
+
+/// Frames of past the lines that grow copy in one block, past the first:
+/// a strip a block at a pitch shifter's reach. Measured on an M1 Max, a
+/// take-over of 32 768 frames is 78 µs, 2.9% of a 128-frame block, so this
+/// is about 1.5% — rather than every strip's at once, which for a big song
+/// was more than a whole block.
+const GROWTH_PER_BLOCK: usize = 16_384;
+
+/// At the top of a block, while the mixer keeps a plan whose lines are
+/// bigger than the strips', the next few take over from the strips' own
+/// (at least one a block, so it always finishes); once none is left the
+/// plan goes home holding the old lines. A line waiting its turn has gone
+/// on being written and read meanwhile, so it hands over its whole past.
+pub(super) fn grow(mixer: &mut super::Mixer) {
+    fn adopt(slot: &mut Option<DelayLine>, new: &mut Option<DelayLine>, budget: &mut usize) -> bool {
+        let (Some(old), Some(line)) = (slot.as_mut(), new.as_mut()) else { return false };
+        if line.room() <= old.room() {
+            return false;
+        }
+        let cost = old.room() + 1;
+        if cost > *budget && *budget < GROWTH_PER_BLOCK {
+            return true;
+        }
+        *budget = budget.saturating_sub(cost);
+        line.take_over(old);
+        std::mem::swap(slot, new);
+        false
+    }
+    let Some(mut plan) = mixer.growing.take() else { return };
+    let mut budget = GROWTH_PER_BLOCK;
+    let mut left = false;
+    for (id, line) in &mut plan.tracks {
+        if let Some(track) = mixer.tracks.iter_mut().find(|t| t.id == *id) {
+            left |= adopt(&mut track.pdc, line, &mut budget);
+        }
+    }
+    left |= adopt(&mut mixer.direct_pdc, &mut plan.direct, &mut budget);
+    for (bus, line) in mixer.returns.iter_mut().zip(&mut plan.buses) {
+        left |= adopt(&mut bus.pdc, line, &mut budget);
+    }
+    if left {
+        mixer.growing = Some(plan);
+    } else {
+        mixer.retire(super::Retired::Compensation(plan));
+    }
 }
 
 /// Whether a track is being played live through — the armed track the
@@ -282,6 +210,7 @@ impl Compensation {
             direct: line(latest_bus),
             buses: latencies.buses.map(|frames| frames.and_then(|frames| line(latest_bus - frames))),
             total: latest_track + latest_bus + latencies.master,
+            wait: 0,
         }
     }
 }

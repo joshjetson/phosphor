@@ -130,6 +130,8 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("A mode change while playing moves the whole mix to"),
         Note("the new delay in 20 ms: a moment heard again or"),
         Note("skipped (about a fifth of a second to or from clean)."),
+        Note("clean comes in a tenth of a second after you pick it,"),
+        Note("once it is ready."),
         Note("The harmonizer is the lightest mode on the CPU."),
         Gap,
         Heading("pan and sends"),

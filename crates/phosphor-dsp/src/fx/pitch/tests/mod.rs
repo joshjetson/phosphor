@@ -14,6 +14,7 @@ mod formants;
 mod harmonizer;
 mod latency;
 mod meter;
+mod priming;
 mod render;
 mod sounds;
 mod stereo;

@@ -46,6 +46,14 @@ fn changing(block: usize, p: &mut PitchShifter) {
     }
 }
 
+/// The bypass thrown every half second: rested, then lifted, clean priming
+/// each time it is lifted.
+fn bypassing(block: usize, p: &mut PitchShifter) {
+    if block.is_multiple_of(188) {
+        p.set_bypassed((block / 188).is_multiple_of(2));
+    }
+}
+
 fn run_once(settings: &[(usize, f32)], moves: Moves) -> (f64, f64) {
     let mut p = shifter(FS, settings);
     let n = SECONDS * FS as usize;
@@ -73,7 +81,7 @@ fn run_once(settings: &[(usize, f32)], moves: Moves) -> (f64, f64) {
 #[ignore = "timing: run alone in a release build"]
 fn one_shifter_costs_little() {
     let (harmonizer, clean) = ((PARAM_MODE, 1.0), (PARAM_MODE, 2.0));
-    let scenes: [Scene; 13] = [
+    let scenes: [Scene; 14] = [
         ("tape, no shift", vec![], still),
         ("tape +5", vec![(PARAM_SEMI, 5.0)], still),
         ("tape -12", vec![(PARAM_SEMI, -12.0)], still),
@@ -87,6 +95,7 @@ fn one_shifter_costs_little() {
         ("clean +3, formants kept", vec![clean, (PARAM_SEMI, 3.0), (PARAM_FORMANT, 1.0)], still),
         ("clean, pitch walking", vec![clean], walking),
         ("modes changing every second", vec![], changing),
+        ("clean +5, bypass thrown", vec![clean, (PARAM_SEMI, 5.0)], bypassing),
     ];
     for (name, settings, moves) in scenes {
         let (average, worst) = cost(&settings, moves);

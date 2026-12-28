@@ -213,6 +213,36 @@ pub fn mode_latency(mode: Mode, sample_rate: f64) -> usize {
     core_latency(mode, sample_rate) + PAIR_DELAY
 }
 
+/// How many chunks the spectral engine is fed for every chunk of time
+/// while it gets ready to sound: four times the work for a tenth of a
+/// second, rather than all of it in one block.
+pub(super) const PRIME_SPEED: i64 = 4;
+
+/// Session samples of input the stretcher takes in before clean can sound:
+/// a whole window and interval of warm-up before the first frame read, and
+/// everything from there to now.
+pub(super) fn prime_span(sample_rate: f64) -> usize {
+    let (window, interval, _) = spectral_window(sample_rate);
+    core_latency(Mode::Clean, sample_rate) + window + interval + CHUNK
+}
+
+/// Session samples from a change into clean to the moment clean starts to
+/// sound — and the rest of the mix, held back for it, moves with it: long
+/// enough to take in [`prime_span`] at [`PRIME_SPEED`], with a chunk to
+/// spare. About a tenth of a second.
+#[must_use]
+pub fn prime_frames(sample_rate: f64) -> usize {
+    (prime_span(sample_rate).div_ceil(PRIME_SPEED as usize)).div_ceil(CHUNK) * CHUNK + CHUNK
+}
+
+/// Session samples a change of controls to `params` waits before it
+/// crosses over: [`prime_frames`] into clean, none into the other modes,
+/// whose engines start at once.
+#[must_use]
+pub fn change_wait(params: &[f32], sample_rate: f64) -> usize {
+    if mode_of(params) == Mode::Clean { prime_frames(sample_rate) } else { 0 }
+}
+
 /// The most delay any mode adds: how late a turn of the mode can make the
 /// path the shifter is on, which the mix keeps room for.
 #[must_use]

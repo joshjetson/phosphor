@@ -37,7 +37,7 @@ mod splice;
 #[cfg(test)]
 mod tests;
 
-pub use latency::{latency, mode_latency, most_latency};
+pub use latency::{change_wait, latency, mode_latency, most_latency, prime_frames};
 pub use params::*;
 pub use sounds::{matches_sound, recall, Sound, SOUNDS};
 
@@ -84,6 +84,11 @@ pub struct PitchShifter {
     engage_step: f64,
     /// Bypassed and landed: the engines rest.
     resting: bool,
+    /// Frames before a change of mode crosses over — clean's priming — and
+    /// before the engines wake from rest; and how long clean's priming is.
+    waiting: Option<usize>,
+    waking: Option<usize>,
+    prime: usize,
     mix: Smoother,
     feedback: Smoother,
     /// The detuned pair's spread in cents, and the delay in samples.
@@ -113,6 +118,9 @@ impl PitchShifter {
             engaged: Smoother { value: 1.0, target: 1.0 },
             engage_step: 1.0,
             resting: false,
+            waiting: None,
+            waking: None,
+            prime: 0,
             mix: Smoother::default(),
             feedback: Smoother::default(),
             detune: Smoother::default(),
@@ -141,6 +149,7 @@ impl PitchShifter {
         self.engage_step = 1.0 / (BYPASS_SECONDS * fs);
         self.cross_step = 1.0 / (MODE_SECONDS * fs);
         self.host_a = 1.0 - (-1.0 / (SMOOTH_SECONDS * fs)).exp();
+        self.prime = latency::prime_frames(fs);
         self.snap();
         self.reset();
     }
@@ -151,8 +160,10 @@ impl PitchShifter {
         self.engines.clear();
         self.dry.clear();
         self.leaving = None;
+        self.waiting = None;
+        self.waking = None;
         self.crossing.snap(1.0);
-        self.engines.start(self.mode, &self.input, self.rate);
+        self.engines.start_fresh(self.mode, &self.input, self.rate);
     }
 
     /// Take every glide straight to its target: a session load sets the
@@ -162,10 +173,11 @@ impl PitchShifter {
     pub fn snap(&mut self) {
         self.resolve();
         self.leaving = None;
+        self.waiting = None;
         self.crossing.snap(1.0);
         if self.mode != mode_of(&self.params) {
             self.mode = mode_of(&self.params);
-            self.engines.start(self.mode, &self.input, self.rate);
+            self.engines.start_fresh(self.mode, &self.input, self.rate);
         }
         self.shift = self.shift_target;
         self.rate = (self.shift / 12.0).exp2();
@@ -211,7 +223,11 @@ impl PitchShifter {
     }
 
     /// The controls' targets, settled once a block, and a change of mode
-    /// begun — or held until the one crossing over now has landed.
+    /// begun — held until the one crossing over now has landed, and into
+    /// clean, held [`prime_frames`] while clean gets ready. Whatever mode is
+    /// wanted when the wait runs out is the one crossed to. The mixer's
+    /// delay lines keep the very same rule (`DelayLine::retime` in the
+    /// engine), so a change and the tracks held back for it move together.
     fn resolve(&mut self) {
         let p = self.params.map(f64::from);
         self.mix.target = p[PARAM_MIX] / 100.0;
@@ -223,14 +239,55 @@ impl PitchShifter {
         let glide = p[PARAM_GLIDE].max(f64::from(GLIDE_FLOOR_MS)) / 1000.0;
         self.glide_a = 1.0 - (-1.0 / (glide * self.sample_rate)).exp();
         let wanted = mode_of(&self.params);
-        if wanted != self.mode && self.leaving.is_none() {
-            self.leaving = Some(self.mode);
-            self.mode = wanted;
-            self.crossing.value = 0.0;
-            self.crossing.target = 1.0;
-            self.dry.change(&self.input, wanted);
-            if !self.resting {
-                self.engines.start(wanted, &self.input, self.rate);
+        if self.leaving.is_some() {
+            return;
+        }
+        if self.waiting.is_none() && wanted != self.mode {
+            // The wait the panel tells the mix's lines to keep, worked out
+            // the one way.
+            let wait = latency::change_wait(&self.params, self.sample_rate);
+            if wait > 0 && !self.resting {
+                self.engines.prime_clean(self.rate, wait);
+            }
+            self.waiting = Some(wait);
+        }
+        if self.waiting == Some(0) {
+            self.waiting = None;
+            if wanted != self.mode {
+                self.leaving = Some(self.mode);
+                self.mode = wanted;
+                self.crossing.value = 0.0;
+                self.crossing.target = 1.0;
+                self.dry.change(&self.input, wanted);
+                if !self.resting {
+                    self.engines.start(wanted, &self.input, self.rate);
+                }
+            }
+        }
+    }
+
+    /// At the top of a block, put back in the signal and resting: wake the
+    /// engines — at once, or with clean sounding, once it has primed, the
+    /// dry going on meanwhile as it did while bypassed.
+    fn wake(&mut self) {
+        if !self.resting || self.engaged.target == 0.0 {
+            self.waking = None;
+            return;
+        }
+        if self.waking.is_none() {
+            // Clean sounding, leaving, or about to be crossed to.
+            let clean = [Some(self.mode), self.leaving, Some(mode_of(&self.params))].contains(&Some(Mode::Clean));
+            let wait = if clean { self.prime } else { 0 };
+            if clean {
+                self.engines.prime_clean(self.rate, wait);
+            }
+            self.waking = Some(wait);
+        }
+        if self.waking == Some(0) {
+            self.waking = None;
+            self.resting = false;
+            for mode in std::iter::once(self.mode).chain(self.leaving) {
+                self.engines.start(mode, &self.input, self.rate);
             }
         }
     }
@@ -238,30 +295,31 @@ impl PitchShifter {
     /// Rewrite one block in place.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
         self.resolve();
+        self.wake();
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             (*l, *r) = self.process_sample(*l, *r);
+        }
+        for wait in [&mut self.waiting, &mut self.waking].into_iter().flatten() {
+            *wait = wait.saturating_sub(left.len());
         }
     }
 
     #[inline]
     fn process_sample(&mut self, left: f32, right: f32) -> (f32, f32) {
         let controls = self.glide();
-        let engaged = self.engaged.advance_linear(self.engage_step);
         let mix = self.mix.advance(self.host_a);
-        let resting = engaged == 0.0 && self.engaged.target == 0.0;
-        if resting != self.resting {
-            self.resting = resting;
-            if !resting {
-                for mode in std::iter::once(self.mode).chain(self.leaving) {
-                    self.engines.start(mode, &self.input, self.rate);
-                }
-            }
+        // At rest the switch holds where it landed until the engines are
+        // awake; then it fades in as ever.
+        let engaged = if self.resting { 0.0 } else { self.engaged.advance_linear(self.engage_step) };
+        if !self.resting && engaged == 0.0 && self.engaged.target == 0.0 {
+            self.resting = true;
         }
+        let resting = self.resting;
         // Engines start before a frame goes in, so each reads its first
         // instant where it should: see `Splicer::start`.
         let frame = [f64::from(left), f64::from(right)];
         self.input.push(frame[0], frame[1]);
-        self.engines.remember(frame);
+        self.engines.remember(frame, self.rate);
 
         let mut dry = self.dry.now(&self.input, self.mode);
         let mut wet = if resting { dry } else { self.engines.next(self.mode, &self.input, frame, controls) };

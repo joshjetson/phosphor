@@ -724,8 +724,16 @@ impl Mixer {
                 }
             }
             MixerCommand::SetCompensation(mut plan) => {
-                compensation::apply(self, &mut plan);
-                self.retire(Retired::Compensation(plan));
+                // A plan still growing lines is overtaken: the strips keep
+                // what they have, and the new plan decides from there.
+                if let Some(overtaken) = self.growing.take() {
+                    self.retire(Retired::Compensation(overtaken));
+                }
+                if compensation::apply(self, &mut plan) {
+                    self.growing = Some(plan);
+                } else {
+                    self.retire(Retired::Compensation(plan));
+                }
             }
             MixerCommand::SetFxParamRetimed { target, slot, param, value, plan } => {
                 self.apply_one(MixerCommand::SetFxParam { target, slot, param, value });

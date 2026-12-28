@@ -58,20 +58,39 @@ impl Engines {
     }
 
     /// Start `mode`'s engine reading from the next frame, at `rate`. Call
-    /// before that frame goes in.
+    /// before that frame goes in. Tape and the harmonizer start at once;
+    /// clean is primed first ([`Engines::prime_clean`]) and so arrives
+    /// ready, or — not yet ready, a change that could not wait — starts
+    /// whole, all its work in this one call.
     pub(super) fn start(&mut self, mode: Mode, input: &Ring, rate: f64) {
         match mode {
             Mode::Tape => self.tape.start(input, rate),
             Mode::Harmonizer => self.harmonizer.start(input),
+            Mode::Clean if self.spectral.is_ready() => self.spectral.arrive(),
             Mode::Clean => self.spectral.start(rate),
         }
     }
 
+    /// Start every engine afresh from the next frame, right after a clear:
+    /// clean with nothing to take in, the others as ever.
+    pub(super) fn start_fresh(&mut self, mode: Mode, input: &Ring, rate: f64) {
+        match mode {
+            Mode::Clean => self.spectral.fresh(rate),
+            other => self.start(other, input, rate),
+        }
+    }
+
+    /// Get clean ready to sound `wait` frames from the next one.
+    pub(super) fn prime_clean(&mut self, rate: f64, wait: usize) {
+        self.spectral.begin(rate, wait);
+    }
+
     /// Take in one input frame, whatever mode sounds, for the engines that
-    /// keep their own history.
+    /// keep their own history — and feed clean while it gets ready.
     #[inline]
-    pub(super) fn remember(&mut self, frame: [f64; 2]) {
+    pub(super) fn remember(&mut self, frame: [f64; 2], rate: f64) {
         self.spectral.remember(frame[0] as f32, frame[1] as f32);
+        self.spectral.prime(rate);
     }
 
     /// One frame of `mode`'s wet: `frame` the input that has just gone

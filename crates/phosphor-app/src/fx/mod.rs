@@ -160,6 +160,17 @@ pub fn reach_of(fx_type: FxType, sample_rate: u32) -> usize {
     }
 }
 
+/// Frames a built-in effect, its controls just turned to `params`, waits
+/// before it crosses to its new delay — and so the frames the mix's lines
+/// wait with it: a pitch shifter priming its clean mode.
+#[must_use]
+pub fn change_wait(fx_type: FxType, params: &[f32], sample_rate: u32) -> usize {
+    match fx_type {
+        FxType::PitchShifter => phosphor_dsp::fx::pitch::change_wait(params, f64::from(sample_rate)),
+        _ => 0,
+    }
+}
+
 /// Whether a built-in effect delays its sound at any setting — the ones
 /// [`latency_of`] can answer more than zero for.
 #[must_use]

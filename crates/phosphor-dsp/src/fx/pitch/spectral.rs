@@ -22,13 +22,17 @@
 //!
 //! # Starting mid-song
 //!
-//! A start — the mode chosen, the bypass lifted — primes the stretcher on
-//! the input's own history with its output seek, placed so its first frame
-//! out is the input from a little more than `L` ago: the reader has sound
-//! from the first frame rather than a tenth of a second of silence. The
-//! stretcher is then fed two chunks for every one that arrives until it has
-//! caught up with the present: twice the work for a tenth of a second
-//! rather than all of it at once.
+//! The stretcher takes in a window of input before what it gives out is
+//! whole, and clean is heard a quarter second late, so a start — the mode
+//! chosen, the bypass lifted — feeds it the input's own history from well
+//! before the first frame it will be read for. All at once that was a
+//! third of a small block, so it is spread: [`Spectral::begin`] sets the
+//! stretcher going on the history, [`Spectral::prime`] feeds it
+//! [`PRIME_SPEED`] chunks a chunk of time until it has caught up, and only
+//! then, a tenth of a second on (`prime_frames`), does clean sound — the
+//! change crossing over from the mode before, the rest of the mix with it.
+//! [`Spectral::fresh`] is the start after a clear, with no history to take
+//! in; [`Spectral::start`], all at once, is the last resort.
 
 use audio_stretch::{AudioInput, AudioOutput, Stretch};
 
@@ -36,7 +40,7 @@ use crate::clock_kernel::{Kernel, KERNEL};
 use crate::oversample::Decimator;
 use crate::stretch::smooth::SEED;
 
-use super::latency::{spectral_window, stretcher_latency, CHUNK};
+use super::latency::{prime_span, spectral_window, stretcher_latency, CHUNK, PRIME_SPEED};
 use super::level::Level;
 use super::ring::Ring;
 
@@ -152,6 +156,15 @@ pub(super) struct Spectral {
     level: Level,
     down: [Decimator; 2],
     kernel: &'static Kernel,
+    /// While getting ready to sound: the input frame the priming began at,
+    /// and the one by which it has caught up.
+    priming: Option<(i64, i64)>,
+    /// Input frames the stretcher takes in before clean sounds, and the
+    /// first input frame whose output the level match learns from — after
+    /// a priming, the stretcher's first window, which it made half blind.
+    span: i64,
+    warm_up: i64,
+    learn_from: i64,
 }
 
 impl Spectral {
@@ -185,15 +198,85 @@ impl Spectral {
             level: Level::new(sample_rate),
             down: [Decimator::new(); 2],
             kernel: &KERNEL,
+            priming: None,
+            span: prime_span(sample_rate) as i64,
+            warm_up: (window + interval) as i64,
+            learn_from: i64::MIN,
         }
     }
 
-    /// Drop every history: silence before, nothing fed.
+    /// Drop every history: silence before, nothing fed, nothing made.
     pub(super) fn clear(&mut self) {
         self.history.data.iter_mut().for_each(|d| d.fill(0.0));
         self.written = 0;
         self.stretch.0.reset();
+        self.stretched.clear();
         self.level.reset();
+        self.priming = None;
+    }
+
+    /// Set the stream going at input frame `from`, the stretcher empty:
+    /// chunk 0 starts there, and the stream before it is taken to have run
+    /// at `ratio`.
+    fn restart(&mut self, from: i64, ratio: f64) {
+        self.stretch.0.reset();
+        self.learn_from = i64::MIN;
+        self.ideal = self.stretched.written() as f64 / 2.0;
+        self.grid = from;
+        self.before = Anchor { at: self.ideal, ratio };
+        self.fed = from;
+        self.chunks = 0;
+        self.down = [Decimator::new(); 2];
+    }
+
+    /// Start from the next frame with nothing before it — right after a
+    /// clear, where the history is silence and a stretcher that has taken
+    /// in nothing is exactly one that has taken in that silence.
+    pub(super) fn fresh(&mut self, ratio: f64) {
+        self.priming = None;
+        self.restart(self.written, ratio);
+    }
+
+    /// Get ready to sound `wait` frames from the next one: the stretcher set
+    /// going from far enough back in the history that, fed at
+    /// [`PRIME_SPEED`] by [`Spectral::prime`], it is warm and caught up by
+    /// then. Call before the next frame is remembered.
+    pub(super) fn begin(&mut self, ratio: f64, wait: usize) {
+        let ready = self.written + wait as i64;
+        self.restart(ready - self.span, ratio);
+        // The level learnt afresh, from the first output the stretcher made
+        // with a whole window of input behind it.
+        self.level.reset();
+        self.learn_from = self.grid + self.warm_up;
+        self.priming = Some((self.written, ready));
+    }
+
+    /// While priming, after each frame remembered: feed the chunks the
+    /// pace allows and the history holds. A comparison a frame, a chunk at
+    /// a time — the same work whatever blocks the frames come in.
+    #[inline]
+    pub(super) fn prime(&mut self, ratio: f64) {
+        let Some((began, _)) = self.priming else { return };
+        let allowed = (self.written - began) * PRIME_SPEED / CHUNK as i64 + 1;
+        while self.chunks < allowed && self.fed + CHUNK as i64 <= self.written {
+            self.feed(ratio, self.written - 1);
+        }
+    }
+
+    /// Whether priming has caught up and clean can sound from the next
+    /// frame.
+    pub(super) fn is_ready(&self) -> bool {
+        self.priming.is_some_and(|(_, ready)| self.written >= ready && self.fed + CHUNK as i64 > self.written)
+    }
+
+    /// Sound from the next frame, the priming done: the way out filled with
+    /// the frames before, so it starts mid-signal.
+    pub(super) fn arrive(&mut self) {
+        self.priming = None;
+        self.down = [Decimator::new(); 2];
+        for frame in self.written - 16..self.written {
+            self.read(frame);
+        }
     }
 
     /// Keep one input frame, whatever mode is sounding, so a start can
@@ -213,12 +296,16 @@ impl Spectral {
         self.keep_formants = keep;
     }
 
-    /// Start from the next frame remembered, at `ratio`: prime the
-    /// stretcher on the history so its first frame out is the input from
-    /// [`MARGIN`] frames before the reader's first, and feed it two chunks
-    /// so the reader has frames ahead of it. Call before the next frame is
-    /// remembered.
+    /// Start from the next frame remembered, at `ratio`, all at once: seek
+    /// the stretcher on the history so its first frame out is the input
+    /// from [`MARGIN`] frames before the reader's first, and feed it two
+    /// chunks so the reader has frames ahead of it. Most of a millisecond
+    /// in one call: the last resort for clean asked to sound before a
+    /// priming has finished, which the shifter's own waits are there to
+    /// make never happen. Call before the next frame is remembered.
     pub(super) fn start(&mut self, ratio: f64) {
+        self.priming = None;
+        self.learn_from = i64::MIN;
         let (input, output) = self.latency;
         let seek = input + (output as f64 / ratio).ceil() as usize;
         let first_out = self.written - self.behind as i64 - MARGIN;
@@ -229,16 +316,13 @@ impl Spectral {
         self.before = Anchor { at: self.ideal, ratio };
         self.fed = fed;
         self.chunks = 0;
-        self.down = [Decimator::new(); 2];
         // Two chunks at once: enough frames ahead of the reader to last
         // until the catch-up's next chunk, half a chunk on.
         self.feed(ratio, self.written - 1);
         self.feed(ratio, self.written - 1);
         // The way out filled with the frames before the first, which the
         // margin has already made, so it starts mid-signal.
-        for frame in self.written - 16..self.written {
-            self.read(frame);
-        }
+        self.arrive();
     }
 
     /// One frame out, the last frame remembered being the newest input, the
@@ -293,11 +377,15 @@ impl Spectral {
         // holds, the stretcher's latency back, which the history still has.
         let (input, output) = self.latency;
         let holds = self.fed - input as i64 - (output as f64 / ratio) as i64;
-        let power = (holds..holds + CHUNK as i64)
-            .map(|f| (0..2).map(|c| f64::from(self.history.at(c, f)).powi(2)).sum::<f64>())
-            .sum::<f64>()
-            / (2 * CHUNK) as f64;
-        self.level.apply(&mut self.out, frames, power);
+        if holds < self.learn_from {
+            self.level.pass(&mut self.out, frames);
+        } else {
+            let power = (holds..holds + CHUNK as i64)
+                .map(|f| (0..2).map(|c| f64::from(self.history.at(c, f)).powi(2)).sum::<f64>())
+                .sum::<f64>()
+                / (2 * CHUNK) as f64;
+            self.level.apply(&mut self.out, frames, power);
+        }
         for i in 0..frames {
             self.stretched.push(f64::from(self.out[0][i]), f64::from(self.out[1][i]));
         }

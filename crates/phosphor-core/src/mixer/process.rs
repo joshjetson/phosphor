@@ -100,6 +100,7 @@ impl Mixer {
         // Bounded: whatever does not fit in this callback's budget is applied
         // by the next one, in order. See `commands`.
         let _ = self.drain_commands();
+        compensation::grow(self);
 
         let num_frames = output.len() / 2;
         let playing = transport.is_playing();

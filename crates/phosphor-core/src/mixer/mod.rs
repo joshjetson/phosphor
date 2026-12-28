@@ -148,6 +148,9 @@ pub struct Mixer {
     /// How far the tracks' direct sum to the master is held back, to meet
     /// the latest bus's return. See [`compensation`].
     direct_pdc: Option<compensation::DelayLine>,
+    /// A plan whose bigger lines are still taking over from the strips',
+    /// a few a block. See [`compensation::grow`].
+    growing: Option<Box<compensation::Compensation>>,
     /// How late the mix is heard because of the compensation: what the
     /// metronome is held back by.
     pdc_total: usize,
@@ -340,6 +343,7 @@ impl Mixer {
             workers,
             retire: None,
             direct_pdc: None,
+            growing: None,
             pdc_total: 0,
             tempo_map: Arc::new(TempoMap::default()),
             tempo_map_fresh: false,
@@ -592,6 +596,7 @@ mod track;
 mod track_input;
 mod track_record;
 pub mod compensation;
+mod delay_line;
 pub use compensation::{Compensation, Latencies, TrackLatency, RETIME_SECONDS};
 pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};
 pub use protocol::{mixer_command_channel, MixerCommand, SamplerRange};

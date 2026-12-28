@@ -47,6 +47,14 @@ impl Level {
         (self.heard, self.made, self.seen, self.gain) = (0.0, 0.0, 0.0, 1.0);
     }
 
+    /// Let one call's `frames` through at the gain as it stands, learning
+    /// nothing from them: what a stretcher made before it had taken in the
+    /// input those frames hold, which says nothing about its level.
+    pub(super) fn pass(&self, out: &mut [Vec<f32>; 2], frames: usize) {
+        let g = self.gain as f32;
+        out.iter_mut().flat_map(|c| &mut c[..frames]).for_each(|v| *v *= g);
+    }
+
     /// Bring one call's `frames` of output to the level of the input it
     /// holds, of mean power `heard`.
     pub(super) fn apply(&mut self, out: &mut [Vec<f32>; 2], frames: usize, heard: f64) {

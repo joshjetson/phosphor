@@ -3350,7 +3350,9 @@ clean. Phosphor holds the rest of the mix back to match, bypassed or not,
 so everything stays in time. Change the mode while the song plays and the
 whole mix moves to the new delay together, in a 20 ms crossfade: you hear
 a moment again (going to a slower mode) or skip one (going to a faster
-one) — to or from clean, about a fifth of a second. If you play live
+one) — to or from clean, about a fifth of a second. Clean takes a tenth
+of a second to get ready before it comes in, spreading its start-up work
+so no moment of audio is asked to do it all at once. If you play live
 through it, use tape or the harmonizer; clean is too late to play along to.
 On a group, the tracks' sends reach the reverb and delay buses early by the
 shifter's delay, because they leave before the group's effects.
