@@ -275,6 +275,51 @@ fn the_smallest_screen_keeps_the_lane_cursor_in_sight() {
     assert!(!text.is_empty());
 }
 
+/// A hosted plugin's knob: the picker lists it by the plugin's own name
+/// for it, its lane keeps the plugin's id for the control, the engine
+/// plays it in the plugin's own units, and a stepped control is not
+/// offered.
+#[test]
+fn a_plugins_knob_takes_a_lane_by_its_own_id_and_units() {
+    use crate::state::FxType;
+    use crate::test_plugins::tests::fixture_plugin_as;
+    use phosphor_app::plugins::Format;
+    let mut app = on_lane();
+    let gain = fixture_plugin_as(Format::Clap, phosphor_test_plugin::GAIN_ID, false);
+    let outcome = app.nav.add_fx(FxType::Plugin(gain));
+    app.apply_fx_add(outcome);
+    press(&mut app, KeyCode::Char('c'));
+    press(&mut app, KeyCode::Char('/'));
+    // Under the effect's heading: the synth has a gain of its own.
+    type_line(&mut app, "fx 1");
+    press(&mut app, KeyCode::Enter);
+    assert!(app.nav.automation.picker.as_ref().unwrap().current().unwrap().label.contains("gain"));
+    press(&mut app, KeyCode::Enter);
+    let control = Param::Control(Control::Effect { slot: 0, param: 0 });
+    assert_eq!(lane(&app).map(|l| l.param), Some(control), "{}", flash(&app));
+    press(&mut app, KeyCode::Enter);
+    press_shift(&mut app, 'K');
+    let lane_now = lane(&app).unwrap().clone();
+    assert!(lane_now.param_id.is_some(), "the plugin's own id for the control is kept");
+    let _ = app.drain_mixer_commands();
+    app.follow_automation();
+    let sent = app.drain_mixer_commands();
+    let taper = sent.iter().find_map(|c| match c {
+        MixerCommand::SetEnvelopes { envelopes: Some(e), .. } => e.lanes.first().map(|l| l.taper),
+        _ => None,
+    });
+    assert_eq!(taper, Some(phosphor_core::modulation::Taper::Linear { min: -24.0, max: 12.0 }), "the plugin's own units");
+    let sine = fixture_plugin_as(Format::Clap, phosphor_test_plugin::SINE_ID, true);
+    let track = &mut app.nav.tracks[app.nav.track_cursor];
+    track.instrument_type = Some(crate::state::InstrumentType::Plugin(sine));
+    track.synth_params = vec![0.5, 0.5];
+    let picker = phosphor_app::envelope::picker::Picker::new(&app.nav, app.nav.track_cursor);
+    let octave = Param::Control(Control::Instrument(1));
+    if phosphor_app::plugins::layout(sine).is_some() {
+        assert!(picker.choices.iter().all(|c| c.param != octave), "a stepped control is no lane's");
+    }
+}
+
 #[test]
 fn lanes_cross_a_save_and_an_open() {
     let dir = std::env::temp_dir().join(format!("phosphor-lanes-{}", std::process::id()));
