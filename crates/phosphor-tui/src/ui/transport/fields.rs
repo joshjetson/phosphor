@@ -215,6 +215,20 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
             .bg(bg(rec_sel)),
     );
 
+    // Write: knob moves into the automation lanes while the song plays.
+    // Armed it says the mode, in record's red — and is never the field a
+    // narrow bar drops, so it can never be writing out of sight. Off it is
+    // silent unless the cursor is on it, as the take mode is: a cell that
+    // always says "write" is noise.
+    let write_sel = tp && te == TransportElement::Write;
+    let record = &nav.automation.record;
+    let write = (record.armed || write_sel).then(|| Span::styled(
+        if record.armed { record.mode.word() } else { "write" },
+        Style::default()
+            .fg(if record.armed { theme::rec_active_val() } else { theme::normal_val() })
+            .bg(bg(write_sel)),
+    ));
+
     // Keep: lit in the colour of the track something is waiting to be
     // kept for — an instrument track, the only kind Space+K keeps onto.
     // Finding that track walks the list, once a frame and only while
@@ -366,6 +380,9 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
         fields.push(field(Keep::Here, padded(Span::styled(point.name(), theme::amber()), HERE_W), None));
     }
     fields.push(field(sel(rec_sel, if snap.recording { Keep::Live } else { Keep::Switch }), vec![rec], cell(TransportElement::Record)));
+    if let Some(write) = write {
+        fields.push(field(Keep::Always, vec![write], cell(TransportElement::Write)));
+    }
     fields.push(field(sel(keep_sel, Keep::Spare), vec![keep], cell(TransportElement::Keep)));
     let loop_keep = if loop_focused { Keep::Live } else { Keep::Switch };
     fields.push(field(sel(loop_sel, loop_keep), vec![lp], cell(TransportElement::Loop)).or_short(lp_short));

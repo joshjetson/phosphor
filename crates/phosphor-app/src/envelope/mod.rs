@@ -23,6 +23,7 @@
 pub mod edit;
 pub mod follow;
 pub mod picker;
+pub mod record;
 pub mod rows;
 pub mod sections;
 pub mod session;
@@ -108,6 +109,12 @@ pub struct Lanes {
     /// frame follow can tell an edit from no edit without comparing points
     /// (see [`follow`]). A copy keeps it, with the lanes it stamps.
     rev: u64,
+    /// A stamp taken afresh each time the lanes are told to look at their
+    /// controls afresh ([`Lanes::forget_seen`]): a sound recalled, an undo.
+    /// The knob recorder ([`record`]) watches every control on the track,
+    /// lane or none, and takes what it sees afresh when this changes, so a
+    /// recall is never recorded as a turn.
+    seen_stamp: u64,
 }
 
 /// Two sets of lanes are the same when their lanes are: which one is shown
@@ -172,9 +179,16 @@ impl Lanes {
     /// Every lane looks at its control afresh: what changed since is not a
     /// turn — a preset recalled, the lanes put back by an undo.
     pub fn forget_seen(&mut self) {
+        self.seen_stamp = fresh_rev();
         for lane in &mut self.list {
             lane.seen = None;
         }
+    }
+
+    /// The stamp of the last [`Lanes::forget_seen`].
+    #[must_use]
+    pub fn seen_stamp(&self) -> u64 {
+        self.seen_stamp
     }
 
     #[must_use]
@@ -396,8 +410,9 @@ pub fn setting(track: &TrackState, param: Param) -> Option<f32> {
 }
 
 /// `param` on `track` set to `value`, on the screen and in the engine: the
-/// follow's way of landing a turn where the lane had the control. Mute is
-/// a switch and is never moved this way.
+/// follow's way of landing a turn where the lane had the control (a switch
+/// it never moves: it goes where it was thrown), and the knob recorder's
+/// way of putting a setting back.
 pub fn set_setting(track: &mut TrackState, param: Param, value: f32, out: &mut Vec<MixerCommand>) {
     let Some(track_id) = track.mixer_id else { return };
     match param {
@@ -420,7 +435,11 @@ pub fn set_setting(track: &mut TrackState, param: Param, value: f32, out: &mut V
             }
             out.extend(crate::lfo::setting_command(track, target, value));
         }
-        Param::Mute => {}
+        Param::Mute => {
+            track.muted = is_muted(value);
+            // The engine reads the switch from the track's handle.
+            track.sync_to_audio();
+        }
     }
 }
 

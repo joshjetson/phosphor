@@ -1,6 +1,6 @@
 //! App methods: the automation lanes' road to the engine — the once-a-frame
-//! follow, and a captured set of lanes put back. See
-//! `phosphor_app::envelope`.
+//! follow, with the knob recorder's look before it, and a captured set of
+//! lanes put back. See `phosphor_app::envelope`.
 
 use super::*;
 
@@ -8,12 +8,37 @@ impl App {
     /// Before each frame: overrides seen, and every track whose lanes
     /// changed told them (see `phosphor_app::envelope::follow`).
     pub(crate) fn follow_automation(&mut self) {
+        // Knob moves being recorded first: what they write the follow
+        // then sends, and the turns they took it never sees.
+        self.nav.record_frame(std::time::Instant::now());
+        if let Some(words) = self.nav.automation.record.take_words() {
+            self.flash(words);
+        }
         let lent = self.nav.sampler_source.as_deref().map(|mode| mode.track_idx);
         let playhead = self.engine.transport.position_ticks();
         let commands = self.nav.automation.follow.follow(&mut self.nav.tracks, lent, playhead);
         for command in commands {
             let _ = self.engine.shared.mixer_command_tx.send(command);
         }
+    }
+
+    /// Space A, or Enter on the transport's `write` cell: knob moves
+    /// written into the lanes while the song plays, or not.
+    pub(crate) fn toggle_write_arm(&mut self) {
+        let words = self.nav.toggle_write_arm();
+        // Disarmed mid-run, what was written is the run's step now, and
+        // its word says so.
+        let words = self.nav.automation.record.take_words().unwrap_or(words);
+        self.flash(words);
+    }
+
+    /// Space W: touch, or latch — kept as this computer's preference.
+    pub(crate) fn flip_write_mode(&mut self) {
+        let words = self.nav.flip_write_mode();
+        if !cfg!(test) {
+            self.nav.automation.record.mode.save();
+        }
+        self.flash(words);
     }
 
     /// The engine track behind row `track_idx` holds lanes other than the

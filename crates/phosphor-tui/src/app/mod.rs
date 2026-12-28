@@ -889,6 +889,9 @@ impl App {
         }
         app.reload_kit_library();
         app.load_midi_map();
+        // Knob moves are recorded at the tick the engine plays when they
+        // arrive, read from the transport itself.
+        app.nav.automation.record.set_clock(Arc::clone(&app.engine.transport));
         app
     }
 

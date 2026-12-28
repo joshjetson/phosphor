@@ -135,6 +135,9 @@ impl App {
         // Folded back to here unless the press began earlier — see
         // `press_editor`, which counts the press's own step in.
         let undo_mark = self.nav.undo_stack.newest_id();
+        // A knob recorded under the button is held until it comes up, not
+        // let go after a rest (see `envelope::record`).
+        self.nav.record_grab(true);
         self.mouse.grab.insert(Grab {
             target,
             button: match event.kind {
@@ -347,6 +350,8 @@ impl App {
         self.put_down_on_canvas(&grab, keep);
         let _ = self.nav.fold_undo_since(grab.undo_mark);
         self.nav.end_undo_gesture();
+        // A touch the mouse was writing lets go with the button.
+        self.nav.record_grab(false);
         if !keep {
             return;
         }

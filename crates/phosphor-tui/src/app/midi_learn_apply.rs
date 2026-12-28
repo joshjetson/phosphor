@@ -11,7 +11,9 @@
 //! ([`phosphor_app::midi_learn::ladder`]). Until it has, the bottom bar says
 //! which way to turn it. A relative encoder has nothing to catch: it steps.
 //! A control an automation lane is playing has nothing to catch either:
-//! the knob takes it over where it is, from its first message.
+//! the knob takes it over where it is, from its first message — except
+//! while knob moves are being written, when it picks up the value the lane
+//! plays, so no jump is written into the song.
 
 use super::*;
 
@@ -122,7 +124,14 @@ impl App {
             Mix::Eq(knob) => Ladder::Choices(knob.rungs()),
         };
         let Some(current) = self.mix_rung(mix) else { return };
-        let Some(wanted) = self.take_over(index, Target::Mix(mix), position, ladder, current) else { return };
+        let rung_of = |value: f32| match mix {
+            Mix::Volume => ladder::volume_rung(phosphor_dsp::meter::db_of(value)),
+            Mix::Pan => ladder::pan_rung(value),
+            Mix::Send(_) => ladder::send_rung(value),
+            // The EQ's knobs take no lanes.
+            Mix::Eq(_) => current,
+        };
+        let Some(wanted) = self.take_over(index, Target::Mix(mix), (position, ladder, current), &rung_of) else { return };
         // Usually one call. A send opening from silence lands on its floor
         // whatever it was asked for, and then the rest of the way.
         let track = self.nav.track_cursor;
@@ -155,7 +164,9 @@ impl App {
     /// An absolute knob on an instrument control.
     fn move_learned_control(&mut self, index: usize, target: Target, param: usize, position: u8) {
         let Some((ladder, current)) = self.control_rung(param) else { return };
-        let Some(wanted) = self.take_over(index, target, position, ladder, current) else { return };
+        // A selector takes no lane; a knob's value is its place.
+        let rung_of = |value: f32| if matches!(ladder, Ladder::Knob) { ladder::knob_rung(value) } else { current };
+        let Some(wanted) = self.take_over(index, target, (position, ladder, current), &rung_of) else { return };
         // Caught on the rung it is already on: nothing to write, and a knob
         // touched should not nudge a value it has not moved off.
         if wanted != current {
@@ -218,7 +229,10 @@ impl App {
         let track_idx = self.nav.track_cursor;
         let value = match step {
             Move::To(position) => {
-                let Some(wanted) = self.take_over(index, target, position, ladder, current) else { return };
+                // A stepped control takes no lane; a knob's value is its
+                // place along the plugin's range.
+                let rung_of = |value: f32| if p.steps > 1 { current } else { ladder::knob_rung(p.normalise(f64::from(value))) };
+                let Some(wanted) = self.take_over(index, target, (position, ladder, current), &rung_of) else { return };
                 (wanted != current).then(|| p.min + f64::from(wanted) * stride)
             }
             Move::By(clicks) => Some(plain + f64::from(clicks) * stride),
@@ -258,12 +272,32 @@ impl App {
     /// A control an automation lane plays is taken over at once, where the
     /// knob is, from its first message — the lane overridden, as Ableton
     /// does: there is no setting under the lane for the knob to catch.
-    fn take_over(&mut self, index: usize, target: Target, position: u8, ladder: Ladder, current: i32) -> Option<i32> {
+    /// While knob moves are being written, though, a jump would be written
+    /// into the song: the knob picks up the value the lane plays first
+    /// (Ableton's pick-up), `rung_of` placing that value on the ladder.
+    fn take_over(
+        &mut self,
+        index: usize,
+        target: Target,
+        (position, ladder, current): (u8, Ladder, i32),
+        rung_of: &dyn Fn(f32) -> i32,
+    ) -> Option<i32> {
         let track = self.nav.track_cursor;
         if let Some(lane) = self.lane_param(target).filter(|&p| self.nav.lane_plays(track, p)) {
-            self.nav.take_over_lane(track, lane);
+            let heard = self.nav.automation.record.writing().then(|| self.nav.heard_now(track, lane)).flatten();
             let binding = self.nav.midi_learn.map.binding_mut(index)?;
-            binding.pickup.take(position);
+            match heard.map(rung_of) {
+                // Caught when the move from where the knob was passes the
+                // value heard — a knob already writing always does.
+                Some(heard) => {
+                    binding.pickup.release();
+                    if !binding.pickup.follow(position, |p| ladder.rung_at(p), heard) {
+                        return self.say_pick_up(target, ladder.rung_at(position), heard);
+                    }
+                }
+                None => binding.pickup.take(position),
+            }
+            self.nav.take_over_lane(track, lane);
             return Some(ladder.rung_at(position));
         }
         let binding = self.nav.midi_learn.map.binding_mut(index)?;
@@ -276,7 +310,14 @@ impl App {
             return Some(ladder.rung_at(position));
         }
         binding.held = Some((track, target, current));
-        let way = if ladder.rung_at(position) < current { "up" } else { "down" };
+        self.say_pick_up(target, ladder.rung_at(position), current)
+    }
+
+    /// The bottom bar's way to the value a knob on `target` has to catch:
+    /// it asks for rung `asks`, the control is on `at`. Answers nothing to
+    /// write.
+    fn say_pick_up(&mut self, target: Target, asks: i32, at: i32) -> Option<i32> {
+        let way = if asks < at { "up" } else { "down" };
         self.flash(format!("{} \u{00b7} turn {way} to pick it up", self.nav.learn_label(target)));
         None
     }

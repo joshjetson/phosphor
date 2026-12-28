@@ -2329,6 +2329,35 @@ sends and mute lanes stay live. Switches and selectors (a patch, a
 waveform) can't be drawn yet, and the buses and the master don't take
 lanes yet.
 
+### Recording knob moves (`Space` `A`)
+
+Ride the filter while the song plays and keep the ride.
+
+1. Press `Space` then a capital `A`. A red `touch` appears on the
+   transport next to `rec` (with the transport cursor there, `Enter` on
+   that cell does the same).
+2. Play the song (no need to press record) and turn anything a lane can
+   draw — with the keys, the mouse, a learned controller knob, the Deck
+   or the mixer's faders. Its lane is written as you go, drawn red, and
+   made if it had none.
+3. Stop. The whole run is one `u`. `u` while the song still plays throws
+   away what this run wrote and keeps writing.
+
+**Touch** goes back to what the lane had once you let go — the mouse button
+up, or three quarters of a second with no move — ramping back over a fifth
+of a second. **Latch** keeps the last value until you stop or the loop goes
+round. `Space` then a capital `W` switches between them; Phosphor remembers
+your choice. A mute switch holds each throw in both.
+
+A turn starts from what you hear, so nothing jumps; a typed value or a
+controller knob goes where it is put — while writing, a knob on a lane
+that is playing waits until you turn it through the value you hear
+("turn up to pick it up"). The knob's own setting is left alone, so
+deleting the lane gives back the sound from before. Each loop pass only
+changes where you moved. A frozen track's synth and effect knobs can't be
+recorded (unfreeze it first); its fader, pan, sends and mute can. Arming
+is never saved: a song always opens with writing off.
+
 ---
 
 ## Device faces — see the sound, eight knobs at a time (`v`)
@@ -4594,7 +4623,10 @@ knob keeps a chord running after your hands lift.
 sweep, a send swell, a plugin's knob — are drawn on the tracks pane:
 `Space+2`, `A` shows the lanes, `j` onto one, `Enter`, then `h`/`l` and
 `k`/`j` draw; `c` picks the control. `Space` then capital `R` (or the orange `auto` on the
-transport) plays lanes you overrode by turning their knob. Full section:
+transport) plays lanes you overrode by turning their knob. To record a
+ride instead of drawing it, `Space` then capital `A` arms the transport's
+`write` cell; play and turn the knob (`Space` then capital `W` picks touch
+or latch). Full section:
 [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a).
 
 **Controller lanes** — Open the piano roll, press `A`: a lane opens under the
@@ -5361,6 +5393,8 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `0` | Stop and return to bar 1 |
 | `Space` `r` | Toggle recording |
 | `Space` `R` | Automation: every lane you overrode by turning its knob plays again (capital R); see [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) |
+| `Space` `A` | Write automation on or off: knob moves record into their lanes while the song plays (capital A; the transport's `write` cell); see [Recording knob moves](#recording-knob-moves-space-a) |
+| `Space` `W` | Automation write mode: touch or latch (capital W) |
 | `Space` `K` | Keep what you just played — a clip of it on the track you played; see [Keep what you just played](#keep-what-you-just-played-spacek) |
 | `Space` `l` | Edit loop region |
 | `Space` `m` | Toggle metronome |

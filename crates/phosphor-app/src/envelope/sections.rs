@@ -66,8 +66,9 @@ fn on(a: &Point, b: &Point, tick: f64) -> f32 {
 
 /// A point on `tick` that leaves the curve as it was: nothing where one is
 /// there already; before the first point or after the last, one holding
-/// the value the curve holds; inside a segment, the segment split.
-fn cut_at(points: &mut Vec<Point>, tick: i64) {
+/// the value the curve holds; inside a segment, the segment split. Also
+/// where a recorded write meets the curve it replaces ([`super::record`]).
+pub(super) fn cut_at(points: &mut Vec<Point>, tick: i64) {
     let n = points.partition_point(|p| p.tick < tick);
     if points.get(n).is_some_and(|p| p.tick == tick) {
         return;

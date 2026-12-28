@@ -765,6 +765,7 @@ impl App {
                     TransportElement::Bpm => { tu.editing = true; }
                     TransportElement::Key => self.lock_song_key(),
                     TransportElement::Record => self.toggle_record_switch(),
+                    TransportElement::Write => self.toggle_write_arm(),
                     TransportElement::Keep => self.capture_midi(),
                     TransportElement::Loop => {
                         self.nav.loop_editor.focus();

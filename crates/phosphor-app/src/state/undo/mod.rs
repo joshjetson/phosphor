@@ -167,7 +167,16 @@ impl NavState {
         }
         let mut step = UndoStep::new(before, after, label, is_take, None);
         step.turned = turned;
+        self.close_record_run();
         self.undo_stack.push(step);
+    }
+
+    /// Another step about to go on the stack, or an undo or a redo about to
+    /// be applied, while knob moves are being recorded: what the run wrote
+    /// so far becomes its step first, and a fresh run carries on — so two
+    /// steps never cover one change. Answers whether a step was made.
+    pub fn close_record_run(&mut self) -> bool {
+        self.automation.record.writing() && self.end_run(true)
     }
 
     /// [`Self::commit_undo`] for a continuous control: successive commits
@@ -215,6 +224,7 @@ impl NavState {
         }
         let mut step = UndoStep::new(before, after, label, false, Some(gesture));
         step.turned = turned;
+        self.close_record_run();
         self.undo_stack.push(step);
     }
 
@@ -277,6 +287,7 @@ impl NavState {
     /// would redo into the wrong track. Deleting and creating construct
     /// their `Some`/`None` sides explicitly instead.
     pub fn push_undo_step(&mut self, before: StateSlice, after: StateSlice, label: &'static str) {
+        self.close_record_run();
         self.undo_stack.push(UndoStep::new(before, after, label, false, None));
     }
 }
