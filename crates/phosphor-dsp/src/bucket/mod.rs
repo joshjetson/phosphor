@@ -77,7 +77,7 @@ const FADE_SECONDS: f64 = 0.005;
 /// does in the hardware — 1 dB down at half the clock, nothing at the
 /// bottom. Its group delay, ε ticks, is put into the smooth read too, so the
 /// two ways of computing the line agree on the timing.
-const CARRY: f64 = 0.054_374_5;
+pub(crate) const CARRY: f64 = 0.054_374_5;
 
 /// The ring the steps of the hold wait in: a power of two past the two
 /// reaches and the lead.
