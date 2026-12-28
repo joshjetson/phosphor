@@ -315,20 +315,24 @@ fn a_frame_inside_an_input_keeps_its_turn() {
     assert!(super::super::find_live(&nav.tracks[0], pan()).is_some(), "the frame swallowed the turn");
 }
 
+/// An edit that touches no lanes — a rename — leaves the recording alone:
+/// its writes go on, and the run is one step at the stop.
 #[test]
-fn the_runs_step_undoes_to_the_lanes_it_found_and_another_step_splits_it() {
+fn the_runs_step_undoes_to_the_lanes_it_found_and_a_rename_leaves_it_going() {
     let (mut nav, clock) = rig();
+    nav.automation.record.mode = Mode::Latch;
     let t0 = Instant::now();
     play_from(&mut nav, &clock, 0, t0);
     hand(&mut nav, &clock, (HALF, t0), |n| n.tracks[0].volume = 0.3);
-    // A rename mid-run: the run so far is a step of its own first.
     let before = nav.undo_checkpoint(UndoScope::TrackName { track_idx: 0 });
     nav.tracks[0].name = "lead".into();
     nav.commit_undo(before, "rename");
+    assert!(nav.automation.record.writes(7, volume()), "the latch was let go by a rename");
+    clock.stop();
+    nav.record_frame(t0 + Duration::from_secs(1));
     let labels: Vec<_> = nav.undo_stack.done().iter().map(|s| s.label).collect();
-    assert_eq!(labels, ["record automation", "rename"]);
-    assert!(nav.automation.record.writing(), "the run carries on");
-    let crate::state::undo::StateSlice::Group(parts) = &nav.undo_stack.done()[0].before else { panic!("a group") };
+    assert_eq!(labels, ["rename", "record automation"]);
+    let crate::state::undo::StateSlice::Group(parts) = &nav.undo_stack.done()[1].before else { panic!("a group") };
     let crate::state::undo::StateSlice::TrackAutomation { lanes, .. } = &parts[0] else { panic!("lanes") };
     assert!(lanes.is_empty(), "before the run, no lanes");
 }

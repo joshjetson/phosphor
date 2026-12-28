@@ -2348,7 +2348,10 @@ Ride the filter while the song plays and keep the ride.
 up, or three quarters of a second with no move — ramping back over a fifth
 of a second. **Latch** keeps the last value until you stop or the loop goes
 round. `Space` then a capital `W` switches between them; Phosphor remembers
-your choice. A mute switch holds each throw in both.
+your choice. A mute switch holds each throw in both, and each `m` flips
+what you hear: mute, unmute, mute again. Editing another track's lanes
+while you write leaves your latch alone; moving a section ends every
+write, as stopping does, and takes what you wrote along with the music.
 
 A turn starts from what you hear, so nothing jumps; a typed value or a
 controller knob goes where it is put — while writing, a knob on a lane

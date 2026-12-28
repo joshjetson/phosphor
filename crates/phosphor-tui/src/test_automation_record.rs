@@ -259,6 +259,196 @@ fn a_mute_throw_lands_on_the_tick_it_arrived_at() {
     let _ = std::fs::remove_dir_all(&scratch);
 }
 
+/// Two synth tracks, the first and the second by index, the song stopped.
+fn two_synths() -> (App, usize, usize) {
+    let mut app = crate::app::App::new(phosphor_core::EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
+    app.create_instrument_track(phosphor_app::state::InstrumentType::Synth);
+    let a = app.nav.track_cursor;
+    app.create_instrument_track(phosphor_app::state::InstrumentType::Synth);
+    let b = app.nav.track_cursor;
+    assert_ne!(a, b);
+    (app, a, b)
+}
+
+/// Where the lane on `param` of track `t` has it at `tick`.
+fn heard_at(app: &App, t: usize, param: Param, tick: i64) -> f32 {
+    let track = &app.nav.tracks[t];
+    let lane = envelope::find_live(track, param).and_then(|at| track.automation.get(at)).expect("a lane");
+    envelope::position_at(&lane.points, tick as f64).expect("points")
+}
+
+/// `m` on the tracks pane for track `t` with the playhead at `tick`.
+fn throw_mute(app: &mut App, t: usize, tick: i64) {
+    app.nav.track_cursor = t;
+    app.engine.transport.set_position(tick);
+    press(app, KeyCode::Char('m'));
+}
+
+/// Mute, unmute, mute again in one pass, with `m`: each throw flips what
+/// is heard, in touch and in latch alike.
+#[test]
+fn m_throws_mute_unmute_and_mute_again() {
+    for mode in [Mode::Touch, Mode::Latch] {
+        let (mut app, a, _) = two_synths();
+        app.nav.automation.record.mode = mode;
+        space(&mut app, 'A');
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('2'));
+        play_from(&mut app, 0);
+        throw_mute(&mut app, a, BAR + 100);
+        throw_mute(&mut app, a, BAR + 1000);
+        throw_mute(&mut app, a, BAR + 1500);
+        app.engine.transport.set_position(BAR + 1900);
+        app.follow_automation();
+        app.engine.transport.stop();
+        app.follow_automation();
+        assert!(!app.nav.tracks[a].muted, "{mode:?}: the switch itself was left thrown");
+        let at = |tick| heard_at(&app, a, Param::Mute, tick);
+        assert_eq!(at(BAR + 50), 0.0, "{mode:?}: muted before the first throw");
+        assert_eq!(at(BAR + 500), 1.0, "{mode:?}: the first throw did not mute");
+        assert_eq!(at(BAR + 1200), 0.0, "{mode:?}: the second throw did not unmute");
+        assert_eq!(at(BAR + 1700), 1.0, "{mode:?}: the third throw did not mute again");
+    }
+}
+
+/// Round the loop, a throw flips what the pass before wrote there.
+#[test]
+fn m_over_a_loop_pass_flips_what_the_last_pass_left() {
+    let (mut app, a, _) = two_synths();
+    app.nav.automation.record.mode = Mode::Latch;
+    app.engine.transport.set_loop_range(0, 2 * BAR);
+    app.engine.transport.toggle_loop();
+    space(&mut app, 'A');
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('2'));
+    play_from(&mut app, 0);
+    throw_mute(&mut app, a, 100);
+    for tick in [BAR / 2, BAR, 3 * BAR / 2, 2 * BAR - 10] {
+        app.engine.transport.set_position(tick);
+        app.follow_automation();
+    }
+    // Round the loop: the pass before has it muted at 500.
+    app.engine.transport.set_position(20);
+    app.follow_automation();
+    throw_mute(&mut app, a, 500);
+    app.engine.transport.set_position(900);
+    app.follow_automation();
+    app.engine.transport.stop();
+    app.follow_automation();
+    let at = |tick| heard_at(&app, a, Param::Mute, tick);
+    assert_eq!(at(300), 1.0, "the first pass's mute before the throw is kept");
+    assert_eq!(at(700), 0.0, "the throw on the second pass did not unmute");
+}
+
+/// A latched cutoff on one track holds on while another track's lane is
+/// drawn on and an effect is moved on another track.
+#[test]
+fn a_latch_holds_through_edits_on_other_tracks() {
+    use phosphor_app::state::{ClipViewFocus, FxType};
+    let (mut app, a, b) = two_synths();
+    app.nav.automation.record.mode = Mode::Latch;
+    // The other track carries two effects, to move one of them.
+    app.nav.track_cursor = b;
+    for kind in [FxType::Delay, FxType::Reverb] {
+        let outcome = app.nav.add_fx(kind);
+        app.apply_fx_add(outcome);
+    }
+    assert_eq!(app.nav.tracks[b].fx_chain.len(), 2);
+    space(&mut app, 'A');
+    app.nav.track_cursor = a;
+    on_cutoff(&mut app);
+    play_from(&mut app, 0);
+    for k in 1..=4 {
+        app.engine.transport.set_position(k * 100);
+        press(&mut app, KeyCode::Char('l'));
+    }
+    let held = heard_at(&app, a, cutoff(), 400);
+    assert!(app.nav.automation.record.writes(app.nav.tracks[a].mixer_id.unwrap(), cutoff()));
+    // A point drawn on the other track's lane, with the keys.
+    app.engine.transport.set_position(600);
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('2'));
+    app.nav.track_cursor = b;
+    press_shift(&mut app, 'A');
+    press(&mut app, KeyCode::Char('j'));
+    assert!(app.nav.cursor_on_lane(), "j did not reach the other track's lane");
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('k'));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Esc);
+    let id_a = app.nav.tracks[a].mixer_id.unwrap();
+    assert!(app.nav.automation.record.writes(id_a, cutoff()), "drawing on another track let the latch go");
+    // An effect moved on the other track, with `]` in its rack.
+    app.nav.focus_pane(Pane::ClipView);
+    app.nav.clip_view_visible = true;
+    app.nav.clip_view.focus = ClipViewFocus::FxPanel;
+    app.nav.clip_view.fx_panel_tab = phosphor_app::state::FxPanelTab::TrackFx;
+    app.nav.clip_view.fx_cursor = 0;
+    press(&mut app, KeyCode::Char(']'));
+    assert_eq!(app.nav.tracks[b].fx_chain[1].fx_type, FxType::Delay, "] did not move the delay");
+    assert!(app.nav.automation.record.writes(id_a, cutoff()), "an effect moved on another track let the latch go");
+    for tick in [800, 1200, 1600] {
+        app.engine.transport.set_position(tick);
+        app.follow_automation();
+    }
+    assert!((heard_at(&app, a, cutoff(), 1500) - held).abs() < 1e-6, "the latch fell from {held}");
+}
+
+/// A section moved with J carries every track's lanes, so it ends every
+/// write there, as a stop does: the curve written so far moves with its
+/// section, whole, and nothing is finished onto it after.
+#[test]
+fn a_section_moved_ends_the_writes_and_the_curve_moves_with_it() {
+    let (mut app, a, _) = two_synths();
+    app.nav.automation.record.mode = Mode::Latch;
+    // Four bars of music, so both sections have something in them.
+    let notes = (0..4).map(|b| phosphor_core::clip::NoteSnapshot::new(60 + b as u8, 100, b * BAR, 240)).collect();
+    app.nav.tracks[a].clips.push(phosphor_app::state::Clip::of_notes(0, 4 * BAR, notes));
+    space(&mut app, 'A');
+    // Two named sections of two bars.
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('t'));
+    press(&mut app, KeyCode::Char('k'));
+    for (bar, name) in [(0, "intro"), (2, "verse")] {
+        app.nav.ruler.cursor = bar * BAR;
+        press(&mut app, KeyCode::Char('a'));
+        crate::test_support::type_line(&mut app, name);
+        press(&mut app, KeyCode::Enter);
+    }
+    // The ruler hands the keys back.
+    press(&mut app, KeyCode::Esc);
+    app.nav.track_cursor = a;
+    on_cutoff(&mut app);
+    play_from(&mut app, 0);
+    for k in 1..=4 {
+        app.engine.transport.set_position(k * 200);
+        press(&mut app, KeyCode::Char('l'));
+    }
+    let id_a = app.nav.tracks[a].mixer_id.unwrap();
+    let ride = heard_at(&app, a, cutoff(), 700);
+    // J on the intro: the verse comes first, the intro's curve after it.
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('t'));
+    if app.nav.ruler.row != crate::state::ruler::RulerRow::Section {
+        press(&mut app, KeyCode::Char('k'));
+    }
+    app.nav.ruler.cursor = BAR;
+    press_shift(&mut app, 'J');
+    let first = app.nav.tempo.sections().first().map(|s| s.name.to_string());
+    assert_eq!(first.as_deref(), Some("verse"), "J did not move the intro: {}", flash(&app));
+    assert!(!app.nav.automation.record.writes(id_a, cutoff()), "the section move left the write going");
+    let moved = points(&app, cutoff());
+    for tick in [1000, 1400] {
+        app.engine.transport.set_position(tick);
+        app.follow_automation();
+    }
+    app.engine.transport.stop();
+    app.follow_automation();
+    assert_eq!(points(&app, cutoff()), moved, "the write was finished over the moved section");
+    assert!((heard_at(&app, a, cutoff(), 2 * BAR + 700) - ride).abs() < 1e-4, "the ride did not move with the intro");
+    assert!(app.nav.newest_step_stands());
+}
+
 /// A learned fader on a volume a lane plays, while writing: it picks up
 /// the value heard before it writes — no jump written into the song.
 #[test]

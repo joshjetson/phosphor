@@ -173,7 +173,9 @@ impl NavState {
         let plays = lane.plays();
         let heard = if plays { lane.position_at(when.tick).unwrap_or(0.0) } else { travel.position(was) };
         let place = if param.steps() {
-            to
+            // A throw flips what is heard: the setting is put back after
+            // every throw, so its own value would mute again and again.
+            if super::super::is_muted(heard) { 0.0 } else { 1.0 }
         } else if absolute || !plays {
             travel.position(to)
         } else {
@@ -358,8 +360,35 @@ impl NavState {
         if before.is_empty() {
             return false;
         }
-        self.push_undo_step(StateSlice::Group(before), StateSlice::Group(after), "record automation");
+        self.push_recorded_step(StateSlice::Group(before), StateSlice::Group(after));
         true
+    }
+
+    /// The writes on the tracks with mixer ids `ids` ended where they got
+    /// to, and what the run wrote on those tracks one undo step: an edit of
+    /// their lanes is about to be made. The run carries on for every other
+    /// track — a latch there holds on to stop or the loop's wrap.
+    pub(crate) fn end_writes_on(&mut self, ids: &[usize]) {
+        let map = std::sync::Arc::clone(&self.tempo);
+        let Some(run) = self.automation.record.run.as_mut() else { return };
+        let mut part = Run::default();
+        let mut k = 0;
+        while k < run.touches.len() {
+            if !ids.contains(&run.touches[k].track) {
+                k += 1;
+                continue;
+            }
+            let touch = run.touches.remove(k);
+            let end = touch.reached;
+            if let Some(lane) = lane_of(&mut self.tracks, touch.track, touch.param, true) {
+                touch.finish(lane, end, false, &map);
+            }
+        }
+        // What the run kept and wrote on those tracks is the part's: a
+        // later write there starts a before of its own.
+        (part.before, run.before) = std::mem::take(&mut run.before).into_iter().partition(|(id, _)| ids.contains(id));
+        (part.written, run.written) = std::mem::take(&mut run.written).into_iter().partition(|(id, _)| ids.contains(id));
+        self.commit_run(&part);
     }
 
     /// The stop's word: what was recorded, and that `u` takes it back.

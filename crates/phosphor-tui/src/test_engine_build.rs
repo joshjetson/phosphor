@@ -522,6 +522,57 @@ mod tests {
         });
     }
 
+    /// The same, for lanes the recorder wrote: a cutoff ridden on the synth
+    /// panel in touch and the drums' mute thrown and thrown back in latch,
+    /// every move by its own key while the song plays — so what an export
+    /// plays of a recorded ride is what playback plays.
+    #[test]
+    fn an_export_with_recorded_automation_is_what_playback_plays() {
+        use crate::test_support::{press, press_shift};
+        use crossterm::event::KeyCode;
+        use phosphor_app::envelope::Param;
+        use phosphor_app::lfo::Target;
+        use phosphor_app::state::{ClipTab, ClipViewFocus, Pane};
+        export_matches_playback("playback-recorded", |source| {
+            let bar = 4 * phosphor_core::transport::Transport::PPQ;
+            let (synth, drums) = (index_of(source, InstrumentType::Synth), index_of(source, InstrumentType::DrumRack));
+            press(source, KeyCode::Char(' '));
+            press_shift(source, 'A');
+            source.engine.transport.play();
+            source.follow_automation();
+            // The ride, on the synth's panel.
+            source.nav.track_cursor = synth;
+            source.nav.focus_pane(Pane::ClipView);
+            source.nav.clip_view_visible = true;
+            source.nav.clip_view_target = None;
+            source.nav.clip_view.focus = ClipViewFocus::PianoRoll;
+            source.nav.clip_view.clip_tab = ClipTab::InstConfig;
+            source.nav.clip_view.synth_param_cursor = phosphor_dsp::synth::P_CUTOFF;
+            for k in 1..=12 {
+                source.engine.transport.set_position(k * bar / 8);
+                press(source, KeyCode::Char(if k <= 6 { 'h' } else { 'l' }));
+            }
+            // The throws, in latch, on the tracks pane.
+            press(source, KeyCode::Char(' '));
+            press_shift(source, 'W');
+            press(source, KeyCode::Char(' '));
+            press(source, KeyCode::Char('2'));
+            source.nav.track_cursor = drums;
+            for tick in [bar + bar / 4, bar + 3 * bar / 4] {
+                source.engine.transport.set_position(tick);
+                press(source, KeyCode::Char('m'));
+            }
+            source.engine.transport.set_position(2 * bar);
+            source.follow_automation();
+            source.engine.transport.stop();
+            source.follow_automation();
+            let lanes = |t: usize, param| phosphor_app::envelope::find_live(&source.nav.tracks[t], param).is_some();
+            assert!(lanes(synth, Param::Control(Target::Instrument(phosphor_dsp::synth::P_CUTOFF))), "no ride recorded");
+            assert!(lanes(drums, Param::Mute), "no throws recorded");
+            assert_eq!(source.nav.undo_stack.done().last().map(|s| s.label), Some("record automation"));
+        });
+    }
+
     /// A song with lanes of every kind, for the two tests above.
     fn automated_song(source: &mut App) {
         use phosphor_app::envelope::{Lane, Param};
