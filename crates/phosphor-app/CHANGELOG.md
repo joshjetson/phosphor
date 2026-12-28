@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.168 — Wingman
+
+Laying a bass line or a melody over chords you played earlier? Add wingman to the track you're playing (fx menu, MIDI) and pick the chord track it follows: as the song plays, the chord's keys light up beside your piano roll in their own colour, the chord's name shows with the next one a beat ahead ("Cm7 → F9"), and the keys you press that the chords are playing get a mark — a dot for the same key, a ring for the same note in another octave. It lights what you hear, not just what was written: a pitch shifter on the chord track, its automation and LFOs, the chord devices and the instrument's own octave or transpose all count, and an arpeggiated chord still shows the chord. Enter or a click on its source row picks the track from a list.
+
+Also: the recording take counter counts again, the effects menu fits the smallest screen, the live note lanes show on a track with no clip yet, a clip move says where the clip went, and Enter after typing a clip number jumps to it.
+
 ## 0.3.167 — Record your knob moves
 
 Arm writing with Space then capital A (or the write cell beside rec on the transport) and every control you turn while the song plays is written into its automation lane — by keys, mouse, a learned MIDI knob, the Deck or a mixer fader; a control with no lane gets one. Space then capital W picks touch (writes while you move, then glides back to the lane) or latch (holds your last value until you stop). Each pass round a loop replaces only where you moved; a whole run is one undo step, and u while it plays scraps the run. Moves land exactly when you made them, a stream of moves is kept to a few clean points, and a plugin reading back its own value is never mistaken for you. Mute throws flip what you hear, so a second m unmutes.
