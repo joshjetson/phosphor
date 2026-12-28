@@ -123,6 +123,9 @@ impl App {
         match kind {
             ConfirmKind::DeleteTrack => {
                 let idx = self.nav.track_cursor;
+                // A knob being recorded on it: the write finished and its
+                // step taken first, so the delete keeps a finished write.
+                self.nav.end_writes_on_tracks(&[idx]);
                 if let Some(track) = self.nav.tracks.get(idx) {
                     if track.is_bus() { return; }
 

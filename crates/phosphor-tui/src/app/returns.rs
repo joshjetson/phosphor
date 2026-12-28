@@ -78,6 +78,15 @@ impl App {
     pub(crate) fn delete_return_here(&mut self) {
         let Some(slot) = self.nav.current_track().and_then(TrackState::return_slot) else { return };
         let letter = self.nav.return_letter(slot).unwrap_or('?');
+        // The lanes on sends into it go with it: writes on those tracks
+        // finished first, so the step holds them whole.
+        let senders: Vec<usize> = (0..self.nav.tracks.len())
+            .filter(|&row| {
+                let send = phosphor_app::envelope::Param::Control(phosphor_app::lfo::Target::Send(slot));
+                phosphor_app::envelope::find_live(&self.nav.tracks[row], send).is_some()
+            })
+            .collect();
+        self.nav.end_writes_on_tracks(&senders);
         let before = self.nav.return_slice(slot);
         self.apply_return_slice(slot, 0, None, &[]);
         self.follow_return_lfos(slot, false, &[]);

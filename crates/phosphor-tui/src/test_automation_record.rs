@@ -340,6 +340,48 @@ fn m_over_a_loop_pass_flips_what_the_last_pass_left() {
     assert_eq!(at(700), 0.0, "the throw on the second pass did not unmute");
 }
 
+/// Round the loop, a throw holds to the next throw or the wrap: a pass
+/// that throws early writes over the throws the pass before made after
+/// it, and the bar says so. Four throws a pass apart, as the full-song
+/// pass found: all four of the first pass are written, and the second
+/// pass's first throw replaces the first pass's later ones.
+#[test]
+fn a_later_pass_throw_holds_over_the_last_pass_and_says_so() {
+    let (mut app, a, _) = two_synths();
+    app.engine.transport.set_loop_range(0, 4 * BAR);
+    app.engine.transport.toggle_loop();
+    space(&mut app, 'A');
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('2'));
+    play_from(&mut app, 0);
+    let throws = [BAR, BAR + 960, 2 * BAR, 2 * BAR + 960];
+    for &tick in &throws {
+        throw_mute(&mut app, a, tick);
+    }
+    for tick in (2 * BAR + 960..4 * BAR - 20).step_by(240) {
+        app.engine.transport.set_position(tick);
+        app.follow_automation();
+    }
+    let at = |app: &App, tick| heard_at(app, a, Param::Mute, tick);
+    let first: Vec<f32> = throws.iter().map(|&t| at(&app, t + 100)).collect();
+    assert_eq!(first, [1.0, 0.0, 1.0, 0.0], "a throw of the first pass was lost");
+    // Round the loop: one throw early in the second pass.
+    app.engine.transport.set_position(100);
+    app.follow_automation();
+    throw_mute(&mut app, a, BAR / 2);
+    app.follow_automation();
+    assert_eq!(flash(&app), "holds to the next throw, over later ones", "the bar did not say");
+    // Frames as the loop draws them, a few a beat.
+    for tick in (BAR / 2..3 * BAR).step_by(240) {
+        app.engine.transport.set_position(tick);
+        app.follow_automation();
+    }
+    app.engine.transport.stop();
+    app.follow_automation();
+    assert_eq!(at(&app, BAR / 2 + 100), 1.0, "the second pass's throw");
+    assert_eq!(at(&app, BAR + 960 + 100), 1.0, "held over the first pass's unmute, as a held switch does");
+}
+
 /// A latched cutoff on one track holds on while another track's lane is
 /// drawn on and an effect is moved on another track.
 #[test]
@@ -392,6 +434,95 @@ fn a_latch_holds_through_edits_on_other_tracks() {
         app.follow_automation();
     }
     assert!((heard_at(&app, a, cutoff(), 1500) - held).abs() < 1e-6, "the latch fell from {held}");
+}
+
+/// A latched cutoff on the first track, with a write under way.
+fn latch_cutoff(app: &mut App, a: usize) -> usize {
+    app.nav.automation.record.mode = Mode::Latch;
+    space(app, 'A');
+    app.nav.track_cursor = a;
+    on_cutoff(app);
+    play_from(app, 0);
+    for k in 1..=4 {
+        app.engine.transport.set_position(k * 100);
+        press(app, KeyCode::Char('l'));
+    }
+    let id = app.nav.tracks[a].mixer_id.unwrap();
+    assert!(app.nav.automation.record.writes(id, cutoff()));
+    id
+}
+
+/// A point drawn on another track's lane mid-run, then `u` and Ctrl+R:
+/// the point goes and comes back, and the latch on the first track holds
+/// through both.
+#[test]
+fn undo_and_redo_of_another_tracks_edit_keep_the_latch() {
+    let (mut app, a, b) = two_synths();
+    let id = latch_cutoff(&mut app, a);
+    app.engine.transport.set_position(600);
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('2'));
+    app.nav.track_cursor = b;
+    press_shift(&mut app, 'A');
+    press(&mut app, KeyCode::Char('j'));
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('k'));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Esc);
+    let volume = Param::Control(Control::Volume);
+    let drawn = |app: &App| app.nav.tracks[b].automation.iter().any(|l| l.param == volume && !l.points.is_empty());
+    assert!(drawn(&app), "no point drawn on the other track");
+    press(&mut app, KeyCode::Char('u'));
+    assert!(!drawn(&app), "u did not take the point back: {}", flash(&app));
+    assert!(app.nav.automation.record.writes(id, cutoff()), "u let the latch go");
+    press_ctrl(&mut app, 'r');
+    assert!(drawn(&app), "Ctrl+R did not put the point back: {}", flash(&app));
+    assert!(app.nav.automation.record.writes(id, cutoff()), "Ctrl+R let the latch go");
+}
+
+/// A track deleted while its knob is being written: the write is finished
+/// and its step taken first, so `u` brings the track back with the
+/// finished write, and `u` again takes the write away.
+#[test]
+fn a_track_deleted_mid_write_keeps_the_recordings_step() {
+    let (mut app, a, _) = two_synths();
+    latch_cutoff(&mut app, a);
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('2'));
+    app.nav.track_cursor = a;
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('d'));
+    assert!(app.nav.confirm_modal.open, "Space d did not ask");
+    press(&mut app, KeyCode::Char('y'));
+    let labels: Vec<_> = app.nav.undo_stack.done().iter().rev().take(2).map(|s| s.label).collect();
+    assert_eq!(labels, ["delete track", "record automation"], "the recording's step was lost");
+    press(&mut app, KeyCode::Char('u'));
+    let back = envelope::find_live(&app.nav.tracks[a], cutoff()).and_then(|at| app.nav.tracks[a].automation.get(at)).expect("the write came back");
+    assert!(back.points.iter().all(|p| !p.hold), "the track came back with an unfinished write: {:?}", back.points);
+    press(&mut app, KeyCode::Char('u'));
+    assert_eq!(envelope::find_live(&app.nav.tracks[a], cutoff()), None, "the second u did not take the write away");
+}
+
+/// A track duplicated while its knob is being written copies a finished
+/// write, the same curve the original keeps.
+#[test]
+fn a_track_duplicated_mid_write_copies_a_finished_write() {
+    let (mut app, a, _) = two_synths();
+    latch_cutoff(&mut app, a);
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('2'));
+    app.nav.track_cursor = a;
+    press(&mut app, KeyCode::Enter);
+    press_shift(&mut app, 'D');
+    let copy = a + 1;
+    let curve = |t: usize| {
+        let track = &app.nav.tracks[t];
+        let lane = envelope::find_live(track, cutoff()).and_then(|at| track.automation.get(at)).expect("a cutoff lane");
+        lane.points.iter().map(|p| (p.tick, p.position, p.hold)).collect::<Vec<_>>()
+    };
+    let (theirs, ours) = (curve(copy), curve(a));
+    assert!(theirs.iter().all(|p| !p.2), "the copy holds an unfinished write: {theirs:?}");
+    assert_eq!(theirs, ours, "the copy and the original differ");
 }
 
 /// A section moved with J carries every track's lanes, so it ends every

@@ -12,6 +12,9 @@ use crate::state::{elide_right, NavState, TrackState};
 /// What a frozen track's knobs say to a recording.
 pub const FROZEN: &str = "frozen \u{00b7} unfreeze to record its knobs";
 
+/// What a switch's throw says when it holds over throws already there.
+pub const REPLACES: &str = "holds to the next throw, over later ones";
+
 /// Where a turn lands: the tick it was heard at, and when it came.
 #[derive(Clone, Copy)]
 struct When {
@@ -62,7 +65,8 @@ impl NavState {
     /// on it, so whatever happened to them before then is in its before.
     fn begin_run(&mut self) {
         let last_tick = self.clock_tick().unwrap_or(self.playhead_ticks);
-        self.automation.record.run = Some(Run { last_tick, ..Run::default() });
+        let mark = self.undo_stack.newest_id();
+        self.automation.record.run = Some(Run { last_tick, mark, ..Run::default() });
         self.automation.record.absolute.clear();
         self.take_settings();
     }
@@ -206,7 +210,14 @@ impl NavState {
                     let end = old.reached;
                     old.finish(lane, end, false, &map);
                 }
+                // A switch holds each throw to the next, the wrap or stop:
+                // throws a pass before made after this one are written
+                // over, and the bar says so.
+                let replaces = param.steps() && lane.points.iter().any(|p| p.tick > when.tick);
                 let mut touch = Touch::begin(lane, id, (heard, flat), (when.tick, place), when.now, &map);
+                if replaces {
+                    record.words = Some(REPLACES.into());
+                }
                 touch.grabbed = grab;
                 run.touches.push(touch);
                 // The lane being written is the one shown under its track —
@@ -219,7 +230,7 @@ impl NavState {
             }
         }
         if !run.written.contains(&(id, param)) {
-            if run.written.is_empty() {
+            if run.written.is_empty() && record.words.as_deref() != Some(REPLACES) {
                 let label = elide_right(&name(&self.tracks[index], param), 12);
                 record.words = Some(format!("writing {label} ({}) \u{00b7} u scraps", record.mode.word()));
             }
@@ -364,6 +375,69 @@ impl NavState {
         true
     }
 
+    /// The writes on tracks `rows` (by index) ended and their step taken,
+    /// before a change of those tracks is captured: a track deleted,
+    /// duplicated or ungrouped keeps a finished write in its step, and the
+    /// recording's own step is never lost with the track.
+    pub fn end_writes_on_tracks(&mut self, rows: &[usize]) {
+        if !self.automation.record.writing() {
+            return;
+        }
+        let ids: Vec<usize> = rows.iter().filter_map(|&row| self.tracks.get(row)?.mixer_id).collect();
+        self.end_writes_on(&ids);
+    }
+
+    /// The writes the next undo (`undo`) or redo would change ended and
+    /// their step taken, before it is applied: the tracks whose lanes its
+    /// slice holds, by the track it carries where it carries one, else by
+    /// its row; every track for a section's slice. Writes on other tracks —
+    /// a latch — carry on.
+    pub fn end_writes_for_next(&mut self, undo: bool) {
+        if !self.automation.record.writing() {
+            return;
+        }
+        let next = if undo {
+            self.undo_stack.done().last().map(|step| &step.before)
+        } else {
+            self.undo_stack.undone().last().map(|step| &step.after)
+        };
+        let Some(slice) = next else { return };
+        let mut ids = Vec::new();
+        if self.lane_ids(slice, &mut ids) {
+            self.end_writes_on(&ids);
+        } else {
+            self.end_run(true);
+        }
+    }
+
+    /// The mixer ids of the tracks whose lanes `slice` holds, into `ids`.
+    /// Answers false for a slice that holds every track's.
+    fn lane_ids(&self, slice: &StateSlice, ids: &mut Vec<usize>) -> bool {
+        let row = |at: usize| self.tracks.get(at).and_then(|t| t.mixer_id);
+        match slice {
+            StateSlice::TrackFx { track_idx, .. } | StateSlice::TrackAutomation { track_idx, .. } => {
+                ids.extend(row(*track_idx));
+            }
+            StateSlice::Track { track_idx, track } | StateSlice::TrackGroup { at: track_idx, strip: track, .. } => {
+                ids.extend(track.as_ref().and_then(|t| t.mixer_id).filter(|id| self.tracks.iter().any(|t| t.mixer_id == Some(*id))).or_else(|| row(*track_idx)));
+            }
+            StateSlice::Return { lanes, .. } => ids.extend(lanes.iter().filter_map(|(at, _)| row(*at))),
+            StateSlice::Song { .. } | StateSlice::Arrangement { .. } => return false,
+            StateSlice::Group(parts) => return parts.iter().all(|part| self.lane_ids(part, ids)),
+            _ => {}
+        }
+        true
+    }
+
+    /// Whether the newest undo step is older than this run's writes: `u`
+    /// then scraps the run, the newest change there is. A step taken while
+    /// the run writes — a point drawn on another track — is newer, and `u`
+    /// takes that back while the writes carry on.
+    #[must_use]
+    pub fn record_owns_top(&self) -> bool {
+        self.automation.record.run.as_ref().is_some_and(|run| !run.written.is_empty() && run.mark == self.undo_stack.newest_id())
+    }
+
     /// The writes on the tracks with mixer ids `ids` ended where they got
     /// to, and what the run wrote on those tracks one undo step: an edit of
     /// their lanes is about to be made. The run carries on for every other
@@ -388,7 +462,14 @@ impl NavState {
         // later write there starts a before of its own.
         (part.before, run.before) = std::mem::take(&mut run.before).into_iter().partition(|(id, _)| ids.contains(id));
         (part.written, run.written) = std::mem::take(&mut run.written).into_iter().partition(|(id, _)| ids.contains(id));
-        self.commit_run(&part);
+        if self.commit_run(&part) {
+            // The newest step is the recording's own: `u` still scraps
+            // what the run writes on from here first.
+            let newest = self.undo_stack.newest_id();
+            if let Some(run) = self.automation.record.run.as_mut() {
+                run.mark = newest;
+            }
+        }
     }
 
     /// The stop's word: what was recorded, and that `u` takes it back.
