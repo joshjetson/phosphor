@@ -372,20 +372,20 @@ vintage-sampler-1 mono switch
 vintage-sampler-1 output linear
 vintage-sampler-1 mix linear
 time-processor-1 sound switch
-time-processor-1 delay A log
-time-processor-1 delay B log
-time-processor-1 depth A linear
-time-processor-1 depth B linear
+time-processor-1 delayA log
+time-processor-1 delayB log
+time-processor-1 depthA linear
+time-processor-1 depthB linear
 time-processor-1 wave switch
 time-processor-1 rate log
 time-processor-1 sync switch
 time-processor-1 div switch
-time-processor-1 sweep B switch
-time-processor-1 phase A switch
-time-processor-1 phase B switch
+time-processor-1 sweepB switch
+time-processor-1 phaseA switch
+time-processor-1 phaseB switch
 time-processor-1 route switch
 time-processor-1 feedbk linear
-time-processor-1 balance linear
+time-processor-1 bal linear
 time-processor-1 spread linear
 time-processor-1 mix linear
 time-processor-1 input linear

@@ -36,11 +36,12 @@ pub(crate) fn sweeps(buf: &mut Buffer, area: Rect, lines: &[Sweep; 2], ink: Colo
     }
     let width = f64::from(area.width - 1);
     let column = |ms: f64| area.x + ((ms / SHORTEST_MS).max(1.0).ln() / SPAN.ln() * width).round().min(width) as u16;
-    let rows = if area.height >= 3 {
-        let middle = area.y + area.height / 2;
-        [middle - 1, middle + u16::from(area.height >= 4)]
-    } else {
-        [area.y; 2]
+    // Kept together at the top, the axis's names right under them, so a
+    // tall panel does not leave the times a screen away from the lines.
+    let rows = match area.height {
+        0..=2 => [area.y; 2],
+        3..=4 => [area.y, area.y + 2],
+        _ => [area.y + 1, area.y + 3],
     };
     let bar = Style::default().fg(ink).bg(theme::bg_val());
     let alarm = Style::default().fg(theme::rec_active_val()).bg(theme::bg_val()).add_modifier(Modifier::BOLD);
@@ -58,7 +59,7 @@ pub(crate) fn sweeps(buf: &mut Buffer, area: Rect, lines: &[Sweep; 2], ink: Colo
     }
     if labelled(area) {
         // The names, each only where it fits inside the picture whole.
-        let y = area.bottom() - 1;
+        let y = area.y + 4;
         for (ms, label) in TICKS {
             let x = column(ms).min(area.right().saturating_sub(label.len() as u16));
             put_str(buf, x, y, label, theme::dim());

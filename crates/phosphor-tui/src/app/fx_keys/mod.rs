@@ -231,7 +231,7 @@ impl App {
                 FxType::Compressor => "j/k picks, h/l adjusts \u{00b7} key is the last but one".into(),
                 // Short enough to survive the mode tag at 60 columns.
                 FxType::VintageSampler => "j/k picks, h/l adjusts \u{00b7} bw down for grit".into(),
-                FxType::TimeProcessor => "j/k picks, h/l turns \u{00b7} sound recalls a preset".into(),
+                FxType::TimeProcessor => "j/k picks, h/l turns \u{00b7} sound row recalls".into(),
                 FxType::Plugin(id) => {
                     let live = self.nav.fx_chain_here().get(slot).and_then(|i| i.plugin.as_ref()?.live);
                     crate::ui::plugin_fx_hint(id, live)

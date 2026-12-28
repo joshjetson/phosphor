@@ -36,22 +36,23 @@ const DIVISION_DEFAULT: usize = 3;
 
 /// The table every other view of the parameters is generated from. The
 /// defaults are a gentle stereo chorus, what most people reach for first.
+/// Every name fits the six columns a panel row gives it before the value.
 const PARAMS: [NaturalParam; PARAM_COUNT] = [
     NaturalParam { name: "sound", unit: "", min: 0.0, max: (super::sounds::SOUNDS.len() - 1) as f32, default: 0.0 },
-    NaturalParam { name: "delay A", unit: "ms", min: SHORTEST_MS, max: LONGEST_MS, default: 7.0 },
-    NaturalParam { name: "delay B", unit: "ms", min: SHORTEST_MS, max: LONGEST_MS, default: 11.0 },
-    NaturalParam { name: "depth A", unit: "%", min: 0.0, max: 100.0, default: 15.0 },
-    NaturalParam { name: "depth B", unit: "%", min: 0.0, max: 100.0, default: 15.0 },
+    NaturalParam { name: "delayA", unit: "ms", min: SHORTEST_MS, max: LONGEST_MS, default: 7.0 },
+    NaturalParam { name: "delayB", unit: "ms", min: SHORTEST_MS, max: LONGEST_MS, default: 11.0 },
+    NaturalParam { name: "depthA", unit: "%", min: 0.0, max: 100.0, default: 15.0 },
+    NaturalParam { name: "depthB", unit: "%", min: 0.0, max: 100.0, default: 15.0 },
     NaturalParam { name: "wave", unit: "", min: 0.0, max: (Wave::ALL.len() - 1) as f32, default: 1.0 },
     NaturalParam { name: "rate", unit: "Hz", min: 0.02, max: 20.0, default: 0.35 },
     NaturalParam { name: "sync", unit: "", min: 0.0, max: 1.0, default: 0.0 },
     NaturalParam { name: "div", unit: "", min: 0.0, max: (DIVISIONS.len() - 1) as f32, default: DIVISION_DEFAULT as f32 },
-    NaturalParam { name: "sweep B", unit: "", min: 0.0, max: 1.0, default: 1.0 },
-    NaturalParam { name: "phase A", unit: "", min: 0.0, max: 1.0, default: 0.0 },
-    NaturalParam { name: "phase B", unit: "", min: 0.0, max: 1.0, default: 0.0 },
+    NaturalParam { name: "sweepB", unit: "", min: 0.0, max: 1.0, default: 1.0 },
+    NaturalParam { name: "phaseA", unit: "", min: 0.0, max: 1.0, default: 0.0 },
+    NaturalParam { name: "phaseB", unit: "", min: 0.0, max: 1.0, default: 0.0 },
     NaturalParam { name: "route", unit: "", min: 0.0, max: (Route::ALL.len() - 1) as f32, default: 0.0 },
     NaturalParam { name: "feedbk", unit: "%", min: 0.0, max: 105.0, default: 0.0 },
-    NaturalParam { name: "balance", unit: "%", min: -100.0, max: 100.0, default: 0.0 },
+    NaturalParam { name: "bal", unit: "%", min: -100.0, max: 100.0, default: 0.0 },
     NaturalParam { name: "spread", unit: "%", min: 0.0, max: 100.0, default: 100.0 },
     NaturalParam { name: "mix", unit: "%", min: 0.0, max: 100.0, default: 50.0 },
     NaturalParam { name: "input", unit: "dB", min: -18.0, max: 12.0, default: 0.0 },

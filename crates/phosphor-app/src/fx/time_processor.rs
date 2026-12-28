@@ -136,7 +136,7 @@ mod tests {
             assert_eq!((fx.get_parameter(index), info.default), (default, default), "index {index}");
         }
         let info = fx.parameter_info(PARAM_DELAY_A).unwrap();
-        assert_eq!((info.name, info.unit, info.default), ("delay A", "ms", 7.0));
+        assert_eq!((info.name, info.unit, info.default), ("delayA", "ms", 7.0));
     }
 
     /// Every sound written back in index order restores the instance, which
