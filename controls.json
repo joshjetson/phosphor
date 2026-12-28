@@ -382,7 +382,7 @@
     "_framing": "opening a clip frames the view on its notes, so you start on the music",
     "g": "jump the cursor to the playhead's column, landing on a sounding note there when one exists",
     "f": "fold the rows to the song key: only the key's notes, plus any row holding a note (named in red when outside the key) — j/k then step by scale degree and n draws on scale rows; f again unfolds; needs a key, refused on drum and pad tracks; view only, not saved or undone",
-    "#": "the roll's snap on / off (the snap row of [settings]): on, a note edge dragged with the mouse lands on the nearest grid line and the keys move notes on the grid; off, an edge lands on the cell it is dropped on — z for finer"
+    "#": "the roll's snap on / off (the snap row of [settings]): on, moved notes land on the grid and a note edge dragged with the mouse lands on the nearest grid line; off, notes and edges go where placed — a move keeps a note's offset from the grid, an edge lands on the cell it is dropped on, z for finer"
   },
   "piano_roll_highlight_locked": {
     "description": "After highlighting notes and pressing Enter, h/l/H/L stretch the group.",

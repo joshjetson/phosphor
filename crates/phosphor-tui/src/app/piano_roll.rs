@@ -340,6 +340,30 @@ impl App {
 
     // ── Combined column+row selection operations ──
 
+    /// After an edit moved or stretched `chosen`: they are what the
+    /// highlight, as it now stands, holds.
+    fn carry_chosen(&mut self, chosen: &[usize]) {
+        let Some(clip) = self.nav.active_clip() else { return };
+        let placed: Vec<_> = chosen.iter().filter_map(|&i| clip.notes.get(i).map(|n| (i, n.note, n.start_tick))).collect();
+        self.nav.clip_view.piano_roll.carry(placed);
+    }
+
+    /// The notes of the open clip an edit of `col_range` and `row_range`
+    /// reaches: when those are the highlight's own, the notes the highlight
+    /// holds — the set it has carried, so a note it passed over is never
+    /// swept in (see `Carried`) — and otherwise every note inside them:
+    /// with neither, every note of the clip.
+    fn notes_in(&self, col_range: Option<(usize, usize)>, row_range: Option<(u8, u8)>) -> Vec<usize> {
+        let pr = &self.nav.clip_view.piano_roll;
+        let Some(clip) = self.nav.active_clip() else { return Vec::new() };
+        let some = col_range.is_some() || row_range.is_some();
+        if some && (col_range, row_range) == (pr.highlight_range(), pr.row_highlight_range()) {
+            return pr.highlighted_notes(clip);
+        }
+        let len = clip.content_ticks();
+        (0..clip.notes.len()).filter(|&i| note_in_selection(&clip.notes[i], len, col_range, row_range, pr.column_count)).collect()
+    }
+
     /// Delete notes matching the selected columns and/or rows.
     pub(crate) fn delete_selected_notes(
         &mut self,
@@ -349,14 +373,14 @@ impl App {
         let col_count = self.nav.clip_view.piano_roll.column_count;
         if col_count == 0 { return; }
         let undo_before = self.checkpoint_viewed_track();
+        let chosen = self.notes_in(col_range, row_range);
 
         if let Some(clip) = self.nav.active_clip_mut() {
             let mut removed = Vec::new();
             let mut kept = Vec::new();
-            let len = clip.content_ticks();
 
-            for n in clip.notes.drain(..) {
-                if note_in_selection(&n, len, col_range, row_range, col_count) {
+            for (i, n) in clip.notes.drain(..).enumerate() {
+                if chosen.contains(&i) {
                     removed.push(n);
                 } else {
                     kept.push(n);
@@ -402,17 +426,16 @@ impl App {
         if col_count == 0 { return; }
         let _row_base = row_range.map_or(self.nav.clip_view.piano_roll.cursor_note, |(lo, _)| lo);
 
+        let chosen = self.notes_in(col_range, row_range);
         if let Some(clip) = self.nav.active_clip() {
             let len = clip.content_ticks();
             let col_start_tick =
                 col_range.map_or(0, |(cs, _)| (cs as i64 * len) / col_count as i64);
             let mut yanked = Vec::new();
-            for n in &clip.notes {
-                if note_in_selection(n, len, col_range, row_range, col_count) {
-                    let mut copied = n.clone();
-                    copied.start_tick -= col_start_tick;
-                    yanked.push(copied);
-                }
+            for &i in &chosen {
+                let mut copied = clip.notes[i].clone();
+                copied.start_tick -= col_start_tick;
+                yanked.push(copied);
             }
             let num_cols = col_range.map_or(col_count, |(cs, ce)| ce - cs + 1);
             self.nav.clip_view.piano_roll.yank_buffer = yanked.clone();
@@ -486,18 +509,17 @@ impl App {
 
         if col_count == 0 { return; }
 
-        let mut touched = 0usize;
+        let chosen = self.notes_in(col_range, row_range);
+        let touched = chosen.len();
         // The columns the stretched notes' middles have reached.
         let (mut lowest, mut highest) = (i64::MAX, i64::MIN);
         if let Some(clip) = self.nav.active_clip_mut() {
             let len = clip.content_ticks();
-            for note in clip.notes.iter_mut() {
-                if note_in_selection(note, len, col_range, row_range, col_count) {
-                    touched += 1;
-                    Self::apply_edge_delta(note, delta_ticks, right_edge, len);
-                    let middle = Self::middle_column(note, col_count, len);
-                    (lowest, highest) = (lowest.min(middle), highest.max(middle));
-                }
+            for &i in &chosen {
+                let note = &mut clip.notes[i];
+                Self::apply_edge_delta(note, delta_ticks, right_edge, len);
+                let middle = Self::middle_column(note, col_count, len);
+                (lowest, highest) = (lowest.min(middle), highest.max(middle));
             }
         }
 
@@ -511,6 +533,7 @@ impl App {
                 pr.highlight_start = Some(s.min(lowest.max(0) as usize));
                 pr.highlight_end = Some(e.max(highest.max(0) as usize).min(col_count - 1));
             }
+            self.carry_chosen(&chosen);
             self.commit_viewed_track(undo_before, "stretch notes");
             self.send_clip_update();
             dbg::system(&format!("piano roll: stretched highlighted notes edge={} delta={}",
@@ -534,33 +557,35 @@ impl App {
         let _ = total_beats;
         let step = grid.step_ticks(Transport::PPQ);
 
+        // The notes the highlight holds, as a set: those it is carrying, so
+        // a note it passes over on the way stays where it is.
+        let chosen = self.notes_in(col_range, row_range);
         let mut touched = 0usize;
         // How far the first note moved, in columns and semitones: what the
         // highlight follows, once clamping and the grid have had their say.
         let mut moved = (0i64, 0i32);
         if let Some(clip) = self.nav.active_clip_mut() {
             let len = clip.content_ticks();
-            for note in clip.notes.iter_mut() {
-                if note_in_selection(note, len, col_range, row_range, col_count) {
-                    let was = (Self::middle_column(note, col_count, len), i32::from(note.note));
-                    if grid_steps != 0 {
-                        let new_tick = note.start_tick + grid_steps as i64 * step;
-                        let new_tick = if snap {
-                            grid.snap_ticks(new_tick, Transport::PPQ)
-                        } else {
-                            new_tick
-                        };
-                        note.start_tick = new_tick.clamp(0, (len - note.duration_ticks).max(0));
-                    }
-                    if semitones != 0 {
-                        let new_note = note.note as i32 + semitones;
-                        note.note = new_note.clamp(0, 127) as u8;
-                    }
-                    if touched == 0 {
-                        moved = (Self::middle_column(note, col_count, len) - was.0, i32::from(note.note) - was.1);
-                    }
-                    touched += 1;
+            for &i in &chosen {
+                let note = &mut clip.notes[i];
+                let was = (Self::middle_column(note, col_count, len), i32::from(note.note));
+                if grid_steps != 0 {
+                    let new_tick = note.start_tick + grid_steps as i64 * step;
+                    let new_tick = if snap {
+                        grid.snap_ticks(new_tick, Transport::PPQ)
+                    } else {
+                        new_tick
+                    };
+                    note.start_tick = new_tick.clamp(0, (len - note.duration_ticks).max(0));
                 }
+                if semitones != 0 {
+                    let new_note = note.note as i32 + semitones;
+                    note.note = new_note.clamp(0, 127) as u8;
+                }
+                if touched == 0 {
+                    moved = (Self::middle_column(note, col_count, len) - was.0, i32::from(note.note) - was.1);
+                }
+                touched += 1;
             }
         }
 
@@ -579,6 +604,7 @@ impl App {
                 pr.row_highlight_low = Some((i32::from(lo) + by) as u8);
                 pr.row_highlight_high = Some((i32::from(hi) + by) as u8);
             }
+            self.carry_chosen(&chosen);
             self.commit_viewed_track(undo_before, "move notes");
             self.send_clip_update();
             dbg::system(&format!("piano roll: moved highlighted notes steps={} semi={}", grid_steps, semitones));

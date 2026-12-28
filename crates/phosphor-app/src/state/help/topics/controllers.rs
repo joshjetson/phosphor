@@ -43,8 +43,10 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Gap,
         Heading("a keyboard heard twice"),
         Note("A keyboard on USB whose MIDI OUT is also cabled into"),
-        Note("an interface sends every note on two ports. The copy"),
-        Note("is dropped, and the bar names the port that repeats;"),
+        Note("an interface sends every note on two ports. After"),
+        Note("three notes show it, the copy is dropped (learned"),
+        Note("controls and the deck never are), and the bar names"),
+        Note("the port that repeats;"),
         Note("unplug that cable to stop the doubling at its source."),
     ],
 };

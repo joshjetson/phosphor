@@ -420,8 +420,11 @@ up, no restart.
 
 **A keyboard heard twice.** If your keyboard is plugged in by USB and its
 MIDI OUT is also cabled into your audio interface, every note arrives
-twice, a millisecond apart. Phosphor keeps the first and drops the copy,
-so you hear and record each note once. The first time it happens the bar
+twice, a millisecond apart. After the first three notes show the
+pattern, Phosphor keeps the first and drops the copy, so you hear and
+record each note once (those first notes are recorded once too). Two
+controllers you play at the same time are never thinned, nor are learned
+knobs and pads, nor the Phosphor Deck. The first time it happens the bar
 says which port repeats which, e.g. `MIDI: UMC404HD repeats Carbon49 ·
 copies ignored`. To stop the doubling at its source, unplug the extra MIDI
 cable or turn off the keyboard's MIDI out.
@@ -625,8 +628,10 @@ ends the drag and keeps it.
   quarter of the note, up to three cells — to make it longer or shorter,
   or its first cell to move its start (on a note five cells wide or more).
   The handle lights up when the pointer rests on it. A note only a cell or
-  two wide is stretched from the empty cell just after it, or zoom in
-  (`z`). The edge lands on the nearest grid line; press `#` in the roll to
+  two wide is stretched from the empty cell just after it (a click there
+  still draws a new note), or zoom in (`z`). Selected notes travel as a
+  set: notes you pass over on the way stay where they are, with the mouse
+  or the keys. The edge lands on the nearest grid line; press `#` in the roll to
   turn the snap off and it lands right where you drop it. With several
   notes selected, they all change together. `Ctrl`-drag on empty space selects a box of notes (`Shift`-drag too,
   where the terminal lets it through); drag one of them
@@ -5644,7 +5649,7 @@ for the bank: songs open on the program they were saved on.
 | `Enter` | Select column (enter edit mode) |
 | `n` | Toggle note at cursor (draw or remove) — on an empty track this makes the clip, and the status bar says so |
 | `f` | Fold the rows to the song key (rows holding a note stay, out-of-key ones in red) · `f` again unfolds |
-| `#` | The roll's snap on / off: off, a note edge dragged with the mouse lands where you drop it (the snap switch on the roll's settings tab) |
+| `#` | The roll's snap on / off: off, notes and edges go where placed — a moved note keeps its offset from the grid, a note edge dragged with the mouse lands where you drop it (the snap switch on the roll's settings tab) |
 | `,` / `.` | Velocity of the note under the cursor (or the highlight) down / up by 8 · `<` / `>` by 24 |
 | `A` | The lane under the notes: velocity first, `[` / `]` for the controllers · `A` again gives the keys back |
 | `Esc` | Clear highlights or exit piano roll |

@@ -229,7 +229,7 @@ impl TakeSender {
         let (events, played) = match copy {
             Some(mut copy) => {
                 copy.extend_from_slice(&raw);
-                match playable(&mut raw, start_tick, end_tick) {
+                match playable(&mut raw, start_tick, end_tick, bars) {
                     Some(from) => {
                         let length = (end_tick - from).max(1);
                         track.clips.push(MidiClip { start_tick: from, length_ticks: length, events: raw, audio: None, edge_fades: true });

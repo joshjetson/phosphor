@@ -137,6 +137,28 @@ fn a_held_key_struck_again_ends_its_note_there() {
     assert_eq!(notes, [(60, 960, 480, 90), (60, 1440, 460, 100)]);
 }
 
+/// A pad that sends no releases: every hit is a note, in the take played
+/// early as in the commit that follows — and a hit heard twice, within
+/// moments, is still one.
+#[test]
+fn a_pad_with_no_releases_keeps_every_hit_played_early_and_committed() {
+    let bars = crate::tempo_map::TempoMap::default();
+    let mut buf = RecordBuffer::new();
+    buf.start(0);
+    for at in [0, 480, 960] {
+        buf.record(at, 0x99, 36, 110);
+    }
+    buf.record(962, 0x99, 36, 110); // the third hit heard on a second port
+    let (_, mut raw) = buf.take_out(Vec::with_capacity(RecordBuffer::CAPACITY));
+    let mut copy = raw.clone();
+    playable(&mut raw, 0, BAR, &bars).unwrap();
+    let played: Vec<(i64, u8)> = raw.iter().map(|e| (e.tick, e.status & 0xF0)).collect();
+    assert_eq!(played, [(0, 0x90), (480, 0x80), (480, 0x90), (960, 0x80), (960, 0x90), (BAR - 1, 0x80)]);
+    let clip = commit_take(0, &mut copy, BAR, &bars).unwrap();
+    let notes: Vec<_> = ClipSnapshot::from_clip(0, 0, &clip).notes.iter().map(|n| (n.start_tick, n.end_tick())).collect();
+    assert_eq!(notes, [(0, 480), (480, 960), (960, BAR - 1)]);
+}
+
 /// A key still down when the player stops ends where they stopped, not
 /// at the bar line the clip is widened to — under the pedal too.
 #[test]
@@ -317,7 +339,8 @@ fn a_raw_take_is_made_playable_in_place() {
     assert_eq!(start, 0);
     assert!(!buf.is_active() && buf.has_list());
     let mut from = None;
-    let allocations = crate::alloc_count::allocations_during(|| from = playable(&mut raw, 0, BAR));
+    let bars = crate::tempo_map::TempoMap::default();
+    let allocations = crate::alloc_count::allocations_during(|| from = playable(&mut raw, 0, BAR, &bars));
     assert_eq!(allocations, 0);
     assert_eq!(from, Some(0));
     let seen: Vec<_> = raw.iter().map(|e| (e.tick, e.status, e.data1)).collect();
@@ -335,7 +358,7 @@ fn a_raw_take_lets_the_pedal_up_at_its_end() {
     buf.record(100, 0x90, 60, 100);
     buf.record(200, 0x80, 60, 0);
     let (_, mut raw) = buf.take_out(Vec::new());
-    playable(&mut raw, 0, BAR).unwrap();
+    playable(&mut raw, 0, BAR, &crate::tempo_map::TempoMap::default()).unwrap();
     let last = raw.last().copied().unwrap();
     assert_eq!((last.tick, last.status, last.data1, last.data2), (BAR - 1, 0xB0, 64, 0), "the pedal was left down");
 }
@@ -348,7 +371,7 @@ fn putting_a_raw_take_in_order_is_bounded() {
     let mut raw: Vec<ClipEvent> = Vec::with_capacity(RecordBuffer::CAPACITY);
     raw.extend((0..n).map(|i| ClipEvent::new((n - i) as i64, 0xB0, 1, 0))); // backwards
     let started = std::time::Instant::now();
-    assert_eq!(playable(&mut raw, 0, n as i64 + 10), None, "a backwards take was sorted at quadratic cost");
+    assert_eq!(playable(&mut raw, 0, n as i64 + 10, &crate::tempo_map::TempoMap::default()), None, "a backwards take was sorted at quadratic cost");
     assert!(started.elapsed() < std::time::Duration::from_millis(200), "the sort ran past its budget");
 }
 
@@ -384,7 +407,7 @@ fn a_carried_on_take_lands_one_take_a_pass() {
     buf.carry_on(BAR, 0);
     buf.record(20, 0x90, 62, 100);
     let (start, mut raw) = buf.take_out(Vec::new());
-    assert_eq!(playable(&mut raw, start, BAR), Some(0));
+    assert_eq!(playable(&mut raw, start, BAR, &crate::tempo_map::TempoMap::default()), Some(0));
     assert!(raw.iter().all(|e| e.data1 != 60), "an earlier pass was played over the last");
 }
 
