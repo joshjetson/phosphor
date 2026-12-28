@@ -209,11 +209,15 @@ impl NavState {
     /// step the patch change makes (its slice holds the tables), so one `u`
     /// brings back the old patch and its tables together. A sampler slot's
     /// borrowed panel has no tables of its own and is left alone.
-    fn new_patch_drops_own_tables(&mut self, instrument: InstrumentType) {
-        if instrument != InstrumentType::Wavetable || self.panel_source().is_some() {
-            return;
-        }
-        if let Some(track) = self.tracks.get_mut(self.track_cursor) {
+    ///
+    /// A patch recalled is no hand on a knob either: the track's lanes
+    /// forget what they saw, so the controls the patch moved stay theirs,
+    /// as in Ableton (see `envelope::follow`).
+    fn patch_recalled(&mut self, instrument: InstrumentType) {
+        let own = self.panel_source().is_none();
+        let Some(track) = self.tracks.get_mut(self.track_cursor) else { return };
+        track.automation.forget_seen();
+        if instrument == InstrumentType::Wavetable && own {
             track.user_tables = Default::default();
         }
     }
@@ -235,7 +239,7 @@ impl NavState {
         crate::discrete::retire(instrument, params);
         let value = params[param];
         if reloaded {
-            self.new_patch_drops_own_tables(instrument);
+            self.patch_recalled(instrument);
         }
         let track = self.tracks.get_mut(self.track_cursor)?;
         if puts_kit_down {
@@ -306,7 +310,7 @@ impl NavState {
         // program it lands on.
         if crate::program_bank::step(instrument, params, idx, delta > 0.0, coarse) {
             let new_val = params[idx];
-            self.new_patch_drops_own_tables(instrument);
+            self.patch_recalled(instrument);
             let mixer_id = self.tracks.get(self.track_cursor)?.mixer_id?;
             return Some((mixer_id, idx, new_val));
         }
@@ -335,7 +339,7 @@ impl NavState {
         // same reason the stepping above is: the front end's own send has to
         // agree about it or half a patch reaches the audio thread.
         if crate::discrete::reload_panel_for_selector(instrument, params, idx) {
-            self.new_patch_drops_own_tables(instrument);
+            self.patch_recalled(instrument);
         }
 
         // The slot the panel is heard through is the cursor track's, source

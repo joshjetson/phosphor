@@ -56,6 +56,9 @@ impl App {
 
     /// Drawbar `param` pulled to `position` (0-8), heard at once.
     pub(crate) fn pull_drawbar(&mut self, param: usize, position: u8) {
+        // A place on the drawbar, not a turn: off its lane, where it is put.
+        let lane = phosphor_app::envelope::Param::Control(phosphor_app::lfo::Target::Instrument(param));
+        self.nav.take_over_lane(self.nav.track_cursor, lane);
         self.nav.set_synth_param(param, phosphor_dsp::organ::drawbar_value(position));
         self.send_panel_param(param);
     }

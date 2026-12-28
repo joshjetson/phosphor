@@ -179,17 +179,28 @@ fn turning_an_automated_knob_overrides_its_lane_from_where_the_lane_had_it() {
     assert_eq!(envelopes_in(&sent), Some(Some(1)), "re-enabled, it plays again");
 }
 
+/// Two automated knobs turned in the same frame — two hands on a
+/// controller, or one slow frame — are both overridden; a sound recalled
+/// says so itself, by forgetting what the lanes saw, and overrides none.
 #[test]
-fn a_recalled_sound_moving_several_lanes_overrides_none() {
-    let mut tracks = vec![synth_track(4)];
-    draw(&mut tracks[0], cutoff(), &[(0, 0.2)]);
-    draw(&mut tracks[0], Param::Control(Target::Instrument(phosphor_dsp::synth::P_RESO)), &[(0, 0.2)]);
-    let mut follow = Follow::default();
-    follow.follow(&mut tracks, None, 0);
-    tracks[0].synth_params[phosphor_dsp::synth::P_CUTOFF] = 0.9;
-    tracks[0].synth_params[phosphor_dsp::synth::P_RESO] = 0.1;
-    follow.follow(&mut tracks, None, 0);
-    assert!(tracks[0].automation.iter().all(|l| !l.overridden), "a preset is no hand on a knob");
+fn two_knobs_turned_in_one_frame_both_override_and_a_recall_neither() {
+    let reso = Param::Control(Target::Instrument(phosphor_dsp::synth::P_RESO));
+    let turned = |recalled: bool| {
+        let mut tracks = vec![synth_track(4)];
+        draw(&mut tracks[0], cutoff(), &[(0, 0.2)]);
+        draw(&mut tracks[0], reso, &[(0, 0.2)]);
+        let mut follow = Follow::default();
+        follow.follow(&mut tracks, None, 0);
+        tracks[0].synth_params[phosphor_dsp::synth::P_CUTOFF] += 0.05;
+        tracks[0].synth_params[phosphor_dsp::synth::P_RESO] -= 0.05;
+        if recalled {
+            tracks[0].automation.forget_seen();
+        }
+        follow.follow(&mut tracks, None, 0);
+        tracks[0].automation.iter().filter(|l| l.overridden).count()
+    };
+    assert_eq!(turned(false), 2, "two turns in one frame are two overrides");
+    assert_eq!(turned(true), 0, "a recall is no hand on a knob");
 }
 
 /// A lane cleared and drawn again, after its control moved meanwhile, is

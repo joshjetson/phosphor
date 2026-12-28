@@ -10,6 +10,8 @@
 //! ([`phosphor_app::surface::fader::Pickup`]) on the control's own rungs
 //! ([`phosphor_app::midi_learn::ladder`]). Until it has, the bottom bar says
 //! which way to turn it. A relative encoder has nothing to catch: it steps.
+//! A control an automation lane is playing has nothing to catch either:
+//! the knob takes it over where it is, from its first message.
 
 use super::*;
 
@@ -252,8 +254,18 @@ impl App {
     /// The pickup, for binding `index` holding `target` on the selected
     /// track, now at `current`. The rung the knob asks for once it is in
     /// control; `None` while it is still on its way, with the way said.
+    ///
+    /// A control an automation lane plays is taken over at once, where the
+    /// knob is, from its first message — the lane overridden, as Ableton
+    /// does: there is no setting under the lane for the knob to catch.
     fn take_over(&mut self, index: usize, target: Target, position: u8, ladder: Ladder, current: i32) -> Option<i32> {
         let track = self.nav.track_cursor;
+        if let Some(lane) = self.lane_param(target).filter(|&p| self.nav.lane_plays(track, p)) {
+            self.nav.take_over_lane(track, lane);
+            let binding = self.nav.midi_learn.map.binding_mut(index)?;
+            binding.pickup.take(position);
+            return Some(ladder.rung_at(position));
+        }
         let binding = self.nav.midi_learn.map.binding_mut(index)?;
         // Another track, another instrument's control, or the value moved
         // by something else since the knob let go of it: catch it again.
@@ -267,6 +279,30 @@ impl App {
         let way = if ladder.rung_at(position) < current { "up" } else { "down" };
         self.flash(format!("{} \u{00b7} turn {way} to pick it up", self.nav.learn_label(target)));
         None
+    }
+
+    /// The control `target` moves on the selected track, as a lane names
+    /// it: a strip control, the instrument's, or an insert plugin's.
+    fn lane_param(&self, target: Target) -> Option<phosphor_app::envelope::Param> {
+        use phosphor_app::lfo::Target as Control;
+        let control = match target {
+            Target::Mix(Mix::Volume) => Control::Volume,
+            Target::Mix(Mix::Pan) => Control::Pan,
+            Target::Mix(Mix::Send(slot)) => Control::Send(slot),
+            Target::Instrument { param, .. } => Control::Instrument(param),
+            Target::Plugin { plugin, param } => {
+                let control = plugins::layout(plugin)?.index_of(param)?;
+                let track = self.nav.current_track()?;
+                if track.instrument_type == Some(InstrumentType::Plugin(plugin)) {
+                    Control::Instrument(control)
+                } else {
+                    let slot = track.fx_chain.iter().position(|s| s.fx_type == FxType::Plugin(plugin))?;
+                    Control::Effect { slot, param: control }
+                }
+            }
+            Target::Mix(Mix::Eq(_)) | Target::Button(_) => return None,
+        };
+        Some(phosphor_app::envelope::Param::Control(control))
     }
 
     /// What the knob left the control at, so a change from anywhere else is

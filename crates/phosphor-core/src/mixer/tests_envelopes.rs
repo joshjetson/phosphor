@@ -329,6 +329,70 @@ fn a_groups_mute_lane_silences_its_tracks_sends() {
     assert_eq!(groups::strip_volume(&mixer.tracks, child, false), None, "the child's sends would play on");
 }
 
+/// A group's mute lane switching off and on again: the child's send — a
+/// constant level into a return, the group's own fader down so the return
+/// is all that is heard — closes and opens as a ramp over a step, never a
+/// cut at a block's edge. No sample moves further from the last than the
+/// track's own mute lane moves one (a step of the level over 32 frames).
+#[test]
+fn a_groups_mute_lane_ramps_its_tracks_sends() {
+    use crate::fx::ReturnSlot;
+    let (tx, rx) = mixer_command_channel();
+    let (clip_tx, _clips) = clip_snapshot_channel();
+    let mut mixer = Mixer::offline(rx, Arc::new(VuLevels::new()), clip_tx, RATE, BLOCK, 1);
+    let _bus = super::tests::attach_bus(&tx, TrackKind::Return(ReturnSlot::at(0)));
+    let group = Arc::new(TrackHandle::new(10, TrackKind::Group));
+    group.config.set_volume(0.0);
+    tx.send(MixerCommand::AddTrack { kind: TrackKind::Group, handle: group.clone() }).unwrap();
+    let source = 0.3;
+    let _child = add_fixed_track(&tx, 0, source);
+    tx.send(MixerCommand::SetGroup { track_id: 0, group: Some(10) }).unwrap();
+    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: ReturnSlot::at(0), gain: 1.0 }).unwrap();
+    let mut points = [Point::new(0, 0.0), Point::new(BAR / 4, 1.0), Point::new(BAR / 2, 0.0)];
+    points.iter_mut().for_each(|p| p.hold = true);
+    let mute = EngineLane { param: Param::Mute, points: Arc::from(points), taper: UNIT, base: 0.0 };
+    tx.send(MixerCommand::SetEnvelopes { track_id: 10, envelopes: Some(Arc::new(Envelopes { lanes: vec![mute] })) }).unwrap();
+    let transport = Transport::new(120.0);
+    transport.play();
+    let mut out = vec![0.0f32; BLOCK * 2];
+    let mut all = Vec::new();
+    // A bar at 120 is two seconds: three quarters of it.
+    for _ in 0..(RATE as usize * 3 / 2) / BLOCK {
+        block(&mut mixer, &transport, &mut out);
+        all.extend(out.chunks(2).map(|f| f[0]));
+    }
+    let quarter = RATE as usize / 2;
+    assert!(all[quarter / 2] > 0.1, "the send is heard before the mute: {}", all[quarter / 2]);
+    assert!(all[quarter + quarter / 2].abs() < 1e-6, "the send plays through the group's mute lane");
+    assert!(all[2 * quarter + quarter / 2] > 0.1, "the send comes back when the lane lets go");
+    let step = all.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+    let ramp = all[quarter / 2] / lfo::LFO_STEP as f32;
+    assert!(step <= ramp * 1.01, "the send was cut, not ramped: a step of {step}, a ramp's is {ramp}");
+}
+
+/// A loop far shorter than the block — a 1/64 note, about 1,400 frames
+/// at 120, in 4096-frame blocks — goes round two and three times a block;
+/// a mute lane switched on just after it is never read. (A 1/16 brace at
+/// 120 is longer than 4096 frames, so cannot go round twice in one.)
+#[test]
+fn a_loop_shorter_than_the_block_goes_round_and_round() {
+    let (mut mixer, tx, transport, _handle) = rig(Box::new(FixedOutput(0.2)));
+    let len = Transport::PPQ / 16;
+    let mut points = [Point::new(0, 0.0), Point::new(len, 1.0)];
+    points[0].hold = true;
+    send(&tx, vec![EngineLane { param: Param::Mute, points: Arc::from(points), taper: UNIT, base: 0.0 }]);
+    transport.set_loop_range(0, len);
+    transport.toggle_loop();
+    let frames = 4096;
+    let mut out = vec![0.0f32; frames * 2];
+    let mut quiet = 0;
+    for _ in 0..16 {
+        block(&mut mixer, &transport, &mut out);
+        quiet += out.chunks(2).filter(|f| f[0].abs() < 1e-4).count();
+    }
+    assert_eq!(quiet, 0, "{quiet} frames muted by the lane past the loop's end");
+}
+
 #[test]
 fn a_track_under_lanes_reaches_no_allocator() {
     let (tx, rx) = mixer_command_channel();

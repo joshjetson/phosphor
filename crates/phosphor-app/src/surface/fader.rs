@@ -82,6 +82,14 @@ impl Pickup {
         self.engaged
     }
 
+    /// In control at once, at `position`: a control an automation lane is
+    /// playing has no setting under the knob worth catching — the knob
+    /// takes it over where it is, as Ableton's knobs take over automation.
+    pub fn take(&mut self, position: u8) {
+        self.last = Some(position);
+        self.engaged = true;
+    }
+
     /// The track the fader controls changed, or its volume was set by
     /// something else: the fader has to catch it again.
     pub fn release(&mut self) {

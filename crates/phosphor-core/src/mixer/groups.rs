@@ -59,11 +59,12 @@ pub(super) fn mark_solo_kin(tracks: &mut [AudioTrack]) {
 ///
 /// A mute lane takes the place of the player's mute. On its own strip it
 /// mutes in the strip's gains, ramped over a step (see
-/// [`super::envelopes`]); on the group a track plays in, it silences the
-/// track — its sends too, as the group's mute button does — for each block
-/// the lane holds muted from end to end. A block the lane switches in
-/// leaves the tracks heard and the group's own ramp does the switching, so
-/// nothing is cut at a block's edge.
+/// [`super::envelopes`]). On the group a track plays in, it closes the
+/// track's sends as the group's mute button does: ramped over a step by
+/// the gate the mix takes them through (see `mix_strip`), so they are
+/// already shut when a block the lane holds muted from end to end comes —
+/// and that block silences the track here, as the button would, with
+/// nothing left to cut.
 pub(super) fn strip_volume(tracks: &[AudioTrack], index: usize, any_solo: bool) -> Option<f32> {
     let heard = |track: &AudioTrack, own: bool| {
         let muted = match (track.env.has_mute_lane(), own) {

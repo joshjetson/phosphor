@@ -87,6 +87,12 @@ impl App {
         if self.deck.held[slot].is_some_and(|(track, level)| track != idx || level != current) {
             self.deck.pickups[slot].release();
         }
+        // A fader a lane is riding is taken over where the hand is.
+        let lane = phosphor_app::envelope::Param::Control(phosphor_app::lfo::Target::Volume);
+        if self.nav.lane_plays(idx, lane) {
+            self.nav.take_over_lane(idx, lane);
+            self.deck.pickups[slot].take(position);
+        }
         let Some(target) = self.deck.pickups[slot].moved(position, current) else {
             self.deck.held[slot] = Some((idx, current));
             return;

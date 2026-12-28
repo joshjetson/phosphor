@@ -154,6 +154,9 @@ impl NavState {
     }
 
     fn commit_step(&mut self, before: StateSlice, label: &'static str, is_take: bool) {
+        // A turn of an automated knob lands before the step is taken, so
+        // the step holds what is heard (see `NavState::land_turns`).
+        self.land_turns();
         let after = StateSlice::capture(self, before.scope());
         if before.same_as(&after) {
             return;
@@ -175,6 +178,7 @@ impl NavState {
         label: &'static str,
         gesture: UndoGesture,
     ) {
+        self.land_turns();
         let after = StateSlice::capture(self, before.scope());
         if before.same_as(&after) {
             return;

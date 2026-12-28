@@ -544,6 +544,171 @@ fn a_plugins_knob_takes_a_lane_by_its_own_id_and_units() {
     }
 }
 
+/// The first track with a volume lane at `place` on its fader's travel,
+/// its fader at 0 dB, and the mixer up with that fader held — or no lane
+/// at all, for the strides as they are with nothing automated.
+fn fader_held(place: Option<f32>) -> App {
+    use phosphor_app::state::mixer_view::MixControl;
+    let mut app = on_lane();
+    let t = app.nav.track_cursor;
+    let track = &mut app.nav.tracks[t];
+    track.volume = 1.0;
+    if let Some(place) = place {
+        let at = envelope::show_param(track, Param::Control(Control::Volume)).unwrap();
+        track.automation.get_mut(at).unwrap().write(0, place);
+    }
+    app.nav.sync_tracks_to_audio();
+    app.follow_automation();
+    app.nav.mixer.open = true;
+    app.nav.mixer.control = Some(MixControl::Fader);
+    app.nav.mixer.held = true;
+    app
+}
+
+/// Item A: every stride on an automated fader — H, L, J, K — turns it
+/// from where its lane has it, by the stride's own size, never from the
+/// fader's old setting: the lane at a low level and the setting at 0 dB, a
+/// stride down lands a stride under the lane, not six decibels under 0.
+/// And the turn is landed as soon as its undo step is taken.
+#[test]
+fn every_stride_turns_an_automated_fader_from_its_lane() {
+    let place = 0.3;
+    for key in ['H', 'L', 'J', 'K'] {
+        let mut plain = fader_held(None);
+        press_shift(&mut plain, key);
+        let t = plain.nav.track_cursor;
+        let mut app = fader_held(Some(place));
+        let taper = envelope::taper(&app.nav.tracks[t], Param::Control(Control::Volume)).unwrap();
+        let turn = taper.position(plain.nav.tracks[t].volume) - taper.position(1.0);
+        assert!(turn.abs() > 0.1, "{key}: a stride this size was the old rule's jump");
+        press_shift(&mut app, key);
+        let landed = app.nav.tracks[t].volume;
+        let wanted = taper.value((place + turn).clamp(0.0, 1.0));
+        assert!((landed - wanted).abs() < 1e-5, "{key}: landed at {landed}, a stride from the lane is {wanted}");
+        assert!(lane(&app).unwrap().overridden, "{key}: the stride did not take the fader off its lane");
+    }
+}
+
+/// Item G: the undo step a turn takes holds where the turn landed, so a
+/// redo puts back what was heard.
+#[test]
+fn a_redo_puts_back_where_a_turn_landed() {
+    let mut app = fader_held(Some(0.3));
+    let t = app.nav.track_cursor;
+    press_shift(&mut app, 'H');
+    // A frame goes by: what is heard is where the turn landed.
+    app.follow_automation();
+    let landed = app.nav.tracks[t].volume;
+    press(&mut app, KeyCode::Char('u'));
+    assert_eq!(app.nav.tracks[t].volume, 1.0, "the undo put the fader back");
+    press_ctrl(&mut app, 'r');
+    assert_eq!(app.nav.tracks[t].volume.to_bits(), landed.to_bits(), "the redo is not what was heard");
+}
+
+/// Item A: a mouse drag of six cells on an automated knob, all in one
+/// frame, turns it six steps from where its lane has it.
+#[test]
+fn a_long_drag_in_one_frame_turns_from_the_lane() {
+    use crate::state::InstrumentType;
+    use crate::test_mouse::spot;
+    use crate::test_mouse_controls::panel_app;
+    use crate::ui::hit::Control as Hit;
+    let param = 2;
+    let drag = |app: &mut App| {
+        let (x, y) = spot(app, Target::Control(Hit::Inst(param)));
+        mouse(app, MouseEventKind::Down(MouseButton::Left), (x, y), KeyModifiers::NONE);
+        for up in 1..=6 {
+            mouse(app, MouseEventKind::Drag(MouseButton::Left), (x, y - up), KeyModifiers::NONE);
+        }
+        mouse(app, MouseEventKind::Up(MouseButton::Left), (x, y - 6), KeyModifiers::NONE);
+    };
+    let mut plain = panel_app(InstrumentType::Synth);
+    let before = plain.nav.current_track().unwrap().synth_params[param];
+    drag(&mut plain);
+    let after = plain.nav.current_track().unwrap().synth_params[param];
+    let mut app = panel_app(InstrumentType::Synth);
+    let t = app.nav.track_cursor;
+    let control = Param::Control(Control::Instrument(param));
+    let taper = envelope::taper(&app.nav.tracks[t], control).expect("a knob with a lane");
+    let turn = taper.position(after) - taper.position(before);
+    assert!(turn.abs() > 0.02, "the drag turned nothing: {before} to {after}");
+    let place = if taper.position(before) > 0.5 { 0.1 } else { 0.9 };
+    let at = envelope::show_param(&mut app.nav.tracks[t], control).unwrap();
+    app.nav.tracks[t].automation.get_mut(at).unwrap().write(0, place);
+    app.follow_automation();
+    drag(&mut app);
+    app.follow_automation();
+    let landed = app.nav.tracks[t].synth_params[param];
+    let wanted = taper.value((place + turn).clamp(0.0, 1.0));
+    assert!((landed - wanted).abs() < 1e-4, "landed at {landed}, six steps from the lane is {wanted}");
+    assert!(app.nav.tracks[t].automation.get(at).unwrap().overridden);
+}
+
+/// Item B: picking a factory patch on a track whose knobs a lane plays
+/// overrides none of them, though the patch moves their settings.
+#[test]
+fn a_factory_patch_leaves_the_lanes_playing() {
+    use crate::state::InstrumentType;
+    use crate::test_mouse_controls::panel_app;
+    let mut app = panel_app(InstrumentType::Synth);
+    let t = app.nav.track_cursor;
+    let knobs: Vec<usize> = (phosphor_dsp::synth::P_CUTOFF..phosphor_dsp::synth::P_CUTOFF + 8)
+        .filter(|&i| envelope::taper(&app.nav.tracks[t], Param::Control(Control::Instrument(i))).is_ok())
+        .collect();
+    for &i in &knobs {
+        let at = envelope::show_param(&mut app.nav.tracks[t], Param::Control(Control::Instrument(i))).unwrap();
+        app.nav.tracks[t].automation.get_mut(at).unwrap().write(0, 0.5);
+    }
+    app.follow_automation();
+    app.nav.clip_view.synth_param_cursor = phosphor_dsp::synth::P_PATCH;
+    let before = app.nav.tracks[t].synth_params.clone();
+    let mut moved = false;
+    for _ in 0..6 {
+        press(&mut app, KeyCode::Char('l'));
+        app.follow_automation();
+        moved |= knobs.iter().any(|&i| app.nav.tracks[t].synth_params[i] != before[i]);
+    }
+    assert!(moved, "no patch moved an automated knob: the test proves nothing");
+    assert!(app.nav.tracks[t].automation.iter().all(|l| !l.overridden), "a patch overrode a lane");
+}
+
+/// Item E: sections swapped back and forth keep their curves, and the
+/// lanes stop growing after the first swap puts points on the edges.
+#[test]
+fn swaps_back_and_forth_do_not_pile_up_points() {
+    use phosphor_app::state::arrange;
+    let mut app = on_lane();
+    let t = app.nav.track_cursor;
+    let map = arrange::name_section(&app.nav.tempo, 0, "verse");
+    let map = arrange::name_section(&map, BAR, "chorus");
+    let sections = map.sections().to_vec();
+    app.change_tempo_map(map.with_sections(sections, Some(2 * BAR)), "sections", None);
+    let track = &mut app.nav.tracks[t];
+    let i = envelope::shown_lane_made(track).unwrap();
+    let lane_now = track.automation.get_mut(i).unwrap();
+    lane_now.write(BAR / 2, 0.2);
+    lane_now.write(BAR + BAR / 2, 0.9);
+    lane_now.points[0].bend = -0.6;
+    let original = lane(&app).unwrap().clone();
+    let mut counts = Vec::new();
+    for _ in 0..4 {
+        app.nav.swap_sections(0, true).unwrap();
+        counts.push(lane(&app).unwrap().points.len());
+    }
+    assert_eq!(counts[1], counts[3], "the points grow with every swap: {counts:?}");
+    let back = lane(&app).unwrap();
+    let worst = (0..2 * BAR).map(|t| (back.position_at(t).unwrap() - original.position_at(t).unwrap()).abs()).fold(0.0f32, f32::max);
+    assert!(worst <= envelope::sections::SPLIT_TOLERANCE, "four swaps changed the curve by {worst}");
+    // A brace over a stretch the lane only holds a value through, with no
+    // music: x says there is nothing, and the lane is bit for bit as it was.
+    let kept = lane(&app).unwrap().clone();
+    app.nav.loop_editor.set_region(6 * BAR, 7 * BAR);
+    app.cut_loop_section();
+    assert!(flash(&app).contains("nothing between the markers"), "{}", flash(&app));
+    assert_eq!(lane(&app).unwrap(), &kept);
+    assert_eq!(lane(&app).unwrap().points.len(), kept.points.len());
+}
+
 #[test]
 fn lanes_cross_a_save_and_an_open() {
     let dir = std::env::temp_dir().join(format!("phosphor-lanes-{}", std::process::id()));

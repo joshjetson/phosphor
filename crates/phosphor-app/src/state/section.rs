@@ -75,10 +75,17 @@ impl SectionClipboard {
         self.tracks.iter().map(|t| t.audio.len()).sum()
     }
 
+    /// Lanes whose curve moves inside the stretch, for the flash line. A
+    /// lane that only holds a value across it rides along, uncounted.
+    #[must_use]
+    pub fn moving_lanes(&self) -> usize {
+        self.lanes.iter().filter(|l| !l.flat).count()
+    }
+
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.chords.is_empty()
-            && self.lanes.is_empty()
+            && self.moving_lanes() == 0
             && self.tracks.iter().all(|t| t.notes.is_empty() && t.controls.is_empty() && t.audio.is_empty())
     }
 }

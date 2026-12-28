@@ -16,10 +16,11 @@
 //! does. The override is kept on the lane itself ([`super::Lane::overridden`]),
 //! so it follows the lane wherever its control goes and is in every copy
 //! of the song an export or a freeze renders. Not saved: a song opens
-//! playing what is drawn. A turn of a step or two starts from where the
-//! lane had the control, not from the setting under it, so the sound never
-//! jumps. The same watch is where recording a knob into its lane will look
-//! (roadmap item 2).
+//! playing what is drawn. A turn, of any size, starts from where the lane
+//! had the control, not from the setting under it, so the sound never
+//! jumps; it is landed as soon as its undo step is taken, so the step holds
+//! what is heard. The same watch is where recording a knob into its lane
+//! will look (roadmap item 2).
 //!
 //! It also keeps, for the frame about to be drawn, what each automated
 //! control shows — so a panel asks a map, once a control, not the lanes.
@@ -34,12 +35,6 @@ use phosphor_core::modulation::Taper;
 
 use super::{engine_lanes, resolved, setting, taper, Param};
 use crate::state::TrackState;
-
-/// The most a turn may move a control, as a share of its travel, and still
-/// be taken as a turn from where it was — a key's step, a stride, a drag's
-/// row. Further — a typed value, a learned knob's absolute position — and
-/// the control goes where it was put.
-const TURN: f32 = 0.1;
 
 /// What a track's engine was last sent: the lanes' stamp, whether its
 /// slot was lent, and each lane as resolved then — the part of a lane that
@@ -70,11 +65,25 @@ pub struct Automated {
 }
 
 /// The follow's memory, kept with the screen's state.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Follow {
     sent: HashMap<usize, Sent>,
     /// Every automated control, by track id, as the last frame found it.
     marks: HashMap<(usize, Param), Automated>,
+    /// What a turn landed between frames tells the engine — the setting a
+    /// turn from the lane's place comes to — sent ahead of the frame's own.
+    pending: Vec<MixerCommand>,
+}
+
+/// The engine's commands print nothing of themselves: the count stands in.
+impl std::fmt::Debug for Follow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Follow")
+            .field("sent", &self.sent)
+            .field("marks", &self.marks)
+            .field("pending", &self.pending.len())
+            .finish()
+    }
 }
 
 impl Follow {
@@ -83,7 +92,7 @@ impl Follow {
     /// another instrument for the moment (a sampler's source mode), whose
     /// instrument lanes wait; `playhead` is where the marks are read.
     pub fn follow(&mut self, tracks: &mut [TrackState], lent: Option<usize>, playhead: i64) -> Vec<MixerCommand> {
-        let mut out = Vec::new();
+        let mut out = std::mem::take(&mut self.pending);
         self.marks.clear();
         for (index, track) in tracks.iter_mut().enumerate() {
             let Some(id) = track.mixer_id else { continue };
@@ -141,20 +150,13 @@ impl Follow {
 /// made while it was away for a turn. The engine is told the setting a
 /// turn from the lane's place comes to.
 ///
-/// Several automated controls on one track moving in one frame is a sound
-/// recalled — a patch picked, a preset loaded — not a hand on a knob: the
-/// lanes stay in charge, as in Ableton, and only note what they saw.
+/// A sound recalled — a preset, a factory patch, a bank, an undo — is no
+/// hand on a knob: every road that recalls one forgets what the lanes saw
+/// ([`super::Lanes::forget_seen`]) before this looks, so the lanes stay in
+/// charge, as in Ableton. An absolute input — a typed value, a learned
+/// knob's position, a click on a place — overrides its lane itself
+/// ([`crate::state::NavState::take_over_lane`]) and goes where it was put.
 fn watch(track: &mut TrackState, playhead: i64, out: &mut Vec<MixerCommand>) {
-    let moved = (0..track.automation.len())
-        .filter(|&i| {
-            let Some(lane) = track.automation.get(i).filter(|l| !l.points.is_empty() && !l.overridden) else { return false };
-            let now = resolved(track, i).and_then(|p| setting(track, p));
-            lane.seen.zip(now).is_some_and(|(was, now)| was.to_bits() != now.to_bits())
-        })
-        .count();
-    if moved > 1 {
-        track.automation.forget_seen();
-    }
     for i in 0..track.automation.len() {
         let param = resolved(track, i);
         let Some(lane) = track.automation.watch_mut(i) else { continue };
@@ -176,19 +178,17 @@ fn watch(track: &mut TrackState, playhead: i64, out: &mut Vec<MixerCommand>) {
     }
 }
 
-/// Where a turn of `param` from `was` to `now` lands: the same turn from
-/// where the lane had the control (`from`, a place on its travel) when it
-/// is a turn of a step or two, so the sound never jumps — or `now`, where
-/// it was put, for anything further or for a switch.
+/// Where a turn of `param` from `was` to `now` lands: the same turn, of
+/// whatever size — a key's step, a stride, a drag of many cells, an
+/// encoder's clicks — from where the lane had the control (`from`, a place
+/// on its travel), so the sound never jumps. A switch goes where it was
+/// put: it has no place between.
 fn from_lane(track: &TrackState, param: Param, (was, now): (Option<f32>, f32), from: Option<f32>) -> f32 {
     let (Some(was), Some(from), Ok(taper)) = (was, from, taper(track, param)) else { return now };
     if param.steps() {
         return now;
     }
     let turn = taper.position(now) - taper.position(was);
-    if turn.abs() > TURN {
-        return now;
-    }
     taper.value((from + turn).clamp(0.0, 1.0))
 }
 
@@ -231,6 +231,44 @@ impl crate::state::NavState {
     #[must_use]
     pub fn any_lane_overridden(&self) -> bool {
         self.tracks.iter().any(|t| t.automation.iter().any(|l| l.overridden && !l.points.is_empty()))
+    }
+
+    /// Every turn since the last look landed now — taken from the lane's
+    /// place — rather than at the next frame: what an undo step records
+    /// as done is then what the player hears, and a redo puts back the
+    /// same. The engine is told with the next frame's commands.
+    pub fn land_turns(&mut self) {
+        let playhead = self.playhead_ticks;
+        let pending = &mut self.automation.follow.pending;
+        for track in &mut self.tracks {
+            watch(track, playhead, pending);
+        }
+    }
+
+    /// An absolute input — a typed value, a learned knob's position, a
+    /// drawbar pulled to a place — about to put `param` of track
+    /// `track_idx` somewhere: its lane, if one plays it, is overridden
+    /// first, so the control goes where it is put rather than a turn from
+    /// the lane's place. Answers whether a lane was taken over.
+    pub fn take_over_lane(&mut self, track_idx: usize, param: Param) -> bool {
+        let Some(index) = self.playing_lane(track_idx, param) else { return false };
+        if let Some(lane) = self.tracks[track_idx].automation.watch_mut(index) {
+            lane.overridden = true;
+        }
+        true
+    }
+
+    /// Whether `param` of track `track_idx` is played by a lane now — one
+    /// with points, not overridden: what an absolute input takes over.
+    #[must_use]
+    pub fn lane_plays(&self, track_idx: usize, param: Param) -> bool {
+        self.playing_lane(track_idx, param).is_some()
+    }
+
+    /// The lane playing `param` of track `track_idx`, by its index.
+    fn playing_lane(&self, track_idx: usize, param: Param) -> Option<usize> {
+        let track = self.tracks.get(track_idx)?;
+        super::find_live(track, param).filter(|&i| track.automation.get(i).is_some_and(|l| !l.points.is_empty() && !l.overridden))
     }
 
     /// Every overridden lane plays again. Answers how many there were.

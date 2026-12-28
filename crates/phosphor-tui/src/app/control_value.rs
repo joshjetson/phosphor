@@ -60,16 +60,39 @@ impl App {
 
     /// The value typed for the control under the cursor.
     pub(crate) fn control_value_typed(&mut self, text: &str) {
+        // A typed value goes where it is put: a lane playing the control
+        // is overridden first, so the value is not taken as a turn from
+        // the lane's place — and given back if nothing was typed it reads.
+        let param = self.typed_control_here();
+        let track = self.nav.track_cursor;
+        let taken = param.is_some_and(|param| self.nav.take_over_lane(track, param));
         let landed = if self.on_instrument_panel() {
             self.type_synth_value(text)
         } else {
             self.type_fx_value(text)
         };
+        if taken && !landed {
+            if let Some(index) = param.and_then(|p| phosphor_app::envelope::find_live(&self.nav.tracks[track], p)) {
+                self.nav.tracks[track].automation.reenable(index);
+            }
+        }
         if !landed {
             // Cut short so a long typo still fits the smallest screen.
             let typed = phosphor_app::state::elide_right(text, 16);
             self.flash(format!("no {typed} here \u{00b7} type a value it can read"));
         }
+    }
+
+    /// The control a value would be typed into, as a lane names it: the
+    /// panel's control under the cursor, or the open effect's.
+    fn typed_control_here(&self) -> Option<phosphor_app::envelope::Param> {
+        use phosphor_app::lfo::Target;
+        let target = if self.on_instrument_panel() {
+            Target::Instrument(self.nav.clip_view.synth_param_cursor)
+        } else {
+            Target::Effect { slot: self.nav.clip_view.fx.slot?, param: self.fx_param_here()? }
+        };
+        Some(phosphor_app::envelope::Param::Control(target))
     }
 
     fn type_synth_value(&mut self, text: &str) -> bool {

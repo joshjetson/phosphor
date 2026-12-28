@@ -2301,8 +2301,12 @@ point to delete it. Each gesture and each ride of the keys is one `u`.
 
 **Turning an automated knob** takes it off its lane, as in Ableton: the
 lane turns grey and says `off`, and an orange `auto` appears on the
-transport. The turn starts from where the lane had the knob, so nothing
-jumps. `Backspace` on the lane, a click on `auto`, or `Space` then a
+transport. A turn — a key, a stride, a mouse drag, an endless encoder —
+starts from where the lane had the knob, so nothing jumps. A value you
+type, a controller knob or fader that sends where it sits, a Deck fader
+or a drawbar pulled to a place goes where it is put: such a knob takes
+over at its own position from its first move, with no pick-up to wait
+for. `Backspace` on the lane, a click on `auto`, or `Space` then a
 capital `R` plays every lane again (`Space` then a small `r` is still
 record). Starting the song does not; opening a song always plays what is
 drawn. Loading a preset or picking a patch does not count as a turn: the

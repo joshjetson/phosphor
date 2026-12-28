@@ -268,6 +268,8 @@ impl Mixer {
         // not anything was recording when it landed.
         let discard = std::mem::take(&mut self.discard_recording);
         let loop_pass = self.loop_pass;
+        // The lanes' region: the loop's goes round, a jump's lands once.
+        let lane_region = region.map(|(to, at)| (to, at, jump.is_none()));
 
         // ── Pass 1: every instrument into its own buffers ──
         //
@@ -286,7 +288,7 @@ impl Mixer {
             track.plugin_events.clear();
             track.run_lfos(&lfo_clock);
             let mut jumped = false;
-            track.run_envelopes(playing, lane_ticks, region, &mut jumped);
+            track.run_envelopes(playing, lane_ticks, lane_region, &mut jumped);
             if jumped {
                 track.lfos.mark_jumped();
             }

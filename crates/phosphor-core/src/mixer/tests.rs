@@ -2853,7 +2853,7 @@ use crate::fx::{db_to_gain, FxParamInfo, Gain, MAX_FX_SLOTS};
 
 /// Attach a handle to one of the bus strips, the way the front end does
 /// at start-up: an `AddTrack` carrying a bus kind.
-fn attach_bus(tx: &Sender<MixerCommand>, kind: TrackKind) -> Arc<TrackHandle> {
+pub(super) fn attach_bus(tx: &Sender<MixerCommand>, kind: TrackKind) -> Arc<TrackHandle> {
     let handle = Arc::new(TrackHandle::new(usize::MAX, kind));
     handle.config.set_volume(1.0);
     tx.send(MixerCommand::AddTrack { kind, handle: handle.clone() }).unwrap();

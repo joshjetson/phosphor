@@ -270,6 +270,37 @@ mod tests {
         assert_eq!(app.nav.current_track().unwrap().volume, before, "the fader's move is not one undo");
     }
 
+    /// A fader learned onto a track volume a lane is riding takes it over
+    /// at once, where the fader is, from its first message after the
+    /// learn — no pickup to wait for, no message late — and the lane is
+    /// overridden, as Ableton's knobs take over automation.
+    #[test]
+    fn a_fader_on_an_automated_volume_takes_over_at_once() {
+        use phosphor_app::envelope::{self, Param};
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        let faders = Controller::plug(&app, "Test Faders");
+        app.nav.focus_pane(Pane::Tracks);
+        app.nav.track_selected = true;
+        app.nav.track_element = TrackElement::Volume;
+        let t = app.nav.track_cursor;
+        let volume = Param::Control(phosphor_app::lfo::Target::Volume);
+        let at = envelope::show_param(&mut app.nav.tracks[t], volume).unwrap();
+        app.nav.tracks[t].automation.get_mut(at).unwrap().write(0, 0.2);
+        app.follow_automation();
+        press_shift(&mut app, 'M');
+        faders.cc(&mut app, 7, 0);
+        let before = app.nav.current_track().unwrap().volume;
+        faders.cc(&mut app, 7, 100);
+        let after = app.nav.current_track().unwrap().volume;
+        assert_ne!(after, before, "the first move waited to pick up");
+        assert!(app.nav.tracks[t].automation.get(at).unwrap().overridden, "the lane was not taken over");
+        let db = app.nav.current_track().unwrap().volume_db().unwrap().round() as i32;
+        assert_eq!(Some(db), phosphor_app::surface::fader::position_db(100), "not where the fader is");
+        app.follow_automation();
+        assert_eq!(app.nav.current_track().unwrap().volume.to_bits(), after.to_bits(), "the frame moved it off the fader");
+    }
+
     /// An endless encoder is spotted by its repeated bytes and steps.
     #[test]
     fn a_relative_encoder_is_recognised_and_steps_the_pan() {

@@ -55,18 +55,21 @@ pub(super) fn mix_tracks(
         // master, its sends scaled as the player says. Three comparisons a
         // track.
         if let Some((sum, sends)) = playground.track_sum(tracks[index].id, frames) {
-            mix_strip(&mut tracks[index], (volume, sends), sum, buses, pass);
+            mix_strip(&mut tracks[index], (volume, sends, None), sum, buses, pass);
             continue;
         }
         match tracks[index].group_at {
             Some(group) => {
                 let (track, group) = groups::with_group(tracks, index, group);
+                // The group's mute lane gates its tracks' sends, ramped as
+                // the group's own sum is.
+                let gate = group.env.has_mute_lane().then_some(&*group.env);
                 let sum = (&mut group.buf_l[..frames], &mut group.buf_r[..frames]);
-                mix_strip(track, (volume, 1.0), sum, buses, pass);
+                mix_strip(track, (volume, 1.0, gate), sum, buses, pass);
             }
             None => {
                 let sum = (&mut *master_l, &mut *master_r);
-                mix_strip(&mut tracks[index], (volume, 1.0), sum, buses, pass);
+                mix_strip(&mut tracks[index], (volume, 1.0, None), sum, buses, pass);
             }
         }
     }
@@ -87,7 +90,7 @@ pub(super) fn mix_tracks(
                 continue;
             }
             let volume = groups::strip_volume(tracks, index, pass.any_solo);
-            mix_strip(&mut tracks[index], (volume, 1.0), (&mut *master_l, &mut *master_r), buses, pass);
+            mix_strip(&mut tracks[index], (volume, 1.0, None), (&mut *master_l, &mut *master_r), buses, pass);
         }
     }
 }
@@ -100,10 +103,14 @@ pub(super) fn mix_tracks(
 /// well — those taken before the fader too: a muted track is silent in its
 /// reverb. `send_scale` multiplies the sends on top — one for every strip
 /// but a track a playground player holds (see `Playground::track_sum`);
-/// times one is the very same samples.
+/// times one is the very same samples. `gate` is the group's lanes when
+/// the group the track plays in has a mute lane: it opens and closes the
+/// sends on the step grid, ramped over a step as the group's sum is, so a
+/// group's mute lane takes its tracks out of the reverb as its mute button
+/// does, without a click.
 fn mix_strip(
     track: &mut AudioTrack,
-    (volume, send_scale): (Option<f32>, f32),
+    (volume, send_scale, gate): (Option<f32>, f32, Option<&envelopes::TrackEnvelopes>),
     sum: (&mut [f32], &mut [f32]),
     buses: &mut [BusStrip; MAX_RETURNS],
     pass: &Pass,
@@ -155,13 +162,16 @@ fn mix_strip(
     let lfos = &track.lfos;
     let env = &mut track.env;
     let settings = (volume, track.pan, track.send);
-    let piece = if lfos.ramps_strip(env) { lfo::LFO_STEP } else { frames };
+    let piece = if lfos.ramps_strip(env) || gate.is_some() { lfo::LFO_STEP } else { frames };
     let first = lfos.strip_gains(env, settings, 0, frames);
     let mut from = lfos.ramp_from(env, first);
+    let open = |at: usize| gate.and_then(|g| g.gate_at(at, frames)).unwrap_or(1.0);
+    let mut open_from = open(0);
     let mut peak_l = 0.0f32;
     let mut peak_r = 0.0f32;
     for (at, end) in lfo::pieces(frames, piece) {
         let to = lfos.strip_gains(env, settings, end, frames);
+        let open_to = open(end);
         // One multiply per sample for the ramp's place, not a divide per
         // gain: every strip runs this, and most have nothing moving them.
         let per_frame = 1.0 / (end - at) as f32;
@@ -170,7 +180,7 @@ fn mix_strip(
         // `MAX_RETURNS` — and only an open send does any work per sample.
         // In slot order, which is the order A and B were always summed in.
         let send = |bus: &mut BusStrip, slot: usize, work_l: &[f32], work_r: &[f32]| {
-            let (a, b) = (from.send[slot] * send_scale, to.send[slot] * send_scale);
+            let (a, b) = (from.send[slot] * send_scale * open_from, to.send[slot] * send_scale * open_to);
             // A slot with no return in it takes nothing, whatever a send
             // still says — an LFO swinging up from the level the removal
             // closed, say: it is no strip, and nothing it held is heard.
@@ -218,6 +228,7 @@ fn mix_strip(
             }
         }
         from = to;
+        open_from = open_to;
     }
     if frames > 0 {
         track.lfos.ended(from);

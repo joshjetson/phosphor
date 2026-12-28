@@ -210,6 +210,11 @@ impl App {
         if !matches!(slice, StateSlice::Playground { .. }) {
             self.nav.drop_loop_fx();
         }
+        // An undo or a redo is no hand on a knob: whatever it puts back
+        // under a lane leaves the lane playing.
+        for track in &mut self.nav.tracks {
+            track.automation.forget_seen();
+        }
         match slice {
             StateSlice::TrackClips { track_idx, clips } => {
                 self.apply_clips_slice(*track_idx, clips);

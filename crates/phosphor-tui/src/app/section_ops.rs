@@ -285,8 +285,8 @@ fn cargo_words(section: &crate::state::SectionClipboard) -> String {
     if !section.chords.is_empty() {
         words = format!("{words}, {}", plural(section.chords.len(), "chord"));
     }
-    if !section.lanes.is_empty() {
-        words = format!("{words}, {}", plural(section.lanes.len(), "lane"));
+    if section.moving_lanes() > 0 {
+        words = format!("{words}, {}", plural(section.moving_lanes(), "lane"));
     }
     words
 }

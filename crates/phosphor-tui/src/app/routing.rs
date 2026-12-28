@@ -149,7 +149,12 @@ impl App {
             return;
         }
         match phosphor_app::sends::parse(text) {
-            Some(gain) => self.set_send(index, slot, gain),
+            Some(gain) => {
+                // Typed, it goes where it is put, off its lane.
+                let param = phosphor_app::envelope::Param::Control(phosphor_app::lfo::Target::Send(slot));
+                self.nav.take_over_lane(index, param);
+                self.set_send(index, slot, gain);
+            }
             None => self.flash(format!(
                 "\"{}\" is not an amount \u{00b7} type 0 to 100, or off",
                 phosphor_app::state::elide_right(text.trim(), 12)

@@ -47,8 +47,9 @@ pub(super) struct TrackEnvelopes {
     touched_value: [f32; MAX_LANES],
     /// Where a block that goes round the loop, or jumps to a section on
     /// its bar line, lands: ticks at or after the region's end read from
-    /// its start on, as the clips' window plays them.
-    region: Option<(i64, i64)>,
+    /// its start on, as the clips' window plays them — round and round, for
+    /// a loop shorter than the block (`true`), once for a jump.
+    region: Option<(i64, i64, bool)>,
     /// The mute lane has the track muted for the whole of this block, at
     /// both its ends: what the tracks in a group hear of its mute lane.
     muted_through: bool,
@@ -193,14 +194,38 @@ impl TrackEnvelopes {
     fn tick_at(&self, fraction: f64) -> f64 {
         let tick = self.start + (self.end - self.start) * fraction;
         match self.region {
-            Some((to, at)) if tick >= at as f64 => to as f64 + (tick - at as f64),
+            Some((to, at, looped)) if tick >= at as f64 => {
+                let over = tick - at as f64;
+                // A loop shorter than the block goes round more than once
+                // in it: one remainder, not a walk round it.
+                let len = (at - to) as f64;
+                to as f64 + if looped && len > 0.0 { over % len } else { over }
+            }
             _ => tick,
         }
     }
 
-    /// Whether the mute lane mutes the whole block — at both its ends.
+    /// Whether the mute lane mutes the whole block, end to end.
     pub(super) fn muted_through(&self) -> bool {
         self.muted_through
+    }
+
+    /// The mute lane's points, if the track has one.
+    fn mute_lane_points(&self) -> Option<&[crate::envelope::Point]> {
+        let lane = self.lanes().get(usize::from(self.mute?))?;
+        Some(&lane.points)
+    }
+
+    /// How open a group's mute lane leaves its tracks' sends at frame `at`
+    /// of `frames`: 0 where it mutes, 1 where it does not, read on the
+    /// step grid so the sends ramp over a step exactly as the group's own
+    /// sum does. `None` without a mute lane. A binary search a step, only
+    /// on a group with a mute lane — bounded and allocation-free.
+    pub(super) fn gate_at(&self, at: usize, frames: usize) -> Option<f32> {
+        let points = self.mute_lane_points()?;
+        let tick = self.tick_at(at as f64 / frames.max(1) as f64);
+        let muted = crate::envelope::position_at(points, tick).is_some_and(crate::envelope::is_muted);
+        Some(if muted { 0.0 } else { 1.0 })
     }
 
     /// Lane `index`'s value at `tick`.
@@ -440,12 +465,12 @@ impl AudioTrack {
     /// ramp from where it was: its lanes came or went, or the song landed
     /// somewhere new under them.
     /// `region` is where a block that wraps the loop or jumps lands, as
-    /// the clips' window has it.
+    /// the clips' window has it, and whether it is the loop.
     pub(super) fn run_envelopes(
         &mut self,
         playing: bool,
         (start, end): (f64, f64),
-        region: Option<(i64, i64)>,
+        region: Option<(i64, i64, bool)>,
         jumped: &mut bool,
     ) {
         let env = &mut self.env;
@@ -458,20 +483,17 @@ impl AudioTrack {
         env.frozen = self.frozen.is_some();
         let landed = env.last_end.is_none_or(|last| (last - start).abs() > 1.0);
         env.last_end = Some(env.tick_at(1.0));
-        env.muted_through = match env.mute {
-            Some(i) => {
-                let (first, last) = (env.tick_at(0.0), env.tick_at(1.0));
-                let i = usize::from(i);
-                // Read without walking the cursor the strip reads on: a
-                // binary search at each end, twice a block, bounded and
-                // allocation-free.
-                let at = |tick: f64| {
-                    env.lanes().get(i).and_then(|l| crate::envelope::position_at(&l.points, tick)).is_some_and(crate::envelope::is_muted)
-                };
-                at(first) && at(last)
-            }
-            None => false,
-        };
+        env.muted_through = env.mute_lane_points().is_some_and(|points| {
+            let (first, last) = (env.tick_at(0.0), env.tick_at(1.0));
+            // Read without walking the cursor the strip reads on: a binary
+            // search at each end and a look at the points between — those
+            // of one block, a handful at most. A block that goes round the
+            // loop is never taken as muted through: its gates ramp it.
+            let muted = |tick: f64| crate::envelope::position_at(points, tick).is_some_and(crate::envelope::is_muted);
+            let from = points.partition_point(|p| p.tick as f64 <= first);
+            let to = points.partition_point(|p| p.tick as f64 <= last);
+            last >= first && muted(first) && points[from..to.max(from)].iter().all(|p| crate::envelope::is_muted(p.position))
+        });
         if env.has_strip() != env.strip_was || (landed && env.has_strip()) {
             *jumped = true;
         }
