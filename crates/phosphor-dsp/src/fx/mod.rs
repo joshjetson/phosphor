@@ -24,4 +24,5 @@ pub mod delay;
 pub mod eq;
 pub mod reverb;
 pub mod tape;
+pub mod time_processor;
 pub mod vintage_sampler;

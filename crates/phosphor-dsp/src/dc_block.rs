@@ -39,4 +39,14 @@ impl DcBlock {
         self.x1 = 0.0;
         self.y1 = 0.0;
     }
+
+    /// Zero whichever memory has decayed below `floor`, for a blocker that
+    /// runs on silence: called now and then, not per sample.
+    pub(crate) fn flush_below(&mut self, floor: f64) {
+        for memory in [&mut self.x1, &mut self.y1] {
+            if memory.abs() < floor {
+                *memory = 0.0;
+            }
+        }
+    }
 }

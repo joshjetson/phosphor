@@ -13,6 +13,7 @@
 //! thumbnail are the same code.
 
 pub(crate) mod fx;
+pub(crate) mod sweeps;
 pub(crate) mod table;
 
 use phosphor_dsp::synth::EnvShape;

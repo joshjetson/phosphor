@@ -110,7 +110,7 @@ impl App {
     /// panel is a list.
     fn effect_pages(&self) -> Vec<Vec<Knob>> {
         use crate::ui::fx::comp_row_name;
-        use phosphor_dsp::fx::{delay, reverb, tape, vintage_sampler};
+        use phosphor_dsp::fx::{delay, reverb, tape, time_processor, vintage_sampler};
         let rows = |count: usize, name: &dyn Fn(usize) -> &'static str| {
             paged((0..count).map(|i| knob(name(i), Ctl::FxRow(i))).collect())
         };
@@ -122,6 +122,9 @@ impl App {
             Some(FxType::Tape) => rows(tape::PARAM_COUNT, &|i| tape::natural_param(i).map_or("", |p| p.name)),
             Some(FxType::VintageSampler) => rows(vintage_sampler::PARAM_COUNT, &|i| {
                 vintage_sampler::natural_param(i).map_or("", |p| p.name)
+            }),
+            Some(FxType::TimeProcessor) => rows(time_processor::PARAM_COUNT, &|i| {
+                time_processor::natural_param(i).map_or("", |p| p.name)
             }),
             Some(FxType::Compressor) => rows(crate::ui::fx::COMP_ROWS, &comp_row_name),
             Some(_) => {

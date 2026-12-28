@@ -164,6 +164,7 @@ Tell us what you think, and what you're making, on
 [Plugins — CLAP and VST3](#plugins--clap-and-vst3) ·
 [Sampler](#sampler--a-sound-on-every-key) ·
 [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
+[Time Processor 1](#time-processor-1--chorus-flanger-doubler) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
 [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
 [Motion and the scope](#motion--the-screen-moves-with-the-music-space)
@@ -3174,6 +3175,61 @@ exactly as you hear them.
 
 ---
 
+## Time Processor 1 — chorus, flanger, doubler
+
+Chorus, flanging, doubling, vibrato and Doppler from one effect: two
+analogue delay lines of 0.5 to 50 ms, a sweep that moves them, and
+feedback. It is inspired by a classic 1970s stereo analogue time
+processor, and like that unit it is clean first: wide, quiet and bright at
+short delays, darker as a line gets longer, and every sweep a smooth pitch
+glide.
+
+**Add it**: select the track, `h`/`l` to its `fx` cell, `Enter`, then
+`j`/`k` to **time processor 1** and `Enter` (or `a` inside `[trk fx]`). It
+lands after a tape and before a delay. `Enter` on its slot opens the panel:
+`j`/`k` picks a knob, `h`/`l` turns it, `H`/`L` turns it ten steps,
+`Enter` holds it, `Esc` goes back. Every turn undoes with `u`.
+
+**Start from a sound.** The top row, `sound`, steps through fourteen
+settings and recalls each one as you land on it: *chorus* (where it
+starts), *double track*, *triple track*, *detune*, *flange*, *neg flange*,
+*reso flange*, *thru-zero*, *jet sweep*, *vibrato*, *rotary*, *doppler*,
+*complex doppler* and *cardboard tube*. A sound sets every knob except
+`input` and `output`. Turn anything and the row reads `chorus ·edited`, so
+you can still see where you started.
+
+| Knob | What it does |
+|------|--------------|
+| `delayA`, `delayB` | Each line's delay, 0.5 to 50 ms, in clean steps, so A and B can be set exactly equal |
+| `depthA`, `depthB` | How far the sweep moves each line. It shows the range swept, `3.3–10.7`, and turns red when the sweep hits an end of the range |
+| `wave` | The sweep's shape: sine, triangle, square, exp (even in octaves, for a smooth jet sweep), ramp up, ramp down |
+| `rate` | The sweep's speed, 0.02 to 20 Hz. Greyed while `sync` is on |
+| `sync`, `div` | Lock the sweep to the song's tempo, at a note value. A render sweeps just as playback did |
+| `sweepB` | Line B sweeps with A (`same`) or against it (`invert`) |
+| `phaseA`, `phaseB` | Flip a line upside down. This also flips the feedback: `+` is positive flanging, `−` negative |
+| `route` | `parallel` (left into A, right into B), `series` (A then B, for taps at A and A+B), `cross` (each line fed back from the other) |
+| `feedbk` | Feedback, 0 to 105%. Past 100% it keeps ringing on its own and reads `sings` |
+| `bal` | Balance: A against B, both level at `centre` |
+| `spread` | Each line's place across the stereo field. At 0 both are in the middle |
+| `mix` | Blend with the dry sound. At 100 you hear only the lines (`wet only`), which gives true vibrato |
+| `input`, `output` | Level into the lines and out of them |
+
+**Through-zero flanging**: set `delayA` and `delayB` the same, `phaseB`
+to `invert`, `spread` 0 and `mix` 100. The two lines cancel to silence, and
+the top line says `A and B cancel — move a delay`. Now give `depthB` a
+little, and B sweeps through A: the classic tape-flange swoosh. The
+*thru-zero* sound does all of this for you.
+
+Tips: *chorus* at 30% `mix` thickens a pad without washing it out;
+*double track* on a vocal at 50% makes two takes from one; *reso flange* on
+drums, with `rate` synced to a bar, sweeps in time.
+
+When nothing is playing through it and its tail has died away, it rests:
+exact silence and no CPU, so exports end cleanly. Settings save with the
+song, copy with the chain, and freeze and export exactly as you hear them.
+
+---
+
 ## Sampler — a sound on every key
 
 An instrument like the others, except the sound is yours. **`Space+A`**,
@@ -4072,8 +4128,8 @@ holds it back, 10 ms at a time (`>` and `<` by a sixteenth of a beat).
 
 ### Effects on a loop
 
-Each circle keeps its own effects — the same six a track has: EQ,
-compressor, vintage sampler, tape, delay and reverb. They belong to the
+Each circle keeps its own effects — the same seven a track has: EQ,
+compressor, vintage sampler, tape, time processor, delay and reverb. They belong to the
 loop, not the deck: whichever deck plays the circle plays it through them,
 and so does the cue, so your headphones hear what the room will.
 
@@ -4928,6 +4984,11 @@ a bus's sets its return level, the master's the whole song's.
 its slot opens the knobs: `bw` down for grit, `input` up for crunch. Full
 section: [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound).
 
+**Chorus, flanger, doubler** — Select the track, `h`/`l` to its `fx` cell,
+`Enter`, `j`/`k` to *time processor 1*, `Enter`. `Enter` on its slot opens
+the knobs; `h`/`l` on the top row steps through fourteen sounds. Full
+section: [Time Processor 1](#time-processor-1--chorus-flanger-doubler).
+
 **Wavetables of your own** — Select the Wavetable's track, `Space+3`, `Tab`
 until `[inst]`, `v` for the panel, `]` to an oscillator's page. `i` imports
 a table file (`.wav`, `.wt`, `.mp3`), `w` writes the table to your library,
@@ -5387,7 +5448,7 @@ every change reaches the audio thread at once.
 Six insert slots on every track, every bus and the master. The `[trk fx]` tab
 is the chain; `Enter` on a slot opens that effect's panel in the wide pane
 beside it. Adding an effect drops it at its canonical place in the chain
-(`EQ → comp → vintage sampler → tape → delay → reverb`) and never moves what
+(`EQ → comp → vintage sampler → tape → time processor → delay → reverb`) and never moves what
 is already there.
 
 | Key | Where | Action |
@@ -5424,7 +5485,7 @@ Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 a stride. A control the band type does not use — a bell has no slope, a matched
 shelf no Q — is greyed and will not move.
 
-**The compressor, reverb, delay, tape and vintage sampler panels** are
+**The compressor, reverb, delay, tape, vintage sampler and time processor panels** are
 columns of knobs rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
 holding is what stops `j`/`k` walking off the control being turned. Beside

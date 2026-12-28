@@ -138,6 +138,19 @@ impl OnePole {
         x - self.low(x, a)
     }
 
+    /// The trapezoidal (topology-preserving) low-pass, for a corner that is
+    /// the specification: its −3 dB point lands exactly on the corner at
+    /// every rate, and it has a zero at Nyquist, where the impulse-invariant
+    /// [`OnePole::low`] has none. `gain` is `g / (1 + g)` for the prewarped
+    /// corner `g`, as [`crate::fx::reverb::tpt_gain`] works it out.
+    #[inline]
+    pub fn low_trapezoid(&mut self, x: f64, gain: f64) -> f64 {
+        let v = (x - self.state) * gain;
+        let low = v + self.state;
+        self.state = low + v;
+        low
+    }
+
     /// Zero the memory once it has decayed below `floor`, rather than let
     /// it fall into subnormal numbers. Called now and then, not per sample.
     pub fn flush_below(&mut self, floor: f64) {

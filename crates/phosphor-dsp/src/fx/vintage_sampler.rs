@@ -85,7 +85,8 @@ use crate::oversample::Oversampler;
 
 use super::eq::HighShelf;
 use super::tape::NaturalParam;
-use converter::{Converter, Kernel, Line, KERNEL, REACH};
+use crate::clock_kernel::{Kernel, KERNEL, REACH};
+use converter::{Converter, Line};
 
 // ---------------------------------------------------------------------------
 // The controls

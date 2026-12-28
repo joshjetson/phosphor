@@ -60,6 +60,8 @@ mod test_fx_reverb;
 #[cfg(test)]
 mod test_fx_tape;
 #[cfg(test)]
+mod test_fx_time;
+#[cfg(test)]
 mod test_fx_vintage;
 #[cfg(test)]
 mod test_keys;
