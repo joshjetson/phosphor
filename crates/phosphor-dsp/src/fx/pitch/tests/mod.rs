@@ -10,6 +10,7 @@ mod artefacts;
 mod clean;
 mod clicks;
 mod cpu;
+mod formants;
 mod harmonizer;
 mod latency;
 mod meter;
