@@ -56,6 +56,7 @@ pub mod versions;
 pub mod wall_clock;
 pub mod wavetable;
 pub mod whats_new;
+pub mod wingman;
 #[cfg(test)]
 mod write_policy;
 

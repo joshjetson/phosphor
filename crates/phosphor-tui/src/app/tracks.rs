@@ -333,6 +333,15 @@ impl App {
             });
             self.disconnect_recorder(mid);
             dbg::system(&format!("removed track: mixer_id={}", mid));
+            // A wingman lighting it keeps the name it goes by now, renamed
+            // or not: what its panel says is missing, and what an undo that
+            // brings it back finds it by.
+            let name = self.nav.tracks[idx].name.clone();
+            for slot in self.nav.tracks.iter_mut().flat_map(|t| t.midi_fx.iter_mut()) {
+                if let Some(source) = slot.source.as_mut().filter(|s| s.id == mid) {
+                    source.name.clone_from(&name);
+                }
+            }
         }
         self.nav.tracks.remove(idx);
         if self.nav.track_cursor >= self.nav.tracks.len() && self.nav.track_cursor > 0 {

@@ -3080,6 +3080,13 @@ fn knob(params: &[f32], index: usize) -> f64 {
     f64::from(params.get(index).copied().unwrap_or(0.0).clamp(0.0, 1.0)) * max
 }
 
+/// How far the transpose switch moves every key, in semitones — what the
+/// voices play and what a screen showing the keys as heard reads.
+#[must_use]
+pub fn key_shift(params: &[f32]) -> i32 {
+    (step_of(params, P_TRANSPOSE) as i32 - 2) * 12
+}
+
 /// A selector's position.
 fn step_of(params: &[f32], index: usize) -> usize {
     discrete_steps(index)
@@ -3306,7 +3313,7 @@ impl Panel {
 
             bend_up: step_of(params, P_BEND_UP) as f64,
             bend_down: step_of(params, P_BEND_DOWN) as f64,
-            transpose: (step_of(params, P_TRANSPOSE) as f64 - 2.0) * 12.0,
+            transpose: f64::from(key_shift(params)),
         }
     }
 }

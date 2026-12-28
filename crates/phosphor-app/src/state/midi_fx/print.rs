@@ -9,6 +9,54 @@ use phosphor_core::midi_fx::{Follow, Follower};
 
 use super::MidiFxInstance;
 
+impl crate::state::NavState {
+    /// The follow a print, the ghost notes and a wingman's lit keys apply
+    /// on `track`: its own mode, when there are chords to follow.
+    #[must_use]
+    pub fn print_follow(&self, track: &crate::state::TrackState) -> Follow {
+        if self.chord_map.nothing_to_follow() {
+            Follow::Off
+        } else {
+            track.engine_follow()
+        }
+    }
+
+    /// `clip` of `tracks[track_idx]` as it plays: through the track's
+    /// chord follow and MIDI rack when either is live, else its own notes,
+    /// a looped clip's repeats laid out — clip-relative, whole span.
+    #[must_use]
+    pub fn played_notes(&self, track_idx: usize, clip: &crate::state::Clip, sample_rate: f32) -> Vec<phosphor_core::clip::NoteSnapshot> {
+        let Some(track) = self.tracks.get(track_idx) else { return Vec::new() };
+        self.played_notes_through(track_idx, clip, sample_rate, &track.midi_fx)
+    }
+
+    /// [`Self::played_notes`] through `rack` in place of the track's own —
+    /// the track's with a device left out, say.
+    #[must_use]
+    pub fn played_notes_through(
+        &self,
+        track_idx: usize,
+        clip: &crate::state::Clip,
+        sample_rate: f32,
+        rack: &[MidiFxInstance],
+    ) -> Vec<phosphor_core::clip::NoteSnapshot> {
+        let Some(track) = self.tracks.get(track_idx) else { return Vec::new() };
+        let follow = self.print_follow(track);
+        if !rack.iter().any(MidiFxInstance::is_active) && follow == Follow::Off {
+            return clip.tiled_notes().collect();
+        }
+        let events = render_clip_through_rack(
+            clip,
+            rack,
+            (follow, &self.chord_map),
+            (clip.start_tick, track.seat(track_idx)),
+            sample_rate,
+            self.tempo.bpm_at(clip.start_tick),
+        );
+        rendered_events_to_notes(events, clip.length_ticks.max(1))
+    }
+}
+
 /// Fresh effect instances from the front end's mirror, ready to run
 /// offline.
 ///

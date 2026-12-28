@@ -482,6 +482,12 @@ pub(super) fn render_bottom_bar(
                 } else {
                     vec![("jk","knob"),("g","home"),("G","set"),("x","stop"),("b","byp"),("esc","back")]
                 },
+            // The wingman's panel has one row: the track it follows.
+            Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
+                && nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.fx.midi_slot.and_then(|s| nav.current_track()?.midi_fx.get(s).map(|i| i.fx_type))
+                    == Some(crate::state::MidiFxType::Wingman) =>
+                vec![("hl","source"),("enter","list"),("m","off/on"),("esc","back")],
             // A MIDI effect's panel (chord, chordulator, arp) is a knob
             // list: j/k picks, h/l turns. Without this it fell through to
             // the EQ's band hints, which name keys that do nothing here.
@@ -654,6 +660,11 @@ pub(super) fn render_bottom_bar(
                     vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),
                          ("~","lfo"),("M","learn"),("esc","back")]
                 },
+            // The roll's settings: a short list, its own keys — not the
+            // roll's, which this tab shares a focus with.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.clip_tab == ClipTab::Settings =>
+                vec![("jk","setting"),("hl","adjust"),("tab","tabs"),("esc","back")],
             // The narrow column as the panel's index.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.synth_column_is_index() =>

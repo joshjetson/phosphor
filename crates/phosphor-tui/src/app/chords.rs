@@ -59,14 +59,10 @@ impl App {
         self.nav.ghost_dirty = true;
     }
 
-    /// The follow a print and the ghost notes apply on `track`: its own
-    /// mode, when there are chords to follow.
+    /// The follow a print and the ghost notes apply on `track` — see
+    /// [`crate::state::NavState::print_follow`].
     pub(crate) fn print_follow(&self, track: &crate::state::TrackState) -> Follow {
-        if self.nav.chord_map.nothing_to_follow() {
-            Follow::Off
-        } else {
-            track.engine_follow()
-        }
+        self.nav.print_follow(track)
     }
 
     /// Enter on a track's follow cell: the next mode, off → scale → chords

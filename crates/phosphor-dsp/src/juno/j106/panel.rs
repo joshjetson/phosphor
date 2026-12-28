@@ -178,6 +178,14 @@ pub fn is_discrete(index: usize) -> bool {
     discrete_steps(index).is_some()
 }
 
+/// How far the range switch moves every key, in semitones: 16' an octave
+/// down, 4' an octave up. What the firmware plays and what a screen that
+/// shows the keys as heard reads.
+#[must_use]
+pub fn key_shift(params: &[f32]) -> i32 {
+    [-12, 0, 12][selector(params.get(P_RANGE).copied().unwrap_or(0.5), 3)]
+}
+
 /// The knob position one step up or down from `value`. Sliders are unchanged.
 #[must_use]
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {

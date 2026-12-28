@@ -31,13 +31,19 @@ pub enum MidiFxType {
     Chordulator,
     Tonnetz,
     Arp,
+    /// Lights another track's sounding keys on this track's roll — see
+    /// [`crate::wingman`]. It makes no sound and never reaches the audio
+    /// thread, so it stands last, after every device that does.
+    Wingman,
 }
 
 impl MidiFxType {
     /// Every type, in menu order — which is the chain's order: the chord
     /// device leads, the chordulator fits what it plays, the Tonnetz walks
-    /// its chords, the arp runs last.
-    pub const ALL: [MidiFxType; 4] = [MidiFxType::Chord, MidiFxType::Chordulator, MidiFxType::Tonnetz, MidiFxType::Arp];
+    /// its chords, the arp runs last, and the wingman, which plays nothing,
+    /// after them all.
+    pub const ALL: [MidiFxType; 5] =
+        [MidiFxType::Chord, MidiFxType::Chordulator, MidiFxType::Tonnetz, MidiFxType::Arp, MidiFxType::Wingman];
 
     /// What the menu and the chain list call it.
     #[must_use]
@@ -47,15 +53,26 @@ impl MidiFxType {
             Self::Chordulator => "chordulator",
             Self::Tonnetz => "tonnetz",
             Self::Arp => "arp",
+            Self::Wingman => "wingman",
         }
     }
 
     /// Whether the device reads its notes as pitches — harmony a drum
     /// kit's keys or a sampler's pads would turn into the wrong sounds.
     /// The arp only repeats notes, and a rolled hi-hat is an arp on a kit.
+    /// The wingman lights pitches, which a kit's rows are not.
     #[must_use]
     pub fn needs_pitches(self) -> bool {
         !matches!(self, Self::Arp)
+    }
+
+    /// Whether the device is in the signal path at all: everything but the
+    /// wingman, which only draws. Its slot sits after every one that is,
+    /// so the audio thread's rack and this one number their devices alike
+    /// and a command for the wingman's slot finds nothing there.
+    #[must_use]
+    pub fn in_signal_path(self) -> bool {
+        self != Self::Wingman
     }
 
     /// Where the device goes in a rack holding `rack`: its place in the
@@ -75,10 +92,13 @@ impl MidiFxType {
             Self::Chordulator => "chordulator \u{00b7} midi",
             Self::Tonnetz => "tonnetz \u{00b7} midi",
             Self::Arp => "arp \u{00b7} midi",
+            Self::Wingman => "wingman \u{00b7} midi",
         }
     }
 
-    /// The stable name sessions store and the mixer builds from.
+    /// The stable name sessions store and the mixer builds from. The
+    /// mixer builds nothing from `wingman`, and a build that does not know
+    /// the name drops the slot and opens the song.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
@@ -86,6 +106,7 @@ impl MidiFxType {
             Self::Chordulator => "chordulator",
             Self::Tonnetz => "tonnetz",
             Self::Arp => "arp",
+            Self::Wingman => "wingman",
         }
     }
 
@@ -102,6 +123,9 @@ impl MidiFxType {
             Self::Chordulator => &CHORDULATOR_PARAMS,
             Self::Tonnetz => &TONNETZ_PARAMS,
             Self::Arp => &ARP_PARAMS,
+            // Its one setting is a track, not a number: see
+            // [`MidiFxInstance::source`].
+            Self::Wingman => &[],
         }
     }
 
@@ -161,7 +185,7 @@ impl MidiFxType {
             Self::Chord => Some(4),
             Self::Chordulator => Some(CHORDULATOR_SPLIT_PARAM),
             Self::Tonnetz => Some(TONNETZ_SPLIT_PARAM),
-            Self::Arp => None,
+            Self::Arp | Self::Wingman => None,
         }
     }
 
@@ -250,6 +274,9 @@ pub struct MidiFxInstance {
     pub custom_chords: Vec<phosphor_core::midi_fx::UserChord>,
     /// What the panel calls the loaded progression.
     pub custom_name: String,
+    /// The wingman's source: the track whose keys it lights. `None` on
+    /// every other device, and on a wingman not pointed anywhere yet.
+    pub source: Option<crate::wingman::Source>,
 }
 
 impl MidiFxInstance {
@@ -262,13 +289,15 @@ impl MidiFxInstance {
             params: fx_type.params().iter().map(|p| p.default).collect(),
             custom_chords: Vec::new(),
             custom_name: String::new(),
+            source: None,
         }
     }
 
-    /// In the signal path right now.
+    /// In the signal path right now: switched on, and a device that plays
+    /// notes — the wingman only ever draws.
     #[must_use]
     pub fn is_active(&self) -> bool {
-        !self.bypass
+        !self.bypass && self.fx_type.in_signal_path()
     }
 }
 

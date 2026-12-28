@@ -71,7 +71,19 @@ pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavStat
         spans.push(Span::styled(" ", theme::bg()));
     }
 
-    if let Some(t) = nav.active_clip_track() {
+    // The roll's clip is named where the roll's track is the one in view:
+    // on the roll itself, or on a tab of that track. A tab of another
+    // track — its effect's panel, its settings — names that track instead,
+    // not a clip it does not hold.
+    let roll_track = nav.clip_view_target.map(|(t, _)| t);
+    let names_clip = nav.clip_view.clip_tab == ClipTab::PianoRoll || roll_track == Some(nav.track_cursor);
+    // (The step grid names its track itself, below.)
+    if !names_clip && nav.clip_view.clip_tab != ClipTab::Sequencer {
+        if let Some(t) = nav.current_track() {
+            spans.push(Span::styled(format!(" {}", t.name.to_uppercase()), theme::normal()));
+        }
+    }
+    if let Some(t) = nav.active_clip_track().filter(|_| names_clip) {
         let total_clips = t.clips.len();
         if let Some(c) = nav.active_clip() {
             let clip_num = nav.clip_view_target.map(|(_, ci)| ci + 1).unwrap_or(c.number);

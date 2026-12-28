@@ -17,8 +17,8 @@ pub(crate) const TEXT: f64 = 4.5;
 /// Only the tests ask for it: no colour is derived at this tier.
 #[cfg(test)]
 pub(crate) const MARK: f64 = 3.0;
-/// Decoration: subtle, but never lost in the ground. Tests only, as above.
-#[cfg(test)]
+/// Decoration: subtle, but never lost in the ground. The wingman's soft
+/// key is derived at this tier (`theme::wingman_tone`).
 pub(crate) const FAINT: f64 = 1.5;
 
 /// Every sRGB channel value in linear light, worked out once: the colours

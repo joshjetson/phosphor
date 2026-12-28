@@ -84,6 +84,8 @@ mod test_chordulator;
 #[cfg(test)]
 mod test_tonnetz;
 #[cfg(test)]
+mod test_wingman;
+#[cfg(test)]
 mod test_lfo;
 #[cfg(test)]
 mod test_automation_lanes;

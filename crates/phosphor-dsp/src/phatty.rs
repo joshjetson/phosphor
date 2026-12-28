@@ -218,6 +218,14 @@ fn discrete_steps(index: usize) -> Option<usize> {
     }
 }
 
+/// How far the octave switch moves every key, in semitones — what the
+/// voice plays and what a screen showing the keys as heard reads.
+#[must_use]
+pub fn key_shift(params: &[f32]) -> i32 {
+    let count = discrete_steps(P_OCTAVE).unwrap_or(1);
+    (selector(params.get(P_OCTAVE).copied().unwrap_or(0.5), count) as i32 - 2) * 12
+}
+
 /// Which parameter indices are selectors (rendered as labels, not bars).
 #[must_use]
 pub fn is_discrete(index: usize) -> bool {
@@ -1333,7 +1341,7 @@ impl Panel {
 
         Self {
             glide_on: step(P_GLIDE) == 1,
-            octave: (step(P_OCTAVE) as f64 - 2.0) * 12.0,
+            octave: f64::from(key_shift(params)),
             fine: (knob(P_FINE) * 2.0 - 1.0) * FINE_RANGE_SEMITONES,
             bend_up: BEND_UP[step(P_BEND_UP)],
             bend_down: BEND_DOWN[step(P_BEND_DOWN)],

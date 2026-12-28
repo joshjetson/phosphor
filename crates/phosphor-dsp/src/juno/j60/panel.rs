@@ -113,6 +113,14 @@ pub fn is_discrete(index: usize) -> bool {
     discrete_steps(index).is_some()
 }
 
+/// How far the range switch moves every key, in semitones: 16' an octave
+/// down, 4' an octave up — the footage the voices play (see
+/// `voice::note_to_freq`), for a screen that shows the keys as heard.
+#[must_use]
+pub fn key_shift(params: &[f32]) -> i32 {
+    (selector(params.get(P_RANGE).copied().unwrap_or(0.5), 3) as i32 - 1) * 12
+}
+
 /// The knob position one step up or down from `value`, by index (see
 /// [`switch::step`]). Sliders are unchanged.
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {

@@ -327,18 +327,38 @@ fn restore_instrument(
 /// it.
 #[must_use]
 pub fn resolve_keys(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, usize, Option<PadRange>)> {
-    let mut keys = Vec::new();
-    for (position, st) in file.tracks.iter().enumerate() {
-        let (Some(Some(track_id)), Some(key_position)) = (ids.get(position), st.key_track) else {
-            continue;
-        };
-        let pad = st.key_pad.map(|[lo, hi]| PadRange::span(lo, hi));
-        match ids.get(key_position).copied().flatten() {
-            Some(key_id) => keys.push((*track_id, key_id, pad)),
-            None => tracing::warn!("track '{}': its sidechain key track did not load", st.name),
+    named_tracks(file, ids, |st| st.key_track, "sidechain key")
+        .map(|(track_id, key_id, st)| (track_id, key_id, st.key_pad.map(|[lo, hi]| PadRange::span(lo, hi))))
+        .collect()
+}
+
+/// Each track with a wingman and the track it lights, as identities —
+/// resolved after every track exists, as the keys are.
+#[must_use]
+pub fn resolve_wingmen(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, usize)> {
+    named_tracks(file, ids, |st| st.wingman_track, "wingman source").map(|(track_id, source_id, _)| (track_id, source_id)).collect()
+}
+
+/// Each loaded track whose `named` field names another by its place in
+/// the file, and that other track's identity: the one road from a file's
+/// positions to the live ids. A named track that did not load is said in
+/// the log and left out, never pointed at the wrong one.
+fn named_tracks<'a>(
+    file: &'a SessionFile,
+    ids: &'a [Option<usize>],
+    named: impl Fn(&SessionTrack) -> Option<usize> + 'a,
+    what: &'static str,
+) -> impl Iterator<Item = (usize, usize, &'a SessionTrack)> + 'a {
+    file.tracks.iter().enumerate().filter_map(move |(position, st)| {
+        let (Some(Some(track_id)), Some(other)) = (ids.get(position), named(st)) else { return None };
+        match ids.get(other).copied().flatten() {
+            Some(other_id) => Some((*track_id, other_id, st)),
+            None => {
+                tracing::warn!("track '{}': its {what} track did not load", st.name);
+                None
+            }
         }
-    }
-    keys
+    })
 }
 
 /// What the master holds after opening a file with `buses` in it: its

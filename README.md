@@ -2931,7 +2931,8 @@ playback.
 `y` on the chordulator copies it with its settings. `p` on another track's
 `[trk fx]` pastes it there, and it asks before replacing one that is already
 there. The rack holds a chord device, a chordulator, a Tonnetz and an arp,
-always in that order. The chord device can feed the chordulator: one finger makes a
+always in that order, and a [wingman](#wingman-see-another-tracks-keys-while-you-play)
+after them, which plays nothing. The chord device can feed the chordulator: one finger makes a
 voicing, and your right hand fits to it.
 
 The chordulator only goes on instruments that play pitches. A Drum Rack or
@@ -3241,6 +3242,55 @@ how hard you play each key sets how loud the new notes are.
 Like the other MIDI effects, recordings keep the keys you played, `c` on
 `[trk fx]` prints the chords into the clip, and `y` / `p` copy the Tonnetz
 to another track. It only goes on instruments that play pitches.
+
+---
+
+## Wingman: see another track's keys while you play
+
+You've recorded some chords and now you want a bass line or a melody over
+them. The wingman shows you which notes the chords are playing, right on
+the piano roll's keys, so you know what to press.
+
+1. Select the track you're going to play (the bass, say), open `[trk fx]`
+   and press **`a`**. Pick **`wingman · midi`**.
+2. It follows the nearest track above that has notes. To pick another,
+   open it with `Enter` and press `h`/`l`, or press `Enter` (or click
+   the `source` row) for a list.
+3. Play or record. The keys the chord track is sounding light up in a cool
+   colour, and the same notes in other octaves light softly. The roll's
+   rows are tinted the same way, so you can see where the chords change.
+4. The roll's top row names the chord, for example `Am7`, and a beat
+   before the next change it shows what's coming: `Am7 → D9`.
+
+A mark on a key you're playing says it fits: `●` when the chords are
+playing that very key, `○` when they're playing the same note in another
+octave, like a bass playing the root two octaves under the chord. With
+the song stopped, the keys show the chord under the roll's cursor, so you
+can write notes one at a time.
+
+If the chord track has an arpeggiator, the note it's playing right now
+lights bright and the chord it's playing from lights softly, and the name
+stays the chord's (`Am7`), not each note of the run.
+
+**What you hear, not what's written.** If the chord track has a pitch
+shifter on it, the lit keys move with it: up 3 on the shifter lights keys
+3 higher. A harmonizer adds its interval. Automation or an LFO on the
+shifter moves them as the song plays. An octave switch on the
+instrument (Juno range, Odyssey or TEO-5 transpose, Little Phatty octave)
+counts too, and so does a DX7 voice's own transpose and the Phosphor
+Synth's oscillators when every one that sounds is tuned the same octaves
+away (all at −12, say). When they differ, like the default patch's sub
+under the rest, the keys stay where the chord was written.
+A pitch shifter on your own track moves them back, so the keys that light
+are the keys to press. Your own instrument's octave doesn't move them:
+your bass plays the same notes lower, and the `○` shows they fit. A step sequencer track can be
+followed too: its pattern lights while it plays.
+
+The wingman makes no sound and changes no notes. `m` turns its lights off
+and on, `y`/`p` copies it to another track, and `u` undoes any of it. Audio
+tracks and drum kits have no keys to light, so it skips them. If you delete
+the track it follows, its panel says `Chords (missing)` in red until you
+pick another, and undo brings the link back.
 
 ---
 
@@ -4615,7 +4665,8 @@ track**, for recording a voice, a guitar or a mic — see
 **Add an effect** — Select the track, then `h`/`l` to its `fx` cell and
 `Enter`: the effect menu opens. `j`/`k` to choose — audio effects first,
 then `chord · midi`, `chordulator · midi`, `tonnetz · midi` and `arp · midi`, which transform
-notes before the instrument — and `Enter` adds it. (The same menu opens with `a` from inside
+notes before the instrument, and `wingman · midi`, which lights another track's keys
+on the roll — and `Enter` adds it. (The same menu opens with `a` from inside
 the `[trk fx]` tab.)
 
 **Arm for recording** — Select the track (arming and selecting go together:
@@ -5353,6 +5404,12 @@ until `[inst]`, `v` for the panel, `]` to an oscillator's page. `i` imports
 a table file (`.wav`, `.wt`, `.mp3`), `w` writes the table to your library,
 `e` edits it wave by wave: `Enter` holds a wave to draw on, `a`/`d` add and
 delete waves, `f` fills between them. See [The Wavetable](#the-wavetable).
+
+**Wingman (see the chords' keys while you play)** — Select the track you
+play, open `[trk fx]`, `a`, pick `wingman · midi`. The roll's keys light
+the notes another track is sounding, and the roll's top row names its
+chord and the next one. `Enter` on it, `h`/`l` picks the track to follow.
+See [Wingman](#wingman-see-another-tracks-keys-while-you-play).
 
 **Yank** — `y` lifts, everywhere: a clip, a whole arrangement (from the
 label cell), highlighted piano-roll notes, a sequencer step or pattern,

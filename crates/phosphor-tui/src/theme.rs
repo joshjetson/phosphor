@@ -310,6 +310,35 @@ fn derived() -> &'static Derived {
 pub fn chord_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 22) }
 pub fn scale_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 9) }
 
+/// A key the wingman lights: the left hand's cool colour, the chord's —
+/// never the track's own, nor the accent the fingers' keys light in.
+pub(crate) fn wingman_key() -> Color { glow().left_hand }
+
+/// A key the wingman lights softly — the chord's note in another octave:
+/// the left hand's colour faded towards the ground no further than reads
+/// as a mark on both rows of the roll's keys and on the panel keyboard's
+/// ivory (the decoration tier,
+/// [`legible::FAINT`]), and kept apart from the bright key the same way.
+/// The chord track's own tint behind the notes is fainter on purpose; on
+/// a key, a softer mark still has to be seen — on Paper and Manila the
+/// tint alone fell to about 1.1:1. Worked out once a theme.
+pub(crate) fn wingman_tone() -> Color {
+    thread_local! {
+        static KEPT: std::cell::Cell<Option<(usize, Color)>> = const { std::cell::Cell::new(None) };
+    }
+    let theme = current_theme();
+    if let Some((_, c)) = KEPT.with(std::cell::Cell::get).filter(|&(t, _)| t == theme) {
+        return c;
+    }
+    let key = wingman_key();
+    let reads = |c: Color| {
+        [piano_white_bg(), piano_black_bg(), key_ivory(), key].iter().all(|&g| legible::contrast(c, g) >= legible::FAINT)
+    };
+    let tone = (15..=85u16).step_by(5).map(|pct| blend(palette().bg, key, pct)).find(|&c| reads(c)).unwrap_or_else(|| blend(palette().bg, key, 50));
+    KEPT.with(|k| k.set(Some((theme, tone))));
+    tone
+}
+
 /// The Tonnetz's grounds, each a whole triangle's colour. At rest the
 /// lattice is a quiet two-tone tiling, the triangles pointing up a shade
 /// off the ones pointing down; a triangle a key reaches is tinted — warm,

@@ -294,6 +294,14 @@ fn discrete_steps(index: usize) -> Option<usize> {
     }
 }
 
+/// How far the transpose lever moves every key, in semitones: two octaves
+/// down, none, or two up — what the voices play and what a screen showing
+/// the keys as heard reads.
+#[must_use]
+pub fn key_shift(params: &[f32]) -> i32 {
+    (selector(params.get(P_TRANSPOSE).copied().unwrap_or(0.5), 3) as i32 - 1) * 24
+}
+
 /// Which parameter indices are switches (rendered as labels, not bars).
 pub fn is_discrete(index: usize) -> bool {
     discrete_steps(index).is_some()
@@ -2334,7 +2342,7 @@ impl OdysseySynth {
         OdysseyPatch {
             noise_pink: on(P_NOISE_TYPE),
             portamento: porta_seconds(f(P_PORTAMENTO)),
-            transpose: (selector(p[P_TRANSPOSE], 3) as i8 - 1) * 2,
+            transpose: (key_shift(p) / 12) as i8,
             vco1_tune: tune_cents(f(P_VCO1_FREQ)),
             vco1_fine: fine_cents(f(P_VCO1_FINE)),
             vco1_kybd: on(P_VCO1_KYBD),

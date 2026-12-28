@@ -435,6 +435,9 @@ pub struct NavState {
     /// only the real launch reads the player's setting. See
     /// [`crate::motion`].
     pub motion: crate::motion::Motion,
+    /// The keys a wingman lights on the roll, read once a frame. See
+    /// [`crate::wingman`].
+    pub wingman: crate::wingman::Wingman,
     /// The master's mono check and its panel's loudness reading.
     pub master: crate::master_meter::MasterWatch,
     /// The mixer, Space 4: every strip side by side. See [`mixer_view`].
@@ -532,6 +535,7 @@ impl NavState {
             wavetable_mod: crate::wavetable::gesture::ModUi::default(),
             table_cache: None,
             motion: crate::motion::Motion::default(),
+            wingman: crate::wingman::Wingman::default(),
             master: crate::master_meter::MasterWatch::default(),
             mixer: mixer_view::MixerView::default(),
             automation: crate::envelope::view::View::default(),

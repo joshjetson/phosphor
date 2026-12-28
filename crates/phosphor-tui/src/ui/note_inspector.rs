@@ -91,13 +91,15 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     let block = Block::default().borders(ratatui::widgets::Borders::ALL).border_style(theme::border_style());
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let Some(clip) = nav.active_clip() else { return };
+    // The lanes need no clip of this track's own: a track about to have
+    // its first take recorded still sees the others coming down the road.
     if super::note_lanes::showing(nav, snap, inner) {
         let mut line = Short::new();
-        let summary = cursor_line(nav, clip, &mut line).then(|| line.as_str());
+        let summary = nav.active_clip().filter(|clip| cursor_line(nav, clip, &mut line)).map(|_| line.as_str());
         super::note_lanes::render(frame, inner, nav, snap, summary);
         return;
     }
+    let Some(clip) = nav.active_clip() else { return };
     let notes = clip.notes.as_slice();
     let clip_len = clip.content_ticks().max(1);
     let pr = &nav.clip_view.piano_roll;

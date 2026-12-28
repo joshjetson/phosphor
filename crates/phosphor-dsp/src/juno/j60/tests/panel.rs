@@ -181,3 +181,14 @@ fn preset_round_trip() {
         assert_eq!(got.chorus, c.chorus, "{name} chorus");
     }
 }
+
+/// The range's shift in semitones is the footage the voices play.
+#[test]
+fn the_key_shift_is_the_footage_played() {
+    for range in 0..3u8 {
+        let mut params = vec![0.5; PARAM_COUNT];
+        params[P_RANGE] = knob_for(usize::from(range), 3);
+        let heard = 12.0 * (super::super::voice::note_to_freq(60, range) / super::super::voice::note_to_freq(60, 1)).log2();
+        assert_eq!(f64::from(key_shift(&params)), heard.round(), "range {range}");
+    }
+}
