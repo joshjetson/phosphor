@@ -50,6 +50,30 @@ fn low_notes_land(mode: f32) {
     }
 }
 
+/// **The same at 96 and 192 kHz**, where the searches read every second
+/// and fourth inner sample: a note shifted in tape and the harmonizer
+/// lands within a cent. (220 Hz is the lowest note: at 192 kHz the
+/// meter's 65 536 points span a third of a second, too few periods of an
+/// octave under 110 Hz to read to a cent — the search reading every inner
+/// sample measured the same 1.4 cents there.)
+#[test]
+fn the_searches_stay_in_tune_at_high_rates() {
+    use super::meter::{cents, peak_hz};
+    for rate in [96_000.0, 192_000.0] {
+        for (mode, hz) in [(0.0f32, 220.0), (0.0, 1_000.0), (1.0, 220.0), (1.0, 1_000.0)] {
+            for semi in [5.0f32, -12.0] {
+                let mut p = shifter(rate, &[(PARAM_MODE, mode), (PARAM_SEMI, semi)]);
+                let frames = p.latency() + super::meter::N + rate as usize / 2;
+                let y = mono(&mut p, &sine(hz, 0.4, frames, rate), 512);
+                let want = hz * (f64::from(semi) / 12.0).exp2();
+                let off = cents(peak_hz(&power(&y), want, rate), want);
+                println!("mode {mode} at {rate}: {hz} Hz {semi:+} st lands {off:+.2} cents off");
+                assert!(off.abs() <= 1.0, "mode {mode} at {rate}: {hz} Hz {semi:+} st lands {off:+.2} cents off");
+            }
+        }
+    }
+}
+
 #[test]
 fn tape_lands_low_notes() {
     low_notes_land(0.0);

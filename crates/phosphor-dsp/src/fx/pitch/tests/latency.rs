@@ -21,7 +21,7 @@ fn the_stretchers_latency_is_the_closed_form() {
 /// the very first sample an engine is given as much as any later one.
 #[test]
 fn a_click_lands_at_the_declared_latency() {
-    for rate in [44_100.0, 48_000.0, 96_000.0] {
+    for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
         for (index, &mode) in Mode::ALL.iter().enumerate() {
             for click in [0, 1000] {
                 let mut p = shifter(rate, &[(PARAM_MODE, index as f32)]);

@@ -37,6 +37,20 @@ pub(super) const TAPE_HEADS: usize = 4;
 /// search the same span, all of it on the later side of their place (see
 /// `harmonizer`), which costs it memory rather than latency.
 pub(super) const TAPE_SEARCH_SECONDS: f64 = 0.017;
+/// How long before a join is due its search is set going, to be done a
+/// share a sample by then: three 48 kHz blocks of 128, so even there a
+/// search is spread over three or four, and inside the time between one
+/// join and the next — tape's 10 ms hop, and the 13 ms between a
+/// harmonizer reader's wraps at its fastest.
+pub(super) const SEARCH_LEAD_SECONDS: f64 = 0.008;
+
+/// Inner samples between the samples a search reads: the rate over 48 kHz,
+/// so a search reads the 96 kHz a 48 kHz session's inner rate is, and costs
+/// the same at any rate (see `search`).
+pub(super) fn search_step(sample_rate: f64) -> usize {
+    (sample_rate / 48_000.0).round().max(1.0) as usize
+}
+
 /// The span the harmonizer's heads sweep: 30 ms, so a head reads a long
 /// stretch between its jumps back and the delay it adds is half that.
 pub(super) const HARMONIZER_WINDOW_SECONDS: f64 = 0.030;
@@ -71,12 +85,15 @@ pub(super) fn inner(seconds: f64, sample_rate: f64) -> usize {
 pub(super) struct Shape {
     pub(super) hop: usize,
     pub(super) heads: usize,
-    /// How far either side of its nominal place a join may move; zero for
-    /// blind splices.
+    /// How far either side of its nominal place a join may move.
     pub(super) reach: usize,
     /// The fastest and slowest any reader runs.
     pub(super) fastest: f64,
     pub(super) slowest: f64,
+    /// Inner samples between the samples a join's search reads, and how
+    /// far ahead of the join it is set going.
+    pub(super) step: usize,
+    pub(super) lead: usize,
 }
 
 impl Shape {
@@ -89,6 +106,8 @@ impl Shape {
             reach: inner(TAPE_SEARCH_SECONDS, sample_rate),
             fastest,
             slowest,
+            step: search_step(sample_rate),
+            lead: inner(SEARCH_LEAD_SECONDS, sample_rate),
         }
     }
 

@@ -1,4 +1,5 @@
-//! The harmonizer: the 1975 sound. A delay line read at a different rate
+//! The harmonizer: the studio harmonizer, its splices matched as the
+//! de-glitched designs after the 1975 original's were. A delay line read at a different rate
 //! from the one it is written at — two heads half a window apart, each
 //! swept through the window and faded out as it wraps — a musical delay
 //! after it, feedback round both, and a detuned pair either side.
@@ -34,11 +35,16 @@
 //! period of 29.4 Hz further back than the window's end, never nearer, so
 //! nothing is read before it is written and the declared latency holds.
 //! Both heads then read the same waveform in step, the note sits on its
-//! pitch, and the crossfade sums to its level. A strike — a hit, a pluck —
-//! is joined at its place unsearched, as tape joins one, and keeps the
-//! splices' own grit. A search costs what one of tape's joins costs, in
-//! scratch sized when the engine is built, and comes round only as often
-//! as a head wraps: a few times a second a few semitones away.
+//! pitch, and the crossfade sums to its level. Of the places that match,
+//! the nearest its own place is taken, so a held note lands within a
+//! period of it — measured, its wet 2 to 7 ms behind the declared latency
+//! where tape's sits 5 ms ahead to 1 behind; landing nearer would cost
+//! latency. A strike — a hit, a pluck — is joined unsearched a sample
+//! past its place, so a drum lands on time. A search costs what one of
+//! tape's joins costs, in scratch sized when the engine is built, set
+//! going a few milliseconds before the wrap and done a share a sample (see
+//! `search`), and comes round only as often as a head wraps: a few times
+//! a second a few semitones away.
 //!
 //! # The loop
 //!
@@ -119,12 +125,14 @@ pub(super) struct Harmonizer {
     last: [f64; 2],
     down: [Decimator; 2],
     kernel: &'static Kernel,
-    /// Where a wrapping head lands: within `2 × reach` inner samples
-    /// further back than the window's end, the match judged over the
-    /// `compare` inner samples both heads have just read.
-    search: Search,
+    /// Where each reader's wrapping heads land: within `2 × reach` inner
+    /// samples further back than the window's end, the match judged over
+    /// the `compare` inner samples both heads have just read, the search
+    /// set going `lead` inner samples before the wrap.
+    landings: [Landing; 3],
     reach: f64,
     compare: usize,
+    lead: usize,
     /// Inner samples of history the loop's ring holds and a start copies.
     history: usize,
 }
@@ -133,15 +141,18 @@ impl Harmonizer {
     /// An engine whose heads sweep `window` inner samples, at home reading
     /// `behind` inner samples late, its delay up to `longest` session
     /// samples, its fades `fade` inner samples long, its heads landing
-    /// within `2 × reach` inner samples past the window. Allocates.
-    pub(super) fn new(window: usize, behind: usize, longest: usize, fade: usize, reach: usize) -> Self {
+    /// within `2 × reach` inner samples past the window, found by a
+    /// search reading every `step`-th inner sample, set going `lead`
+    /// inner samples ahead. Allocates.
+    pub(super) fn new(window: usize, behind: usize, longest: usize, fade: usize, (reach, step, lead): (usize, usize, usize)) -> Self {
         // The span a search compares over: a period of the lowest note it
         // can find a match for.
         let compare = 2 * reach;
         // The oldest a search or a landed head reads: the window's far
-        // end, the whole span past it, the stretch compared, and the
-        // kernel's reach either side.
-        let history = behind + window / 2 + 2 * reach + compare + 2 * REACH + 64;
+        // end, the whole span past it, the stretch compared, the kernel's
+        // reach either side, and how much further back the heads have
+        // gone by the time a search set going early is done.
+        let history = behind + window / 2 + 2 * reach + compare + 2 * REACH + 64 + 2 * lead;
         Self {
             looped: Ring::new(history),
             window: window as f64,
@@ -153,9 +164,10 @@ impl Harmonizer {
             last: [0.0; 2],
             down: [Decimator::new(); 2],
             kernel: &KERNEL,
-            search: Search::new(reach, compare, window / 2 + 2 * reach + 4),
+            landings: std::array::from_fn(|_| Landing { search: Search::decimated(reach, compare, window / 2 + 2 * reach + 4, step), pending: None }),
             reach: reach as f64,
             compare,
+            lead,
             history,
         }
     }
@@ -166,6 +178,7 @@ impl Harmonizer {
     pub(super) fn start(&mut self, input: &Ring) {
         self.looped.take_recent(input, self.history);
         self.readers = [HOME; 3];
+        self.landings.iter_mut().for_each(Landing::cancel);
         self.pair = 0.0;
         self.lines.iter_mut().for_each(Line::clear);
         self.last = [0.0; 2];
@@ -210,6 +223,8 @@ impl Harmonizer {
             // reading exactly what the centre reads.
             self.readers[LOWER] = self.readers[CENTRE];
             self.readers[UPPER] = self.readers[CENTRE];
+            self.landings[LOWER].cancel();
+            self.landings[UPPER].cancel();
             return centre;
         }
         let lower = self.voice(LOWER, t, rate / spread)[0];
@@ -240,8 +255,27 @@ impl Harmonizer {
             out = [0, 1].map(|c| reader.homing.mul_add(home[c] - out[c], out[c]));
             if reader.homing >= 1.0 {
                 *reader = HOME;
+                self.landings[which].cancel();
             }
         }
+        // The next wrap, a few milliseconds off: its landing searched for
+        // from now, a share a sample. The phase moves `(1 − ratio) /
+        // window` a sample; a head going down wraps from 0 to 1, going up
+        // from 1 to 0, and its new sweep, run back to now, sits a whole
+        // window from where it is.
+        let speed = (1.0 - ratio) / window;
+        let landing = &mut self.landings[which];
+        if speed != 0.0 && !landing.search.busy() {
+            let until = |phase: f64| if speed < 0.0 { phase / -speed } else { (1.0 - phase) / speed };
+            let (head, phase) = if until(reader.phase) <= until(opposite(reader.phase)) { (HEAD_A, reader.phase) } else { (HEAD_B, opposite(reader.phase)) };
+            let samples = until(phase);
+            if samples <= self.lead as f64 {
+                let anew = phase - speed.signum();
+                let sounding = place(opposite(phase), reader.later[1 - head]);
+                landing.prepare((head, speed < 0.0), sounding, place(anew, 0.0), (self.reach, self.compare), samples.ceil() as usize);
+            }
+        }
+        landing.advance(&self.looped);
         // The delay shrinks by `ratio − 1` a sample, so the head reads at
         // `ratio`; past an end of the window it wraps, where its weight is
         // nothing, landing where it matches the other head, which is at
@@ -260,7 +294,7 @@ impl Harmonizer {
         if let Some((head, phase)) = wrapped {
             let other = 1 - head;
             let sounding = place(opposite(phase), reader.later[other]);
-            reader.later[head] = land(&mut self.search, &self.looped, sounding, place(phase, 0.0), self.reach, self.compare);
+            reader.later[head] = landing.land(&self.looped, (head, ratio > 1.0), sounding, place(phase, 0.0), (self.reach, self.compare));
         }
         out
     }
@@ -272,23 +306,71 @@ fn opposite(phase: f64) -> f64 {
     if phase < 0.5 { phase + 0.5 } else { phase - 0.5 }
 }
 
-/// How much further back than its place `nominal` a wrapping head lands:
-/// where the waveform best matches the head sounding at `sounding`, over
-/// the `compare` inner samples both have just read, somewhere in the
-/// `2 × reach` (and a sample) further back than `nominal`, never nearer.
-/// Of the places that match as well, the nearest to a quarter of the way
-/// into the span — so a note above 59 Hz, half of whose period fits
-/// between there and the near end, lands within half a period of it
-/// rather than half the span on, and the heads wander no further than
-/// they did before the search was widened for the sub — unless that
-/// match's peak lies past the span's near end, when the search is made
-/// again from the middle, where a whole period always fits either side.
-/// Both heads read at the same rate, so a match between the input at the
-/// two places is a match between what they will play.
-fn land(search: &mut Search, ring: &Ring, sounding: f64, nominal: f64, reach: f64, compare: usize) -> f64 {
-    let centre = nominal - reach - 1.0;
-    let back = compare as f64;
-    let (from, to) = (sounding - back, centre - back);
-    let join = search.join_leaning(ring, from, to, compare, -(reach as i64) / 2).unwrap_or_else(|| search.join(ring, from, to, compare));
-    (nominal - (join.start + back)).max(0.0)
+/// Where one reader's wrapping heads land, and the search for it, set
+/// going ahead of the wrap.
+///
+/// A head lands where the waveform best matches the head sounding at full
+/// weight, over the `compare` inner samples both have just read,
+/// somewhere in the `2 × reach` (and a sample) further back than its
+/// place, never nearer: of the matches whose peak is inside the span —
+/// one on its end would not be a whole number of periods on — those
+/// within the margin of the best, the nearest its place. So a held note
+/// lands within a period of its place and a strike on it: the heads
+/// wander no later than they must, and the wet keeps the time it was
+/// declared at.
+///
+/// Both heads read at the same rate whatever the glide does, so the lag
+/// between the sounding head and the landing place stays what it is from
+/// any moment to the wrap: the search can start a few milliseconds early
+/// on the heads as they are then, and its share of the work is done a
+/// sample at a time until the wrap.
+struct Landing {
+    search: Search,
+    /// The wrap the search under way is for, and the place it lands from
+    /// as the heads stood when it began.
+    pending: Option<(Wrap, f64)>,
+}
+
+/// A wrap: which head, and whether it is sweeping down (shifting up) —
+/// a glide through no shift turns the sweep round, and the wrap searched
+/// for is then not the one that comes.
+type Wrap = (usize, bool);
+
+impl Landing {
+    /// Set a search going for `wrap`, the other head sounding at
+    /// `sounding` and the landing's place `nominal` as they stand now,
+    /// the wrap `lead` inner samples off.
+    fn prepare(&mut self, wrap: Wrap, sounding: f64, nominal: f64, (reach, compare): (f64, usize), lead: usize) {
+        let back = compare as f64;
+        self.search.begin(sounding - back, nominal - reach - 1.0 - back, compare, -(reach as i64), lead);
+        self.pending = Some((wrap, nominal));
+    }
+
+    /// One inner sample's share of the search under way.
+    #[inline]
+    fn advance(&mut self, ring: &Ring) {
+        self.search.advance(ring);
+    }
+
+    /// Drop the search under way.
+    fn cancel(&mut self) {
+        self.search.cancel();
+        self.pending = None;
+    }
+
+    /// How much further back than its place `nominal` the head wrapping
+    /// in `wrap` lands, the other head sounding at `sounding`, as they
+    /// stand now.
+    fn land(&mut self, ring: &Ring, wrap: Wrap, sounding: f64, nominal: f64, (reach, compare): (f64, usize)) -> f64 {
+        let back = compare as f64;
+        let prepared = match self.pending.take() {
+            Some((searched, from)) if searched == wrap => self.search.finish(ring).map(|found| (found, from)),
+            _ => None,
+        };
+        let found = prepared.or_else(|| {
+            self.search.begin(sounding - back, nominal - reach - 1.0 - back, compare, -(reach as i64), 1);
+            self.search.finish(ring).map(|found| (found, nominal))
+        });
+        found.map_or(0.0, |(join, from)| (from - (join.start + back)).max(0.0))
+    }
 }

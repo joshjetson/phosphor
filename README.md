@@ -3335,7 +3335,7 @@ whole octave, `Enter` holds, `Esc` goes back. Every turn undoes with `u`.
   a tape machine, so the pitch is exact and a voice gets bigger and darker
   going down, smaller and brighter going up. The best all-round choice:
   drums, bass, vocals, a whole mix nudged into a new key.
-- **harmonizer**: the 1975 sound, short splices on the note, with `feedbk` (each pass
+- **harmonizer**: the studio harmonizer, short splices kept in tune, with `feedbk` (each pass
   shifted again — the endlessly falling snare), a `delay` of up to 100 ms,
   and `detune`, a slightly lower twin on the left and a higher one on the
   right for a wide double.
@@ -3372,7 +3372,8 @@ On a group, the tracks' sends reach the reverb and delay buses early by the
 shifter's delay, because they leave before the group's effects.
 
 Settings save with the song, copy with the chain, and freeze and export
-exactly as you hear them. The harmonizer is the lightest mode on the CPU.
+exactly as you hear them. On an M1 Max one shifter takes about 2 to 3% of
+a core in tape, 1.5% in the harmonizer and 1 to 3% in clean.
 
 ---
 
