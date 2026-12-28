@@ -85,7 +85,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         clip_start + (frac * clip_len as f64) as i64
     };
     let harmony: Vec<(u16, u16)> = if clip.is_some() && nav.wingman.view().lit {
-        (0..note_w).map(|x| (phosphor_app::wingman::classes(nav.wingman.keys_at(nav, cell_tick(x))), 0)).collect()
+        (0..note_w).map(|x| (nav.wingman.tones_at(nav, cell_tick(x)), 0)).collect()
     } else if clip.is_some() && !nav.chord_map.nothing_to_follow() && track.follow_refusal().is_none() {
         (0..note_w)
             .map(|x| {
@@ -188,8 +188,9 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             None => phosphor_app::format::note_name(note),
         };
         let mut key_text = format!("{label:>kw$} ", kw = key_w - 1);
-        // A note played on a key the wingman's track is sounding: in tune,
-        // marked in the key's first cell, which a note name leaves blank.
+        // A note played on a key the wingman's track is sounding, or on one
+        // of its notes an octave away: in tune, marked in the key's first
+        // cell, which a note name leaves blank (see `KeyGlow::mark`).
         // Wingman keys lit off the rows shown: an arrow on the edge row
         // points to them, rather than them going unseen.
         let edge = if note == shown_hi && beyond_above {
@@ -199,7 +200,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         } else {
             None
         };
-        if let Some(mark) = glow.agrees(note).then_some("\u{25CF}").or(edge).filter(|_| key_text.starts_with(' ')) {
+        if let Some(mark) = glow.mark(note).or(edge).filter(|_| key_text.starts_with(' ')) {
             key_text.replace_range(..1, mark);
         }
         spans.push(Span::styled(key_text, Style::default().fg(key_fg).bg(key_bg)));

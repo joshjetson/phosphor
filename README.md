@@ -3224,17 +3224,26 @@ the piano roll's keys, so you know what to press.
 4. The roll's top row names the chord, for example `Am7`, and a beat
    before the next change it shows what's coming: `Am7 → D9`.
 
-A dot on a key means the note you're playing is one the chords are playing
-too. With the song stopped, the keys show the chord under the roll's
-cursor, so you can write notes one at a time.
+A mark on a key you're playing says it fits: `●` when the chords are
+playing that very key, `○` when they're playing the same note in another
+octave, like a bass playing the root two octaves under the chord. With
+the song stopped, the keys show the chord under the roll's cursor, so you
+can write notes one at a time.
+
+If the chord track has an arpeggiator, the note it's playing right now
+lights bright and the chord it's playing from lights softly, and the name
+stays the chord's (`Am7`), not each note of the run.
 
 **What you hear, not what's written.** If the chord track has a pitch
 shifter on it, the lit keys move with it: up 3 on the shifter lights keys
 3 higher. A harmonizer adds its interval. Automation or an LFO on the
 shifter moves them as the song plays. An octave switch on the
 instrument (Juno range, Odyssey or TEO-5 transpose, Little Phatty octave)
-counts too. A shifter on your own track moves them back, so the keys that
-light are always the keys to press. A step sequencer track can be
+counts too, and so does a DX7 voice's own transpose and the Phosphor
+Synth's oscillators: the octave its lowest sounding oscillator sits at.
+A pitch shifter on your own track moves them back, so the keys that light
+are the keys to press. Your own instrument's octave doesn't move them:
+your bass plays the same notes lower, and the `○` shows they fit. A step sequencer track can be
 followed too: its pattern lights while it plays.
 
 The wingman makes no sound and changes no notes. `m` turns its lights off

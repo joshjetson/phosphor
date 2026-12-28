@@ -73,11 +73,21 @@ impl KeyGlow {
         (below, above)
     }
 
-    /// Whether a note the player plays — held, or sounding from the clip
-    /// — is one the wingman's track is sounding too: in tune with it.
-    pub(super) fn agrees(self, note: u8) -> bool {
+    /// The mark on a key the player plays — held, or sounding from the
+    /// clip — that agrees with the wingman's track: `●` on the very key it
+    /// sounds, `○` on one of the chord's notes in another octave, as a
+    /// bass plays the root two octaves under the chord. `None` elsewhere.
+    pub(super) fn mark(self, note: u8) -> Option<&'static str> {
         let bit = 1u128 << (note & 0x7F);
-        (self.live | self.playing) & self.wingman & bit != 0
+        if (self.live | self.playing) & bit == 0 {
+            None
+        } else if self.wingman & bit != 0 {
+            Some("\u{25CF}")
+        } else if self.tones & 1 << (note % 12) != 0 {
+            Some("\u{25CB}")
+        } else {
+            None
+        }
     }
 }
 
@@ -114,8 +124,12 @@ mod tests {
         assert_eq!(glow.colours(60, tc).map(|c| c.0), Some(theme::wingman_key()));
         assert_eq!(glow.colours(72, tc).map(|c| c.0), Some(theme::chord_tone_bg()), "another octave");
         assert_eq!(glow.colours(57, tc).map(|c| c.0), Some(theme::glow().accent), "the held key is the player's");
-        assert!(glow.agrees(57));
-        assert!(!glow.agrees(60), "nothing is held there");
+        assert_eq!(glow.mark(57), Some("\u{25CF}"), "the very key the chords sound");
+        assert_eq!(glow.mark(60), None, "nothing is held there");
+        // A bass two octaves under the chord's A: the softer mark.
+        let bass = KeyGlow { live: 1 << 33, ..glow };
+        assert_eq!(bass.mark(33), Some("\u{25CB}"), "an octave match was not marked");
+        assert_eq!(KeyGlow { live: 1 << 34, ..glow }.mark(34), None, "a note out of the chord was marked");
         assert!(glow.colours(62, tc).is_none());
         assert_eq!(glow.beyond(58, 59), (true, true), "keys lit both sides of the rows shown");
         assert_eq!(glow.beyond(57, 60), (false, false));

@@ -531,7 +531,31 @@ fn tune_semitones(value: f32) -> f64 {
     f64::from(selector(value, TUNE_STEPS) as i32 - TUNE_RANGE)
 }
 
-const fn tune_knob(semitones: i32) -> f32 {
+/// How far the panel moves every key, in semitones, for a screen that
+/// shows the keys as heard: the octave the lowest sounding oscillator is
+/// tuned to. The lowest partial is the pitch an ear hears, so a patch with
+/// every oscillator at −12 plays an octave low, and a bass with subs at −12
+/// and −24 under oscillators at 0 sounds from its lowest sub. Only whole
+/// octaves count — an oscillator a fifth away colours the note, it does not
+/// move it — and an oscillator silent, on noise, or taken off to the
+/// matrix (D's mod modes) does not sound. None sounding moves nothing.
+#[must_use]
+pub fn key_shift(params: &[f32]) -> i32 {
+    let at = |i: usize| params.get(i).copied().unwrap_or(0.0);
+    let d_sounds = DMode::from_index(selector(at(P_D_MODE), 3)) == DMode::Audio;
+    (0..4)
+        .filter(|&osc| osc < 3 || d_sounds)
+        .map(|osc| P_A_WAVE + osc * P_OSC_STRIDE)
+        .filter(|&base| at(base + 4) > 0.0 && Shape::from_index(selector(at(base), SHAPE_COUNT)) != Shape::Noise)
+        .map(|base| tune_semitones(at(base + 2)) as i32)
+        .filter(|semis| semis % 12 == 0)
+        .min()
+        .unwrap_or(0)
+}
+
+/// The coarse tune knob's position for `semitones`, −24 to +24.
+#[must_use]
+pub const fn tune_knob(semitones: i32) -> f32 {
     knob_for((semitones + TUNE_RANGE) as usize, TUNE_STEPS)
 }
 

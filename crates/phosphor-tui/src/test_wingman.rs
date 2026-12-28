@@ -40,6 +40,14 @@ mod tests {
         app.nav.tracks[bass].name = "Bass".into();
         app.nav.tracks[bass].clips.push(Clip::of_notes(0, 2 * BAR, Vec::new()));
         app.nav.open_clip_view(bass, 0);
+        // Every oscillator at the key, so both sound where they are written
+        // and these tests are about what else moves the keys.
+        for ti in [chords, bass] {
+            for osc in 0..4 {
+                app.nav.tracks[ti].synth_params[phosphor_dsp::synth::P_A_TUNE + osc * phosphor_dsp::synth::P_OSC_STRIDE] =
+                    phosphor_dsp::synth::tune_knob(0);
+            }
+        }
         (app, chords, bass)
     }
 
@@ -152,6 +160,28 @@ mod tests {
         assert_eq!(view.next.as_deref(), Some("C9"), "the hint was not named as it will be heard");
         let view = read(&mut app, BAR + 10);
         assert_eq!((view.keys, view.chord.as_deref()), (bits(&D9) >> 2, Some("C9")));
+    }
+
+    /// An arpeggiated chord track: the arp's one key at a time lights
+    /// bright, but the name is the chord played, steady through the bar,
+    /// and its other tones are the soft ones — not "A → C → E" four times
+    /// a beat.
+    #[test]
+    fn an_arpeggiated_chord_is_named_as_the_chord() {
+        let (mut app, chords, bass) = song();
+        app.add_midi_fx(chords, MidiFxType::Arp);
+        app.add_midi_fx(bass, MidiFxType::Wingman);
+        let mut names = std::collections::BTreeSet::new();
+        let mut lit = std::collections::BTreeSet::new();
+        for tick in (10..BAR - 10).step_by(60) {
+            let view = read(&mut app, tick);
+            names.insert(view.chord.clone());
+            lit.insert(view.keys);
+            assert_eq!(view.classes, 1 << 9 | 1 | 1 << 4 | 1 << 7, "the soft tones are not the chord's at {tick}");
+            assert!(view.keys.count_ones() <= 2, "the arp's single notes did not light as played");
+        }
+        assert_eq!(names.into_iter().collect::<Vec<_>>(), vec![Some("Am7".to_string())], "the name flickered with the arp");
+        assert!(lit.len() > 2, "the bright key did not move with the arp");
     }
 
     /// The source follows the clips as they change, and the switch hides

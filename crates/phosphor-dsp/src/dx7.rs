@@ -462,7 +462,12 @@ impl PatchPreset {
     /// the bottom of the keyboard would otherwise ask for a negative note
     /// number.
     fn sounding(&self, note: u8) -> u8 {
-        (i32::from(note) + i32::from(self.transpose) - TRANSPOSE_CENTRE).clamp(0, 127) as u8
+        (i32::from(note) + self.shift()).clamp(0, 127) as u8
+    }
+
+    /// How far the voice's transpose moves every key, in semitones.
+    fn shift(&self) -> i32 {
+        i32::from(self.transpose) - TRANSPOSE_CENTRE
     }
 
     /// The voice's name, trailing padding removed.
@@ -631,6 +636,16 @@ pub fn voice_knobs(voice: usize) -> (f32, f32) {
 /// is part of the display rather than a hidden index.
 pub fn voice_name(voice: usize) -> &'static str {
     presets()[voice.min(VOICE_COUNT - 1)].name()
+}
+
+/// How far the selected voice's own transpose moves every key, in
+/// semitones — what the voice plays (see `PatchPreset::sounding`), for a
+/// screen that shows the keys as heard. A third of the factory voices are
+/// off centre, mostly basses an octave down.
+#[must_use]
+pub fn key_shift(params: &[f32]) -> i32 {
+    let at = |i: usize| params.get(i).copied().unwrap_or(0.0);
+    presets()[voice_index(at(P_BANK), at(P_PATCH)).min(VOICE_COUNT - 1)].shift()
 }
 
 /// Which parameter indices are discrete selectors (rendered as labels, not bars).

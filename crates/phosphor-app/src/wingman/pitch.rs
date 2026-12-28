@@ -98,16 +98,20 @@ fn shifters<'a>(tracks: &'a [TrackState], track: &'a TrackState, at: At) -> impl
     .flat_map(move |t| t.fx_chain.iter().enumerate().filter_map(move |(slot, fx)| shifter_move(t, slot, fx, at)))
 }
 
-/// How far `track`'s instrument moves every key it is played: the octave,
-/// range or transpose switch of the instruments that have one, read by
-/// the instrument's own decoding. Oscillator tunings are timbre, not a
-/// move of the key, and a sample's pitch is the player's to set, so they
-/// are left alone; a DX7 voice's own transpose lives in the cartridge,
-/// not on the panel, and is not seen.
+/// How far `track`'s instrument moves every key it is played, read by the
+/// instrument's own decoding: the octave, range or transpose switch of the
+/// instruments that have one, a DX7 voice's own transpose, and the octave
+/// the Phosphor Synth's lowest sounding oscillator sits at. Left alone: a
+/// sample's pitch, which is the player's to set; the Prophet-6's transpose
+/// buttons, which are the instrument's global state and not in the song;
+/// and the other synths' per-oscillator tunings (Jupiter, Prophet,
+/// TEO-5, CS-80, Wavetable), which are not read yet.
 fn instrument_shift(track: &TrackState) -> i32 {
     use crate::state::InstrumentType;
     let params = track.synth_params.as_slice();
     match track.instrument_type {
+        Some(InstrumentType::Synth) => phosphor_dsp::synth::key_shift(params),
+        Some(InstrumentType::DX7) => phosphor_dsp::dx7::key_shift(params),
         Some(InstrumentType::Odyssey) => phosphor_dsp::odyssey::key_shift(params),
         Some(InstrumentType::LittlePhatty) => phosphor_dsp::phatty::key_shift(params),
         Some(InstrumentType::Juno60) => phosphor_dsp::juno::key_shift(params),
@@ -126,12 +130,18 @@ pub fn heard(tracks: &[TrackState], track: &TrackState, at: At) -> Heard {
 }
 
 /// How far a key pressed on `track` is heard from where it is, `at` that
-/// place in the song: its instrument's move and the shifters at full mix
-/// only, for a shifter mixed in part leaves the key's own pitch sounding,
-/// and that is the pitch the player is matching.
+/// place in the song: the shifters at full mix only, for a shifter mixed
+/// in part leaves the key's own pitch sounding, and that is the pitch the
+/// player is matching.
+///
+/// The player's own instrument's octave is left out on purpose: a bass an
+/// octave or two down plays the same notes in a lower register, and moving
+/// the lit keys two octaves up to make up for it would light them far from
+/// the chords and from where a bass player's hand is. The softer mark on
+/// every octave of a chord tone (see the roll's keys) says "in key" there.
 #[must_use]
 pub fn carried(tracks: &[TrackState], track: &TrackState, at: At) -> i32 {
-    instrument_shift(track) + shifters(tracks, track, at).filter(|&(_, full)| full).map(|(k, _)| k).sum::<i32>()
+    shifters(tracks, track, at).filter(|&(_, full)| full).map(|(k, _)| k).sum::<i32>()
 }
 
 #[cfg(test)]
@@ -236,17 +246,42 @@ mod tests {
     }
 
     /// A Little Phatty with its octave switch down one plays every key an
-    /// octave low: heard there, and carried there on the player's own
-    /// track; its other knobs move nothing.
+    /// octave low: heard there as a source; on the player's own track the
+    /// register moves, not the keys to press.
     #[test]
     fn an_instruments_octave_switch_moves_the_keys() {
         let mut t = track(Vec::new());
         t.instrument_type = Some(InstrumentType::LittlePhatty);
         t.synth_params = crate::preset::defaults(InstrumentType::LittlePhatty);
-        assert_eq!(carried(&[], &t), 0, "the default octave moved the keys");
+        assert_eq!(heard(&[], &t), Heard::AS_WRITTEN, "the default octave moved the keys");
         t.synth_params[phosphor_dsp::phatty::P_OCTAVE] = 0.25;
-        assert_eq!(carried(&[], &t), -12);
         assert_eq!(heard(&[], &t).of(1 << 60), 1 << 48);
+        assert_eq!(carried(&[], &t), 0, "the player's own octave moved the keys to press");
+    }
+
+    /// A Phosphor Synth with every oscillator an octave down sounds an
+    /// octave low; a DX7 voice keeps its cartridge's transpose.
+    #[test]
+    fn oscillator_octaves_and_a_voice_transpose_move_the_keys() {
+        use phosphor_dsp::synth::{P_A_TUNE, P_OSC_STRIDE};
+        let mut t = track(Vec::new());
+        t.synth_params = crate::preset::defaults(InstrumentType::Synth);
+        let tune_all = |t: &mut TrackState, semis: i32| {
+            for osc in 0..4 {
+                t.synth_params[P_A_TUNE + osc * P_OSC_STRIDE] = phosphor_dsp::synth::tune_knob(semis);
+            }
+        };
+        tune_all(&mut t, 0);
+        assert_eq!(heard(&[], &t), Heard::AS_WRITTEN);
+        tune_all(&mut t, -12);
+        assert_eq!(heard(&[], &t).of(1 << 60), 1 << 48, "every oscillator down an octave did not move the keys");
+        // A fifth colours the note; it does not move it.
+        tune_all(&mut t, 7);
+        assert_eq!(heard(&[], &t), Heard::AS_WRITTEN);
+        t.instrument_type = Some(InstrumentType::DX7);
+        t.synth_params = crate::preset::defaults(InstrumentType::DX7);
+        let shift = phosphor_dsp::dx7::key_shift(&t.synth_params);
+        assert_eq!(heard(&[], &t).of(1 << 60), moved(1 << 60, shift));
     }
 
     #[test]

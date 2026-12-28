@@ -75,7 +75,14 @@ struct Built {
 #[derive(Debug, Default)]
 pub struct Wingman {
     built: Option<Built>,
+    /// What the source sounds, note for note: the keys lit bright.
     steps: Steps,
+    /// The chords it plays, where an arpeggiator turns them into a run of
+    /// single notes — the same notes with the arp left out of the rack —
+    /// for the name, the soft tones and the rows' tint, so the player sees
+    /// the chord while hearing the arp. `None` without an arp: the notes
+    /// are the chords.
+    harmony: Option<Steps>,
     /// The roll's track and the source, by their places, this frame.
     pair: Option<(usize, usize)>,
     /// This frame's hearing, when nothing automated or swung can change
@@ -94,11 +101,16 @@ impl Wingman {
         &self.view
     }
 
-    /// The keys to press to match the source at `tick` — its clips only,
-    /// heard as the song has its shifters there — for the roll's cells
-    /// away from the playhead.
+    /// The chords, as steps: the arp-free reading where there is one.
+    fn harmony(&self) -> &Steps {
+        self.harmony.as_ref().unwrap_or(&self.steps)
+    }
+
+    /// The pitch classes of the chord the source plays at `tick`, as keys
+    /// to press — its clips only, heard as the song has its shifters there
+    /// — for the roll's cells away from the playhead.
     #[must_use]
-    pub fn keys_at(&self, nav: &NavState, tick: i64) -> u128 {
+    pub fn tones_at(&self, nav: &NavState, tick: i64) -> u16 {
         self.pair.map_or(0, |pair| {
             // Read again at each place only where something moves the
             // shift as the song plays; else this frame's reading holds.
@@ -106,7 +118,7 @@ impl Wingman {
                 Some(fixed) => fixed,
                 None => hearing(nav, pair, tick),
             };
-            to_press(hears, self.steps.sounding(tick))
+            classes(to_press(hears, self.harmony().sounding(tick)))
         })
     }
 
@@ -130,7 +142,13 @@ impl Wingman {
             sequencer: nav.tracks[source].sequencer.as_deref().map(|s| (s.is_playing(), s.live_slot())),
         };
         if self.built != Some(built) {
-            self.steps = build_steps(nav, source, sample_rate as f32);
+            let rack = &nav.tracks[source].midi_fx;
+            self.steps = build_steps(nav, source, sample_rate as f32, rack);
+            let arped = rack.iter().any(|s| s.is_active() && s.fx_type == MidiFxType::Arp);
+            self.harmony = arped.then(|| {
+                let unarped: Vec<_> = rack.iter().filter(|s| s.fx_type != MidiFxType::Arp).cloned().collect();
+                build_steps(nav, source, sample_rate as f32, &unarped)
+            });
             self.built = Some(built);
         }
         let tick = reading_tick(nav, snap);
@@ -140,39 +158,41 @@ impl Wingman {
             t.automation.any_points() || !t.lfos.is_empty() || t.group.is_some()
         });
         self.fixed = (!moving).then_some((heard, carry));
-        let (next, written) = self.steps.at(tick);
         // A player at the source's keys is heard too, with its clips.
         let live = if nav.tracks[source].is_midi_target() { nav.live_keys.bits() } else { 0 };
-        let sounding = heard.of(written | live);
+        let notes = self.steps.sounding(tick) | live;
+        let (next, chord) = self.harmony().at(tick);
+        let chord_heard = heard.of(chord | live);
         self.view.lit = true;
-        self.view.keys = moved(sounding, -carry);
-        self.view.classes = classes(sounding);
-        if sounding != self.named {
-            self.named = sounding;
-            self.view.chord = name(sounding);
+        self.view.keys = to_press((heard, carry), notes);
+        self.view.classes = classes(moved(chord_heard, -carry));
+        if chord_heard != self.named {
+            self.named = chord_heard;
+            self.view.chord = name(chord_heard);
         }
         // The next chord as it will be heard when it comes: automation can
         // move a shifter at the change.
-        let coming = self.next_set(snap, next, written, tick).map_or(0, |(at, set)| hearing(nav, (dest, source), at).0.of(set));
+        let coming = self.next_set(snap, next, chord, tick).map_or(0, |(at, set)| hearing(nav, (dest, source), at).0.of(set));
         if coming != self.next_named {
             self.next_named = coming;
             self.view.next = name(coming);
         }
     }
 
-    /// The next set of pitches the source's clips sound within a beat of
-    /// `tick`, and where they begin — round the loop when the playhead is
-    /// about to go round it.
+    /// The next chord the source's clips play within a beat of `tick`, and
+    /// where it begins — round the loop when the playhead is about to go
+    /// round it.
     fn next_set(&self, snap: &TransportSnapshot, next: usize, now: u128, tick: i64) -> Option<(i64, u128)> {
+        let steps = self.harmony();
         let until = tick + LOOK_AHEAD;
         let wraps = snap.playing && snap.looping && snap.loop_end_ticks > tick && snap.loop_end_ticks < until;
         if !wraps {
-            return self.steps.next_after(next, now, until);
+            return steps.next_after(next, now, until);
         }
-        if let Some(found) = self.steps.next_after(next, now, snap.loop_end_ticks) {
+        if let Some(found) = steps.next_after(next, now, snap.loop_end_ticks) {
             return Some(found);
         }
-        let first = self.steps.sounding(snap.loop_start_ticks);
+        let first = steps.sounding(snap.loop_start_ticks);
         (first != 0 && first != now).then_some((snap.loop_start_ticks, first))
     }
 }
@@ -232,14 +252,15 @@ fn reading_tick(nav: &NavState, snap: &TransportSnapshot) -> i64 {
     }
 }
 
-/// The source's notes through the song, as it plays them, unmuted: its
-/// clips, and its step sequencer's pattern while it plays.
-fn build_steps(nav: &NavState, source: usize, sample_rate: f32) -> Steps {
+/// The source's notes through the song, as it plays them through `rack`
+/// (its own, or its own less a device), unmuted: its clips, and its step
+/// sequencer's pattern while it plays.
+fn build_steps(nav: &NavState, source: usize, sample_rate: f32, rack: &[crate::state::MidiFxInstance]) -> Steps {
     let mut notes = Vec::new();
     let pattern = sequencer_clip(nav, source);
     for clip in nav.tracks[source].clips.iter().chain(&pattern).filter(|c| c.audio.is_none() && c.sounds()) {
         let end = clip.end_tick();
-        for n in nav.played_notes(source, clip, sample_rate).iter().filter(|n| !n.muted) {
+        for n in nav.played_notes_through(source, clip, sample_rate, rack).iter().filter(|n| !n.muted) {
             let start = clip.start_tick + n.start_tick;
             notes.push((start, (start + n.duration_ticks).min(end), n.note));
         }
