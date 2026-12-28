@@ -106,6 +106,38 @@ mod tests {
         assert_eq!(total(&mut rig), None, "the plan was sent twice");
     }
 
+    /// **On the master, turned while it plays, the whole mix moves and
+    /// stays moved**, in every mode: the menu puts it on the master, the
+    /// panel's own door carries each turn of the semitones to the running
+    /// mixer, and the tone comes out a fourth up, then an octave down,
+    /// with nothing of its own pitch left — the live path, block by block
+    /// as the audio callback runs it, not a render.
+    #[test]
+    fn on_the_master_a_turn_while_playing_moves_the_whole_mix() {
+        for mode in 0..3 {
+            let mut rig = Rig::with_tone();
+            let master = rig.app.nav.tracks.iter().position(|t| t.is_master()).expect("a master");
+            let slot = rig.add_fx(master, FxType::PitchShifter);
+            assert_eq!(rig.app.nav.tracks[master].fx_target(), Some(FxTarget::Master));
+            rig.app.set_fx_param(master, slot, PARAM_MODE, mode as f32);
+            let bare = rig.full_render();
+            for semi in [5.0f32, -12.0] {
+                rig.app.set_fx_param(master, slot, PARAM_SEMI, semi);
+                // Through the glide and the mode's latency, then twice over
+                // to prove it holds.
+                let _ = rig.render(400);
+                for _ in 0..2 {
+                    let out = rig.render(600);
+                    let want = 1_000.0 * (f64::from(semi) / 12.0).exp2();
+                    let moved = 20.0 * (bin(&out, want) / bin(&bare, 1_000.0)).log10();
+                    let left = 20.0 * (bin(&out, 1_000.0) / bin(&bare, 1_000.0)).log10();
+                    assert!(moved.abs() < 1.0, "mode {mode}, {semi:+} st: the shifted tone came out {moved:+.2} dB");
+                    assert!(left < -30.0, "mode {mode}, {semi:+} st: the tone's own pitch is still there at {left:+.1} dB");
+                }
+            }
+        }
+    }
+
     /// **A session brings it back, every control of it**, and two loads of
     /// the file render the same samples.
     #[test]

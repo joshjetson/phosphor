@@ -48,15 +48,18 @@ pub(super) fn render_tabs(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
     frame.render_widget(Paragraph::new(fit_line(Line::from(spans), usize::from(area.width))), area);
 }
 
-/// What the strip is, in the words of its tab line: `RVB · return A`.
+/// What the strip is, in the words of its tab line: `RVB · return A · send
+/// bus`, `MASTER · whole mix`. A return and the master look alike — no
+/// clips, a rack, a page — so each says how sound reaches it: a player
+/// once filled a return believing it was the master and heard nothing.
 fn strip_title(nav: &NavState) -> Option<String> {
     let track = nav.current_track()?;
     Some(match track.return_slot() {
         Some(slot) => {
             let letter = nav.return_letter(slot)?;
-            format!("{} \u{00b7} return {letter}", nav.return_name(slot)?.to_uppercase())
+            format!("{} \u{00b7} return {letter} \u{00b7} send bus", nav.return_name(slot)?.to_uppercase())
         }
-        None if track.is_master() => "MASTER".into(),
+        None if track.is_master() => "MASTER \u{00b7} whole mix".into(),
         None => format!("{} \u{00b7} group", track.name.to_uppercase()),
     })
 }
@@ -95,8 +98,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut H
 /// the reverb is.
 fn feeders(lines: &mut Vec<Line>, area: Rect, nav: &NavState, slot: phosphor_core::fx::ReturnSlot, w: usize, hits: &mut HitMap) {
     let letter = nav.return_letter(slot).unwrap_or('?');
-    let fed: Vec<(usize, f32)> =
-        nav.tracks.iter().enumerate().filter(|(_, t)| !t.is_bus() && t.send(slot) > 0.0).map(|(i, t)| (i, t.send(slot))).collect();
+    let fed: Vec<(usize, f32)> = nav.return_feeds(slot).collect();
     if fed.is_empty() {
         lines.push(Line::from(Span::styled(" nothing sends here yet", theme::normal())));
         lines.push(Line::from(Span::styled(format!(" turn a track's send {letter} up"), theme::dim())));

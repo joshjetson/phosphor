@@ -1628,6 +1628,13 @@ To make the whole song loud, add the
 [limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over)
 last on the master: its `A` aims the song at −14 LUFS.
 
+**Return or master? The top line says.** A return's rack reads
+`RVB · return A · send bus` across the top, the master's
+`MASTER · whole mix`. An effect on a return is only heard through the
+tracks' sends to it, so while no track sends to a return its rack says
+`nothing sends to A`, and adding an effect there says so too. Turn up a
+track's send to it, or put the effect on the master instead.
+
 **The master strip.** Beside the master's rack is its page (`Tab` or `l`
 to it): big left and right meters with the loudest peak, the safety
 limiter (it holds the mix under −1 dBFS, always on, and shows how much it
@@ -3328,7 +3335,7 @@ whole octave, `Enter` holds, `Esc` goes back. Every turn undoes with `u`.
   a tape machine, so the pitch is exact and a voice gets bigger and darker
   going down, smaller and brighter going up. The best all-round choice:
   drums, bass, vocals, a whole mix nudged into a new key.
-- **harmonizer**: the 1975 sound, warble and all, with `feedbk` (each pass
+- **harmonizer**: the 1975 sound, short splices on the note, with `feedbk` (each pass
   shifted again — the endlessly falling snare), a `delay` of up to 100 ms,
   and `detune`, a slightly lower twin on the left and a higher one on the
   right for a wide double.

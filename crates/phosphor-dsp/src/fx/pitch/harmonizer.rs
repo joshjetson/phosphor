@@ -20,6 +20,26 @@
 //! steady crossfade pulled each new grain's phase back onto the old one's,
 //! and a voice detuned 20 cents came out at the input's own pitch.
 //!
+//! # Where a head lands
+//!
+//! A head that jumps back exactly a window, whatever the waveform is doing
+//! there, puts a held note on a grid: each jump steps the note's phase by
+//! the same amount, so what comes out is lines `2·|r − 1| / window` apart
+//! around the note, and the strongest is rarely the note itself. Measured,
+//! a 220 Hz tone a fourth up came out at 287.2 Hz rather than 293.7, an
+//! octave down at 120 Hz rather than 110, and a decibel or two quiet where
+//! the two heads crossed out of phase. So a head that wraps lands where
+//! the waveform already matches the head sounding at full weight — the
+//! 1981 glitch minimiser's idea, through tape's own `search` — up to a
+//! period of 62.5 Hz further back than the window's end, never nearer, so
+//! nothing is read before it is written and the declared latency holds.
+//! Both heads then read the same waveform in step, the note sits on its
+//! pitch, and the crossfade sums to its level. A strike — a hit, a pluck —
+//! is joined at its place unsearched, as tape joins one, and keeps the
+//! splices' own grit. A search costs what one of tape's joins costs, in
+//! scratch sized when the engine is built, and comes round only as often
+//! as a head wraps: a few times a second a few semitones away.
+//!
 //! # The loop
 //!
 //! Fed back, each pass through the loop is shifted again, so a note falls
@@ -34,11 +54,12 @@
 //! it is never compensated; the declared latency is the heads' alone. The
 //! line's shortest read is one sample, which the declared latency counts.
 
-use crate::clock_kernel::{Kernel, KERNEL};
+use crate::clock_kernel::{Kernel, KERNEL, REACH};
 use crate::delay_line::Line;
 use crate::oversample::Decimator;
 
 use super::ring::Ring;
+use super::search::Search;
 
 /// Session samples the delay line holds back at its shortest read.
 pub(super) const LINE_MIN: usize = 1;
@@ -63,16 +84,22 @@ fn returned(x: f64) -> f64 {
 }
 
 /// One reader: where head A sits in the window, 0 to 1 (head B half a
-/// window on), and how far it has faded over to a direct read at the
-/// heads' home while it goes back there.
+/// window on); how much further back than its place in the window each
+/// head reads, from where its last jump landed; and how far it has faded
+/// over to a direct read at the heads' home while it goes back there.
 #[derive(Debug, Clone, Copy)]
 struct Reader {
     phase: f64,
+    later: [f64; 2],
     homing: f64,
 }
 
 /// At home, head A reads exactly the latency behind and head B is silent.
-const HOME: Reader = Reader { phase: 0.5, homing: 0.0 };
+const HOME: Reader = Reader { phase: 0.5, later: [0.0; 2], homing: 0.0 };
+
+/// Head A and head B, by their place in [`Reader::later`].
+const HEAD_A: usize = 0;
+const HEAD_B: usize = 1;
 
 /// The harmonizer engine.
 pub(super) struct Harmonizer {
@@ -92,15 +119,31 @@ pub(super) struct Harmonizer {
     last: [f64; 2],
     down: [Decimator; 2],
     kernel: &'static Kernel,
+    /// Where a wrapping head lands: within `2 × reach` inner samples
+    /// further back than the window's end, the match judged over the
+    /// `compare` inner samples both heads have just read.
+    search: Search,
+    reach: f64,
+    compare: usize,
+    /// Inner samples of history the loop's ring holds and a start copies.
+    history: usize,
 }
 
 impl Harmonizer {
     /// An engine whose heads sweep `window` inner samples, at home reading
     /// `behind` inner samples late, its delay up to `longest` session
-    /// samples, its fades `fade` inner samples long. Allocates.
-    pub(super) fn new(window: usize, behind: usize, longest: usize, fade: usize) -> Self {
+    /// samples, its fades `fade` inner samples long, its heads landing
+    /// within `2 × reach` inner samples past the window. Allocates.
+    pub(super) fn new(window: usize, behind: usize, longest: usize, fade: usize, reach: usize) -> Self {
+        // The span a search compares over: a period of the lowest note it
+        // can find a match for.
+        let compare = 2 * reach;
+        // The oldest a search or a landed head reads: the window's far
+        // end, the whole span past it, the stretch compared, and the
+        // kernel's reach either side.
+        let history = behind + window / 2 + 2 * reach + compare + 2 * REACH + 64;
         Self {
-            looped: Ring::new(behind + window + 64),
+            looped: Ring::new(history),
             window: window as f64,
             floor: behind as f64 - window as f64 / 2.0,
             readers: [HOME; 3],
@@ -110,6 +153,10 @@ impl Harmonizer {
             last: [0.0; 2],
             down: [Decimator::new(); 2],
             kernel: &KERNEL,
+            search: Search::new(reach, compare, window / 2 + 2 * reach + 4),
+            reach: reach as f64,
+            compare,
+            history,
         }
     }
 
@@ -117,7 +164,7 @@ impl Harmonizer {
     /// nothing in the loop: the first instant reads what the input was, not
     /// silence. Call before the next frame goes into `input`.
     pub(super) fn start(&mut self, input: &Ring) {
-        self.looped.take_recent(input, (self.floor + self.window) as usize + 64);
+        self.looped.take_recent(input, self.history);
         self.readers = [HOME; 3];
         self.pair = 0.0;
         self.lines.iter_mut().for_each(Line::clear);
@@ -178,17 +225,18 @@ impl Harmonizer {
         let (window, floor, kernel, step) = (self.window, self.floor, self.kernel, self.fade_step);
         let reader = &mut self.readers[which];
         let a = reader.phase;
-        let b = if a < 0.5 { a + 0.5 } else { a - 0.5 };
+        let b = opposite(a);
         let weight = (std::f64::consts::PI * a).sin().powi(2);
-        let at = |phase: f64| self.looped.read(t - floor - window * phase, kernel);
-        let (head_a, head_b) = (at(a), at(b));
+        let place = |phase: f64, later: f64| t - floor - window * phase - later;
+        let at = |phase: f64, later: f64| self.looped.read(place(phase, later), kernel);
+        let (head_a, head_b) = (at(a, reader.later[HEAD_A]), at(b, reader.later[HEAD_B]));
         let mut out = [0, 1].map(|c| weight.mul_add(head_a[c] - head_b[c], head_b[c]));
         // Away from home at no shift: fade to the read at home, then go
         // there, where head A reads exactly that.
         let homing = ratio == 1.0 && a != 0.5;
         if homing || reader.homing > 0.0 {
             reader.homing = if homing { (reader.homing + step).min(1.0) } else { (reader.homing - step).max(0.0) };
-            let home = at(0.5);
+            let home = at(0.5, 0.0);
             out = [0, 1].map(|c| reader.homing.mul_add(home[c] - out[c], out[c]));
             if reader.homing >= 1.0 {
                 *reader = HOME;
@@ -196,9 +244,43 @@ impl Harmonizer {
         }
         // The delay shrinks by `ratio − 1` a sample, so the head reads at
         // `ratio`; past an end of the window it wraps, where its weight is
-        // nothing.
+        // nothing, landing where it matches the other head, which is at
+        // its fullest there. A sweep moves a phase far less than half a
+        // window a sample, so at most one head wraps.
         let swept = reader.phase - (ratio - 1.0) / window;
-        reader.phase = swept - swept.floor();
+        let next = swept - swept.floor();
+        let wrapped = if swept.floor() != 0.0 {
+            Some((HEAD_A, next))
+        } else if (a < 0.5) != (next < 0.5) {
+            Some((HEAD_B, opposite(next)))
+        } else {
+            None
+        };
+        reader.phase = next;
+        if let Some((head, phase)) = wrapped {
+            let other = 1 - head;
+            let sounding = place(opposite(phase), reader.later[other]);
+            reader.later[head] = land(&mut self.search, &self.looped, sounding, place(phase, 0.0), self.reach, self.compare);
+        }
         out
     }
+}
+
+/// The other head's place in the window, half a window on.
+#[inline]
+fn opposite(phase: f64) -> f64 {
+    if phase < 0.5 { phase + 0.5 } else { phase - 0.5 }
+}
+
+/// How much further back than its place `nominal` a wrapping head lands:
+/// where the waveform best matches the head sounding at `sounding`, over
+/// the `compare` inner samples both have just read, somewhere in the
+/// `2 × reach` (and a sample) further back than `nominal`, never nearer.
+/// Both heads read at the same rate, so a match between the input at the
+/// two places is a match between what they will play.
+fn land(search: &mut Search, ring: &Ring, sounding: f64, nominal: f64, reach: f64, compare: usize) -> f64 {
+    let centre = nominal - reach - 1.0;
+    let back = compare as f64;
+    let join = search.join(ring, sounding - back, centre - back, compare);
+    (nominal - (join.start + back)).max(0.0)
 }

@@ -1,19 +1,22 @@
-//! The harmonizer measured: its splices are blind on purpose and warble on
-//! purpose, so what is held to account is that the warble is bounded and
-//! is its own sound, that the feedback spirals as it should and always
-//! dies away, that the detuned pair lands either side, and that the delay
-//! is the delay asked for.
+//! The harmonizer measured: that a held note lands on its note at its
+//! level, that what its short splices put beside a chord is bounded, that
+//! the feedback spirals as it should and always dies away, that the
+//! detuned pair lands either side, and that the delay is the delay asked
+//! for.
 
 use super::meter::{off_band_db, peak_hz, peak_hz_within, power, N};
 use super::*;
 
 const HARMONIZER: f32 = 1.0;
 
-/// **Bounded, and its own sound**: on a chord a fifth up and a fourth
-/// down, what the blind splices put away from the wanted notes stays 10 dB
-/// under them, and it is plainly not tape's.
+/// **Bounded**: on a chord a fifth up and a fourth down, what the splices
+/// put away from the wanted notes stays 30 dB under them. Joined blind it
+/// sat only 10 dB under, rougher than tape by design — and the roughness
+/// was the held notes landing beside their pitch (see
+/// [`the_harmonizer_lands_on_the_note`]), not a sound worth keeping. Its
+/// own character is in the loop, the delay and the pair.
 #[test]
-fn the_warble_is_bounded_and_not_tapes() {
+fn the_warble_on_a_chord_is_bounded() {
     let chord = [261.63, 329.63, 392.0];
     for semi in [7.0f32, -5.0] {
         let ratio = (f64::from(semi) / 12.0).exp2();
@@ -26,8 +29,7 @@ fn the_warble_is_bounded_and_not_tapes() {
         };
         let (harmonizer, tape) = (level(HARMONIZER), level(0.0));
         println!("{semi:+} st: harmonizer off-band {harmonizer:.1} dB, tape {tape:.1} dB");
-        assert!(harmonizer <= -10.0, "{semi:+}: the harmonizer's warble is {harmonizer:.1} dB");
-        assert!(harmonizer >= tape + 3.0, "{semi:+}: the harmonizer ({harmonizer:.1}) is no rougher than tape ({tape:.1})");
+        assert!(harmonizer <= -30.0, "{semi:+}: the harmonizer's warble is {harmonizer:.1} dB");
     }
 }
 
@@ -186,6 +188,36 @@ fn the_delay_is_on_top_of_the_latency() {
         x[1_000] = 1.0;
         let at = super::meter::onset(&mono(&mut p, &x, 256)).expect("the click came out");
         assert_eq!(at, 1_000 + late, "a delay of {delay_ms} ms");
+    }
+}
+
+/// **A held note lands on its note.** Joined blind, a head jumped back a
+/// whole window each time whatever the waveform was doing there, and a
+/// held note came out on a grid of lines the splice rate apart rather than
+/// at its pitch: measured, a 220 Hz tone a fourth up came out at 287.2 Hz
+/// (39 cents flat) and an octave down at 120 Hz (150 cents sharp), a
+/// little quieter too. Every head now joins where the waveform already
+/// matches the other, so the pitch is the resampler's own.
+#[test]
+fn the_harmonizer_lands_on_the_note() {
+    for hz in [82.41, 110.0, 220.0, 440.0, 3_000.0] {
+        super::accuracy::worst_error(Mode::Harmonizer, hz);
+    }
+}
+
+/// **And keeps its level**: a held tone shifted anywhere comes out within
+/// half a decibel of its own level.
+#[test]
+fn the_harmonizer_keeps_a_held_note_at_its_level() {
+    let rms = |y: &[f32]| (y.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / y.len() as f64).sqrt();
+    for semi in [-12.0f32, -5.0, 5.0, 12.0] {
+        let mut p = shifter(FS, &[(PARAM_MODE, HARMONIZER), (PARAM_SEMI, semi), (PARAM_MIX, 100.0)]);
+        let x = sine(220.0, 0.4, FS as usize * 2, FS);
+        let y = mono(&mut p, &x, 512);
+        let tail = &y[y.len() - FS as usize..];
+        let db = 20.0 * (rms(tail) / rms(&x[x.len() - FS as usize..])).log10();
+        println!("{semi:+} st: {db:+.2} dB");
+        assert!(db.abs() < 0.5, "{semi:+} st: a held note came out {db:+.2} dB from its level");
     }
 }
 

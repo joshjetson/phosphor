@@ -102,6 +102,20 @@ impl NavState {
         Some(crate::fx::bus_label(&track.fx_chain, self.return_letter(slot)?).into_owned())
     }
 
+    /// Every track that sends to the return in `slot`, by row, with its
+    /// send's gain: who is in the reverb.
+    pub fn return_feeds(&self, slot: ReturnSlot) -> impl Iterator<Item = (usize, f32)> + '_ {
+        self.tracks.iter().enumerate().filter(move |(_, t)| !t.is_bus() && t.send(slot) > 0.0).map(move |(row, t)| (row, t.send(slot)))
+    }
+
+    /// Whether anything reaches the return in `slot`. One nothing feeds is
+    /// silent whatever is on it, which a player who took it for the master
+    /// has no way to hear — so the screen says so.
+    #[must_use]
+    pub fn return_is_fed(&self, slot: ReturnSlot) -> bool {
+        self.return_feeds(slot).next().is_some()
+    }
+
     /// The slot a new return takes: the lowest no return holds, or `None`
     /// when there are [`MAX_RETURNS`] already.
     #[must_use]

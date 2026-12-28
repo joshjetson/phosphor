@@ -118,6 +118,52 @@ mod tests {
         assert!(app.nav.fx_menu.item_count() > FxType::ALL.len() + 1);
     }
 
+    /// **A return is never mistaken for the master.** A player filled a
+    /// return believing it was the master and heard nothing, since no
+    /// track sent to it. Each strip's tab line now says how sound reaches
+    /// it, at 60×16 too; an effect added to a return nothing feeds says so
+    /// as it lands; and the return's rack says so for as long as it lasts,
+    /// gone the moment a send opens.
+    #[test]
+    fn a_return_nothing_feeds_says_so_and_never_reads_as_the_master() {
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        let track = app.nav.track_cursor;
+        let b = row(&app, |t| t.return_slot() == Some(ReturnSlot::at(1)));
+        on_cell(&mut app, b, TrackElement::Fx);
+        press(&mut app, KeyCode::Enter);
+        for (w, h) in [(140, 40), (60, 16)] {
+            let text = screen(&app, w, h);
+            assert!(text.contains("return B"), "{w}x{h}: the return's tab line does not name it:\n{text}");
+            assert!(text.contains("nothing sends to B"), "{w}x{h}: the rack does not say nothing reaches it:\n{text}");
+        }
+        assert!(screen(&app, 140, 40).contains("send bus"), "the return's tab line does not say how sound gets in");
+
+        app.nav.open_fx_menu();
+        let tape = FxType::ALL.iter().position(|&f| f == FxType::Tape).unwrap();
+        app.nav.fx_menu.cursor = tape;
+        app.fx_menu_choose();
+        let said = app.live_status().unwrap_or_default().to_string();
+        assert_eq!(said, "tape on return B \u{b7} no sends to it yet");
+        assert!(screen(&app, 60, 16).contains(&said), "the 60-column status bar cut the warning short");
+
+        // A send opened: the warning goes, and the add says its slot again.
+        app.nav.tracks[track].sends[1] = phosphor_app::sends::gain(30.0);
+        assert!(!screen(&app, 140, 40).contains("nothing sends to B"), "the warning outlived the send");
+        app.nav.track_cursor = b;
+        let outcome = app.nav.add_fx(FxType::Delay);
+        app.apply_fx_add(outcome);
+        assert!(app.live_status().unwrap_or_default().contains("added at slot"), "a fed return still warned");
+
+        // The master says it is the whole mix, and never warns.
+        let master = row(&app, TrackState::is_master);
+        on_cell(&mut app, master, TrackElement::Fx);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Esc);
+        let text = screen(&app, 140, 40);
+        assert!(text.contains("MASTER \u{b7} whole mix") && !text.contains("nothing sends"), "the master's tab line:\n{text}");
+    }
+
     /// An effect added to a return goes in 100% wet, on the screen and in
     /// the effect the mixer is sent.
     #[test]

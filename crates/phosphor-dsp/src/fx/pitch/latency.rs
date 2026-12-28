@@ -28,6 +28,8 @@ pub(super) const TAPE_HOP_SECONDS: f64 = 0.010;
 pub(super) const TAPE_HEADS: usize = 4;
 /// How far either side of its place a tape splice may move to find the
 /// point where the waveform already matches: a period of 62.5 Hz across.
+/// The harmonizer's joins search the same span, all of it on the later
+/// side of their place (see `harmonizer`).
 pub(super) const TAPE_SEARCH_SECONDS: f64 = 0.008;
 /// The span the harmonizer's heads sweep: 30 ms, so a head reads a long
 /// stretch between its jumps back and the delay it adds is half that.
