@@ -129,10 +129,10 @@ impl App {
         // Esc's reminder gives way to what is met and cut.
         let esc = if cover.is_empty() { " \u{00b7} esc cancels" } else { "" };
         format!(
-            "{} to {} at beat {}{cover}{esc}",
+            "{} to {} at {}{cover}{esc}",
             if copy { "copy" } else { "move" },
             self.track_words_in(track, super::clip_place::name_room(cover)),
-            start / Transport::PPQ + 1,
+            self.landing_place(start),
         )
     }
 

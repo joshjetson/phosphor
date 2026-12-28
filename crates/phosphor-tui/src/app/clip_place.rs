@@ -200,15 +200,28 @@ impl App {
 
     /// "clip moved to beat 9", "3 clips copied to C keys at beat 9" when
     /// they went `across` to another track, "clip pasted at beat 9" — the
-    /// clip at `at` being the first of `count` — and what landing cut.
+    /// clip at `at` being the first of `count` — and what landing cut. Off
+    /// the beat the place is a position instead: "clip moved to 3.1.2".
     pub(crate) fn landed_words(&self, verb: &str, count: usize, (track, clip): (usize, usize), cover: &str, across: bool) -> String {
         let start = self.nav.tracks.get(track).and_then(|t| t.clips.get(clip)).map_or(0, |c| c.start_tick);
         let what = if count == 1 { "clip".to_string() } else { format!("{count} clips") };
-        let beat = start / Transport::PPQ + 1;
+        let place = self.landing_place(start);
         if across {
-            format!("{what} {verb} {} at beat {beat}{cover}", self.track_words_in(track, name_room(cover)))
+            format!("{what} {verb} {} at {place}{cover}", self.track_words_in(track, name_room(cover)))
         } else {
-            format!("{what} {verb} beat {beat}{cover}")
+            format!("{what} {verb} {place}{cover}")
+        }
+    }
+
+    /// Where a clip starting at song tick `start` lands, in the bar's
+    /// words: "beat 9" on a beat; between beats — a step on a fine or
+    /// triplet grid — the beat alone would read the same for every step,
+    /// so the place is given to the sixteenth, as the razor gives it.
+    pub(crate) fn landing_place(&self, start: i64) -> String {
+        if start % Transport::PPQ == 0 {
+            format!("beat {}", start / Transport::PPQ + 1)
+        } else {
+            phosphor_app::state::position_words(&self.nav.tempo, start)
         }
     }
 }

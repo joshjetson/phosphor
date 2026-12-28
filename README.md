@@ -5472,7 +5472,8 @@ and a folder that cannot be read says that instead of looking empty.
 
 Whichever picker you were in last, the next one opens on the folder you left
 it in — so a Save As after an Open starts where you just were. The first one
-of a run opens on the home folder.
+of a run opens on Phosphor's own folder for it: `<app dir>/sessions` for
+songs and MIDI files, `<app dir>/samples` for sounds.
 
 ### Save Picker — Space+S, and the first Ctrl+S
 
