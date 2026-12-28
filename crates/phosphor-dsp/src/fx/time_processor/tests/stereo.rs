@@ -224,8 +224,9 @@ fn the_delay_holds_at_every_rate() {
 }
 
 /// **Test 8, the rest.** Silence after audio: the output is exact zero
-/// within one transit and 50 ms of the sound leaving the lines, and stays
-/// so for a minute.
+/// within a quarter of a second of the sound leaving the lines — the
+/// transit, 50 ms, and the output coupling capacitors draining — stays so
+/// for a minute, and what the rest cuts off is under −100 dBFS.
 #[test]
 fn an_idle_processor_is_exactly_silent() {
     let delay_ms = 20.0;
@@ -236,8 +237,10 @@ fn an_idle_processor_is_exactly_silent() {
     let last = out.iter().rposition(|&v| v != 0.0).unwrap_or(0);
     let after_ms = (last - tone) as f64 / HOST * 1000.0;
     println!("last sound {after_ms:.1} ms after the input stopped");
-    // The longest transit at this sweep is 20 ms and 15% of the half-span,
-    // and a few milliseconds go to the oversampler and the filters.
-    assert!(after_ms <= delay_ms + 0.15 * 24.75 + 50.0 + 5.0, "{after_ms} ms");
+    // The longest transit at this sweep is 20 ms and 15% of the half-span.
+    assert!(after_ms <= delay_ms + 0.15 * 24.75 + 250.0, "{after_ms} ms");
     assert!(out[last + 1..].iter().all(|&v| v == 0.0));
+    let cut = f64::from(out[last].abs());
+    println!("the rest cut off {:.1} dBFS", db(cut));
+    assert!(cut <= 1.0e-5);
 }

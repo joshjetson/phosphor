@@ -125,10 +125,13 @@ impl Line {
     /// `chained` line is the second of two in series: it is fed the first
     /// line's output, already compressed and band-limited, as the
     /// hardware's second bucket brigade was fed straight from the first.
+    /// Its own compressor and filter still run on `x`, so that when the
+    /// route changes back they are already where the music is rather than
+    /// opening on it at full gain.
     #[inline]
-    pub(super) fn tick(&mut self, x: f64, delay: f64, chained: bool, v: &Voicing) -> f64 {
-        let x = if chained { x } else { self.anti_alias.tick(self.compressor.tick(x, v.detector), &v.filters) };
-        let held = self.bucket.tick(x, delay, stage);
+    pub(super) fn tick(&mut self, x: f64, chained: Option<f64>, delay: f64, v: &Voicing) -> f64 {
+        let own = self.anti_alias.tick(self.compressor.tick(x, v.detector), &v.filters);
+        let held = self.bucket.tick(chained.unwrap_or(own), delay, stage);
         self.reconstruction.tick(self.noise.tick().mul_add(v.hiss, held), &v.filters)
     }
 }

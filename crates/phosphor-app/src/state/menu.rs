@@ -10,7 +10,7 @@ use crate::plugins::PluginId;
 
 /// The effects a player can put in an insert slot.
 ///
-/// Six built in, and only the six that exist. The list used to carry a
+/// Seven built in, and only the seven that exist. The list used to carry a
 /// gate and a limiter that were never built; a menu entry for a thing that
 /// does nothing is worse than no entry, because the player spends the next
 /// minute wondering what they did wrong. The safety limiter on the master is
@@ -28,6 +28,7 @@ pub enum FxType {
     Delay,
     Reverb,
     VintageSampler,
+    TimeProcessor,
     Plugin(PluginId),
 }
 
@@ -41,6 +42,7 @@ impl FxType {
             Self::Delay => "delay",
             Self::Reverb => "reverb",
             Self::VintageSampler => "vintage sampler 1",
+            Self::TimeProcessor => "time processor 1",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::name(id)),
         })
     }
@@ -55,6 +57,7 @@ impl FxType {
             Self::Delay => "dly",
             Self::Reverb => "rvb",
             Self::VintageSampler => "vs1",
+            Self::TimeProcessor => "tp1",
             Self::Plugin(id) => {
                 return Cow::Owned(crate::plugins::name(id).to_lowercase().chars().take(3).collect())
             }
@@ -77,6 +80,7 @@ impl FxType {
             Self::Delay => "delay",
             Self::Reverb => "reverb",
             Self::VintageSampler => "vintage-sampler-1",
+            Self::TimeProcessor => "time-processor-1",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::session::foreign_key(id)),
         })
     }
@@ -98,16 +102,20 @@ impl FxType {
     ///
     /// The vintage sampler sits between the dynamics and the tape: it is the
     /// box a sound was sampled through, so it colours the source, and the
-    /// tape glues what comes out. Ranks are only ever compared, never saved.
+    /// tape glues what comes out. The time processor — chorus, flanging,
+    /// doubling — comes after the colour and before time and space, where a
+    /// modulation pedal sits on a board. Ranks are only ever compared, never
+    /// saved, so they renumber freely.
     pub fn canonical_rank(self) -> u8 {
         match self {
             Self::Eq => 1,
             Self::Compressor => 2,
             Self::VintageSampler => 3,
             Self::Tape => 4,
-            Self::Delay => 5,
-            Self::Reverb => 6,
-            Self::Plugin(_) => 7,
+            Self::TimeProcessor => 5,
+            Self::Delay => 6,
+            Self::Reverb => 7,
+            Self::Plugin(_) => 8,
         }
     }
 
@@ -129,6 +137,7 @@ impl FxType {
         Self::Delay,
         Self::Reverb,
         Self::VintageSampler,
+        Self::TimeProcessor,
     ];
 }
 

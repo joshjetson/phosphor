@@ -6,6 +6,7 @@ use std::f64::consts::{PI, TAU};
 mod compander;
 mod modulation;
 mod response;
+mod sounds;
 mod stereo;
 
 /// The doubled rate a 48 kHz session runs the lines at.

@@ -81,7 +81,7 @@ fn through(delay_ms: f64, input: impl Fn(usize) -> f64, n: usize) -> Vec<f32> {
     let mut line = Line::new(2048, FS, 1);
     line.reset(ms(delay_ms));
     let mut expander = Expander::default();
-    (0..n).map(|i| expander.tick(line.tick(input(i), ms(delay_ms), false, &voicing), voicing.detector) as f32).collect()
+    (0..n).map(|i| expander.tick(line.tick(input(i), None, ms(delay_ms), &voicing), voicing.detector) as f32).collect()
 }
 
 /// **Test 7.** A 1 kHz tone 2 dB under the clip comes out with the manual's

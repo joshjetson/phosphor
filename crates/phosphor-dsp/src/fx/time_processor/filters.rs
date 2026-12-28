@@ -98,7 +98,9 @@ pub(super) struct FilterDesign {
     aa: Notch,
     recon_pole: f64,
     recon: [Notch; 2],
-    coupling: f64,
+    /// The coupling capacitors' coefficient: after the reconstruction
+    /// filter, and on each side's output after the expander.
+    pub(super) coupling: f64,
 }
 
 impl FilterDesign {
@@ -153,11 +155,7 @@ impl Reconstruction {
     pub(super) fn flush(&mut self) {
         self.pole.flush_below(DENORMAL_FLOOR);
         self.sections.iter_mut().for_each(|s| s.flush_below(DENORMAL_FLOOR));
-        for memory in [&mut self.coupling.x1, &mut self.coupling.y1] {
-            if memory.abs() < DENORMAL_FLOOR {
-                *memory = 0.0;
-            }
-        }
+        self.coupling.flush_below(DENORMAL_FLOOR);
     }
 }
 

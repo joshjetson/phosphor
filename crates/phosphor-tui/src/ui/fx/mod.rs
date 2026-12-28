@@ -30,8 +30,10 @@ mod eq;
 mod reverb;
 mod sends;
 mod tape;
+mod time;
 mod vintage;
 
+pub(crate) use time::time_why_not;
 #[cfg(test)]
 pub(crate) use comp::comp_key_label;
 pub(crate) use comp::{comp_row_name, COMP_ROWS, COMP_ROW_KEY, COMP_ROW_KEY_LISTEN};
@@ -244,6 +246,7 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
         FxType::Reverb => reverb::picture(buf, area, params, ink),
         FxType::Tape => tape::picture(buf, area, params, ink),
         FxType::VintageSampler => vintage::picture(buf, area, params, ink),
+        FxType::TimeProcessor => time::picture(buf, area, params, ink),
         FxType::Plugin(_) => {}
     }
 }
@@ -262,6 +265,7 @@ pub(crate) fn row_reading(nav: &NavState, fx: &FxInstance, row: usize, value: f3
         FxType::Compressor => comp::comp_value(nav, &params, row),
         FxType::Tape => tape::tape_value(&params, row),
         FxType::VintageSampler => vintage::value(&params, row),
+        FxType::TimeProcessor => time::value(&params, row),
         FxType::Eq | FxType::Plugin(_) => return None,
     })
 }
@@ -280,6 +284,7 @@ pub(crate) fn open_row_name(nav: &NavState, row: usize) -> Option<String> {
         FxType::Delay => phosphor_dsp::fx::delay::natural_param(row)?.name,
         FxType::Tape => phosphor_dsp::fx::tape::natural_param(row)?.name,
         FxType::VintageSampler => phosphor_dsp::fx::vintage_sampler::natural_param(row)?.name,
+        FxType::TimeProcessor => phosphor_dsp::fx::time_processor::natural_param(row)?.name,
         FxType::Compressor => comp_row_name(row),
         FxType::Plugin(id) => return Some(phosphor_app::plugins::layout(id)?.params.get(row)?.name.clone()),
         FxType::Eq => return None,
@@ -333,6 +338,7 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
         FxType::Delay => delay::render(frame, area, nav, slot, index, ink, hits),
         FxType::Tape => tape::render(frame, area, nav, slot, index, hits),
         FxType::VintageSampler => vintage::render(frame, area, nav, slot, index, hits),
+        FxType::TimeProcessor => time::render(frame, area, nav, slot, index, ink, hits),
         // A plugin is a track's: one a hand-edited song put on a loop
         // passes the loop through.
         FxType::Plugin(_) if nav.loop_fx().is_some() => frame.render_widget(

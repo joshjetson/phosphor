@@ -48,13 +48,13 @@ pub const SOUNDS: [Sound; 14] = [
     Sound { name: "detune", delay: [15.0, 15.0], depth: [23.0, 23.0], rate: 0.2, ..BASE },
     Sound { name: "flange", delay: [3.0, 3.3], depth: [50.0, 50.0], wave: Wave::Exp, rate: 0.15, sweep_inverted: false, feedback: 40.0, spread: 50.0, ..BASE },
     Sound { name: "neg flange", delay: [3.0, 3.3], depth: [50.0, 50.0], wave: Wave::Exp, rate: 0.15, sweep_inverted: false, phase_inverted: [true, true], feedback: 40.0, spread: 50.0, ..BASE },
-    Sound { name: "reso flange", delay: [2.0, 2.2], depth: [55.0, 55.0], wave: Wave::Exp, rate: 0.1, sweep_inverted: false, feedback: 85.0, spread: 40.0, ..BASE },
+    Sound { name: "reso flange", delay: [2.0, 2.0], depth: [55.0, 55.0], wave: Wave::Exp, rate: 0.1, sweep_inverted: true, feedback: 85.0, spread: 100.0, ..BASE },
     Sound { name: "thru-zero", delay: [3.0, 3.0], depth: [0.0, 10.0], rate: 0.1, phase_inverted: [false, true], spread: 0.0, mix: 100.0, ..BASE },
     Sound { name: "jet sweep", delay: [2.0, 2.2], depth: [70.0, 70.0], wave: Wave::Exp, rate: 0.05, sweep_inverted: false, feedback: 60.0, spread: 0.0, ..BASE },
     Sound { name: "vibrato", delay: [5.0, 5.0], depth: [2.0, 2.0], wave: Wave::Sine, rate: 5.5, sweep_inverted: false, mix: 100.0, ..BASE },
     Sound { name: "rotary", delay: [4.0, 4.0], depth: [2.0, 2.0], wave: Wave::Sine, rate: 6.0, mix: 70.0, ..BASE },
     Sound { name: "doppler", delay: [20.0, 20.0], depth: [60.0, 60.0], wave: Wave::Sine, rate: 0.3, mix: 100.0, ..BASE },
-    Sound { name: "pitch ramp", delay: [25.25, 25.25], depth: [98.0, 98.0], wave: Wave::RampDown, rate: 1.2, sweep_inverted: false, ..BASE },
+    Sound { name: "complex doppler", delay: [15.0, 25.0], depth: [30.0, 30.0], wave: Wave::Sine, rate: 0.7, route: Route::Cross, feedback: 30.0, mix: 60.0, ..BASE },
     Sound { name: "cardboard tube", delay: [9.0, 13.0], depth: [2.0, 2.0], wave: Wave::Sine, rate: 0.3, route: Route::Series, feedback: 60.0, spread: 30.0, mix: 40.0, ..BASE },
 ];
 

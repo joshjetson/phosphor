@@ -26,9 +26,11 @@
 //! route change fades the wet out and back, and nothing ever lifts the
 //! loop's gain mid-change.
 
+use crate::dc_block::DcBlock;
 use crate::glide::Smoother;
 
 use super::compander::Expander;
+use super::filters::DENORMAL_FLOOR;
 use super::line::{knee, Line, Voicing};
 use super::params::Route;
 
@@ -68,6 +70,11 @@ pub(super) struct Controls {
 pub(super) struct Pair {
     lines: [Line; 2],
     expanders: [Expander; 2],
+    /// Each side's output coupling capacitor. The expander multiplies the
+    /// signal by its own level, and on a chord whose notes carry harmonics
+    /// some of those products land exactly on DC; the hardware's output
+    /// stage was capacitor-coupled and took them off, and so does this.
+    coupling: [DcBlock; 2],
     /// What each side heard last sample: the feedback's source.
     wet: [f64; 2],
     /// Each phase switch's gain, +1 to −1.
@@ -89,6 +96,7 @@ impl Pair {
         let mut pair = Self {
             lines: [Line::new(stages, rate, 0x2545_F491), Line::new(stages, rate, 0x9E37_79B9)],
             expanders: [Expander::default(); 2],
+            coupling: [DcBlock::new(); 2],
             wet: [0.0; 2],
             phase: [Smoother::default(); 2],
             phase_step: 0.0,
@@ -117,6 +125,7 @@ impl Pair {
             line.reset(d);
         }
         self.expanders = [Expander::default(); 2];
+        self.coupling = [DcBlock::new(); 2];
         self.wet = [0.0; 2];
         self.quiet_for = 0.0;
         self.resting = true;
@@ -146,6 +155,7 @@ impl Pair {
         }
         self.lines.iter_mut().for_each(Line::flush);
         self.expanders.iter_mut().for_each(Expander::flush);
+        self.coupling.iter_mut().for_each(|c| c.flush_below(DENORMAL_FLOOR));
     }
 
     /// One sample of each side in, one of each side's wet out.
@@ -174,21 +184,22 @@ impl Pair {
         let (in_a, in_b) = match self.route {
             Route::Parallel => (left + rail(side_a), right + rail(side_b)),
             Route::Cross => (left + rail(side_b), right + rail(side_a)),
-            Route::Series => (0.5 * (left + right) + rail(0.5 * (side_a + side_b)), 0.0),
+            Route::Series => (0.5 * (left + right) + rail(0.5 * (side_a + side_b)), right),
         };
-        let out_a = self.lines[0].tick(in_a, c.delay[0], false, v);
-        let out_b = match self.route {
-            Route::Series => self.lines[1].tick(out_a, c.delay[1], true, v),
-            _ => self.lines[1].tick(in_b, c.delay[1], false, v),
-        };
+        let out_a = self.lines[0].tick(in_a, None, c.delay[0], v);
+        let chained = (self.route == Route::Series).then_some(out_a);
+        let out_b = self.lines[1].tick(in_b, chained, c.delay[1], v);
 
         let a = out_a * pa * (1.0 - c.balance).min(1.0);
         let b = out_b * pb * (1.0 + c.balance).min(1.0);
-        let wet_l = self.expanders[0].tick(near.mul_add(a, far * b), v.detector) * route_gain;
-        let wet_r = self.expanders[1].tick(far.mul_add(a, near * b), v.detector) * route_gain;
-        self.wet = [wet_l, wet_r];
+        let coupling = v.filters.coupling;
+        let mut wet = [near.mul_add(a, far * b), far.mul_add(a, near * b)];
+        for ((w, expander), cap) in wet.iter_mut().zip(&mut self.expanders).zip(&mut self.coupling) {
+            *w = cap.tick(expander.tick(*w, v.detector), coupling) * route_gain;
+        }
+        self.wet = wet;
         self.rest_when_quiet(in_a.abs().max(in_b.abs()), c);
-        (wet_l, wet_r)
+        (wet[0], wet[1])
     }
 
     /// The route's fade: down to silence while a new route waits, switch,
@@ -207,9 +218,11 @@ impl Pair {
     }
 
     /// Rest once the lines' inputs, feedback included, have been silent for
-    /// the longest transit and a little more, and what is heard has fallen
-    /// away. Resting clears every memory, so an idle track is exactly silent
-    /// and a render of one ends; nothing is lost, since nothing above
+    /// the longest transit and a little more, and what is heard — the
+    /// output coupling capacitors' last charge included, which takes a
+    /// tenth of a second or so to drain after a loud note — has fallen
+    /// away. Resting clears every memory, so an idle track is exactly
+    /// silent and a render of one ends; nothing is lost, since nothing above
     /// −100 dBFS was left to hear.
     #[inline]
     fn rest_when_quiet(&mut self, input: f64, c: &Controls) {
