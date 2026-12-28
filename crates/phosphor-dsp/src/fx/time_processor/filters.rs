@@ -53,9 +53,12 @@ struct Section {
 }
 
 /// The bilinear transform's `g` for an analogue corner at `hz`, prewarped
-/// at [`MATCH_HZ`] rather than at the corner itself.
+/// at [`MATCH_HZ`] rather than at the corner itself — or, at a rate too low
+/// to carry 15 kHz at all, at a quarter of the rate, which keeps every `g`
+/// positive and so every section stable.
 fn prewarped(hz: f64, rate: f64) -> f64 {
-    (std::f64::consts::PI * MATCH_HZ / rate).tan() * hz / MATCH_HZ
+    let at = MATCH_HZ.min(0.25 * rate);
+    (std::f64::consts::PI * at / rate).tan() * hz / at
 }
 
 /// One section's coefficients at a rate. The notch is the section's high
