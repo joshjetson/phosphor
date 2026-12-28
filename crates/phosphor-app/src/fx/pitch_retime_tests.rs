@@ -16,11 +16,11 @@ use crate::state::FxType;
 
 const RATE: u32 = 48_000;
 const BLOCK: usize = 128;
-/// The tone on the track held back, chosen by measurement so that across
-/// every change of mode the gap's test crosses, the tone and itself
-/// before and after are nearly in step, and a crossfade of the two dips
-/// little — so a real gap cannot hide inside the dip the crossfade allows.
-const TONE_HZ: f64 = 510.0;
+/// The tone on the track held back: a G, which across every change of
+/// mode the gap's test crosses is nearly in step with itself the two
+/// delays apart, so a crossfade of the two dips little and a real gap
+/// cannot hide inside the dip the crossfade allows.
+const TONE_HZ: f64 = 392.0;
 
 /// What a test instrument plays: the same noise on every track, a sign
 /// apart, or a steady tone. The noise is dark — under a few hundred hertz —
@@ -187,7 +187,9 @@ fn render_run(through: Source, beside: Source, (from, to): (Mode, Mode), run: Ru
 
 /// RMS over each 5 ms of `y[from..to]`: the loudest and the quietest.
 fn windows(y: &[f32], from: usize, to: usize) -> (f64, f64) {
-    y[from..to].chunks(240).fold((0.0, f64::INFINITY), |(most, least), w| {
+    // Whole windows only: a few frames left over at the end read whatever
+    // they happen to hold.
+    y[from..to].as_chunks::<240>().0.iter().fold((0.0, f64::INFINITY), |(most, least), w| {
         let rms = (w.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / w.len() as f64).sqrt();
         (most.max(rms), least.min(rms))
     })
@@ -267,17 +269,21 @@ fn the_mix_stays_in_step_in_any_blocks_with_an_lfo_or_a_panic() {
 /// **No gap, no click on the other tracks**: a tone on a track held back
 /// for a shifter, the shifter's own track silent. Through every change of
 /// mode the tone never steps further from one sample to the next than it
-/// does steadily (give or take a tenth), and never drops below 60% of
-/// its level — a tone crossed against itself a moment earlier dips where
-/// the two are out of step, as any crossfade of one sound with itself
-/// does, and comes straight back; [`TONE_HZ`] is one the changes here
-/// keep nearly in step (its dip measured 96% at the worst), so a real gap
-/// cannot hide inside the crossfade's own. (This held 40% of a 440 Hz
-/// tone once, which tape's longer reach for an 808's sub pushed to 38%.)
+/// does steadily (give or take a tenth), and never drops below nine
+/// tenths of what a crossfade of the tone with itself the two delays
+/// apart must — `|cos(π·f·Δ)|` of its level halfway across, where the
+/// two are out of step, as any crossfade of one sound with itself dips —
+/// and comes straight back. (This held a fixed 40% of a 440 Hz tone once,
+/// which the law puts at 29% across tape to the harmonizer since tape's
+/// reach was widened for an 808's sub; [`TONE_HZ`] keeps the law's floor
+/// near the whole level on every change, so a real gap shows.)
 #[test]
 fn the_tracks_held_back_move_without_a_gap_or_a_click() {
+    let fs = f64::from(RATE);
     for (from, to) in [(Mode::Tape, Mode::Clean), (Mode::Clean, Mode::Tape), (Mode::Tape, Mode::Harmonizer), (Mode::Harmonizer, Mode::Clean)] {
-        let floor = 0.6;
+        let apart = mode_latency(from, fs).abs_diff(mode_latency(to, fs)) as f64;
+        let floor = 0.9 * (std::f64::consts::PI * TONE_HZ * apart / fs).cos().abs();
+        assert!(floor >= 0.5, "{from:?} to {to:?}: the tone is too near opposite phase across the change to show a gap ({floor:.2})");
         let y = render(Source::Noise(0.0), Source::Tone(TONE_HZ), from, to);
         let step = |a: usize, b: usize| y[a..b].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
         // Into clean the crossing comes once clean has primed.
