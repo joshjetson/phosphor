@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use crossbeam_channel::{Receiver, Sender};
 use phosphor_midi::message::MidiMessage;
+use phosphor_plugin::pad_tap::{PadRange, PadTaps};
 use phosphor_plugin::{MidiEvent, Plugin};
 
 use crate::clip::{ClipEvent, ClipSnapshot, MidiClip, RecordBuffer};
@@ -238,6 +239,8 @@ pub enum Retired {
     Compensation(Box<Compensation>),
     /// A removed track's delay line.
     DelayLine(compensation::DelayLine),
+    /// Pad-tap buffers a newer pad key replaced. See [`pad_keys`].
+    PadTaps(Box<PadTaps>),
     /// A clip taken off a track, its events and recording with it: a
     /// dense recorded clip's note list is a large free.
     Clip(crate::clip::MidiClip),
@@ -412,6 +415,7 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
         }
         Retired::Compensation(_)
         | Retired::DelayLine(_)
+        | Retired::PadTaps(_)
         | Retired::Clip(_)
         | Retired::Events(_)
         | Retired::MidiFx(_)
@@ -573,6 +577,7 @@ mod live_held;
 mod live_midi;
 mod mix;
 mod inserts;
+mod pad_keys;
 mod lfo;
 mod midi_record;
 pub mod playground;
@@ -644,3 +649,5 @@ mod tests_takes;
 mod tests_returns;
 #[cfg(test)]
 mod tests_channel_eq;
+#[cfg(test)]
+mod tests_pad_keys;

@@ -218,9 +218,13 @@ impl App {
                 Some(saved) => self.restore_track_from_slice(*track_idx, saved),
                 None => self.remove_track(*track_idx),
             },
-            StateSlice::TrackFx { track_idx, chain, lfos } => {
+            StateSlice::TrackFx { track_idx, chain, lfos, key } => {
                 self.apply_fx_slice(*track_idx, chain);
                 self.apply_lfo_slice(*track_idx, lfos);
+                let live = self.nav.tracks.get(*track_idx).map(|t| (t.key_source, t.key_pad));
+                if live.is_some_and(|live| live != *key) {
+                    self.write_key_source(*track_idx, key.0, key.1);
+                }
             }
             StateSlice::TrackMidiFx { track_idx, chain, follow } => {
                 let chain = chain.clone();
@@ -494,7 +498,7 @@ impl App {
         if let Some(source) = saved.key_source {
             let live = self.nav.tracks.iter().any(|t| t.mixer_id == Some(source));
             if live {
-                self.set_key_source(final_idx, Some(source));
+                self.write_key_source(final_idx, Some(source), saved.key_pad);
             }
         }
         self.reattach_dangling_keys(final_idx);
@@ -535,7 +539,8 @@ impl App {
             .map(|(index, _)| index)
             .collect();
         for index in repaired {
-            self.set_key_source(index, Some(restored_id));
+            let pad = self.nav.tracks[index].key_pad;
+            self.write_key_source(index, Some(restored_id), pad);
         }
     }
 }

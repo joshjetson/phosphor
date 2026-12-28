@@ -143,6 +143,7 @@ impl App {
         )
             || self.program_menu_control(target).is_some()
             || self.routed_knob(target).is_some()
+            || self.is_side_source(target)
     }
 
     /// A right-click: the menu for what is under it. With the menu up, one
@@ -162,6 +163,22 @@ impl App {
             if let Some(under) = under.filter(|&t| self.has_menu(t)) {
                 self.right_click_menu(under, at);
             }
+            return true;
+        }
+        // The sidechain's source picker is the source row's menu: a
+        // right-click on the row opens it, one on it leaves it be, one
+        // anywhere else puts it away.
+        if self.nav.side_picker.is_some() {
+            if !matches!(target, Target::SideRow(_) | Target::Cover) {
+                self.nav.side_picker = None;
+            }
+            return true;
+        }
+        if self.is_side_source(target) {
+            if let Target::Control(control) = target {
+                self.click_control(control, false);
+            }
+            self.open_side_picker();
             return true;
         }
         if let Some(control) = self.program_menu_control(target) {

@@ -16,6 +16,7 @@
 use std::path::{Path, PathBuf};
 
 use phosphor_core::project::TrackKind;
+use phosphor_plugin::pad_tap::PadRange;
 
 use crate::session::{self, SessionBuses, SessionFile, SessionTrack};
 use crate::state::{Clip, FxInstance, TrackState};
@@ -318,16 +319,18 @@ fn restore_instrument(
 /// Resolved in a pass of its own, after every track exists: a key names
 /// another track, and until every track exists there is nothing to name. A
 /// key whose track did not load falls back to internal rather than pointing
-/// at the wrong track.
+/// at the wrong track. The pad the key names, when it names one, comes with
+/// it.
 #[must_use]
-pub fn resolve_keys(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, usize)> {
+pub fn resolve_keys(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, usize, Option<PadRange>)> {
     let mut keys = Vec::new();
     for (position, st) in file.tracks.iter().enumerate() {
         let (Some(Some(track_id)), Some(key_position)) = (ids.get(position), st.key_track) else {
             continue;
         };
+        let pad = st.key_pad.map(|[lo, hi]| PadRange::span(lo, hi));
         match ids.get(key_position).copied().flatten() {
-            Some(key_id) => keys.push((*track_id, key_id)),
+            Some(key_id) => keys.push((*track_id, key_id, pad)),
             None => tracing::warn!("track '{}': its sidechain key track did not load", st.name),
         }
     }
@@ -380,8 +383,9 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
         track.mixer_id = Some(id);
         ids.push(track.mixer_id);
     }
-    for (track_id, key_id) in resolve_keys(file, &ids) {
+    for (track_id, key_id, pad) in resolve_keys(file, &ids) {
         tracks[track_id].key_source = Some(key_id);
+        tracks[track_id].key_pad = pad;
     }
     for (mut group, held) in groups(file, &ids) {
         let id = tracks.len();

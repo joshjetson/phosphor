@@ -50,15 +50,33 @@ pub(crate) const COMP_ROW_KEY_LISTEN: usize = COMP_PARAMS + 1;
 /// How many rows the panel has: the twelve controls plus those two.
 pub(crate) const COMP_ROWS: usize = COMP_PARAMS + 2;
 
+/// The order the rows are drawn and walked in: the compressor's own
+/// controls, then the sidechain under its heading — where the key comes
+/// from, the switch that plays it, and the filter on it.
+const COMP_ORDER: [usize; COMP_ROWS] =
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, COMP_ROW_KEY, COMP_ROW_KEY_LISTEN, PARAM_SC_HPF_HZ];
+
+/// Where the sidechain heading goes: over the key source.
+const SIDECHAIN_AT: usize = COMP_PARAMS - 1;
+
+/// The panel's rows in the order they are drawn, under the sidechain
+/// heading.
+pub(crate) const COMP_LIST_ORDER: ListOrder<'static> =
+    ListOrder { rows: &COMP_ORDER, section: Some((SIDECHAIN_AT, "sidechain")) };
+
 /// What a row is called.
 #[must_use]
 pub(crate) fn comp_row_name(row: usize) -> &'static str {
     match row {
-        COMP_ROW_KEY => "key",
-        COMP_ROW_KEY_LISTEN => "klistn",
+        COMP_ROW_KEY => "source",
+        COMP_ROW_KEY_LISTEN => "listen",
+        PARAM_SC_HPF_HZ => "sc hpf",
         _ => comp_param(row).map_or("", |p| p.name),
     }
 }
+
+/// What the sidechain is, in the words the readout and the help use.
+const SIDECHAIN_WORDS: &str = "another sound turns this one down \u{2014} the classic pumping";
 
 /// Whether a row does anything at these settings.
 ///
@@ -93,39 +111,24 @@ pub(crate) fn comp_why_not(nav: &NavState, row: usize) -> &'static str {
         PARAM_MAKEUP_DB => "the automatic makeup has it \u{2014} turn it to take it back",
         PARAM_RELEASE_MS => "the automatic release has it \u{2014} turn it to take it back",
         _ if nav.loop_fx().is_some() => "a loop keys off itself",
-        _ => "a bus has no key",
+        _ => "a bus can't be sidechained \u{2014} put it on a track",
     }
 }
 
-/// The key this strip is running, as a phrase.
+/// The key this strip is running, as a phrase: `off`, `Drums`,
+/// `Drums · kick`.
 ///
 /// A deleted key track reads `Kick (missing)` rather than a bare `(missing)`:
-/// the mixer has already fallen back to the internal key for this block, and
-/// the player needs to know *which* track went so they can put it back or
-/// point the key somewhere else.
+/// the mixer has already fallen back to the track's own sound for this
+/// block, and the player needs to know *which* track went so they can put
+/// it back or point the key somewhere else. See
+/// [`phosphor_app::sidechain::label`].
 #[must_use]
 pub(crate) fn comp_key_label(nav: &NavState) -> String {
-    let Some(track) = nav.current_track().filter(|_| nav.loop_fx().is_none()) else {
-        return "internal".to_string();
-    };
-    if !matches!(track.kind, TrackKind::Instrument | TrackKind::Audio) {
-        return "internal".to_string();
+    if nav.loop_fx().is_some() {
+        return "off".to_string();
     }
-    let Some(id) = track.key_source else {
-        return "internal".to_string();
-    };
-    match nav.tracks.iter().find(|t| t.mixer_id == Some(id)) {
-        // A frozen track's own sound is gone into its frozen audio: the
-        // engine keys this strip off its own track until it is unfrozen.
-        Some(source) if source.frozen.as_ref().is_some_and(|f| f.audio_for(&nav.tempo, &nav.chord_map).is_ok()) => {
-            format!("{} (frozen \u{00b7} own sound)", source.name)
-        }
-        Some(source) => source.name.clone(),
-        None => match &track.key_source_name {
-            Some(name) => format!("{name} (missing)"),
-            None => "(missing)".to_string(),
-        },
-    }
+    phosphor_app::sidechain::label(nav, nav.track_cursor)
 }
 
 /// One row, in the unit a person reads it in.
@@ -239,6 +242,15 @@ fn comp_readout(nav: &NavState, params: &[f32], row: usize, slot_index: usize) -
     spans.push(Span::styled(comp_value(nav, params, row), theme::normal().add_modifier(Modifier::BOLD)));
     if !comp_row_live(nav, params, row) {
         spans.push(Span::styled(format!("  \u{2014} {}", comp_why_not(nav, row)), theme::dim()));
+    } else if matches!(row, COMP_ROW_KEY | COMP_ROW_KEY_LISTEN) {
+        // What a sidechain is, said where a player meets it: the source
+        // row is where the question "what does this do?" gets asked.
+        let words = if row == COMP_ROW_KEY {
+            format!("  \u{2014} {SIDECHAIN_WORDS} \u{b7} enter picks")
+        } else {
+            "  \u{2014} hear the key alone \u{b7} enter".to_string()
+        };
+        spans.push(Span::styled(words, theme::dim()));
     } else if let Some(info) = comp_param(row) {
         // The ratio's travel is a percentage of full limiting, and nobody
         // wants to read that: the two ends of the knob are what it means.
@@ -394,6 +406,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             alarm: &|row| row == COMP_ROW_KEY_LISTEN && listening(nav),
             picture: Some(&draw),
             meter: Some(Line::from(meter)),
+            order: COMP_LIST_ORDER,
         },
         hits,
     );
@@ -425,6 +438,7 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
                 _ => comp_param(row).map_or((0.0, false), |p| natural_position(params.get(row).copied().unwrap_or(0.0), p.min, p.max)),
             },
             picture: &draw,
+            order: COMP_LIST_ORDER,
         },
         hits,
     );

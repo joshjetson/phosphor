@@ -2671,9 +2671,10 @@ give your computer a rest.
   "unfreeze it to edit? y/n" — moving the cursor around it does not.
   **`F`** again, or `u`, unfreezes it. A frozen track can't be armed or
   recorded on, and moving a section or cutting the loop brace over its
-  notes is refused until it is unfrozen (it says which track). A track
-  whose sidechain key comes from a frozen track hears that track's frozen
-  sound.
+  notes is refused until it is unfrozen (it says which track). A
+  compressor keyed from a frozen track hears its own track until the
+  frozen one is unfrozen, and a frozen kit's pads can't be picked as a
+  sidechain source.
 - Notes left to [chance](#chance--notes-that-sometimes-play) are frozen as
   they play the first time through, so a frozen track plays the same notes
   every time round the loop.
@@ -3160,6 +3161,49 @@ following) can land on a folded-away row — your real notes always keep
 their row.
 
 The key is saved with the song; songs without one open exactly as before.
+
+---
+
+## Sidechain — another sound ducks this one
+
+The classic pumping: every time the kick hits, the bass dips out of its
+way. The compressor does it. Instead of listening to its own track, it
+listens to another sound — the **sidechain source** — and turns its own
+track down whenever that sound is loud.
+
+**Three steps:**
+
+1. Put a compressor on the bass: select the bass track, `h`/`l` to its
+   `fx` cell, `Enter`, pick **comp**. `v` swaps its face for the panel.
+2. `j` down to **source** under the **── sidechain ──** heading and press
+   `Enter` (or click it). A list opens: `off`, every other track, and under
+   a drum kit or a sampler each of its pads. Pick **Drums · kick**.
+3. Set **thresh** low (say −30 dB) and **ratio** high (4:1 or more). Press
+   play: the bass ducks on every kick and not on the snare.
+
+| Row | What it does |
+|-----|--------------|
+| `source` | What turns this track down. `h`/`l` steps through the list, `Enter` or a click (or a right-click) opens it. `off` is the compressor hearing its own track |
+| `listen` | `Enter` plays the source alone in place of this track, so you can hear what the compressor hears. `Esc` (or stopping) puts it back |
+| `sc hpf` | Takes the lows out of what the compressor hears. Off by default; turn it up when a bass-heavy source pumps too much |
+
+The `gr` meter under the panel's title shows the ducking as it happens.
+
+**One pad, not the whole kit.** A drum kit offers each of its sounds on
+its own — kick, snare, hats, toms, and any note your clips play. A sampler
+offers each pad that holds a sound, named after its sample, or each zone
+in keys mode. Only that pad's sound keys the compressor, so the snare no
+longer ducks the bass. An ordinary synth track offers just the whole track.
+
+- Every change undoes with `u` and comes back with `Ctrl+R`, and the
+  source is saved with the song. Songs from before open unchanged.
+- A frozen track's pads can't be picked (it says so): its instrument is
+  resting. Unfreeze it first. A whole-track source that gets frozen makes
+  the compressor hear its own track until you unfreeze.
+- If the pad goes — emptied, or its notes deleted — the source reads
+  `pad gone · off` and the compressor rests. Pick another source, or
+  undo and the pad comes back keyed.
+- Exports and freezes duck exactly as playback does.
 
 ---
 
@@ -4986,6 +5030,12 @@ it, `c` chains it (`c` again for ×2), `C` clears the chain, and `y`/`p`
 copy a whole pattern — onto another sequencer track too. `t` runs/stops,
 `r` step-records from your controller (`.` writes a rest, `_` ties), `b`
 bounces the pattern to a clip, `X` clears the pattern.
+
+**Sidechain (duck the bass with the kick)** — Put a compressor on the
+track (see Add an effect), `j` down its panel to **source** and press
+`Enter` (or click it): pick a track, or one pad of a drum kit or sampler —
+**Drums · kick**. `h`/`l` steps the same list. **listen** plays the source
+alone. See [Sidechain](#sidechain--another-sound-ducks-this-one).
 
 **Solo** — `s`, on a selected track or a sequencer lane. Solo is for
 listening, like arm and the click: it is not on the undo stack, so `u`

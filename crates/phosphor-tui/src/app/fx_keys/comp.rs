@@ -10,10 +10,12 @@ use phosphor_dsp::fx::compressor::{
     PARAM_THRESHOLD_DB, RATIO_STOPS, SC_HPF_MAX_HZ, SC_HPF_MIN_HZ,
 };
 
-use crate::ui::fx::{COMP_ROWS, COMP_ROW_KEY, COMP_ROW_KEY_LISTEN};
+use phosphor_plugin::pad_tap::PadRange;
+
+use crate::ui::fx::{COMP_LIST_ORDER, COMP_ROWS, COMP_ROW_KEY, COMP_ROW_KEY_LISTEN};
 
 /// What a loop's compressor's key rows say.
-const LOOP_KEY: &str = "a loop's compressor hears the loop \u{b7} keys are a track's";
+pub(in crate::app) const LOOP_KEY: &str = "a loop's compressor hears the loop \u{b7} keys are a track's";
 
 impl App {
     /// One key, in the compressor's panel.
@@ -29,22 +31,20 @@ impl App {
             KeyCode::Char('L') => self.adjust_comp_control(1, true),
             KeyCode::Char('h') | KeyCode::Left => self.adjust_comp_control(-1, shift),
             KeyCode::Char('l') | KeyCode::Right => self.adjust_comp_control(1, shift),
-            KeyCode::Char('j') | KeyCode::Down => {
-                self.nav.clip_view.fx.move_cursor(1, COMP_ROWS);
-            }
-            KeyCode::Char('k') | KeyCode::Up => {
-                self.nav.clip_view.fx.move_cursor(-1, COMP_ROWS);
-            }
-            KeyCode::Enter => {
+            // Down the rows as the panel lists them: the sidechain's three
+            // together at the end, the source first.
+            KeyCode::Char('j') | KeyCode::Down => self.walk_comp_rows(1),
+            KeyCode::Char('k') | KeyCode::Up => self.walk_comp_rows(-1),
+            KeyCode::Enter => match self.nav.clip_view.fx.band.min(COMP_ROWS - 1) {
                 // On the key-listen row, `enter` is the switch rather than the
                 // hold: holding a two-position control so that `h`/`l` can
                 // turn it is a keystroke spent on nothing.
-                if self.nav.clip_view.fx.band.min(COMP_ROWS - 1) == COMP_ROW_KEY_LISTEN {
-                    self.toggle_key_listen();
-                } else {
-                    self.toggle_fx_hold();
-                }
-            }
+                COMP_ROW_KEY_LISTEN => self.toggle_key_listen(),
+                // On the source row it opens the list of sources: a long
+                // list is chosen from, not stepped through.
+                COMP_ROW_KEY => self.open_side_picker(),
+                _ => self.toggle_fx_hold(),
+            },
             KeyCode::Esc | KeyCode::Char('q') => {
                 if self.nav.clip_view.fx.locked {
                     self.nav.clip_view.fx.locked = false;
@@ -58,6 +58,15 @@ impl App {
                 self.toggle_fx_bypass(slot);
             }
             _ => {}
+        }
+    }
+
+    /// The cursor `delta` rows on, in the order the panel lists them. A held
+    /// control keeps it, as on every list panel.
+    pub(in crate::app) fn walk_comp_rows(&mut self, delta: i32) {
+        let fx = &mut self.nav.clip_view.fx;
+        if !fx.locked {
+            fx.band = COMP_LIST_ORDER.step(fx.band.min(COMP_ROWS - 1), delta, COMP_ROWS);
         }
     }
 
@@ -176,58 +185,72 @@ impl App {
         self.status_message = Some((format!("{}: {}", name.name, name.note), std::time::Instant::now()));
     }
 
-    /// The tracks the key selector can point at, by mixer id, in strip order.
-    ///
-    /// Every instrument or audio track except this one — a track cannot key
-    /// off itself, and the mixer refuses it anyway. The list is rebuilt every
-    /// press rather than cached, because a track added or deleted while the
-    /// panel is open must not leave the selector pointing into a stale list.
-    fn comp_key_choices(&self) -> Vec<usize> {
-        let here = self.nav.current_track().and_then(|t| t.mixer_id);
-        self.nav
-            .tracks
-            .iter()
-            .filter(|t| matches!(t.kind, TrackKind::Instrument | TrackKind::Audio))
-            .filter_map(|t| t.mixer_id)
-            .filter(|id| Some(*id) != here)
-            .collect()
+    /// Whether the strip under the cursor can take a key, saying why not
+    /// when it cannot: a group's or a bus's compressor has no track to name.
+    pub(crate) fn strip_takes_key(&mut self) -> bool {
+        let Some(track) = self.nav.tracks.get(self.nav.track_cursor) else { return false };
+        if phosphor_app::sidechain::keys(track) {
+            return true;
+        }
+        let what = if track.is_group() { "a group" } else { "a bus" };
+        self.flash(format!("{what} can't be sidechained \u{b7} put it on a track"));
+        false
     }
 
-    /// Step the key selector: `internal`, then every other track by name.
+    /// Step the source: off, then every other track, each followed by its
+    /// pads when it has them — the picker's list, a line a press. A frozen
+    /// track's pads are stepped past: they cannot key now.
+    ///
+    /// The list is made every press rather than kept, so a track or a pad
+    /// added or deleted while the panel is open never leaves the source
+    /// pointing into a stale list.
     fn step_comp_key(&mut self, delta: i32) {
-        let choices = self.comp_key_choices();
-        let Some(track) = self.nav.tracks.get(self.nav.track_cursor) else { return };
-        if !matches!(track.kind, TrackKind::Instrument | TrackKind::Audio) {
-            self.status_message = Some((
-                format!("{} has no key \u{2014} put the compressor on a track", if track.is_group() { "a group" } else { "a bus" }),
-                std::time::Instant::now(),
-            ));
+        if !self.strip_takes_key() {
             return;
         }
-        let at = track.key_source.and_then(|id| choices.iter().position(|c| *c == id)).map_or(0, |p| p + 1);
-        let next = (at as i32 + delta).clamp(0, choices.len() as i32) as usize;
-        let source = (next > 0).then(|| choices[next - 1]);
-        self.set_key_source(self.nav.track_cursor, source);
+        let here = self.nav.track_cursor;
+        let choices = phosphor_app::sidechain::choices(&self.nav, here);
+        let mut at = phosphor_app::sidechain::position(&self.nav, here, &choices) as i32;
+        loop {
+            at = (at + delta.signum()).clamp(0, choices.len() as i32 - 1);
+            let choice = &choices[at as usize];
+            if choice.refused.is_none() || at == 0 || at == choices.len() as i32 - 1 {
+                break;
+            }
+        }
+        let Some(choice) = choices.get(at as usize).filter(|c| c.refused.is_none()) else { return };
+        let (source, pad) = choice.source.map_or((None, None), |(id, pad)| (Some(id), pad));
+        self.set_key(here, source, pad);
     }
 
-    /// Point a track's sidechain at another track, on both sides.
-    pub(crate) fn set_key_source(&mut self, track_index: usize, source: Option<usize>) {
+    /// Point a track's sidechain at another track, or one pad of it, as one
+    /// undo step, and say what it keys off now.
+    pub(crate) fn set_key(&mut self, track_index: usize, source: Option<usize>, pad: Option<PadRange>) {
+        let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: track_index });
+        self.write_key_source(track_index, source, pad);
+        self.nav.commit_undo(before, "sidechain source");
+        let label = phosphor_app::sidechain::label(&self.nav, track_index);
+        self.flash(if source.is_some() {
+            format!("sidechain \u{25B8} {label} ducks this track")
+        } else {
+            "sidechain off \u{b7} the compressor hears this track".to_string()
+        });
+    }
+
+    /// [`Self::set_key`] without the undo step or the words: what
+    /// undo, a track coming back and a session load set a key through.
+    pub(crate) fn write_key_source(&mut self, track_index: usize, source: Option<usize>, pad: Option<PadRange>) {
         let name = source.and_then(|id| self.nav.tracks.iter().find(|t| t.mixer_id == Some(id)).map(|t| t.name.clone()));
         let Some(track) = self.nav.tracks.get_mut(track_index) else { return };
         let Some(track_id) = track.mixer_id else { return };
         track.key_source = source;
+        track.key_pad = pad.filter(|_| source.is_some());
         // Remembered only so a key whose track is later deleted can name it.
         if source.is_some() {
-            track.key_source_name = name.clone();
+            track.key_source_name = name;
         }
-        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetKeySource { track_id, source });
-        self.status_message = Some((
-            match &name {
-                Some(name) => format!("key \u{25B8} {name}"),
-                None => "key \u{25B8} internal".to_string(),
-            },
-            std::time::Instant::now(),
-        ));
+        let pad = track.key_pad;
+        self.send_built(|out| phosphor_app::engine_build::key(track_id, source, pad, out));
     }
 
     // ── Key listen ──

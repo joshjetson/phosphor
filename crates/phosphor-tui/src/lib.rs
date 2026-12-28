@@ -152,6 +152,8 @@ mod test_sampler;
 #[cfg(test)]
 mod test_sampler_clipboard;
 #[cfg(test)]
+mod test_sidechain;
+#[cfg(test)]
 mod test_stretch;
 #[cfg(test)]
 mod test_support;

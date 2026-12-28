@@ -104,6 +104,7 @@ pub(crate) mod plugin_ops;
 mod plugin_panel_keys;
 mod presets;
 mod session_io;
+mod side_picker;
 mod song_key;
 mod space_search_keys;
 pub(crate) mod standard_keys;
@@ -204,6 +205,9 @@ pub struct App {
     /// What the engine's tracks are built to: every track is built here,
     /// on this thread, and sent ready (see `send_built`).
     track_shape: phosphor_core::mixer::TrackShape,
+    /// The strips, by mixer id, whose sidechain names a pad that has gone
+    /// — said once, when it goes. See `App::watch_pad_keys`.
+    pads_gone: Vec<usize>,
     /// Last saved/loaded file path for Ctrl+S quick save.
     pub(crate) session_path: Option<std::path::PathBuf>,
     /// The name a song with no file yet goes by — the MIDI file it was
@@ -786,6 +790,7 @@ impl App {
             next_track_id: 0,
             clip_rx,
             track_shape: phosphor_core::mixer::TrackShape::new(config.sample_rate, max_buffer_frames),
+            pads_gone: Vec::new(),
             session_path: None,
             untitled_stem: None,
             pending_open: None,

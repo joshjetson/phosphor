@@ -336,6 +336,7 @@ impl App {
                 self.right_click_menu(grab.target, grab.pressed);
             }
             self.click_after_short_note(&grab);
+            self.click_side_source(grab.target, grab.travelled);
         }
         // A circle carried, a wire drawn, or the click a press on either
         // was — inside the gesture's one step.

@@ -35,6 +35,7 @@ mod hit_tips;
 mod clip_view;
 use clip_view::*;
 mod context_menu;
+mod side_picker;
 pub(crate) mod piano_roll;
 use piano_roll::render_piano_roll;
 mod roll_lane;
@@ -410,6 +411,8 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         render_whats_new(frame, nav, hits);
     } else if let Some(menu) = nav.context_menu.as_ref() {
         context_menu::render_context_menu(frame, menu, hits);
+    } else if let Some(picker) = nav.side_picker.as_ref() {
+        side_picker::render(frame, nav, picker, hits);
     } else if nav.confirm_modal.open {
         cover(hits);
         render_confirm_modal(frame, nav, hits);

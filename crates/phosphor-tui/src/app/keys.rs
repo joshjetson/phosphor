@@ -57,6 +57,10 @@ impl App {
             if key.kind != KeyEventKind::Release && self.context_menu_key(*key) {
                 return;
             }
+            // So does the sidechain source picker.
+            if key.kind != KeyEventKind::Release && self.side_picker_key(*key) {
+                return;
+            }
         }
         // Ctrl+K's computer keyboard, ahead of the filter below: a key
         // coming up is when its note ends. See `computer_keys`.

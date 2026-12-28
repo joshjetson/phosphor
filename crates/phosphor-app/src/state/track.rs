@@ -276,6 +276,10 @@ pub struct TrackState {
     /// the id is the key, this is a label, and a track that has been renamed
     /// re-labels itself the moment it is found.
     pub key_source_name: Option<String>,
+    /// The pad of that track's drum kit or sampler the key is — the kick
+    /// rather than the whole kit — by its keys; `None` is the whole track.
+    /// See [`crate::sidechain`].
+    pub key_pad: Option<phosphor_plugin::pad_tap::PadRange>,
     /// Fader position as a linear gain, mirroring the audio thread's
     /// `TrackConfig::volume`. Travel is
     /// [`TrackConfig::MIN_VOLUME`]..=[`TrackConfig::MAX_VOLUME`]; the audio
@@ -434,6 +438,7 @@ impl TrackState {
             pre_fader: false,
             key_source: None,
             key_source_name: None,
+            key_pad: None,
             volume: TrackConfig::DEFAULT_VOLUME,
             mixer_id: None,
             handle: None,

@@ -414,6 +414,20 @@ pub enum MixerCommand {
         track_id: usize,
         source: Option<usize>,
     },
+    /// Which pad of the key track's instrument this track's chain keys
+    /// off — its own sound, not the whole kit's — or `None` for the whole
+    /// track. Sent after [`MixerCommand::SetKeySource`], which sets it back
+    /// to the whole track.
+    ///
+    /// `taps` are the buffers the pad is rendered into, sized off the
+    /// audio thread by `TrackShape::built`; the key track takes them the
+    /// first block it has none (see `pad_keys`). Sent `None`, they are
+    /// built where the command is applied — the tests' road.
+    SetKeyPad {
+        track_id: usize,
+        pad: Option<PadRange>,
+        taps: Option<Box<PadTaps>>,
+    },
     /// Put one track's output on the monitor path in place of its own signal
     /// — what a compressor's sidechain is keyed off, heard on its own.
     ///

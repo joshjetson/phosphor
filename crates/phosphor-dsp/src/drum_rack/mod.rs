@@ -119,6 +119,7 @@
 //! by the same calls that fill them, so no block has to go looking.
 
 use phosphor_plugin::sample::{PadConfig, PadLayer, PadPhrase, PreviewLayer, NUM_PADS};
+use phosphor_plugin::pad_tap::PadTaps;
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::level::soft_saturate;
@@ -2489,36 +2490,15 @@ impl DrumRack {
             _ => &HAT_FREQS_808,
         }
     }
-}
 
-impl Default for DrumRack {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Plugin for DrumRack {
-    fn info(&self) -> PluginInfo {
-        PluginInfo {
-            name: "Phosphor Drums".into(),
-            version: "0.2.0".into(),
-            author: "Phosphor".into(),
-            category: PluginCategory::Instrument,
-        }
-    }
-
-    fn init(&mut self, sample_rate: f64, max_buffer_size: usize) {
-        self.sample_rate = sample_rate;
-        self.voices = (0..MAX_VOICES).map(|_| DrumVoice::new()).collect();
-        self.sampler.init(sample_rate, max_buffer_size);
-    }
-
-    fn process(
-        &mut self,
-        inputs: &[&[f32]],
-        outputs: &mut [&mut [f32]],
-        midi_events: &[MidiEvent],
-    ) {
+    /// The block, into `outputs` — and, when `taps` asks for pads, each
+    /// of those pads' voices into its own tap as well.
+    ///
+    /// One body for both, so a pad's tap can never drift from what the
+    /// pad plays in the mix. A pad's tap is its voices after their level
+    /// and the rack's gain, before the soft saturator: that bounds only a
+    /// kit pushed past its knee, and is the mix's business, not one pad's.
+    fn render(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent], mut taps: Option<&mut PadTaps>) {
         if outputs.is_empty() {
             return;
         }
@@ -2526,13 +2506,20 @@ impl Plugin for DrumRack {
         // control on the panel that still means something — it sits at unity
         // at the top of its travel, so it is applied as a plain cut.
         if self.plays_samples() {
-            self.sampler.process(inputs, outputs, midi_events);
+            let len = outputs[0].len();
+            match taps.as_deref_mut() {
+                Some(taps) => self.sampler.process_with_taps(inputs, outputs, midi_events, taps),
+                None => self.sampler.process(inputs, outputs, midi_events),
+            }
             let cut = self.params[P_GAIN];
             if cut < 1.0 {
                 for ch in outputs.iter_mut() {
                     for s in ch.iter_mut() {
                         *s *= cut;
                     }
+                }
+                if let Some(taps) = taps {
+                    taps.scale(len, cut);
                 }
             }
             return;
@@ -2593,7 +2580,16 @@ impl Plugin for DrumRack {
             self.metal.tick(sr, metal_freqs);
             let mut sample = 0.0f32;
             for voice in &mut self.voices {
-                sample += voice.tick(sr, &panel, &self.metal);
+                let out = voice.tick(sr, &panel, &self.metal);
+                sample += out;
+                // A voice feeds the tap of the pad it was struck on: one
+                // table lookup, and only while some pad is asked for.
+                if let Some(taps) = taps.as_deref_mut() {
+                    if let Some(tap) = taps.tap_of(voice.note) {
+                        let pad = out * gain;
+                        taps.add(tap, i, pad, pad);
+                    }
+                }
             }
             sample *= gain;
             // Bound the output without hard clipping it. The trim above keeps
@@ -2604,6 +2600,42 @@ impl Plugin for DrumRack {
                 ch[i] = sample;
             }
         }
+    }
+}
+
+impl Default for DrumRack {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Plugin for DrumRack {
+    fn info(&self) -> PluginInfo {
+        PluginInfo {
+            name: "Phosphor Drums".into(),
+            version: "0.2.0".into(),
+            author: "Phosphor".into(),
+            category: PluginCategory::Instrument,
+        }
+    }
+
+    fn init(&mut self, sample_rate: f64, max_buffer_size: usize) {
+        self.sample_rate = sample_rate;
+        self.voices = (0..MAX_VOICES).map(|_| DrumVoice::new()).collect();
+        self.sampler.init(sample_rate, max_buffer_size);
+    }
+
+    fn process(
+        &mut self,
+        inputs: &[&[f32]],
+        outputs: &mut [&mut [f32]],
+        midi_events: &[MidiEvent],
+    ) {
+        self.render(inputs, outputs, midi_events, None);
+    }
+
+    fn process_with_taps(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent], taps: &mut PadTaps) {
+        self.render(inputs, outputs, midi_events, Some(taps));
     }
 
     fn parameter_count(&self) -> usize {

@@ -1,0 +1,116 @@
+//! App methods: the compressor's sidechain source picker — opened by Enter
+//! or a click on the panel's `source` row, or a right-click there — and
+//! the source it chooses.
+//!
+//! While it is up it has every key, as the right-click menu does: j/k (or
+//! the arrows, or the wheel) walk it, Enter or a click chooses, Esc or a
+//! click off it puts it away with nothing changed. The list is
+//! [`phosphor_app::sidechain::choices`], the one `h`/`l` steps through.
+
+use super::fx_keys::comp::LOOP_KEY;
+use super::*;
+use crate::ui::fx::COMP_ROW_KEY;
+use crate::ui::hit::{Control, Target};
+use phosphor_app::state::side_picker::SidePicker;
+
+impl App {
+    /// Open the source picker for the strip under the cursor, on the key
+    /// it runs now.
+    pub(crate) fn open_side_picker(&mut self) {
+        if self.nav.loop_fx().is_some() {
+            return self.flash(LOOP_KEY);
+        }
+        if !self.strip_takes_key() {
+            return;
+        }
+        let here = self.nav.track_cursor;
+        let choices = phosphor_app::sidechain::choices(&self.nav, here);
+        let at = phosphor_app::sidechain::position(&self.nav, here, &choices);
+        self.nav.side_picker = Some(SidePicker::new(here, choices, at));
+    }
+
+    /// One key while the picker is up; answers whether it took it. It
+    /// takes every key, so nothing behind it moves while it is open.
+    pub(crate) fn side_picker_key(&mut self, key: crossterm::event::KeyEvent) -> bool {
+        let Some(picker) = self.nav.side_picker.as_mut() else { return false };
+        match key.code {
+            KeyCode::Esc => self.nav.side_picker = None,
+            KeyCode::Char('j') | KeyCode::Down => picker.step(true),
+            KeyCode::Char('k') | KeyCode::Up => picker.step(false),
+            KeyCode::Enter => self.choose_side_line(None),
+            _ => {}
+        }
+        true
+    }
+
+    /// Line `line` of the picker chosen — or the cursor's line, for
+    /// `None`: the key set, the picker put away. A frozen track's pad says
+    /// why it cannot key and leaves the picker up.
+    pub(crate) fn choose_side_line(&mut self, line: Option<usize>) {
+        let Some(picker) = self.nav.side_picker.as_mut() else { return };
+        if let Some(line) = line {
+            picker.cursor = line.min(picker.choices.len().saturating_sub(1));
+        }
+        let Some(choice) = picker.current().cloned() else { return };
+        if let Some(why) = choice.refused {
+            return self.flash(why);
+        }
+        let track = picker.track;
+        self.nav.side_picker = None;
+        let (source, pad) = choice.source.map_or((None, None), |(id, pad)| (Some(id), pad));
+        self.set_key(track, source, pad);
+    }
+
+    /// The pointer resting on line `line`: the cursor there.
+    pub(crate) fn point_side_line(&mut self, line: usize) {
+        if let Some(picker) = self.nav.side_picker.as_mut() {
+            picker.cursor = line.min(picker.choices.len().saturating_sub(1));
+        }
+    }
+
+    /// **A pad key whose pad goes says so, once.** Emptied, its kit
+    /// changed, its instrument swapped: the pad's key is then silent, so
+    /// the compressor rests — the sidechain is off — until another source
+    /// is picked or the pad comes back (an undo brings it back keyed, since
+    /// the key is kept). Watched every frame rather than at each of the
+    /// many ways a pad can go; only strips with a pad key look.
+    pub(crate) fn watch_pad_keys(&mut self) {
+        let mut gone = Vec::new();
+        let mut news = None;
+        for (index, track) in self.nav.tracks.iter().enumerate() {
+            let Some(id) = track.mixer_id.filter(|_| track.key_pad.is_some()) else { continue };
+            if let Some(message) = phosphor_app::sidechain::gone_pad(&self.nav, index) {
+                if !self.pads_gone.contains(&id) {
+                    news = Some(message);
+                }
+                gone.push(id);
+            }
+        }
+        self.pads_gone = gone;
+        if let Some(message) = news {
+            self.flash(message);
+        }
+    }
+
+    /// Whether `target` is the open compressor's `source` row: where a
+    /// click or a right-click opens the picker.
+    pub(crate) fn is_side_source(&self, target: Target) -> bool {
+        target == Target::Control(Control::Fx(COMP_ROW_KEY))
+            && self.nav.loop_fx().is_none()
+            && self
+                .nav
+                .clip_view
+                .fx
+                .slot
+                .and_then(|slot| self.nav.fx_chain_here().get(slot))
+                .is_some_and(|fx| fx.fx_type == crate::state::FxType::Compressor)
+    }
+
+    /// A press on the source row let go where it was pressed: the picker,
+    /// as Enter opens it. A drag turned the row instead, as `h`/`l` do.
+    pub(crate) fn click_side_source(&mut self, target: Target, travelled: bool) {
+        if !travelled && self.is_side_source(target) && !self.nav.question_is_up() {
+            self.open_side_picker();
+        }
+    }
+}

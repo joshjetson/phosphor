@@ -127,8 +127,11 @@ impl App {
             // on its own is settled on its own.
             self.settle_grab();
             // The right-click menu's cursor follows the pointer.
-            if let Some((_, Target::ContextRow(line))) = self.mouse.hits.at(event.column, event.row) {
-                self.point_context_line(line);
+            match self.mouse.hits.at(event.column, event.row) {
+                Some((_, Target::ContextRow(line))) => self.point_context_line(line),
+                // So does the sidechain source picker's.
+                Some((_, Target::SideRow(line))) => self.point_side_line(line),
+                _ => {}
             }
             return;
         }
@@ -251,6 +254,7 @@ impl App {
                 self.press_code(KeyCode::Enter, KeyModifiers::NONE);
             }
             Target::ContextRow(line) => self.run_context_line(line),
+            Target::SideRow(line) => self.choose_side_line(Some(line)),
             Target::Control(control) => self.click_control(control, double),
             Target::Row(list, row) => self.click_row(list, row, double),
             Target::RowKey(list, row, key) => self.click_row_key(list, row, key),
@@ -311,7 +315,7 @@ impl App {
             // A menu, its search, a help card, the what's-new card: the
             // arrows, which every one of them walks — j and k would type
             // into a search.
-            Target::Sheet | Target::MenuRow(_) | Target::ContextRow(_) if !sideways => {
+            Target::Sheet | Target::MenuRow(_) | Target::ContextRow(_) | Target::SideRow(_) if !sideways => {
                 self.press_code(if down { KeyCode::Down } else { KeyCode::Up }, KeyModifiers::NONE);
             }
             Target::Playground(spot) => self.wheel_playground(spot, down, sideways),

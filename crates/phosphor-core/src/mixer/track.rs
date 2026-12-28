@@ -39,6 +39,19 @@ pub struct AudioTrack {
     /// Which track's pre-insert signal this track's chain keys off, by track
     /// id. Resolved to a position once per block; `None` is the internal key.
     pub(super) key_source: Option<usize>,
+    /// The pad of `key_source`'s instrument the key is, or `None` for the
+    /// whole track. See [`pad_keys`].
+    pub(super) key_pad: Option<PadRange>,
+    /// Where this block's pad key is in its source's taps, resolved with
+    /// `key_from`.
+    pub(super) key_tap: Option<usize>,
+    /// This track's instrument's pads, rendered on their own for the
+    /// tracks keyed off them. `None` until a pad of this track is first
+    /// asked for — the buffers come from that track's spare.
+    pub(super) pad_taps: Option<Box<PadTaps>>,
+    /// Buffers sized off the audio thread, brought by a pad key and handed
+    /// to its source the first block it has none. See [`pad_keys`].
+    pub(super) spare_taps: Option<Box<PadTaps>>,
     /// Recorded clips on this track's timeline.
     pub clips: Vec<MidiClip>,
     /// The step sequencer on this track, when it has one.
@@ -163,7 +176,12 @@ impl AudioTrack {
             let out_r = &mut self.buf_r[..frames];
             let mut out_slices: [&mut [f32]; 2] = [out_l, out_r];
             instrument.transport(&context.transport);
-            instrument.process(&[], &mut out_slices, &self.plugin_events);
+            // Its pads beside its mix only while a track keys off one; they
+            // arrive begun (`pad_keys`).
+            match self.pad_taps.as_deref_mut().filter(|taps| !taps.is_empty()) {
+                Some(taps) => instrument.process_with_taps(&[], &mut out_slices, &self.plugin_events, taps),
+                None => instrument.process(&[], &mut out_slices, &self.plugin_events),
+            }
         }
     }
 
@@ -198,6 +216,10 @@ impl AudioTrack {
             pan: 0.0,
             send: [0.0; MAX_RETURNS],
             key_source: None,
+            key_pad: None,
+            key_tap: None,
+            pad_taps: None,
+            spare_taps: None,
             // Room made with the track, among its buffers, so a clip made
             // later never grows the list in the callback — past this many
             // on one track it would, once.

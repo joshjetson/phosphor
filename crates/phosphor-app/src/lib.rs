@@ -44,6 +44,7 @@ pub mod sampler;
 pub mod sends;
 pub mod sequencer;
 pub mod session;
+pub mod sidechain;
 pub mod session_load;
 pub mod state;
 pub mod stretch;

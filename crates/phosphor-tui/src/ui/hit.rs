@@ -71,6 +71,9 @@ pub(crate) enum Target {
     /// Line `n` of the right-click menu: the pointer on it puts the menu's
     /// cursor there, a click runs it as Enter does.
     ContextRow(usize),
+    /// Line `n` of the sidechain source picker: the pointer on it puts the
+    /// picker's cursor there, a click chooses it as Enter does.
+    SideRow(usize),
     /// A row of the piano roll's grid as drawn: its pitch, the column at
     /// its left edge and how many columns its width holds (see
     /// `RollWindow`). The map hands out the cell under the pointer instead
@@ -604,7 +607,8 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         | Target::Pane(_)
         | Target::Key(..)
         | Target::MenuRow(_)
-        | Target::ContextRow(_) => {
+        | Target::ContextRow(_)
+        | Target::SideRow(_) => {
             return None;
         }
         Target::Control(_) | Target::Row(..) | Target::RowKey(..) | Target::Page(_) | Target::Answer(_) | Target::Drawbar { .. } => {

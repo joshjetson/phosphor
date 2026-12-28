@@ -599,7 +599,7 @@ impl App {
         //
         // Last, and in a pass of their own: a key names another track, and
         // until every track exists there is nothing to name.
-        for (track_id, key_id) in phosphor_app::session_load::resolve_keys(&session, &created_ids) {
+        for (track_id, key_id, pad) in phosphor_app::session_load::resolve_keys(&session, &created_ids) {
             let key_name = self
                 .nav
                 .tracks
@@ -608,6 +608,7 @@ impl App {
                 .map(|t| t.name.clone());
             if let Some(track) = self.nav.tracks.iter_mut().find(|t| t.mixer_id == Some(track_id)) {
                 track.key_source = Some(key_id);
+                track.key_pad = pad;
                 // Remembered so that a key whose track is deleted later in
                 // this session can still say which one it was.
                 track.key_source_name = key_name;

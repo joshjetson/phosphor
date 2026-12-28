@@ -102,6 +102,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             alarm: &|_| false,
             picture: Some(&sketch),
             meter: None,
+            order: ListOrder::PLAIN,
         },
         hits,
     );
@@ -128,6 +129,7 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
                 reverb_param(control).map_or((0.0, false), |p| natural_position(params.get(control).copied().unwrap_or(0.0), p.min, p.max))
             },
             picture: &sketch,
+            order: ListOrder::PLAIN,
         },
         hits,
     );

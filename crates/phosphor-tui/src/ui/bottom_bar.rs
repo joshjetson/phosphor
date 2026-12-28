@@ -234,6 +234,8 @@ pub(super) fn render_bottom_bar(
     });
     let keys: Vec<(&str, &str)> = if nav.context_menu.is_some() {
         vec![("jk","move"),("enter","run"),("esc","close"),("letter","its key runs it")]
+    } else if nav.side_picker.is_some() {
+        vec![("jk","move"),("enter","pick"),("esc","close")]
     } else if nav.confirm_modal.open {
         vec![("y","yes"),("n","no"),("esc","no")]
     } else if nav.input_modal.open {
@@ -484,9 +486,16 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.fx.midi_slot.is_some() =>
                 vec![("jk","knob"),("hl","adjust"),("H/L","stride"),
                      ("enter","hold"),("b","byp"),("esc","back")],
-            // The compressor's panel is a column of knobs with two routing
-            // rows under them, so `j`/`k` picks and `h`/`l` turns — which is
-            // the opposite of what the EQ's grid wants out of the same keys.
+            // On the sidechain's source row: what the row is for, in a
+            // word, and the list Enter opens.
+            Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
+                && nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.open_fx_type() == Some(FxType::Compressor)
+                && nav.clip_view.fx.band == crate::ui::fx::COMP_ROW_KEY =>
+                vec![("hl","what ducks this"),("enter","pick"),("jk","knob"),("v","face"),("b","byp"),("esc","back")],
+            // The compressor's panel is a column of knobs with the
+            // sidechain's rows under them, so `j`/`k` picks and `h`/`l` turns
+            // — the opposite of what the EQ's grid wants out of the same keys.
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.open_fx_type() == Some(FxType::Compressor) =>

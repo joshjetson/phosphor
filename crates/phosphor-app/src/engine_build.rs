@@ -28,6 +28,7 @@ use std::sync::Arc;
 use phosphor_core::fx::{FxTarget, GrMeter};
 use phosphor_core::mixer::{Compensation, MixerCommand};
 use phosphor_dsp::fx::channel_eq::EqSettings;
+use phosphor_plugin::pad_tap::PadRange;
 
 use crate::plugins::latency;
 use phosphor_core::project::{TrackHandle, TrackKind};
@@ -257,7 +258,7 @@ fn fresh_eq(track: &TrackState, out: &mut Commands) {
 pub fn routing(track_id: usize, track: &TrackState, out: &mut Commands) {
     out.push(MixerCommand::SetPan { track_id, pan: track.pan });
     out.push(MixerCommand::SetSends { track_id, gains: track.sends });
-    out.push(MixerCommand::SetKeySource { track_id, source: track.key_source });
+    key(track_id, track.key_source, track.key_pad, out);
     // A fresh strip plays to the master, so only a membership is news.
     if let Some(group) = track.group {
         out.push(MixerCommand::SetGroup { track_id, group: Some(group) });
@@ -427,8 +428,18 @@ pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
 pub fn keys(tracks: &[TrackState], out: &mut Commands) {
     for track in tracks {
         if let (Some(track_id), Some(source)) = (track.mixer_id, track.key_source) {
-            out.push(MixerCommand::SetKeySource { track_id, source: Some(source) });
+            key(track_id, Some(source), track.key_pad, out);
         }
+    }
+}
+
+/// One track's sidechain key: the track it names, then the pad of that
+/// track's instrument when it names one. The pad's buffers are built with
+/// the command (`TrackShape::built`), off the audio thread.
+pub fn key(track_id: usize, source: Option<usize>, pad: Option<PadRange>, out: &mut Commands) {
+    out.push(MixerCommand::SetKeySource { track_id, source });
+    if let Some(pad) = pad.filter(|_| source.is_some()) {
+        out.push(MixerCommand::SetKeyPad { track_id, pad: Some(pad), taps: None });
     }
 }
 

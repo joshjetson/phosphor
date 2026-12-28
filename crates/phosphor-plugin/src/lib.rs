@@ -9,6 +9,7 @@ use std::fmt;
 pub mod curve;
 pub mod fnv;
 pub mod modtap;
+pub mod pad_tap;
 pub mod sample;
 pub mod wavetable;
 
@@ -126,6 +127,25 @@ pub trait Plugin: Send {
         outputs: &mut [&mut [f32]],
         midi_events: &[MidiEvent],
     );
+
+    /// [`Plugin::process`], and beside the mix each pad `taps` asks for on
+    /// its own — what a compressor keyed off one pad of this instrument
+    /// hears (see [`pad_tap`]). Called only while some pad is asked for;
+    /// every other block is a plain `process`.
+    ///
+    /// The default renders the mix and leaves the taps silent: an
+    /// instrument with no pads has none to give. Real-time contract is
+    /// `process`'s — the taps arrive cleared and sized, and only `add`
+    /// and `scale` are called on them.
+    fn process_with_taps(
+        &mut self,
+        inputs: &[&[f32]],
+        outputs: &mut [&mut [f32]],
+        midi_events: &[MidiEvent],
+        _taps: &mut pad_tap::PadTaps,
+    ) {
+        self.process(inputs, outputs, midi_events);
+    }
 
     /// Number of parameters this plugin exposes.
     fn parameter_count(&self) -> usize;

@@ -378,6 +378,10 @@ impl AudioTrack {
         let (Some(instrument), Some(clock)) = (self.instrument.as_mut(), self.lfos.clock) else { return };
         let seconds_per_frame = 1.0 / f64::from(context.sample_rate.max(1.0));
         let mut next_event = 0;
+        // Its pads beside its mix only while a track keys off one, each
+        // piece of the block landing where it is in the taps — which
+        // arrive begun (`pad_keys`).
+        let mut taps = self.pad_taps.as_deref_mut().filter(|taps| !taps.is_empty());
         for (at, end) in steps(frames) {
             let when = clock.at(at as f64 / frames as f64);
             for spec in self.lfos.playing() {
@@ -399,7 +403,13 @@ impl AudioTrack {
             next_event += step_events;
             instrument.transport(&context.transport.ahead(at as f64 * seconds_per_frame));
             let mut outs: [&mut [f32]; 2] = [&mut self.buf_l[at..end], &mut self.buf_r[at..end]];
-            instrument.process(&[], &mut outs, events);
+            match taps.as_deref_mut() {
+                Some(taps) => {
+                    taps.seek(at);
+                    instrument.process_with_taps(&[], &mut outs, events, taps);
+                }
+                None => instrument.process(&[], &mut outs, events),
+            }
         }
     }
 }
