@@ -76,7 +76,7 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
     let measured = setup.measured_ms().map_or_else(|| "not measured yet".to_string(), |ms| format!("{ms:.1} ms"));
     lines.push(row("latency", format!("{measured} \u{b7} nudge {:+} ms", setup.nudge_ms)));
     if setup.plugin_delay > 0 {
-        lines.push(row("delay", format!("plugins: {:.1} ms \u{b7} every track kept in time", setup.plugin_delay_ms())));
+        lines.push(row("delay", format!("{:.1} ms \u{b7} every track kept in time", setup.plugin_delay_ms())));
     }
     lines.push(row("tone", if setup.test_tone { "on \u{b7} 440 Hz".into() } else { "off".into() }));
     lines.push(row("cue", setup.cue_words()));

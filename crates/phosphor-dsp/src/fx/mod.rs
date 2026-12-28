@@ -4,9 +4,13 @@
 //! as distinct from the instruments in the crate root. They share three
 //! properties that the instruments do not need:
 //!
-//! * **Zero latency.** Nothing here reports a delay, so the mixer never has
-//!   to compensate for one. That rules out linear-phase filtering and
-//!   lookahead, and both were given up deliberately.
+//! * **Zero latency, with one exception.** Nothing here reports a delay,
+//!   so the mixer never has to compensate for one. That rules out
+//!   linear-phase filtering and lookahead, and both were given up
+//!   deliberately. The pitch shifter is the exception: moving a pitch while
+//!   keeping time cannot be done without looking ahead, so it declares its
+//!   delay — a constant per mode, worked out from its settings alone — and
+//!   the mixer holds every other path back to match.
 //! * **Bit-exact bypass.** An effect that is bypassed, or whose wet/dry sits
 //!   at zero, must return the input untouched — not "run with neutral
 //!   settings", which is only neutral to within a rounding error. The dry
@@ -22,7 +26,9 @@ pub mod channel_eq;
 pub mod compressor;
 pub mod delay;
 pub mod eq;
+pub mod pitch;
 pub mod reverb;
+mod sound_table;
 pub mod tape;
 pub mod time_processor;
 pub mod vintage_sampler;

@@ -292,7 +292,7 @@ fn render_through(
     }
     engine.send(MixerCommand::SetTempoMap(Arc::clone(&song.tempo)));
     engine.send(MixerCommand::SetChordMap(Arc::clone(&song.chords)));
-    let mut commands = engine_build::song(&tracks, &song.tempo, &song.chords);
+    let mut commands = engine_build::song(&tracks, &song.tempo, &song.chords, rate);
     engine_build::frozen(&tracks, &song.tempo, &song.chords, &[], &mut commands);
     // How late the plugins make the mix: the render starts that many frames
     // in and runs that many on past the end, so the file is the song from

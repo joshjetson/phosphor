@@ -1,0 +1,68 @@
+//! A stereo signal kept at twice the session's rate, and read back at any
+//! instant between its samples.
+//!
+//! Both engines read through one of these: the splice engine reads the
+//! input, the spectral engine reads what its stretcher made. The reader is
+//! the house's sinc kernel (`clock_kernel`), which is flat to 0.22 of the
+//! rate it runs at — at twice the session's rate, past 21 kHz at 48 kHz —
+//! and the way in is the house's halfband (`oversample`), the time
+//! processor's pairing exactly. Reading at twice an octave up, the source's
+//! top still sits under the doubled rate's Nyquist, so nothing folds back
+//! before the way out filters it.
+//!
+//! Positions are absolute: inner samples since the ring was cleared, as an
+//! `f64`. Its spacing stays under a millionth of a sample for days of
+//! audio, and an absolute count is what makes a render cut into any blocks
+//! the same render.
+
+use crate::oversample::Oversampler;
+
+/// One stereo ring at the inner rate.
+pub(super) struct Ring {
+    data: [Vec<f64>; 2],
+    mask: usize,
+    /// Inner samples written since the last clear.
+    written: u64,
+    up: [Oversampler; 2],
+}
+
+impl Ring {
+    /// A ring holding at least `inner` samples of history. Allocates: build
+    /// it off the audio thread.
+    pub(super) fn new(inner: usize) -> Self {
+        let capacity = inner.max(64).next_power_of_two();
+        Self { data: [vec![0.0; capacity], vec![0.0; capacity]], mask: capacity - 1, written: 0, up: [Oversampler::new(), Oversampler::new()] }
+    }
+
+    /// Silence, and the count back to zero.
+    pub(super) fn clear(&mut self) {
+        self.data.iter_mut().for_each(|d| d.fill(0.0));
+        self.up.iter_mut().for_each(Oversampler::clear);
+        self.written = 0;
+    }
+
+    /// Inner samples written so far: the next one goes at this position.
+    pub(super) fn written(&self) -> u64 {
+        self.written
+    }
+
+    /// One frame at the session's rate in, two at the ring's.
+    #[inline]
+    pub(super) fn push(&mut self, left: f64, right: f64) {
+        let (l0, l1) = self.up[0].upsample(left);
+        let (r0, r1) = self.up[1].upsample(right);
+        for (l, r) in [(l0, r0), (l1, r1)] {
+            let at = self.written as usize & self.mask;
+            self.data[0][at] = l;
+            self.data[1][at] = r;
+            self.written += 1;
+        }
+    }
+
+    /// Channel `channel` at a whole inner position, silence before the
+    /// first sample.
+    #[inline]
+    pub(super) fn at(&self, channel: usize, index: i64) -> f64 {
+        if index < 0 { 0.0 } else { self.data[channel][index as usize & self.mask] }
+    }
+}

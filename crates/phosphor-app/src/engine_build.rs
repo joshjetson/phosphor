@@ -444,8 +444,14 @@ pub fn keys(tracks: &[TrackState], out: &mut Commands) {
 /// The tracks are taken as they are — ids, handles and all — so the caller
 /// decides whose handles these are. [`crate::render`] gives every track a
 /// [`fresh_handle`] first. `map` and `chords` are the song's, which
-/// decide whether a frozen track's plugins are on its path.
-pub fn song(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, chords: &phosphor_core::chord_map::ChordMap) -> Commands {
+/// decide whether a frozen track's plugins are on its path; `rate` is the
+/// mixer's, which a built-in's delay is counted in.
+pub fn song(
+    tracks: &[TrackState],
+    map: &phosphor_core::tempo_map::TempoMap,
+    chords: &phosphor_core::chord_map::ChordMap,
+    rate: u32,
+) -> Commands {
     let mut out = Commands::new();
     // In the order the live engine made them — mixer ids are handed out
     // in turn — so the groups go into the master in the same order a song
@@ -455,7 +461,7 @@ pub fn song(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, cho
     groups.sort_by_key(|t| t.mixer_id);
     for track in groups {
         let built = group(track, &mut out);
-        late.strip(track, latency::path(None, &track.fx_chain, built.keys));
+        late.strip(track, latency::path(None, &track.fx_chain, built.keys, rate));
     }
     for track in tracks.iter().filter(|t| !t.is_bus() && !t.is_group()) {
         let (Some(track_id), Some(handle)) = (track.mixer_id, track.handle.clone()) else {
@@ -468,7 +474,7 @@ pub fn song(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, cho
         }
         let instrument = head(track_id, handle, track.instrument_type, track.plugin.as_ref(), &mut out);
         let built = body(track, &mut out);
-        late.strip(track, latency::path(instrument, &track.fx_chain, built.keys));
+        late.strip(track, latency::path(instrument, &track.fx_chain, built.keys, rate));
     }
     for bus in tracks.iter().filter(|t| t.is_bus()) {
         let (Some(handle), Some(target)) = (bus.handle.clone(), bus.fx_target()) else { continue };
@@ -480,7 +486,7 @@ pub fn song(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, cho
         }
         fresh_eq(bus, &mut out);
         let built = chain(target, &bus.fx_chain, &mut out);
-        late.strip(bus, latency::path(None, &bus.fx_chain, built.keys));
+        late.strip(bus, latency::path(None, &bus.fx_chain, built.keys, rate));
     }
     // Read from the plugins just built, on this thread — their home — so a
     // render compensates for exactly what it plays.

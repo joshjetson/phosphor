@@ -593,12 +593,15 @@ impl App {
         use phosphor_app::state::FxAdd;
         let message = match outcome {
             FxAdd::Added { target, slot, fx_type, effect } => {
-                // A plugin that delays what passes through it says so: the
+                // An effect that delays what passes through it says so: the
                 // whole mix is held back that much to keep it in time. Read
-                // from the slot's live plugin, as the compensation reads it.
+                // as the compensation reads it — a plugin from its live
+                // half, a pitch shifter from its settings.
                 use phosphor_app::plugins::latency;
                 let instance = self.nav.tracks.iter().find(|t| t.fx_target() == Some(target)).and_then(|t| t.fx_chain.get(slot));
-                let late = latency::words(latency::of_slot(instance.and_then(|i| i.plugin.as_ref())), self.nav.sample_rate);
+                let rate = self.nav.sample_rate;
+                let samples = instance.map_or(0, |i| latency::of_instance(i, i.plugin.as_ref().and_then(|p| p.live), rate));
+                let late = latency::words(samples as u32, rate);
                 // Started here and sent ready, as every effect is.
                 self.send_built(|out| out.push(MixerCommand::AddFx { target, slot, effect }));
                 // Where it landed is worth saying: an effect is inserted at

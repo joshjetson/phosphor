@@ -6,6 +6,7 @@
 //! compressor's characters are: setting the `sound` control on the effect
 //! itself only records which one it was.
 
+use super::super::sound_table;
 use super::params::*;
 
 /// One sound's settings, in the controls' own units.
@@ -90,14 +91,8 @@ impl Sound {
 /// Write sound `index` into a parameter vector: its row, and every control
 /// it sets. The input and output gains are left where they are.
 pub fn recall(index: usize, params: &mut [f32]) {
-    let Some(sound) = SOUNDS.get(index) else { return };
-    if let Some(row) = params.get_mut(PARAM_SOUND) {
-        *row = index as f32;
-    }
-    for (control, value) in sound.settings() {
-        if let Some(at) = params.get_mut(control) {
-            *at = value;
-        }
+    if let Some(sound) = SOUNDS.get(index) {
+        sound_table::write(params, PARAM_SOUND, index, &sound.settings());
     }
 }
 
@@ -105,6 +100,5 @@ pub fn recall(index: usize, params: &mut [f32]) {
 /// what lets the panel say `chorus` rather than `chorus ·edited`.
 #[must_use]
 pub fn matches_sound(params: &[f32]) -> bool {
-    let index = params.get(PARAM_SOUND).map_or(0, |v| v.round().max(0.0) as usize);
-    SOUNDS.get(index).is_some_and(|sound| sound.settings().iter().all(|&(control, value)| params.get(control) == Some(&value)))
+    SOUNDS.get(sound_table::chosen(params, PARAM_SOUND)).is_some_and(|sound| sound_table::holds(params, &sound.settings()))
 }

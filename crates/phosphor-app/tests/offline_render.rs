@@ -218,7 +218,7 @@ fn chance_follows_the_songs_order_live_in_a_render_and_in_a_midi_file() {
         });
         engine.send(MixerCommand::SetTempoMap(std::sync::Arc::clone(&song.tempo)));
         engine.send(MixerCommand::SetChordMap(std::sync::Arc::clone(&song.chords)));
-        for command in engine_build::song(&built, &song.tempo, &song.chords) {
+        for command in engine_build::song(&built, &song.tempo, &song.chords, RATE) {
             engine.send(command);
         }
         engine.apply_pending();

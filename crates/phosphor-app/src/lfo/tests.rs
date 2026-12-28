@@ -390,6 +390,16 @@ time-processor-1 route switch
 time-processor-1 mix linear
 time-processor-1 input linear
 time-processor-1 output linear
+pitch-shifter-1 sound switch
+pitch-shifter-1 mode switch
+pitch-shifter-1 semi linear
+pitch-shifter-1 cents linear
+pitch-shifter-1 glide log
+pitch-shifter-1 formnt switch
+pitch-shifter-1 feedbk linear
+pitch-shifter-1 delay linear
+pitch-shifter-1 detune linear
+pitch-shifter-1 mix linear
 ";
 
 #[test]

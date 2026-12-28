@@ -23,9 +23,11 @@ use std::sync::Arc;
 
 mod gain;
 mod meter;
+mod slot;
 
 pub use gain::Gain;
 pub use meter::{GrBallistics, GrMeter};
+pub use slot::{FxScratch, FxSlot};
 
 /// How many effects one chain holds.
 ///
@@ -301,156 +303,34 @@ pub trait Effect: Send {
         None
     }
 
-    /// Samples of delay this effect adds. Zero for every effect built in,
-    /// which their tests hold them to; a hosted plugin reports its own, and
-    /// the front end compensates for it from the plugin's own report (see
+    /// Samples of delay this effect adds. Zero for every effect built in
+    /// but the pitch shifter, which their tests hold them to; a hosted
+    /// plugin reports its own. The front end compensates from the plugin's
+    /// own report, and from the pitch shifter's settings (see
     /// `phosphor_app::plugins::latency`).
     fn latency(&self) -> usize {
         0
+    }
+
+    /// Take the bypass switch into the effect itself, for an effect that
+    /// delays its sound.
+    ///
+    /// Switched off, such an effect keeps passing its input delayed by its
+    /// own latency, crossfading to that rather than to the undelayed dry
+    /// the slot would hold. The track then never moves in time and nothing
+    /// re-plans — as a bypassed plugin keeps its delay in the DAWs players
+    /// know — and the switch cannot comb, which a fade between a late wet
+    /// and an on-time dry does. Answers whether it took the switch; the
+    /// default answers no, and the slot switches as it always has.
+    /// Real-time: called on the audio thread whenever the switch moves.
+    fn bypass_inside(&mut self, _bypassed: bool) -> bool {
+        false
     }
 
     /// The mix is done with this effect: called on the audio thread before
     /// it is sent away to be dropped, for whatever must stop there — a
     /// hosted plugin's processing. A no-op for every effect built in.
     fn release(&mut self) {}
-}
-
-// ── A slot ──
-
-/// One effect and the bypass switch in front of it.
-pub struct FxSlot {
-    effect: Box<dyn Effect>,
-    /// Where the switch is. The audible state is [`FxSlot::fade`], which
-    /// walks towards this.
-    bypass: bool,
-    /// How much of the effect is in the signal: 1.0 fully wet, 0.0 fully dry.
-    fade: f32,
-    /// How far `fade` moves per sample. Derived from the sample rate, so the
-    /// crossfade lasts [`BYPASS_FADE_SECONDS`] at any rate.
-    fade_step: f32,
-}
-
-impl FxSlot {
-    fn new(effect: Box<dyn Effect>, sample_rate: f32) -> Self {
-        Self {
-            effect,
-            bypass: false,
-            fade: 1.0,
-            fade_step: 1.0 / (BYPASS_FADE_SECONDS * sample_rate.max(1.0)),
-        }
-    }
-
-    #[must_use]
-    pub fn name(&self) -> &'static str {
-        self.effect.name()
-    }
-
-    #[must_use]
-    pub fn is_bypassed(&self) -> bool {
-        self.bypass
-    }
-
-    /// Whether the crossfade has finished — a steady state, wet or dry.
-    #[must_use]
-    pub fn is_settled(&self) -> bool {
-        if self.bypass {
-            self.fade <= 0.0
-        } else {
-            self.fade >= 1.0
-        }
-    }
-
-    #[must_use]
-    pub fn effect(&self) -> &dyn Effect {
-        self.effect.as_ref()
-    }
-
-    #[must_use]
-    pub fn effect_mut(&mut self) -> &mut dyn Effect {
-        self.effect.as_mut()
-    }
-
-    /// Run this slot over a block.
-    ///
-    /// Three paths, and the first two are the whole point:
-    ///
-    /// * **Settled wet** — the effect is handed the buffer and nothing else
-    ///   happens to it. No crossfade arithmetic, so a chain of one effect is
-    ///   exactly that effect.
-    /// * **Settled dry** — the buffer is not read or written at all. Bypass
-    ///   is bit-identical because the samples are never touched, not because
-    ///   a multiply by one happened to round back to where it started.
-    /// * **Crossfading** — the dry signal is copied aside, the effect runs,
-    ///   and the two are mixed sample by sample. Linear, because the two ends
-    ///   have to land exactly on the steady states above.
-    fn process(&mut self, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>, dry: &mut FxScratch) {
-        if self.is_settled() {
-            if !self.bypass {
-                self.effect.process(left, right, ctx);
-            }
-            return;
-        }
-
-        let frames = left.len().min(right.len());
-        let (dry_l, dry_r) = dry.slices(frames);
-        dry_l.copy_from_slice(&left[..frames]);
-        dry_r.copy_from_slice(&right[..frames]);
-
-        self.effect.process(left, right, ctx);
-
-        let step = if self.bypass { -self.fade_step } else { self.fade_step };
-        let mut fade = self.fade;
-        for i in 0..frames {
-            fade = (fade + step).clamp(0.0, 1.0);
-            left[i] = left[i] * fade + dry_l[i] * (1.0 - fade);
-            right[i] = right[i] * fade + dry_r[i] * (1.0 - fade);
-        }
-        self.fade = fade;
-
-        // The switch has finished closing: drop the tail rather than freezing
-        // it. A reverb that is switched back on a bar later starts from
-        // silence instead of resuming a stale tail mid-decay, which is what
-        // "bypass is hard" means.
-        if self.bypass && self.fade <= 0.0 {
-            self.effect.reset();
-        }
-    }
-}
-
-// ── Scratch ──
-
-/// The dry copy a bypass crossfade needs.
-///
-/// One per mixer rather than one per chain: only one slot is ever mid-fade
-/// inside a single `process` call, because the slots run one after another.
-/// Sixty-four tracks each holding two spare buffers would be a quarter of a
-/// megabyte to make that fact invisible.
-pub struct FxScratch {
-    l: Vec<f32>,
-    r: Vec<f32>,
-}
-
-impl FxScratch {
-    #[must_use]
-    pub fn new(max_buffer_size: usize) -> Self {
-        Self {
-            l: vec![0.0; max_buffer_size],
-            r: vec![0.0; max_buffer_size],
-        }
-    }
-
-    /// Two buffers of exactly `frames` samples.
-    ///
-    /// Grows only if a device hands the callback a block larger than the
-    /// maximum it promised — the same deliberately-dead branch the mixer's
-    /// own buffers carry, for the same reason.
-    fn slices(&mut self, frames: usize) -> (&mut [f32], &mut [f32]) {
-        if self.l.len() < frames {
-            self.l.resize(frames, 0.0);
-            self.r.resize(frames, 0.0);
-        }
-        (&mut self.l[..frames], &mut self.r[..frames])
-    }
 }
 
 // ── The chain ──
@@ -545,7 +425,7 @@ impl FxChain {
 
     pub fn set_bypass(&mut self, index: usize, bypass: bool) {
         if let Some(slot) = self.slots.get_mut(index) {
-            slot.bypass = bypass;
+            slot.set_bypass(bypass);
         }
     }
 
@@ -578,8 +458,7 @@ impl FxChain {
     /// was heading. Called by the panic path.
     pub fn reset(&mut self) {
         for slot in &mut self.slots {
-            slot.effect.reset();
-            slot.fade = if slot.bypass { 0.0 } else { 1.0 };
+            slot.reset();
         }
     }
 

@@ -39,8 +39,8 @@ pub struct AudioSetup {
     /// The player's correction to the measured latency, in milliseconds:
     /// positive moves recordings earlier.
     pub nudge_ms: i32,
-    /// How late the mix is heard because of its plugins, in frames — the
-    /// delay compensation's total. A player keeping time with that sound
+    /// How late the mix is heard because of its plugins and pitch shifters,
+    /// in frames — the delay compensation's total. A player keeping time with that sound
     /// records this much later too, so recordings are placed by it as well.
     pub plugin_delay: usize,
     /// Whether the card's test tone is sounding.

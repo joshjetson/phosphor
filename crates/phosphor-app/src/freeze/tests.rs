@@ -195,7 +195,7 @@ fn a_frozen_track_goes_round_a_loop_exactly() {
     let tracks = render::prepare(&tracks, Span { start: 0, end: 2 * BAR, tail: false });
     let mut engine = render::Engine::offline(RATE, render::BLOCK, 120.0, 1);
     engine.send(phosphor_core::mixer::MixerCommand::SetTempoMap(Arc::clone(&map)));
-    let mut commands = crate::engine_build::song(&tracks, &map, &ChordMap::EMPTY);
+    let mut commands = crate::engine_build::song(&tracks, &map, &ChordMap::EMPTY, RATE);
     crate::engine_build::frozen(&tracks, &map, &ChordMap::EMPTY, &[], &mut commands);
     for command in commands {
         engine.send(command);

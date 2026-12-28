@@ -1,11 +1,14 @@
 //! How late each path through the mix is, for the engine's delay
 //! compensation (`phosphor_core::mixer::compensation`).
 //!
-//! Only a hosted plugin delays anything — every built-in is held to zero by
-//! its own tests — so a path's latency is the latency of the live plugins
-//! on it: the instrument, and every insert that is not bypassed (a bypassed
-//! slot is not run, so its delay is not on the path). Read from the
-//! plugins' homes by their keys, the same lookup the panel draws from.
+//! A path's latency is the latency of the live plugins on it — the
+//! instrument, and every plugin insert that is not bypassed (a bypassed
+//! plugin is not run, so its delay is not on the path), read from the
+//! plugins' homes by their keys, the same lookup the panel draws from —
+//! and of the built-ins that delay their sound. Only the pitch shifter
+//! does; its delay is worked out from its settings (`crate::fx::latency_of`)
+//! and counted bypassed or not, because it takes its own bypass and keeps
+//! its delay while off, so a bypass never moves a track in time.
 
 use phosphor_core::mixer::{Latencies, TrackLatency};
 use phosphor_core::project::TrackKind;
@@ -13,14 +16,26 @@ use phosphor_core::chord_map::ChordMap;
 use phosphor_core::tempo_map::TempoMap;
 
 use super::{host, PluginSlot};
-use crate::state::{FxInstance, TrackState};
+use crate::state::{FxInstance, FxType, TrackState};
 
-/// Samples of delay on one path: the plugin instrument behind
+/// Samples of delay on one path at `rate`: the plugin instrument behind
 /// `instrument`, then each slot of `chain` with the live key beside it.
 #[must_use]
-pub fn path(instrument: Option<u64>, chain: &[FxInstance], keys: impl IntoIterator<Item = Option<u64>>) -> usize {
-    let of = |key| of_key(key) as usize;
-    of(instrument) + chain.iter().zip(keys).filter(|(slot, _)| !slot.bypass).map(|(_, key)| of(key)).sum::<usize>()
+pub fn path(instrument: Option<u64>, chain: &[FxInstance], keys: impl IntoIterator<Item = Option<u64>>, rate: u32) -> usize {
+    of_key(instrument) as usize + chain.iter().zip(keys).map(|(slot, key)| of_instance(slot, key, rate)).sum::<usize>()
+}
+
+/// Samples of delay one slot puts on its path at `rate`, with the live
+/// plugin behind `key` when it holds one: a plugin its own report, or none
+/// while bypassed (it is not run); a built-in what its settings say,
+/// bypassed or not.
+#[must_use]
+pub fn of_instance(slot: &FxInstance, key: Option<u64>, rate: u32) -> usize {
+    match slot.fx_type {
+        FxType::Plugin(_) if slot.bypass => 0,
+        FxType::Plugin(_) => of_key(key) as usize,
+        built_in => crate::fx::latency_of(built_in, &slot.params, rate),
+    }
 }
 
 /// Samples of delay the live plugin behind `key` reported: zero for no
@@ -36,10 +51,10 @@ pub fn of_slot(slot: Option<&PluginSlot>) -> u32 {
     of_key(slot.and_then(|s| s.live))
 }
 
-/// What `samples` of plugin delay are in the player's words at `rate`:
-/// `1.5 ms delay`. The rest of the mix is held back to match, so it is a
-/// fact about the plugin, not a fault. Short, to fit the bottom bar of a
-/// small terminal. `None` when there is none.
+/// What `samples` of a plugin's or a pitch shifter's delay are in the
+/// player's words at `rate`: `1.5 ms delay`. The rest of the mix is held
+/// back to match, so it is a fact about the effect, not a fault. Short, to
+/// fit the bottom bar of a small terminal. `None` when there is none.
 #[must_use]
 pub fn words(samples: u32, rate: u32) -> Option<String> {
     (samples > 0 && rate > 0).then(|| format!("{:.1} ms delay", f64::from(samples) * 1000.0 / f64::from(rate)))
@@ -107,14 +122,14 @@ impl<'a> Gather<'a> {
 
 /// Every path of the mix the mirror describes, read through the keys its
 /// slots hold — the live plugins on this thread — in a song of `map` and
-/// `chords`.
+/// `chords` playing at `rate`.
 #[must_use]
-pub fn of_mirror(tracks: &[TrackState], map: &TempoMap, chords: &ChordMap) -> Latencies {
+pub fn of_mirror(tracks: &[TrackState], map: &TempoMap, chords: &ChordMap, rate: u32) -> Latencies {
     let mut gather = Gather::new(map, chords);
     for track in tracks {
         let instrument = track.plugin.as_ref().and_then(|p| p.live);
         let keys = track.fx_chain.iter().map(|slot| slot.plugin.as_ref().and_then(|p| p.live));
-        gather.strip(track, path(instrument, &track.fx_chain, keys));
+        gather.strip(track, path(instrument, &track.fx_chain, keys, rate));
     }
     gather.finish()
 }
@@ -145,6 +160,23 @@ mod tests {
         let paths: Vec<_> = late.tracks.iter().map(|t| (t.track_id, t.frames)).collect();
         assert_eq!(paths, [(1, 40), (2, 5)], "the group's own strip has no line of its own");
         assert_eq!(late.buses[..2], [Some(7), None], "a slot no return holds is not a path");
+    }
+
+    /// A pitch shifter is on its path at its mode's delay, bypassed or not:
+    /// it keeps its delay while off. Every other built-in adds nothing, so a
+    /// song with no pitch shifter plans exactly as it always did.
+    #[test]
+    fn a_pitch_shifter_is_on_its_path_bypassed_or_not() {
+        use crate::state::FxType;
+        let slot = |fx_type: FxType| FxInstance::new(fx_type, crate::fx::default_params(fx_type));
+        let mut chain = vec![slot(FxType::Eq), slot(FxType::PitchShifter), slot(FxType::Delay)];
+        let late = crate::fx::latency_of(FxType::PitchShifter, &chain[1].params, 48_000);
+        assert!(late > 0);
+        assert_eq!(path(None, &chain, [None; 3], 48_000), late);
+        chain[1].bypass = true;
+        assert_eq!(path(None, &chain, [None; 3], 48_000), late, "bypassed, it keeps its delay");
+        let plain: Vec<FxInstance> = FxType::ALL.iter().filter(|&&t| t != FxType::PitchShifter).map(|&t| slot(t)).collect();
+        assert_eq!(path(None, &plain, vec![None; plain.len()], 48_000), 0, "every other built-in is zero");
     }
 
     /// A frozen track playing its audio has nothing late on its path; one

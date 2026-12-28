@@ -37,6 +37,7 @@ use phosphor_app::lfo::panel::Open;
 use phosphor_app::state::{FxType, FxView};
 use phosphor_dsp::fx::delay::PARAM_COUNT as DELAY_PARAMS;
 use phosphor_dsp::fx::eq::{iso_step_down, iso_step_up, PARAM_COUNT};
+use phosphor_dsp::fx::pitch::PARAM_COUNT as PITCH_PARAMS;
 use phosphor_dsp::fx::reverb::PARAM_COUNT as REVERB_PARAMS;
 use phosphor_dsp::fx::tape::PARAM_COUNT as TAPE_PARAMS;
 use phosphor_dsp::fx::time_processor::PARAM_COUNT as TIME_PARAMS;
@@ -45,6 +46,7 @@ use phosphor_dsp::fx::vintage_sampler::PARAM_COUNT as VINTAGE_PARAMS;
 mod comp;
 mod delay;
 mod eq;
+mod pitch;
 mod reverb;
 mod tape;
 mod time;
@@ -232,6 +234,7 @@ impl App {
                 // Short enough to survive the mode tag at 60 columns.
                 FxType::VintageSampler => "j/k picks, h/l adjusts \u{00b7} bw down for grit".into(),
                 FxType::TimeProcessor => "j/k picks, h/l turns \u{00b7} sound row recalls".into(),
+                FxType::PitchShifter => "j/k picks, h/l turns \u{00b7} H/L an octave".into(),
                 FxType::Plugin(id) => {
                     let live = self.nav.fx_chain_here().get(slot).and_then(|i| i.plugin.as_ref()?.live);
                     crate::ui::plugin_fx_hint(id, live)
@@ -403,6 +406,7 @@ impl App {
             Some(FxType::Tape) => self.handle_knob_panel_keys(key, TAPE_PARAMS, Self::adjust_tape_control),
             Some(FxType::VintageSampler) => self.handle_knob_panel_keys(key, VINTAGE_PARAMS, Self::adjust_vintage_control),
             Some(FxType::TimeProcessor) => self.handle_knob_panel_keys(key, TIME_PARAMS, Self::adjust_time_control),
+            Some(FxType::PitchShifter) => self.handle_knob_panel_keys(key, PITCH_PARAMS, Self::adjust_pitch_control),
             Some(FxType::Plugin(id)) => self.handle_plugin_fx_keys(key, id),
             Some(FxType::Eq) => self.handle_eq_panel_keys(key),
             None => {}
@@ -436,6 +440,7 @@ impl App {
             FxType::Tape => view.band.min(TAPE_PARAMS - 1),
             FxType::VintageSampler => view.band.min(VINTAGE_PARAMS - 1),
             FxType::TimeProcessor => view.band.min(TIME_PARAMS - 1),
+            FxType::PitchShifter => view.band.min(PITCH_PARAMS - 1),
             FxType::Compressor => Some(view.band).filter(|&row| row < phosphor_dsp::fx::compressor::PARAM_COUNT)?,
             FxType::Plugin(_) => view.band,
         })
@@ -457,6 +462,7 @@ impl App {
             Some(FxType::Tape) => TAPE_PARAMS,
             Some(FxType::VintageSampler) => VINTAGE_PARAMS,
             Some(FxType::TimeProcessor) => TIME_PARAMS,
+            Some(FxType::PitchShifter) => PITCH_PARAMS,
             _ => 0,
         }
     }
@@ -470,6 +476,7 @@ impl App {
             Some(FxType::Tape) => self.adjust_tape_control(delta, coarse),
             Some(FxType::VintageSampler) => self.adjust_vintage_control(delta, coarse),
             Some(FxType::TimeProcessor) => self.adjust_time_control(delta, coarse),
+            Some(FxType::PitchShifter) => self.adjust_pitch_control(delta, coarse),
             _ => {}
         }
     }
