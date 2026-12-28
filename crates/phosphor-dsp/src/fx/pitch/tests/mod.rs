@@ -18,6 +18,7 @@ mod meter;
 mod priming;
 mod render;
 mod sounds;
+mod spread;
 mod stereo;
 
 /// The session rate most tests run at.

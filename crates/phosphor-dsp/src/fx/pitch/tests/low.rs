@@ -52,21 +52,24 @@ fn low_notes_land(mode: f32) {
 
 /// **The same at 96 and 192 kHz**, where the searches read every second
 /// and fourth inner sample: a note shifted in tape and the harmonizer
-/// lands within a cent. (220 Hz is the lowest note: at 192 kHz the
-/// meter's 65 536 points span a third of a second, too few periods of an
-/// octave under 110 Hz to read to a cent — the search reading every inner
-/// sample measured the same 1.4 cents there.)
+/// lands within a cent, a bass's low E among them. The output is brought
+/// down to 48 kHz by averaging before it is measured, so the meter's
+/// 65 536 points span the same 1.4 seconds at every rate: a third of a
+/// second, all they span at 192 kHz, is too few periods of a low note to
+/// read to a cent.
 #[test]
 fn the_searches_stay_in_tune_at_high_rates() {
     use super::meter::{cents, peak_hz};
     for rate in [96_000.0, 192_000.0] {
-        for (mode, hz) in [(0.0f32, 220.0), (0.0, 1_000.0), (1.0, 220.0), (1.0, 1_000.0)] {
+        let every = (rate / FS) as usize;
+        for (mode, hz) in [(0.0f32, 41.2), (0.0, 220.0), (0.0, 1_000.0), (1.0, 41.2), (1.0, 220.0), (1.0, 1_000.0)] {
             for semi in [5.0f32, -12.0] {
                 let mut p = shifter(rate, &[(PARAM_MODE, mode), (PARAM_SEMI, semi)]);
-                let frames = p.latency() + super::meter::N + rate as usize / 2;
+                let frames = p.latency() + every * super::meter::N + rate as usize / 2;
                 let y = mono(&mut p, &sine(hz, 0.4, frames, rate), 512);
+                let down: Vec<f32> = y.chunks_exact(every).map(|c| c.iter().sum::<f32>() / every as f32).collect();
                 let want = hz * (f64::from(semi) / 12.0).exp2();
-                let off = cents(peak_hz(&power(&y), want, rate), want);
+                let off = cents(peak_hz(&power(&down), want, FS), want);
                 println!("mode {mode} at {rate}: {hz} Hz {semi:+} st lands {off:+.2} cents off");
                 assert!(off.abs() <= 1.0, "mode {mode} at {rate}: {hz} Hz {semi:+} st lands {off:+.2} cents off");
             }

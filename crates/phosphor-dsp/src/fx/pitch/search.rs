@@ -140,9 +140,14 @@ enum Stage {
     Smooth(usize, f64),
     /// The next block, the loudest block's energy, all of it, and how many.
     Struck(usize, f64, f64, f64),
+    /// A strike found: its join, measured but not searched for, to make.
+    Strike,
     /// The next sample of the taper, its rotation, and the energies so far.
     Weigh(usize, f64, f64, f64, f64),
     Coarse(usize),
+    /// Every coarse lag scored: the one to climb from, and its first fine
+    /// comparison, to make.
+    Choose,
     /// Which way the climb goes, and the best lag and score so far.
     Climb(i64, i64, f64),
     Done(Join),
@@ -276,13 +281,17 @@ impl Search {
         let mut spent = 0usize;
         let at = |job: &Job, j: i64| (-job.centre - j - job.first) as usize;
         loop {
-            // What the next step costs at the least: a sample, a strike
-            // block, a coarse comparison, or a climb's comparison with its
-            // parabola's two.
+            // Every step spends no more than it needs, which it is only
+            // taken with — what keeps a sample's share a share.
+            debug_assert!(spent <= budget, "a search spent {spent} of {budget} in {:?}", job.stage);
+            // What the next step costs at most: a sample, a strike block, a
+            // coarse comparison, a strike's join or the climb's first
+            // comparison, or a climb's comparison with its parabola's two.
             let need = match job.stage {
                 Stage::Copy(_) | Stage::Smooth(..) | Stage::Weigh(..) => 1,
                 Stage::Struck(..) => STRIKE_BLOCK,
                 Stage::Coarse(_) => job.window / COARSE + 1,
+                Stage::Strike | Stage::Choose => job.window,
                 Stage::Climb(..) => 3 * job.window,
                 Stage::Done(_) => usize::MAX,
             };
@@ -334,12 +343,16 @@ impl Search {
                         // tape — every click lands within a fraction of a
                         // millisecond, its level steady, and the strike
                         // itself covers the splice.
-                        let place = job.nominal - (job.prefer * step) as f64;
-                        Stage::Done(self.join_at(ring, job.continuation, place, job.window_inner))
+                        Stage::Strike
                     } else {
                         let turn = std::f64::consts::TAU / job.window as f64;
                         Stage::Weigh(0, (0.5 * turn).cos(), (0.5 * turn).sin(), 0.0, 0.0)
                     }
+                }
+                Stage::Strike => {
+                    let place = job.nominal - (job.prefer * step) as f64;
+                    spent += job.window;
+                    Stage::Done(self.join_at(ring, job.continuation, place, job.window_inner))
                 }
                 Stage::Weigh(u, mut c, mut s, mut coarse, mut fine) => {
                     // The old grain's window, weighted by the taper once:
@@ -384,14 +397,14 @@ impl Search {
                         *score = pass.score(at(&job, k * COARSE as i64));
                     }
                     spent += (end - index) * per;
-                    if end < 2 * lags + 1 {
-                        Stage::Coarse(end)
-                    } else {
-                        let j = choose(&self.scores[..end], lags as i64, job.prefer / COARSE as i64) * COARSE as i64;
-                        let fine = Pass { old: &self.old_fine, copy: &self.fine, weight: &self.weight, n: job.window, stride: 1, old_energy: job.energy.1 };
-                        spent += job.window;
-                        Stage::Climb(-1, j, fine.score(at(&job, j)))
-                    }
+                    if end < 2 * lags + 1 { Stage::Coarse(end) } else { Stage::Choose }
+                }
+                Stage::Choose => {
+                    let lags = job.reach / COARSE as i64;
+                    let j = choose(&self.scores, lags, job.prefer / COARSE as i64) * COARSE as i64;
+                    let fine = Pass { old: &self.old_fine, copy: &self.fine, weight: &self.weight, n: job.window, stride: 1, old_energy: job.energy.1 };
+                    spent += job.window;
+                    Stage::Climb(-1, j, fine.score(at(&job, j)))
                 }
                 Stage::Climb(dir, j, best) => {
                     // From the coarse best, climb lag by lag to the top of
@@ -552,6 +565,44 @@ mod tests {
             ring.push(v, v);
         }
         ring
+    }
+
+    /// **A search spread thin finds what one done at once finds**, and
+    /// never spends more than it is allowed: on a tone, on noise and on a
+    /// strike, reading every inner sample and every fourth, leaning and
+    /// not, done a little at a time over many calls — as few as one unit
+    /// a call — and then finished, it lands exactly where the same search
+    /// in one call lands. (The debug build checks every call's spending.)
+    #[test]
+    fn a_search_spread_thin_finds_the_same_and_keeps_its_budget() {
+        let mut noise_state = 9u32;
+        let mut ring = Ring::new(1 << 17);
+        for i in 0..96_000usize {
+            noise_state = noise_state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let noise = (f64::from(noise_state >> 8) / f64::from(1u32 << 23) - 1.0) * 0.1;
+            let tone = (std::f64::consts::TAU * 97.0 * i as f64 / 48_000.0).sin() * 0.3;
+            let strike = if i % 12_000 < 40 { 0.9 } else { 0.0 };
+            ring.push(tone + noise + strike, tone - noise + strike);
+        }
+        for step in [1usize, 4] {
+            for prefer in [0i64, -1_000] {
+                for at in [60_000.0, 71_990.3, 84_123.7, 95_000.5] {
+                    let (continuation, nominal) = (at + 3_000.0, at + 3_000.0 - 700.0 - step as f64 * 3.3);
+                    let mut whole = Search::decimated(1_200, 3_000, 2_000, step);
+                    whole.begin(continuation, nominal, 2_400, prefer, 1);
+                    let once = whole.finish(&ring).expect("a search");
+                    for lead in [5usize, 300, 100_000_000] {
+                        let mut spread = Search::decimated(1_200, 3_000, 2_000, step);
+                        spread.begin(continuation, nominal, 2_400, prefer, lead);
+                        for _ in 0..lead.min(2_000) {
+                            spread.advance(&ring);
+                        }
+                        let thin = spread.finish(&ring).expect("a search");
+                        assert_eq!(thin, once, "step {step}, lean {prefer}, at {at}, over {lead} calls");
+                    }
+                }
+            }
+        }
     }
 
     /// **A join on a tone lands a whole number of periods from the
