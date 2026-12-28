@@ -37,6 +37,7 @@ use crate::oversample::Decimator;
 use crate::stretch::smooth::SEED;
 
 use super::latency::{spectral_window, stretcher_latency, CHUNK};
+use super::level::Level;
 use super::ring::Ring;
 
 /// Input frames before `L` the first frame out after a start holds, so the
@@ -147,6 +148,7 @@ pub(super) struct Spectral {
     /// Where the next chunk's output starts in the stretched stream.
     ideal: f64,
     keep_formants: bool,
+    level: Level,
     down: [Decimator; 2],
     kernel: &'static Kernel,
 }
@@ -179,6 +181,7 @@ impl Spectral {
             last_fed: 0,
             ideal: 0.0,
             keep_formants: false,
+            level: Level::new(sample_rate),
             down: [Decimator::new(); 2],
             kernel: &KERNEL,
         }
@@ -189,6 +192,7 @@ impl Spectral {
         self.history.data.iter_mut().for_each(|d| d.fill(0.0));
         self.written = 0;
         self.stretch.0.reset();
+        self.level.reset();
     }
 
     /// Keep one input frame, whatever mode is sounding, so a start can
@@ -284,6 +288,15 @@ impl Spectral {
         let formant = if self.keep_formants { (1.0 / ratio) as f32 } else { 1.0 };
         self.stretch.0.set_formant_factor(formant, false);
         self.stretch.0.process(&From { history: &self.history, from: self.fed }, CHUNK, &mut Out(&mut self.out), frames);
+        // The level match: the output brought to the level of the input it
+        // holds, the stretcher's latency back, which the history still has.
+        let (input, output) = self.latency;
+        let holds = self.fed - input as i64 - (output as f64 / ratio) as i64;
+        let power = (holds..holds + CHUNK as i64)
+            .map(|f| (0..2).map(|c| f64::from(self.history.at(c, f)).powi(2)).sum::<f64>())
+            .sum::<f64>()
+            / (2 * CHUNK) as f64;
+        self.level.apply(&mut self.out, frames, power);
         for i in 0..frames {
             self.stretched.push(f64::from(self.out[0][i]), f64::from(self.out[1][i]));
         }

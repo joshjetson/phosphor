@@ -15,6 +15,7 @@ mod harmonizer;
 mod latency;
 mod meter;
 mod render;
+mod sounds;
 mod stereo;
 
 /// The session rate most tests run at.

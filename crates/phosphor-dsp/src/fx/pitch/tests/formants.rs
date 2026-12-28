@@ -148,7 +148,12 @@ fn kept_and_followed_are_different_voices() {
         let (ideal_kept, ideal_followed) = (ideal(1.0), ideal(ratio));
         let (k_near, k_far) = (apart(&kept, &ideal_kept), apart(&kept, &ideal_followed));
         let (f_near, f_far) = (apart(&followed, &ideal_followed), apart(&followed, &ideal_kept));
-        println!("{semi:+}: kept {k_near:.1} dB from its ideal, {k_far:.1} from the other; followed {f_near:.1} and {f_far:.1}");
+        let offset = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x - y).sum::<f64>() / a.len() as f64;
+        println!(
+            "{semi:+}: kept {k_near:.1} dB from its ideal, {k_far:.1} from the other; followed {f_near:.1} and {f_far:.1}; levels against the ideals: kept {:+.1} dB, followed {:+.1} dB",
+            offset(&kept, &ideal_kept),
+            offset(&followed, &ideal_followed)
+        );
         assert!(k_near + 3.0 < k_far, "{semi:+}: kept is no nearer its own ideal");
         assert!(f_near + 3.0 < f_far, "{semi:+}: followed is no nearer its own ideal");
     }

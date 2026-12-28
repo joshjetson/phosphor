@@ -27,6 +27,7 @@ mod dry;
 mod engines;
 mod harmonizer;
 mod latency;
+mod level;
 mod params;
 mod ring;
 mod search;

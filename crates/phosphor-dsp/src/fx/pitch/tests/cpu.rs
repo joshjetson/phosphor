@@ -24,12 +24,15 @@ pub(super) fn cost(settings: &[(usize, f32)], moves: Moves) -> (f64, f64) {
 /// What happens to the controls along the way, block by block.
 type Moves = fn(usize, &mut PitchShifter);
 
+/// One scene: its name, its settings, and what moves.
+type Scene = (&'static str, Vec<(usize, f32)>, Moves);
+
 /// Nothing moves.
 fn still(_: usize, _: &mut PitchShifter) {}
 
 /// The pitch walks somewhere new every quarter second, gliding.
 fn walking(block: usize, p: &mut PitchShifter) {
-    if block % 94 == 0 {
+    if block.is_multiple_of(94) {
         p.set_param_natural(PARAM_GLIDE, 200.0);
         p.set_param_natural(PARAM_SEMI, ((block / 94 * 7) % 25) as f32 - 12.0);
     }
@@ -37,7 +40,7 @@ fn walking(block: usize, p: &mut PitchShifter) {
 
 /// The mode changes every second, round all three.
 fn changing(block: usize, p: &mut PitchShifter) {
-    if block % 375 == 0 {
+    if block.is_multiple_of(375) {
         p.set_param_natural(PARAM_SEMI, 5.0);
         p.set_param_natural(PARAM_MODE, ((block / 375) % 3) as f32);
     }
@@ -70,7 +73,7 @@ fn run_once(settings: &[(usize, f32)], moves: Moves) -> (f64, f64) {
 #[ignore = "timing: run alone in a release build"]
 fn one_shifter_costs_little() {
     let (harmonizer, clean) = ((PARAM_MODE, 1.0), (PARAM_MODE, 2.0));
-    let scenes: [(&str, Vec<(usize, f32)>, Moves); 13] = [
+    let scenes: [Scene; 13] = [
         ("tape, no shift", vec![], still),
         ("tape +5", vec![(PARAM_SEMI, 5.0)], still),
         ("tape -12", vec![(PARAM_SEMI, -12.0)], still),
