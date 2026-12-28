@@ -38,6 +38,7 @@ mod vintage;
 
 pub(crate) use pitch::pitch_why_not;
 pub(crate) use time::time_why_not;
+pub(crate) use limiter::{listening as limiter_listening, LIMITER_ROWS, LIMITER_ROW_LISTEN};
 #[cfg(test)]
 pub(crate) use comp::comp_key_label;
 pub(crate) use comp::{comp_row_name, COMP_LIST_ORDER, COMP_ROWS, COMP_ROW_KEY, COMP_ROW_KEY_LISTEN};
@@ -294,7 +295,7 @@ pub(crate) fn open_row_name(nav: &NavState, row: usize) -> Option<String> {
         FxType::VintageSampler => phosphor_dsp::fx::vintage_sampler::natural_param(row)?.name,
         FxType::TimeProcessor => phosphor_dsp::fx::time_processor::natural_param(row)?.name,
         FxType::PitchShifter => phosphor_dsp::fx::pitch::natural_param(row)?.name,
-        FxType::Limiter => phosphor_dsp::fx::limiter::natural_param(row)?.name,
+        FxType::Limiter => Some(limiter::row_name(row)).filter(|name| !name.is_empty())?,
         FxType::Compressor => comp_row_name(row),
         FxType::Plugin(id) => return Some(phosphor_app::plugins::layout(id)?.params.get(row)?.name.clone()),
         FxType::Eq => return None,

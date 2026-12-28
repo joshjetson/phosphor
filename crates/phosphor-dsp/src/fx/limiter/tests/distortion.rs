@@ -19,11 +19,28 @@ fn bin_power(x: &[f32], f: f64, fs: f64) -> f64 {
 /// The harmonics' power and everything else's (noise and aliases), each
 /// in dB relative to the fundamental `f`.
 pub(super) fn distortion(x: &[f32], f: f64, fs: f64) -> (f64, f64) {
+    distortion_under(x, f, fs, fs / 2.0)
+}
+
+/// The same, counting only what lies under `top` Hz: the audible band,
+/// where an alias that lands at 23 kHz does not count against a stage.
+pub(super) fn audible_distortion(x: &[f32], f: f64, fs: f64) -> (f64, f64) {
+    const TOP: f64 = 20_000.0;
+    let wide: Vec<f64> = x.iter().map(|&v| f64::from(v)).collect();
+    let band: Vec<f32> = lowpass(&wide, TOP, fs).iter().map(|&v| v as f32).collect();
+    // The filter's own ends are left out, where it meets the window's edges:
+    // a twentieth of a second, which keeps whole periods of every tone the
+    // tests use.
+    let trim = (fs / 40.0) as usize;
+    distortion_under(&band[trim..band.len() - trim], f, fs, TOP)
+}
+
+fn distortion_under(x: &[f32], f: f64, fs: f64, top: f64) -> (f64, f64) {
     let total = x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64;
     let fundamental = bin_power(x, f, fs);
     let mut harmonics = 0.0;
     let mut h = 2.0;
-    while h * f < fs / 2.0 - 1.0 {
+    while h * f < top - 1.0 {
         harmonics += bin_power(x, h * f, fs);
         h += 1.0;
     }

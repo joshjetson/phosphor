@@ -415,7 +415,7 @@ impl App {
             Some(FxType::VintageSampler) => self.handle_knob_panel_keys(key, VINTAGE_PARAMS, Self::adjust_vintage_control),
             Some(FxType::TimeProcessor) => self.handle_knob_panel_keys(key, TIME_PARAMS, Self::adjust_time_control),
             Some(FxType::PitchShifter) => self.handle_knob_panel_keys(key, PITCH_PARAMS, Self::adjust_pitch_control),
-            Some(FxType::Limiter) => self.handle_knob_panel_keys(key, LIMITER_PARAMS, Self::adjust_limiter_control),
+            Some(FxType::Limiter) => self.handle_limiter_panel_keys(key),
             Some(FxType::Plugin(id)) => self.handle_plugin_fx_keys(key, id),
             Some(FxType::Eq) => self.handle_eq_panel_keys(key),
             None => {}
@@ -450,7 +450,8 @@ impl App {
             FxType::VintageSampler => view.band.min(VINTAGE_PARAMS - 1),
             FxType::TimeProcessor => view.band.min(TIME_PARAMS - 1),
             FxType::PitchShifter => view.band.min(PITCH_PARAMS - 1),
-            FxType::Limiter => view.band.min(LIMITER_PARAMS - 1),
+            // The listen row is not a control.
+            FxType::Limiter => Some(view.band).filter(|&row| row < LIMITER_PARAMS)?,
             FxType::Compressor => Some(view.band).filter(|&row| row < phosphor_dsp::fx::compressor::PARAM_COUNT)?,
             FxType::Plugin(_) => view.band,
         })
@@ -473,7 +474,7 @@ impl App {
             Some(FxType::VintageSampler) => VINTAGE_PARAMS,
             Some(FxType::TimeProcessor) => TIME_PARAMS,
             Some(FxType::PitchShifter) => PITCH_PARAMS,
-            Some(FxType::Limiter) => LIMITER_PARAMS,
+            Some(FxType::Limiter) => crate::ui::fx::LIMITER_ROWS,
             _ => 0,
         }
     }

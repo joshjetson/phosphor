@@ -21,7 +21,12 @@ fn cost(style: usize, input: &[f32], switching: bool) -> (f64, f64) {
 }
 
 fn run_once(style: usize, input: &[f32], switching: bool) -> (f64, f64) {
+    run_with(style, input, switching, |_| {})
+}
+
+fn run_with(style: usize, input: &[f32], switching: bool, setup: impl Fn(&mut Limiter)) -> (f64, f64) {
     let mut lim = limiter(FS, style, -1.0);
+    setup(&mut lim);
     let (mut left, mut right) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
     let budget = BLOCK as f64 / FS;
     let mut worst = 0.0f64;
@@ -59,6 +64,14 @@ fn what_it_costs() {
     println!("idle (gated): {:.3}% average, {:.2}% worst block", 100.0 * average, 100.0 * worst);
     let (average, worst) = cost(0, &loud, true);
     println!("style changes: {:.3}% average, {:.2}% worst block", 100.0 * average, 100.0 * worst);
+    let best_of = |setup: &dyn Fn(&mut Limiter)| (0..3).map(|_| run_with(0, &loud, false, setup)).fold((f64::MAX, f64::MAX), |(a, w), (b, v)| (a.min(b), w.min(v)));
+    let (average, worst) = best_of(&|lim| {
+        lim.set_param_natural(PARAM_CLIP, CLIP_MAX_DB);
+        lim.snap();
+    });
+    println!("clip at 6 dB: {:.3}% average, {:.2}% worst block", 100.0 * average, 100.0 * worst);
+    let (average, worst) = best_of(&|lim| lim.set_monitor(LISTEN_MATCHED | LISTEN_WATCHED));
+    println!("matched listening: {:.3}% average, {:.2}% worst block", 100.0 * average, 100.0 * worst);
     let ns = cost(0, &loud, false).0 / FS * 1e9;
     println!("clean, limiting a mono loop: {ns:.0} ns a frame");
     // Two different channels: the loop against itself a third of a second

@@ -76,10 +76,10 @@ pub(super) const DETECT_DELAY: usize = 64;
 /// an ideal reading (0.066 → 0.017 dB) for a fifth of a millisecond more
 /// delay. Wider buys nothing more.
 pub(super) const REACH: usize = 16;
-/// The clip stage's way through, oversampled or not: half each of its two
-/// linear-phase filters, at the base rate. Always in the path, so turning
-/// the clipper on or off never moves the sound in time.
-pub(super) const CLIP_DELAY: usize = 31;
+/// The clip stage's way through, oversampled or not: half of each of its
+/// linear-phase filters, up and down, at the base rate. Always in the path,
+/// so turning the clipper on or off never moves the sound in time.
+pub(super) const CLIP_DELAY: usize = crate::oversample::LINEAR_PAIR_DELAY;
 /// The longest a style looks ahead, in seconds: the attack's whole ramp.
 pub(super) const LOOK_MAX_SECONDS: f64 = 0.004;
 

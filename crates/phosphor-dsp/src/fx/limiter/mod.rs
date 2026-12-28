@@ -29,9 +29,11 @@
 //! sample and counted from the effect's own start, so a render cut into any
 //! blocks is the same render to the bit. Nothing allocates in `process`.
 
+mod clip;
 mod detect;
 mod lane;
 mod line;
+mod listen;
 mod params;
 mod reduction;
 mod release;
@@ -41,13 +43,16 @@ mod window;
 #[cfg(test)]
 mod tests;
 
+pub use listen::{Listen, LISTEN_DELTA, LISTEN_MATCHED, LISTEN_OFF, LISTEN_WATCHED};
 pub use params::*;
 pub use styles::{matches_style, recall, style_of, Recovery, Style, STYLES};
 
 use crate::glide::{Smoother, SMOOTH_SECONDS};
 use crate::meter::level_of;
+use clip::Clip;
 use detect::Detector;
 use line::FrameDelay;
+use listen::Listener;
 use reduction::Reduction;
 
 /// How long the bypass takes to cross over: the mixer's own bypass fade, so
@@ -68,8 +73,8 @@ pub struct Limiter {
     gain: Smoother,
     ceiling: Smoother,
     glide_a: f64,
-    /// The clip stage's way through.
-    clip: FrameDelay,
+    /// The clip stage, or its plain delay while it is off.
+    clip: Clip,
     detector: Detector,
     reduction: Reduction,
     /// The signal waiting for its gain.
@@ -77,6 +82,8 @@ pub struct Limiter {
     /// The input, held back by the whole latency: what a bypassed limiter
     /// passes, so switching it off never moves the track in time.
     dry: FrameDelay,
+    /// What the speakers are given while the player listens in.
+    listener: Listener,
     /// 1 in the signal, 0 bypassed; linear, so the switch lands.
     engaged: Smoother,
     engage_step: f64,
@@ -91,16 +98,18 @@ impl Limiter {
         let fs = valid_rate(sample_rate);
         let params = default_natural_params();
         let reduction = Reduction::new(fs, style_of(&params));
+        let glide_a = 1.0 - (-1.0 / (SMOOTH_SECONDS * fs)).exp();
         let mut limiter = Self {
             sample_rate: fs,
             params,
             gain: Smoother::default(),
             ceiling: Smoother::default(),
-            glide_a: 1.0 - (-1.0 / (SMOOTH_SECONDS * fs)).exp(),
-            clip: FrameDelay::new(CLIP_DELAY),
+            glide_a,
+            clip: Clip::new(fs, glide_a),
             detector: Detector::new(),
             held: FrameDelay::new(reduction.delay()),
             dry: FrameDelay::new(latency(fs)),
+            listener: Listener::new(latency(fs), fs),
             reduction,
             engaged: Smoother { value: 1.0, target: 1.0 },
             engage_step: 1.0 / (BYPASS_SECONDS * fs),
@@ -134,6 +143,7 @@ impl Limiter {
         self.detector.clear();
         self.held.clear();
         self.dry.clear();
+        self.listener.clear();
         self.reduction.clear(self.ceiling.value as f32);
         self.block_min = 1.0;
     }
@@ -147,6 +157,14 @@ impl Limiter {
         for s in [&mut self.gain, &mut self.ceiling, &mut self.engaged] {
             s.snap(s.target);
         }
+        self.clip.snap();
+    }
+
+    /// What the speakers are given, from the panel's monitor (see
+    /// [`Listen`] and the `LISTEN_` settings): never part of a render,
+    /// never saved. Real-time safe.
+    pub fn set_monitor(&mut self, monitor: u8) {
+        self.listener.set(monitor);
     }
 
     /// One control, in its own unit. Real-time safe.
@@ -196,6 +214,7 @@ impl Limiter {
         self.gain.target = f64::from(level_of(p[PARAM_GAIN]));
         self.ceiling.target = f64::from(line(p[PARAM_CEILING]));
         self.reduction.set(style_of(&p), p[PARAM_RELEASE], at_once);
+        self.clip.set(p[PARAM_CLIP]);
     }
 
     /// Rewrite one block in place.
@@ -214,8 +233,9 @@ impl Limiter {
         let input = [finite(left), finite(right)];
         let dry = self.dry.next(input);
         let drive = self.gain.advance(self.glide_a) as f32;
-        let x = self.clip.next([input[0] * drive, input[1] * drive]);
+        let driven = [input[0] * drive, input[1] * drive];
         let ceiling = self.ceiling.advance(self.glide_a) as f32;
+        let x = self.clip.next(driven, ceiling);
         // The detector is told the line a peak is aimed at, which is what
         // its gate and its finer look are measured against.
         let reach = self.detector.push(x[0], x[1], ceiling * reduction::AIM);
@@ -225,7 +245,8 @@ impl Limiter {
         // The belt: the gain cannot leave a sample over its line, and this
         // clamp is here because it is the cost of being wrong that decides,
         // as in the safety limiter.
-        let wet = [(held[0] * g).clamp(-line, line), (held[1] * g).clamp(-line, line)];
+        let limited = [(held[0] * g).clamp(-line, line), (held[1] * g).clamp(-line, line)];
+        let wet = self.listener.next(input, driven, limited);
         let engaged = self.engaged.advance_linear(self.engage_step);
         self.block_min = self.block_min.min(if engaged > 0.0 { g } else { 1.0 });
         if engaged >= 1.0 {

@@ -221,7 +221,7 @@ mod tests {
     fn a_limiter_is_on_its_path_and_never_moves() {
         use crate::state::FxType;
         let late = crate::fx::latency_of(FxType::Limiter, &[], 48_000);
-        assert_eq!(late, 303);
+        assert_eq!(late, 309);
         let mut lim = FxInstance::new(FxType::Limiter, crate::fx::default_params(FxType::Limiter));
         assert_eq!(path(None, std::slice::from_ref(&lim), [None], 48_000), late);
         lim.bypass = true;

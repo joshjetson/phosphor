@@ -1,19 +1,45 @@
-//! Keys → the limiter's panel: how each knob moves, and the style switch
-//! that writes its release.
+//! Keys → the limiter's panel: how each knob moves, the style switch that
+//! writes its release, and the listen switch that never outlives the panel.
 //!
-//! The panel answers to the house grammar `fx_keys` holds once. What is
-//! here is the step each control takes: the gain, the ceiling and the clip
-//! in tenths of a decibel and whole ones under shift — on a limiter the gain
-//! *is* the loudness, and half a decibel is an audible jump — and the
-//! release geometrically, the compressor's law for a time.
+//! The panel answers to the house grammar. What is here is the step each
+//! control takes: the gain, the ceiling and the clip in tenths of a decibel
+//! and whole ones under shift — on a limiter the gain *is* the loudness,
+//! and half a decibel is an audible jump — and the release geometrically,
+//! the compressor's law for a time. The listen row works as the
+//! compressor's key-listen row does: `enter` switches it, `h`/`l` step it.
 
 use super::*;
 
-use phosphor_dsp::fx::limiter::{natural_param, recall, PARAM_RELEASE, PARAM_STYLE, STYLES};
+use phosphor_core::fx::GrMeter;
+use phosphor_dsp::fx::limiter::{
+    natural_param, recall, Listen, CEILING_DEFAULT_DB, LISTEN_DELTA, LISTEN_MATCHED, LISTEN_OFF, LISTEN_WATCHED,
+    PARAM_CEILING, PARAM_RELEASE, PARAM_STYLE, STYLES,
+};
+
+use crate::ui::fx::{limiter_listening, LIMITER_ROWS, LIMITER_ROW_LISTEN};
 
 impl App {
+    /// One key, in the limiter's panel: the list panels' grammar, with
+    /// `enter` the switch on the listen row rather than the hold.
+    pub(super) fn handle_limiter_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
+        if key.code == KeyCode::Enter && self.nav.clip_view.fx.band.min(LIMITER_ROWS - 1) == LIMITER_ROW_LISTEN {
+            let next = match self.listening_here() {
+                Some(Listen::Off) => Listen::Matched,
+                Some(Listen::Matched) => Listen::Delta,
+                _ => Listen::Off,
+            };
+            return self.listen_here(next);
+        }
+        self.handle_knob_panel_keys(key, LIMITER_ROWS, Self::adjust_limiter_control);
+    }
+
     /// Turn the limiter control under the cursor.
     pub(super) fn adjust_limiter_control(&mut self, delta: i32, coarse: bool) {
+        if self.nav.clip_view.fx.band.min(LIMITER_ROWS - 1) == LIMITER_ROW_LISTEN {
+            let order = [Listen::Off, Listen::Matched, Listen::Delta];
+            let at = self.listening_here().and_then(|l| order.iter().position(|&o| o == l)).unwrap_or(0) as i32;
+            return self.listen_here(order[(at + delta).clamp(0, 2) as usize]);
+        }
         let Some(control) = self.fx_param_here() else { return };
         let Some(info) = natural_param(control) else { return };
         let Some(params) = self.fx_params() else { return };
@@ -35,6 +61,10 @@ impl App {
         if control == PARAM_STYLE && next != current {
             self.recall_limiter_style(slot, next as usize);
         }
+        let on_master = self.nav.current_track().is_some_and(phosphor_app::state::TrackState::is_master);
+        if control == PARAM_CEILING && on_master && next > CEILING_DEFAULT_DB && current <= CEILING_DEFAULT_DB {
+            self.flash("above \u{2212}1.0 dB the safety limiter acts too \u{00b7} try \u{2212}1.0");
+        }
     }
 
     /// Write a style's release, on both sides, folded into the undo step
@@ -52,5 +82,59 @@ impl App {
         }
         let style = &STYLES[index.min(STYLES.len() - 1)];
         self.flash(format!("style: {} \u{00b7} release {:.0} ms", style.name, style.release_ms));
+    }
+
+    /// The open limiter's slot, while its panel is the one showing.
+    fn limiter_here(&self) -> Option<&phosphor_app::state::FxInstance> {
+        let slot = self.nav.fx_chain_here().get(self.nav.clip_view.fx.slot?)?;
+        let showing = self.nav.clip_view_visible && self.nav.clip_view.clip_tab == ClipTab::Fx && self.nav.clip_view.fx.midi_slot.is_none();
+        (showing && slot.fx_type == FxType::Limiter).then_some(slot)
+    }
+
+    /// What the open limiter has the speakers listening to.
+    fn listening_here(&self) -> Option<Listen> {
+        self.limiter_here().map(limiter_listening)
+    }
+
+    /// Have the speakers play `listen` from the open limiter. Refused,
+    /// saying why, while it is bypassed: there is nothing to compare.
+    fn listen_here(&mut self, listen: Listen) {
+        let Some(slot) = self.limiter_here() else { return };
+        if slot.bypass && listen != Listen::Off {
+            return self.flash("bypassed \u{00b7} nothing to compare");
+        }
+        let Some(meter) = slot.gr.clone() else { return };
+        let mode = match listen {
+            Listen::Off => LISTEN_OFF,
+            Listen::Matched => LISTEN_MATCHED,
+            Listen::Delta => LISTEN_DELTA,
+        };
+        meter.set_monitor(mode | LISTEN_WATCHED);
+        self.limiter_watch = Some(meter);
+        self.flash(match listen {
+            Listen::Off => "listen off \u{00b7} the limiter as it renders",
+            Listen::Matched => "listen: matched loudness \u{00b7} esc puts it back",
+            Listen::Delta => "listen: only what the limiter removes \u{00b7} esc puts it back",
+        });
+    }
+
+    /// **The limiter's listening never outlives its panel.** Called every
+    /// frame, so every way out — Esc, another slot, another track, the slot
+    /// deleted, a song loaded — is covered by one rule, as the compressor's
+    /// key listen is. While its panel shows, the limiter measures loudness
+    /// (so matching starts at once); when it goes, the speakers get the
+    /// limiter back and the measuring stops. A bypassed limiter cannot be
+    /// listened to.
+    pub(crate) fn enforce_limiter_listen(&mut self) {
+        let here = self.limiter_here().and_then(|slot| Some((slot.gr.clone()?, slot.bypass)));
+        let same = |a: &std::sync::Arc<GrMeter>| here.as_ref().is_some_and(|(b, _)| std::sync::Arc::ptr_eq(a, b));
+        if let Some(old) = self.limiter_watch.take_if(|old| !same(old)) {
+            old.set_monitor(LISTEN_OFF);
+        }
+        if let Some((meter, bypassed)) = here {
+            let mode = if bypassed { LISTEN_OFF } else { meter.monitor() & 3 };
+            meter.set_monitor(mode | LISTEN_WATCHED);
+            self.limiter_watch = Some(meter);
+        }
     }
 }

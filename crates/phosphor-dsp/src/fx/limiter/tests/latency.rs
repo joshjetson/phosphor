@@ -7,7 +7,7 @@ use super::*;
 /// it — and it is about 6 ms everywhere.
 #[test]
 fn the_declared_delay_is_the_measured_one() {
-    for (fs, expected) in [(44_100.0, 287), (48_000.0, 303), (96_000.0, 495)] {
+    for (fs, expected) in [(44_100.0, 293), (48_000.0, 309), (96_000.0, 501)] {
         for (style, named) in STYLES.iter().enumerate() {
             for amp in [0.1f32, 8.0] {
                 let mut lim = limiter(fs, style, -1.0);

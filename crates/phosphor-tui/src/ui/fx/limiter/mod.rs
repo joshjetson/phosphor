@@ -15,8 +15,8 @@ use super::*;
 use phosphor_app::master_meter::{lufs_words, too_hot, turn_down_words};
 use phosphor_app::state::FxInstance;
 use phosphor_dsp::fx::limiter::{
-    label, matches_style, natural_param, CEILING_DEFAULT_DB, PARAM_CEILING, PARAM_CLIP, PARAM_COUNT, PARAM_GAIN,
-    PARAM_RELEASE, PARAM_STYLE,
+    label, matches_style, natural_param, Listen, CEILING_DEFAULT_DB, PARAM_CEILING, PARAM_CLIP, PARAM_COUNT,
+    PARAM_GAIN, PARAM_RELEASE, PARAM_STYLE,
 };
 
 use crate::ui::meters::{gr_meter_spans, GR_PANEL_WIDTH};
@@ -31,26 +31,63 @@ fn on_master(nav: &NavState) -> bool {
     nav.loop_fx().is_none() && nav.current_track().is_some_and(phosphor_app::state::TrackState::is_master)
 }
 
+/// The panel's rows: the controls, then the listen switch, which is not a
+/// control — it is never saved, never automated, never copied.
+pub(crate) const LIMITER_ROW_LISTEN: usize = PARAM_COUNT;
+pub(crate) const LIMITER_ROWS: usize = PARAM_COUNT + 1;
+
+/// What the panel has the speakers listening to, from the meter the
+/// effect reads it through.
+pub(crate) fn listening(slot: &FxInstance) -> Listen {
+    Listen::from_monitor(slot.gr.as_ref().map_or(0, |m| m.monitor()))
+}
+
+/// A row's name.
+pub(crate) fn row_name(row: usize) -> &'static str {
+    if row == LIMITER_ROW_LISTEN { "listen" } else { natural_param(row).map_or("", |p| p.name) }
+}
+
+/// A row's reading: a control's value, or what the listen switch plays.
+pub(super) fn row_value(slot: &FxInstance, row: usize) -> String {
+    if row != LIMITER_ROW_LISTEN {
+        return value(&slot.params, row);
+    }
+    match listening(slot) {
+        Listen::Off => "off".into(),
+        Listen::Matched => "matched".into(),
+        Listen::Delta => "delta".into(),
+    }
+}
+
+/// What the listen switch plays, in a few more words, for the readout.
+fn listen_words(listen: Listen) -> &'static str {
+    match listen {
+        Listen::Off => "off \u{00b7} the limiter as it renders",
+        Listen::Matched => "matched \u{00b7} at the loudness that went in",
+        Listen::Delta => "delta \u{00b7} only what it takes away",
+    }
+}
+
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color, hits: &mut HitMap) {
     if panel::fits(area, on_master(nav)) {
         return panel::render(frame, area, nav, (slot, index), ink, hits);
     }
     let params = &slot.params;
-    let cursor = nav.clip_view.fx.band.min(PARAM_COUNT - 1);
+    let cursor = nav.clip_view.fx.band.min(LIMITER_ROWS - 1);
     render_knob_list(
         frame,
         area,
         nav,
         (slot, index),
         KnobList {
-            readout: readout(nav, params, cursor, index, true),
-            count: PARAM_COUNT,
+            readout: readout(nav, slot, cursor, index, true),
+            count: LIMITER_ROWS,
             split_rows: 10,
             width: 19,
-            name: &|control| natural_param(control).map_or("", |p| p.name),
-            value: &|control| value(params, control),
+            name: &row_name,
+            value: &|row| row_value(slot, row),
             live: &|_| true,
-            alarm: &|control| alarming(nav, params, control),
+            alarm: &|row| alarming(nav, params, row) || (row == LIMITER_ROW_LISTEN && listening(slot) != Listen::Off),
             picture: None,
             meter: Some(meter_line(slot)),
             order: ListOrder::PLAIN,
@@ -167,7 +204,8 @@ pub(super) fn delay_words(nav: &NavState) -> String {
 /// (the front panel's title says those) — or, when there is one, the
 /// warning about the line, which outranks them; then the knob under the
 /// cursor in full and its travel.
-fn readout(nav: &NavState, params: &[f32], control: usize, slot_index: usize, summary: bool) -> Line<'static> {
+fn readout(nav: &NavState, slot: &FxInstance, control: usize, slot_index: usize, summary: bool) -> Line<'static> {
+    let params = &slot.params;
     let mut spans = Vec::new();
     if let Some(words) = warning(nav, params).filter(|_| summary) {
         spans.push(Span::styled(format!(" {words} "), alarm_style()));
@@ -179,10 +217,17 @@ fn readout(nav: &NavState, params: &[f32], control: usize, slot_index: usize, su
             Span::styled(format!("\u{00b7} {} ", delay_words(nav)), theme::dim()),
         ]);
     }
+    let lead = if summary { "\u{00b7}" } else { "" };
+    if control == LIMITER_ROW_LISTEN {
+        spans.push(Span::styled(format!("{lead} listen "), theme::muted()));
+        spans.push(Span::styled(listen_words(listening(slot)), theme::normal().add_modifier(Modifier::BOLD)));
+        spans.push(Span::styled("  enter switches \u{00b7} h/l off/matched/delta", theme::dim()));
+        return Line::from(spans);
+    }
     let Some(info) = natural_param(control) else {
         return Line::from(spans);
     };
-    spans.push(Span::styled(format!("{} {} ", if summary { "\u{00b7}" } else { "" }, info.name), theme::muted()));
+    spans.push(Span::styled(format!("{lead} {} ", info.name), theme::muted()));
     spans.push(Span::styled(value(params, control), theme::normal().add_modifier(Modifier::BOLD)));
     if label(control, 0.0).is_none() {
         spans.push(Span::styled(format!("  ({} .. {})", trim_number(info.min), trim_number(info.max)), theme::dim()));

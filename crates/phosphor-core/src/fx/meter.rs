@@ -66,6 +66,12 @@ pub struct GrMeter {
     /// processor's sweep — for a picture's live dot. NaN from a stage with
     /// nothing that moves.
     position: AtomicU32,
+    /// What the panel asks the speakers to hear from this stage instead of
+    /// its output — the limiter's listen switches — the other way along the
+    /// same window. Zero is the stage itself. Panel intent rather than
+    /// audio state, so a reset leaves it; and a render builds its stages
+    /// afresh, with it at zero, so it never reaches a file.
+    monitor: std::sync::atomic::AtomicU8,
 }
 
 impl Default for GrMeter {
@@ -82,7 +88,21 @@ impl GrMeter {
             peak: AtomicU32::new(0.0f32.to_bits()),
             input: AtomicU32::new(f32::NAN.to_bits()),
             position: AtomicU32::new(f32::NAN.to_bits()),
+            monitor: std::sync::atomic::AtomicU8::new(0),
         }
+    }
+
+    /// What the panel asks the speakers to hear from this stage; zero is
+    /// the stage itself. Read once a block.
+    #[must_use]
+    pub fn monitor(&self) -> u8 {
+        self.monitor.load(Ordering::Relaxed)
+    }
+
+    /// Ask the speakers for something else from this stage, or zero for
+    /// the stage itself.
+    pub fn set_monitor(&self, value: u8) {
+        self.monitor.store(value, Ordering::Relaxed);
     }
 
     /// The detector's level in dB, when the stage reports one.

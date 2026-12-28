@@ -293,6 +293,10 @@ pub struct App {
     /// How late each path of the mix was when the engine was last sent delay
     /// compensation for it. See `sync_compensation`.
     pub(crate) compensated: phosphor_core::mixer::Latencies,
+    /// The meter of the limiter whose panel is watching its loudness and
+    /// may be listening in, so it can be let go of when the panel goes.
+    /// See `fx_keys::limiter`.
+    pub(crate) limiter_watch: Option<std::sync::Arc<phosphor_core::fx::GrMeter>>,
     /// The loops' tempo renders: made on a thread of their own, kept for
     /// the sounds that play them. See `stretch_ops`.
     pub(crate) stretch: phosphor_app::stretch::Renders,
@@ -816,6 +820,7 @@ impl App {
             plugin_wait: None,
             retired,
             compensated: phosphor_core::mixer::Latencies::default(),
+            limiter_watch: None,
             stretch: phosphor_app::stretch::Renders::default(),
             loop_tempo_for: None,
             freeze_job: None,

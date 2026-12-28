@@ -72,6 +72,9 @@ impl Effect for Limiter {
     /// included, because the meter's release is a time.
     fn process(&mut self, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>) {
         let frames = left.len().min(right.len());
+        // What the panel asks the speakers for: never a control, so never
+        // saved, and a render's limiter is built fresh with it off.
+        self.core.set_monitor(self.meter.monitor());
         self.core.process(left, right);
         self.ballistics.publish(&self.meter, self.core.block_min_gain(), frames, ctx.sample_rate);
     }
@@ -251,6 +254,52 @@ mod tests {
         master.fx_chain = vec![FxInstance::new(FxType::Limiter, super::super::default_params(FxType::Limiter))];
         let late = crate::plugins::latency::of_mirror(&[master], &TempoMap::constant(12_000), &phosphor_core::chord_map::ChordMap::EMPTY, 48_000);
         assert_eq!(late.master, phosphor_dsp::fx::limiter::latency(48_000.0), "the master's delay is the limiter's");
+    }
+
+    /// **Listening never reaches a file.** An export made while the live
+    /// limiter is playing only what it takes away (its meter's monitor on
+    /// delta, the panel watching) is the same file, to the bit, as one made
+    /// with no listening at all: a render builds its limiter afresh.
+    #[test]
+    fn listening_never_reaches_an_export() {
+        use crate::render::{render, Progress, Song, Span};
+        use crate::state::{initial_tracks, Clip, FxInstance, InstrumentType, TrackState};
+        use phosphor_core::clip::NoteSnapshot;
+        use phosphor_core::project::TrackKind;
+        use phosphor_core::tempo_map::TempoMap;
+        use phosphor_dsp::fx::limiter::{LISTEN_DELTA, LISTEN_WATCHED, PARAM_GAIN};
+
+        const BAR: i64 = 4 * phosphor_core::transport::Transport::PPQ;
+        let export = |listening: bool| {
+            let mut track = TrackState::new("loud", 0, false, TrackKind::Instrument, Vec::new());
+            track.mixer_id = Some(0);
+            track.instrument_type = Some(InstrumentType::Synth);
+            track.synth_params = crate::preset::defaults(InstrumentType::Synth);
+            let notes = [48u8, 55, 64].iter().map(|&n| NoteSnapshot::new(n, 120, 0, 480)).collect();
+            track.clips = vec![Clip::of_notes(0, BAR, notes)];
+            let mut params = super::super::default_params(FxType::Limiter);
+            params[PARAM_GAIN] = 12.0;
+            let mut lim = FxInstance::new(FxType::Limiter, params);
+            if listening {
+                let meter = Arc::new(GrMeter::new());
+                meter.set_monitor(LISTEN_DELTA | LISTEN_WATCHED);
+                lim.gr = Some(meter);
+            }
+            track.fx_chain = vec![lim];
+            let mut tracks = vec![track];
+            tracks.extend(initial_tracks());
+            let song = Song { tracks, tempo: Arc::new(TempoMap::constant(12_000)), chords: Arc::default() };
+            let mut out = Vec::new();
+            render(&song, Span { start: 0, end: BAR, tail: false }, 48_000, 1, &Progress::default(), |b| {
+                out.extend_from_slice(b);
+                Ok(())
+            })
+            .expect("the render finishes");
+            out
+        };
+        let plain = export(false);
+        assert!(plain.iter().any(|v| v.abs() > 0.05), "the export is too quiet to tell");
+        assert_eq!(export(true), plain, "listening reached the export");
     }
 
     /// Every style written back in index order restores the instance, which

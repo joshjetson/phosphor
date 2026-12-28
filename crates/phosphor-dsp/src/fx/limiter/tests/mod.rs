@@ -3,10 +3,12 @@
 //! an ideal one.
 
 mod clicks;
+mod clip;
 mod cpu;
 mod distortion;
 mod guarantee;
 mod latency;
+mod listen;
 mod render;
 mod styles;
 
@@ -129,7 +131,7 @@ pub(super) fn noise(n: usize, amp: f64, seed: u64) -> Vec<f32> {
 }
 
 /// A windowed-sinc low-pass, for band-limiting test signals.
-fn lowpass(x: &[f64], cut: f64, fs: f64) -> Vec<f64> {
+pub(super) fn lowpass(x: &[f64], cut: f64, fs: f64) -> Vec<f64> {
     let taps = 255usize;
     let fc = cut / fs;
     let h: Vec<f64> = (0..taps)

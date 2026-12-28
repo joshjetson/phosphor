@@ -1,7 +1,7 @@
 //! The limiter's front panel.
 //!
 //! ```text
-//!  LIMITER   ◂ CLEAN ▸                                     slot 6 · 6.3 ms delay
+//!  LIMITER   ◂ CLEAN ▸                                     slot 6 · 6.4 ms delay
 //!  readout: the control under the cursor, in full
 //!  -14.2 LUFS-S · -13.8 LUFS-I · -1.0 dBTP · turned down by Spotify 0.2 …  (the master)
 //!  GR ▕████▌······▏ -3.1 dB · max -5.4                          last 10 s
@@ -28,10 +28,12 @@ use crate::ui::kit::pictures::fx::gr_history;
 use crate::ui::kit::put_str;
 use crate::ui::meters::GR_SPAN_DB;
 
-/// The boxes, left to right.
-pub(super) const SECTIONS: [Section; 2] = [
+/// The boxes, left to right: the knobs, then the listen switch, last as
+/// on the list.
+pub(super) const SECTIONS: [Section; 3] = [
     Section { title: "LIMIT", rings: &[PARAM_GAIN, PARAM_CEILING, PARAM_RELEASE], switches: &[] },
     Section { title: "CLIP", rings: &[PARAM_CLIP], switches: &[] },
+    Section { title: "LISTEN", rings: &[], switches: &[LIMITER_ROW_LISTEN] },
 ];
 
 /// Rows the reduction's history is drawn in.
@@ -40,7 +42,7 @@ const HISTORY_H: u16 = 3;
 /// are about ten seconds of it.
 const HISTORY_STEP: Duration = Duration::from_millis(50);
 /// The narrowest title that keeps the name, the style and the delay.
-const TITLE_W: u16 = 60;
+const TITLE_W: u16 = 64;
 
 thread_local! {
     /// The open limiter's history, kept on the drawing thread.
@@ -59,18 +61,14 @@ pub(super) fn fits(area: Rect, master: bool) -> bool {
     area.width >= rack::boxes_width(&SECTIONS).max(TITLE_W) && area.height >= panel_height(master)
 }
 
-fn short_name(control: usize) -> &'static str {
-    natural_param(control).map_or("", |p| p.name)
-}
-
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index): (&FxInstance, usize), ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
     let view = &nav.clip_view.fx;
-    let cursor = view.band.min(PARAM_COUNT - 1);
+    let cursor = view.band.min(LIMITER_ROWS - 1);
     let focused = panel_focused(nav);
 
     title(frame.buffer_mut(), Rect { height: 1, ..area }, nav, params, (index, cursor == PARAM_STYLE && focused), ink, hits);
-    let readout_line = fit_line(readout(nav, params, cursor, index, false), usize::from(area.width));
+    let readout_line = fit_line(readout(nav, slot, cursor, index, false), usize::from(area.width));
     frame.render_widget(Paragraph::new(readout_line), Rect { y: area.y + 1, height: 1, ..area });
     let mut y = area.y + 2;
     if let Some(line) = super::loudness_line(nav, usize::from(area.width)) {
@@ -95,11 +93,11 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index
     let boxes_y = history.bottom();
 
     let face = Face {
-        name: &short_name,
+        name: &row_name,
         short: &|control| short(params, control),
-        value: &|control| value(params, control),
+        value: &|row| row_value(slot, row),
         live: &|_| true,
-        alarm: &|control| super::alarming(nav, params, control),
+        alarm: &|row| super::alarming(nav, params, row) || (row == LIMITER_ROW_LISTEN && listening(slot) != Listen::Off),
         bipolar: &|_| false,
         travel: &|control| natural_param(control).map(|p| (p.min, p.max, at(params, control))),
     };
@@ -132,12 +130,12 @@ fn title(buf: &mut Buffer, area: Rect, nav: &NavState, params: &[f32], (slot, he
 mod tests {
     use super::*;
 
-    /// Every control but the style is in a box once, in the reading order
-    /// the keys walk.
+    /// Every row but the style is in a box once, in the reading order the
+    /// keys walk, the listen switch last.
     #[test]
     fn the_panel_reads_in_the_order_the_keys_walk() {
         let order: Vec<usize> = SECTIONS.iter().flat_map(|s| s.rings.iter().chain(s.switches).copied()).collect();
-        assert_eq!(order, (PARAM_GAIN..PARAM_COUNT).collect::<Vec<_>>());
+        assert_eq!(order, (PARAM_GAIN..LIMITER_ROWS).collect::<Vec<_>>());
         assert!(rack::boxes_width(&SECTIONS) <= TITLE_W);
     }
 }
