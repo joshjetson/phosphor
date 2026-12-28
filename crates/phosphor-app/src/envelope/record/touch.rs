@@ -238,7 +238,9 @@ impl Touch {
         // way back reaches it, and every point of it from there on.
         let mut rest = self.under;
         cut_at(&mut rest, back);
-        if rest.is_empty() {
+        // No curve under it: back to the setting — unless that is where
+        // the write already ends, which needs no point.
+        if rest.is_empty() && self.flat.to_bits() != last.position.to_bits() {
             lane.write(back, self.flat);
         }
         for p in rest.iter().filter(|p| p.tick >= back && p.tick < edge) {

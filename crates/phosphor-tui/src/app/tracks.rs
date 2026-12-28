@@ -285,6 +285,8 @@ impl App {
     pub(crate) fn duplicate_current_track(&mut self) {
         use crate::state::undo::StateSlice;
         let src_idx = self.nav.track_cursor;
+        // A copy of a finished write, never one still being written.
+        self.nav.end_writes_on_tracks(&[src_idx]);
         let Some(src) = self.nav.tracks.get_mut(src_idx) else { return };
         if !src.is_live() {
             self.flash("only instrument and audio tracks duplicate");

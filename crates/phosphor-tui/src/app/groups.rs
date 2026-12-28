@@ -91,6 +91,8 @@ impl App {
     pub(crate) fn ungroup_here(&mut self) {
         let Some(at) = self.nav.group_row(self.nav.track_cursor) else { return };
         let held = self.nav.group_members(at).len();
+        // The group's own lanes go with it: a write on them finished first.
+        self.nav.end_writes_on_tracks(&[at]);
         // Its plugin inserts' state read back first: the group undo brings
         // back must sound as this one does.
         let before = StateSlice::TrackGroup { at, strip: self.nav.tracks.get(at).map(|t| Box::new(t.with_plugins_read())), held };

@@ -328,8 +328,12 @@ impl NavState {
     /// would photograph whichever track slid into the gap, and the step
     /// would redo into the wrong track. Deleting and creating construct
     /// their `Some`/`None` sides explicitly instead.
+    ///
+    /// A caller whose slices hold a track's lanes ends that track's
+    /// recorded writes before it captures anything
+    /// (`NavState::end_writes_on_tracks`), so its before holds a finished
+    /// write and the recording's own step comes first.
     pub fn push_undo_step(&mut self, before: StateSlice, after: StateSlice, label: &'static str) {
-        self.close_record_run();
         self.undo_stack.push(UndoStep::new(before, after, label, false, None));
     }
 }

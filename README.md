@@ -2356,7 +2356,10 @@ up, or three quarters of a second with no move — ramping back over a fifth
 of a second. **Latch** keeps the last value until you stop or the loop goes
 round. `Space` then a capital `W` switches between them; Phosphor remembers
 your choice. A mute switch holds each throw in both, and each `m` flips
-what you hear: mute, unmute, mute again. Editing another track's lanes
+what you hear: mute, unmute, mute again. Because a throw holds until the
+next one, the loop's end or stop, a throw on a later pass round the loop
+writes over the throws the pass before made after it — the lane turns red
+over what it is replacing, and the bar says "holds to the next throw". Editing another track's lanes
 while you write leaves your latch alone; moving a section ends every
 write, as stopping does, and takes what you wrote along with the music.
 

@@ -142,6 +142,9 @@ struct Run {
     written: Vec<(usize, Param)>,
     /// The playhead at the last look: where a stop ends what is held.
     last_tick: i64,
+    /// The undo stack's newest step when the run began, or last took a
+    /// step of its own: a newer one was taken while it wrote.
+    mark: u64,
 }
 
 /// The transport is a handle; the rest prints as itself.
