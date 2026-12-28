@@ -190,12 +190,19 @@ mod tests {
             .collect()
     }
 
-    /// **The meter reads to the bit what it read before its K-weighting and
-    /// its quarters were shared with the limiter**: the readings below were
+    /// **The meter reads what it read before its K-weighting and its
+    /// quarters were shared with the limiter**: the readings below were
     /// taken from the meter as it was, on noise that gets louder and
-    /// quieter by turns.
+    /// quieter by turns. They hold to within a few units in the last
+    /// place, because each platform's maths library rounds `log10` and the
+    /// filter's `tan` its own way (Linux lands two units from macOS); any
+    /// real change to the meter moves a reading by far more than that.
     #[test]
     fn its_readings_are_the_ones_it_always_gave() {
+        fn near(reading: Option<f64>, pinned: u64) {
+            let bits = reading.expect("loud enough to read").to_bits();
+            assert!(bits.abs_diff(pinned) <= 4, "read {bits}, pinned {pinned}");
+        }
         let mut seed = 99u64;
         let frames: Vec<f32> = (0..48_000 * 2 * 7)
             .map(|i| {
@@ -206,9 +213,9 @@ mod tests {
             .collect();
         let mut meter = LoudnessMeter::new(44_100);
         meter.feed(&frames);
-        assert_eq!(meter.integrated().map(f64::to_bits), Some(13_841_524_318_728_531_655));
-        assert_eq!(meter.momentary().map(f64::to_bits), Some(13_840_307_411_933_285_470));
-        assert_eq!(meter.short_term().map(f64::to_bits), Some(13_842_473_372_876_422_351));
+        near(meter.integrated(), 13_841_524_318_728_531_655);
+        near(meter.momentary(), 13_840_307_411_933_285_470);
+        near(meter.short_term(), 13_842_473_372_876_422_351);
         assert_eq!(meter.blocks(), 73);
     }
 
