@@ -79,14 +79,19 @@ impl Sinks {
     /// ([`phosphor_midi::clock::now_micros`]): what every port's callback
     /// does with what it is handed.
     fn receive(&self, from: PortTag, data: &[u8], received: u64) {
-        // Another port's copy of what was just played is nobody's.
-        if let Ok(mut echo) = self.echo.lock() {
-            if let Heard::Echo { of } = echo.filter.hear(from.echo, data, received) {
-                echo.heard.get_or_insert((from.echo, of));
-                return;
+        let Some(mut message) = phosphor_midi::MidiMessage::from_bytes(data) else { return };
+        // Another port's copy of what was just played is nobody's — but the
+        // deck and a learned control are always their own: two boxes with
+        // the same faders learned must both be heard.
+        let own = from.deck || self.learned.swallows(from.learn, message.message_type);
+        if !own {
+            if let Ok(mut echo) = self.echo.lock() {
+                if let Heard::Echo { of } = echo.filter.hear(from.echo, data, received) {
+                    echo.heard.get_or_insert((from.echo, of));
+                    return;
+                }
             }
         }
-        let Some(mut message) = phosphor_midi::MidiMessage::from_bytes(data) else { return };
         message.received_micros = Some(received);
         if let phosphor_midi::MidiMessageType::NoteOn { note, .. } = message.message_type {
             self.status.last_note.store(note, Ordering::Relaxed);
@@ -231,7 +236,10 @@ impl MidiInputs {
         // Its number for MIDI learn, given out here on the UI thread so the
         // callback only ever reads it.
         let learn_port = if deck { NO_PORT } else { self.sinks.learned.port(name) };
-        // And its number for the echo filter, the same way.
+        // And its number for the echo filter, the same way — one a
+        // connection, never reused, unlike MIDI learn's (one a name, kept
+        // across a replug, at most sixteen): a port plugged in again shows
+        // itself as an echo afresh.
         let echo_port = u16::try_from(self.names.len()).unwrap_or(u16::MAX);
         self.names.push(name.to_string());
         let sinks = self.sinks.clone();
@@ -291,13 +299,13 @@ fn pump_system_notifications() {}
 mod tests {
     use super::*;
 
-    /// A keyboard on USB whose MIDI OUT also feeds an interface: every
-    /// message comes in on both ports, the second a millisecond on. The
-    /// engine and the app hear each one once, a fast repeat of the same
-    /// key on the keyboard still twice, and the bar names the cause once.
-    #[test]
-    fn a_keyboard_heard_on_two_ports_is_heard_once_and_named_once() {
-        let (engine, mut ring) = phosphor_midi::ring::midi_ring_buffer();
+    use phosphor_app::midi_learn::source::{Kind, Source};
+    use phosphor_midi::echo::CONFIRM;
+
+    /// Sinks for a test, and the engine's end of the ring with the app's
+    /// tap.
+    fn sinks() -> (Sinks, phosphor_midi::ring::MidiRingReceiver, crossbeam_channel::Receiver<Tap>) {
+        let (engine, ring) = phosphor_midi::ring::midi_ring_buffer();
         let (app, tap) = crossbeam_channel::unbounded();
         let sinks = Sinks {
             engine: Arc::new(Mutex::new(engine)),
@@ -307,20 +315,43 @@ mod tests {
             status: Arc::new(MidiStatus::new()),
             echo: Arc::default(),
         };
+        (sinks, ring, tap)
+    }
+
+    fn engine_heard(ring: &mut phosphor_midi::ring::MidiRingReceiver) -> Vec<[u8; 3]> {
+        let mut drained = Vec::new();
+        ring.drain_into(&mut drained);
+        drained.iter().map(|m| m.raw).collect()
+    }
+
+    /// A keyboard on USB whose MIDI OUT also feeds an interface: every
+    /// message comes in on both ports, the second a millisecond on. Once
+    /// the pair has shown itself — its first notes doubled, each once —
+    /// the engine and the app hear each message once, a fast repeat of the
+    /// same key still twice, and the bar names the cause once.
+    #[test]
+    fn a_keyboard_heard_on_two_ports_is_heard_once_and_named_once() {
+        let (sinks, mut ring, tap) = sinks();
         let usb = PortTag { echo: 0, learn: NO_PORT, deck: false };
         let din = PortTag { echo: 1, learn: NO_PORT, deck: false };
         let mut t = 1_000_000;
-        for _ in 0..2 {
-            for bytes in [[0x90, 60, 100], [0x80, 60, 0]] {
+        let mut strike = |key: u8| {
+            for bytes in [[0x90, key, 100], [0x80, key, 0]] {
                 sinks.receive(usb, &bytes, t);
                 sinks.receive(din, &bytes, t + 960);
                 t += 40_000;
             }
+        };
+        for _ in 0..CONFIRM {
+            strike(48);
         }
-        let mut drained = Vec::new();
-        ring.drain_into(&mut drained);
-        let heard: Vec<[u8; 3]> = drained.iter().map(|m| m.raw).collect();
-        assert_eq!(heard,[[0x90, 60, 100], [0x80, 60, 0], [0x90, 60, 100], [0x80, 60, 0]], "the engine heard the copies");
+        // Every strike twice until the pair is sure; the release of the
+        // note that makes it sure already once.
+        assert_eq!(engine_heard(&mut ring).len(), 4 * usize::from(CONFIRM) - 1, "a note was dropped before the pair was sure");
+        let _ = tap.try_iter().count();
+        strike(60);
+        strike(60);
+        assert_eq!(engine_heard(&mut ring), [[0x90, 60, 100], [0x80, 60, 0], [0x90, 60, 100], [0x80, 60, 0]], "the engine heard the copies");
         assert_eq!(tap.try_iter().count(), 4, "the app heard the copies");
 
         let mut inputs = MidiInputs {
@@ -334,5 +365,35 @@ mod tests {
         assert_eq!(words, "UMC404HD 192k repeats Samson Carbon\u{2026} \u{00b7} copies ignored");
         assert!(format!("MIDI: {words}").chars().count() <= 60, "too long for the bar: {words}");
         assert_eq!(inputs.poll(), None, "said twice");
+    }
+
+    /// Two identical controllers with the same fader learned, moved
+    /// together, and the deck: every message lands, however alike — a
+    /// learned control and the deck are never taken for an echo.
+    #[test]
+    fn two_learned_controllers_moving_together_both_land() {
+        let (sinks, mut ring, tap) = sinks();
+        let (a, b) = (sinks.learned.port("Box"), sinks.learned.port("Box 2"));
+        let fader = |port: &str| Source { port: port.into(), channel: 0, kind: Kind::Cc, number: 7 };
+        sinks.learned.claim([&fader("Box"), &fader("Box 2")]);
+        let one = PortTag { echo: 0, learn: a, deck: false };
+        let two = PortTag { echo: 1, learn: b, deck: false };
+        let mut t = 1_000_000;
+        for value in 0..40u8 {
+            sinks.receive(one, &[0xB0, 7, value], t);
+            sinks.receive(two, &[0xB0, 7, value], t + 900);
+            t += 10_000;
+        }
+        assert_eq!(tap.try_iter().count(), 80, "a learned fader's move was taken for an echo");
+        // The deck's pads, alike from the deck and a keyboard, all land.
+        let deck = PortTag { echo: 2, learn: NO_PORT, deck: true };
+        let keys = PortTag { echo: 3, learn: NO_PORT, deck: false };
+        for n in 0..6u8 {
+            sinks.receive(keys, &[0x90, 36 + n, 100], t);
+            sinks.receive(deck, &[0x90, 36 + n, 100], t + 900);
+            t += 300_000;
+        }
+        assert_eq!(tap.try_iter().count(), 12, "the deck's press was taken for an echo");
+        let _ = engine_heard(&mut ring);
     }
 }

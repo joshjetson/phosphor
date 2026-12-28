@@ -296,6 +296,15 @@ impl RecordBuffer {
     }
 }
 
+/// Whether a key struck at `at` (ticks from song tick `origin`) while its
+/// note struck at `held` still sounds is that same strike arriving again:
+/// within [`RecordBuffer::SAME_STRIKE_SECONDS`]. The one rule the commit
+/// and the early-played take both keep. Two lookups in the tempo map,
+/// nothing allocated.
+fn same_strike(bars: &TempoMap, origin: i64, held: i64, at: i64) -> bool {
+    bars.seconds_at(origin + at) - bars.seconds_at(origin + held) <= RecordBuffer::SAME_STRIKE_SECONDS
+}
+
 /// How far the sort in [`playable`] may move events, per event, before it
 /// gives up: far past the few an event is ever walked back over.
 pub const SORT_BUDGET_PER_EVENT: usize = 32;
@@ -318,7 +327,7 @@ pub const SORT_BUDGET_PER_EVENT: usize = 32;
 /// than `live_midi::MAX_EVENT_AGE_MICROS`, so an event moves past at most
 /// the few played inside that window. The budget bounds it whatever the
 /// list holds: O(n) in the worst case.
-pub fn playable(events: &mut Vec<ClipEvent>, start_tick: i64, end_tick: i64) -> Option<i64> {
+pub fn playable(events: &mut Vec<ClipEvent>, start_tick: i64, end_tick: i64, bars: &TempoMap) -> Option<i64> {
     // The last pass only, its marks and everything before them gone: a
     // move of the events down the list, nothing allocated.
     let mut start = start_tick;
@@ -327,28 +336,43 @@ pub fn playable(events: &mut Vec<ClipEvent>, start_tick: i64, end_tick: i64) -> 
         events.drain(..=mark);
     }
     let length = (end_tick - start).max(1);
-    // One key, one note at a time, as the commit lands it: a key struck
-    // again while it is held — the same strike heard on two ports, most
-    // often — keeps sounding the note it has rather than doubling it, and
-    // the release it brings finds nothing left to end. (A re-strike well
-    // after the first is split into two notes by the commit, which takes
-    // over a moment later.) In place: a walk, nothing allocated.
-    let mut held = [false; 128];
+    // One key, one note at a time, by the commit's own rule (see
+    // `same_strike`): a key struck again while it is held, within moments,
+    // is the same strike heard twice and is dropped; struck later, it ends
+    // the held note where it lands — a release written there — and sounds
+    // afresh, so a pad that sends no releases keeps every hit. In place,
+    // the releases in the room the recorder keeps: nothing allocated.
+    let mut held: [Option<i64>; 128] = [None; 128];
     events.retain(|e| {
         let key = usize::from(e.data1 & 0x7F);
-        match e.status & 0xF0 {
-            0x90 if held[key] => false,
-            0x90 => {
-                held[key] = true;
+        match (e.status & 0xF0, held[key]) {
+            (0x90, Some(on)) if same_strike(bars, start, on, e.tick) => false,
+            (0x90, _) => {
+                held[key] = Some(e.tick);
                 true
             }
-            0x80 => {
-                held[key] = false;
+            (0x80, _) => {
+                held[key] = None;
                 true
             }
             _ => true,
         }
     });
+    let mut down = [false; 128];
+    for i in 0..events.len() {
+        let e = events[i];
+        let key = usize::from(e.data1 & 0x7F);
+        match e.status & 0xF0 {
+            0x90 => {
+                if down[key] && events.len() < events.capacity() {
+                    events.push(ClipEvent::note_off(e.tick, e.data1));
+                }
+                down[key] = true;
+            }
+            0x80 => down[key] = false,
+            _ => {}
+        }
+    }
     let mut pedal: Option<(i64, bool)> = None;
     for e in events.iter() {
         if let Some(down) = RecordBuffer::sustain(e.status, e.data1, e.data2) {
@@ -361,7 +385,7 @@ pub fn playable(events: &mut Vec<ClipEvent>, start_tick: i64, end_tick: i64) -> 
     // every playback window. The wrap has already carried over the notes
     // struck in the last 32nd, so none starts after it.
     let off = (length - 1).max(0);
-    for (key, &down) in held.iter().enumerate() {
+    for (key, &down) in down.iter().enumerate() {
         if down && events.len() < events.capacity() {
             events.push(ClipEvent::note_off(off, key as u8));
         }
@@ -442,7 +466,6 @@ pub fn commit_take(start_tick: i64, events: &mut Vec<ClipEvent>, end_tick: i64, 
     let shift = start_tick - snapped_start;
     let raw_end = shift + (end_tick - start_tick).max(1);
     let length = bars.bar_at_or_after(snapped_start + raw_end) - snapped_start;
-    let seconds = |tick: i64| bars.seconds_at(snapped_start + tick);
 
     // Pair the raw stream into notes, one held note a key, held notes
     // closed where the take ended. Controllers ride alongside, untouched
@@ -454,7 +477,7 @@ pub fn commit_take(start_tick: i64, events: &mut Vec<ClipEvent>, end_tick: i64, 
         let tick = e.tick + shift;
         let held = pending.iter().position(|(n, _, _)| *n == e.data1);
         match (e.status & 0xF0, held) {
-            (0x90, Some(pos)) if seconds(tick) - seconds(pending[pos].2) <= RecordBuffer::SAME_STRIKE_SECONDS => {
+            (0x90, Some(pos)) if same_strike(bars, snapped_start, pending[pos].2, tick) => {
                 pending[pos].1 = pending[pos].1.max(e.data2);
             }
             (0x90, Some(pos)) => {

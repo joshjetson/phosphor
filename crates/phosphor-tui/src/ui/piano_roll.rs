@@ -125,6 +125,11 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         let ex = ((rel_end * note_w as f64) as usize).max(sx + 1).min(note_w);
         Some(NoteCells { sx, ex, start_shown: rel_start >= 0.0, end_shown: rel_end <= 1.0 })
     };
+    // Each row's cells a note is drawn in, and the short notes whose handle
+    // is the cell after them, for the handles laid once the row is drawn —
+    // made once a frame, cleared a row.
+    let mut noted = vec![false; note_w];
+    let mut short_ends: Vec<(usize, usize)> = Vec::new();
     for row in 0..rows_for_notes {
         let Some(&note) = window.get(rows_for_notes - 1 - row) else {
             lines.push(Line::from(Span::styled(" ".repeat(w), theme::bg())));
@@ -237,10 +242,8 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                 *cell = ('\u{2592}', ghost_style);
             }
         }
-        // The row's cells a note is drawn in, and the short notes whose
-        // handle is the cell after them, for the handles laid after it.
-        let mut noted = vec![false; note_w];
-        let mut short_ends: Vec<(usize, usize)> = Vec::new();
+        noted.fill(false);
+        short_ends.clear();
         for &ni in in_view.iter().filter(|&&ni| notes[ni].note == note) {
             let n = &notes[ni];
             let note_style = if in_edit && ni == pr.edit_cursor {
@@ -353,10 +356,6 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     super::motion::sparks::draw_roll(frame.buffer_mut(), &map, nav);
 }
 
-/// The line over the grid: the record light or the cursor note's velocity
-/// in the keys' column, then a number at every column while columns are
-/// wide enough to carry one — the digits jump to them — and the song's bar
-/// numbers once they are not.
 /// Where a note is drawn on its row: its first cell, one past its last,
 /// and whether its start and its end are inside the window (a note running
 /// off either side is drawn to the edge, where it has no handle).
@@ -385,6 +384,10 @@ pub(crate) fn note_handles(cells: usize) -> (usize, usize) {
     }
 }
 
+/// The line over the grid: the record light or the cursor note's velocity
+/// in the keys' column, then a number at every column while columns are
+/// wide enough to carry one — the digits jump to them — and the song's bar
+/// numbers once they are not.
 fn header_line(nav: &NavState, clip: Option<&Clip>, notes: &[phosphor_core::clip::NoteSnapshot], win: &RollWindow, key_w: usize, snap: &TransportSnapshot) -> Line<'static> {
     let pr = &nav.clip_view.piano_roll;
     let mut spans: Vec<Span> = Vec::new();

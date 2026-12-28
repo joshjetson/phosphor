@@ -8,7 +8,7 @@
 //! both kinds draw a value so that its top lands on that row: what is
 //! clicked is what is drawn.
 
-use phosphor_app::state::{lane_value, note_in_selection, LaneKind};
+use phosphor_app::state::{lane_value, LaneKind};
 
 use super::*;
 
@@ -177,18 +177,21 @@ fn velocity_cells(clip: &Clip, pr: &PianoRollState, grid: &Grid, rows: usize) ->
     let (scroll, visible) = grid.win.fracs(pr.column_count);
     let note_w = grid.win.cells;
     let clip_len = clip.content_ticks().max(1);
+    // The highlighted notes once a frame — the set it carries, or its
+    // rectangle's — as a flag a note.
     let marking = pr.has_highlights();
-    // The highlight's ranges once a frame, for the rule `holds` applies.
-    let (columns, pitches) = (pr.highlight_range(), pr.row_highlight_range());
+    let mut held_notes = vec![false; clip.notes.len()];
+    if marking {
+        pr.highlighted_notes(clip).into_iter().for_each(|i| held_notes[i] = true);
+    }
     // Each cell's tallest stem, and whether a highlighted note is in it.
     let mut stems: Vec<Option<(usize, bool)>> = vec![None; note_w];
-    for n in &clip.notes {
+    for (n, &held) in clip.notes.iter().zip(&held_notes) {
         let at = (n.start_frac(clip_len) - scroll) / visible;
         if !(0.0..1.0).contains(&at) {
             continue;
         }
         let x = ((at * note_w as f64) as usize).min(note_w.saturating_sub(1));
-        let held = marking && note_in_selection(n, clip_len, columns, pitches, pr.column_count);
         let eighths = stem_eighths(n.velocity, rows);
         if let Some(cell) = stems.get_mut(x) {
             let (was, was_held) = cell.unwrap_or((0, false));

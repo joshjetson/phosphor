@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.161 — No more ghost notes, easier note edges
+
+Recorded notes no longer come back doubled with ghost copies that hang on. A keyboard plugged in by USB and also cabled into an audio interface's MIDI in was heard twice; Phosphor now spots two inputs copying each other, says so once, and keeps one of each note. Controllers you've mapped and the Deck are never filtered. A key still held when you stop ends where you stopped.
+
+Notes are easy to stretch and shorten with the mouse: the last part of a note moves its end, the first cell of a longer note moves its start, and a short note stretches from just after it, while a click there still draws. Edges follow the pointer and land on the nearest grid line; # in the piano roll turns snap off. Selected notes move as a set and never pick up notes they pass over.
+
 ## 0.3.160 — The time processor
 
 A new effect, time processor 1, inspired by a classic 1970s stereo analogue time processor: two bucket-brigade delay lines of 0.5 to 50 ms with a sweep, for flanging (through-zero too), chorus, doubling, vibrato, a rotary speaker and short echoes. It models the hardware's clocked delay chips, so long delays darken and the pitch glides as the clock moves, with the compander's breathing and gentle hiss; feedback is bounded and can sing without ever getting louder than it should. Its face is laid out like the front panel: line A, line B, sweep, routing and output, with live sweep dots and an input headroom meter. Fourteen sounds come with it, and it renders exactly as it plays.

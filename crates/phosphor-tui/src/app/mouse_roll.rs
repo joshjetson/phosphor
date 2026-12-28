@@ -69,9 +69,14 @@ impl App {
                     Some(tick) if edge => (tick, cell.1),
                     _ => cell,
                 };
+                // The empty cell after a short note: a drag from it
+                // stretches the note, a click on it still draws.
+                let after = self.mouse.hits.find(Target::Note(i)).is_some_and(|r| event.column >= r.right());
                 if focused || edge {
                     let sounding = self.preview_note(pitch);
-                    self.take_hold(target, event, origin).sounding = sounding;
+                    let grab = self.take_hold(target, event, origin);
+                    grab.sounding = sounding;
+                    grab.after_short = after.then_some(cell);
                 }
             }
             Target::RollCell { col, pitch } => {
@@ -175,7 +180,7 @@ impl App {
     fn note_highlighted(&self, i: usize) -> bool {
         let roll = &self.nav.clip_view.piano_roll;
         let Some(clip) = self.nav.active_clip() else { return false };
-        clip.notes.get(i).is_some_and(|n| roll.holds(clip, n))
+        roll.holds(clip, i)
     }
 
     /// Highlight note `i` alone: the columns it covers, on its row — what
@@ -210,16 +215,34 @@ impl App {
     /// `n` on the empty cell under the cursor, and the note it draws held
     /// by its end, so the drag that follows sets its length.
     fn draw_and_hold(&mut self, event: &MouseEvent, cell: (i64, i64)) {
-        let count = self.nav.active_clip().map_or(0, |c| c.notes.len());
-        self.press_code(KeyCode::Char('n'), KeyModifiers::NONE);
-        // The note drawn is the one added last.
-        let Some(i) = self.nav.active_clip().map(|c| c.notes.len()).filter(|&n| n > count).map(|n| n - 1) else {
-            return;
-        };
-        self.highlight_note(i);
+        let Some(i) = self.draw_here(cell) else { return };
         let sounding = self.preview_note(cell.1 as u8);
         let origin = self.roll_tick_at((event.column, event.row)).map_or(cell, |tick| (tick, cell.1));
         self.take_hold(Target::NoteEnd(i), event, origin).sounding = sounding;
+    }
+
+    /// `n` on the empty `cell` — the cursor put there, the highlight
+    /// cleared, as a click there does — and the note it draws highlighted.
+    /// Answers which note that is.
+    fn draw_here(&mut self, (col, pitch): (i64, i64)) -> Option<usize> {
+        self.point_roll(col as usize, pitch as u8);
+        self.nav.clip_view.piano_roll.clear_all_highlights();
+        let count = self.nav.active_clip().map_or(0, |c| c.notes.len());
+        self.press_code(KeyCode::Char('n'), KeyModifiers::NONE);
+        // The note drawn is the one added last.
+        let i = self.nav.active_clip().map(|c| c.notes.len()).filter(|&n| n > count).map(|n| n - 1)?;
+        self.highlight_note(i);
+        Some(i)
+    }
+
+    /// The button came up on the empty cell after a short note without a
+    /// drag: that was a click on an empty cell, and it draws there, as on
+    /// any other — so a run of one-cell notes is drawn click by click. Only
+    /// a drag from it stretches the note before.
+    pub(super) fn click_after_short_note(&mut self, grab: &Grab) {
+        if let Some(cell) = grab.after_short.filter(|_| !grab.travelled) {
+            self.draw_here(cell);
+        }
     }
 
     /// `d` on note `i` alone.

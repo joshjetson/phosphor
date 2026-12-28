@@ -260,6 +260,83 @@ fn the_handles_light_under_the_pointer() {
     assert_eq!(lit(&mut app, (first + 1, y)), vec![first + 1], "the cell after a short note");
 }
 
+/// Hi-hats drawn click by click, zoomed out so each is one cell: every
+/// click on the cell after the last note draws the next, never selects
+/// the one before; a drag from that cell still stretches it.
+#[test]
+fn clicks_draw_a_run_of_one_cell_notes_and_a_drag_still_stretches() {
+    let mut app = roll_app(&[]);
+    app.nav.active_clip_mut().unwrap().length_ticks = 64 * PPQ;
+    app.nav.clip_view.piano_roll.update_column_count();
+    frame(&mut app);
+    while app.nav.clip_view.piano_roll.zoom_step(false, 0) {
+        frame(&mut app);
+    }
+    app.nav.clip_view.piano_roll.scroll_to(0);
+    frame(&mut app);
+    let row = drawn_row(&app, 60);
+    let cps = cells_per_step(&app, row);
+    assert!(cps <= 1.0, "not zoomed out to a step a cell: {cps}");
+    let first = (0..120).find(|&x| matches!(app.mouse.hits.at(x, row), Some((_, Target::RollCell { .. })))).unwrap();
+    for k in 0..3 {
+        drag(&mut app, MouseButton::Left, (first + k, row), &[], KeyModifiers::NONE);
+    }
+    let drawn = notes(&app);
+    assert_eq!(drawn.len(), 3, "three clicks drew {drawn:?}");
+    assert!(drawn.windows(2).all(|w| w[1].1 > w[0].1), "the notes are not one after another: {drawn:?}");
+    // A drag from the cell after the last one stretches it.
+    let (y, x0, w) = drawn_by_start(&app, drawn[2].1);
+    let before = notes(&app);
+    drag(&mut app, MouseButton::Left, (x0 + w as u16, y), &[(x0 + w as u16 + 2, y)], KeyModifiers::NONE);
+    let after = notes(&app);
+    assert_eq!(after.len(), 3, "the drag drew a note");
+    assert!(after[2].2 > before[2].2 && after[2].1 == before[2].1, "the drag did not stretch the last note: {after:?}");
+}
+
+/// The roll's row for `pitch`.
+fn drawn_row(app: &App, pitch: u8) -> u16 {
+    (0..40).find(|&y| (0..120).any(|x| matches!(app.mouse.hits.at(x, y), Some((_, Target::RollCell { pitch: p, .. })) if p == pitch))).unwrap()
+}
+
+/// Where the note starting at `start` is drawn.
+fn drawn_by_start(app: &App, start: i64) -> (u16, u16, usize) {
+    let i = app.nav.active_clip().unwrap().notes.iter().position(|n| n.start_tick == start).unwrap();
+    drawn(app, i)
+}
+
+/// A note carried across another note's row — by the mouse with a hand
+/// that strays a row, and by the keys — leaves that note where it was; a
+/// selection of several moves together and nothing else joins it.
+#[test]
+fn a_carried_note_never_sweeps_up_the_notes_it_passes() {
+    let start = [(62, STEP, 6 * STEP), (61, STEP, 4 * STEP)];
+    // The mouse.
+    let mut app = roll_app(&start);
+    let (y, first, _) = drawn(&app, 0);
+    let cps = cells_per_step(&app, y).round() as u16;
+    let at = (first + cps, y);
+    drag(&mut app, MouseButton::Left, at, &[(at.0 + 1, y + 1), (at.0 + cps, y)], KeyModifiers::NONE);
+    assert_eq!(notes(&app), vec![(61, STEP, 4 * STEP), (62, 2 * STEP, 6 * STEP)], "the mouse swept a note up");
+    // The keys: down onto the other note's row, along, and back up.
+    let mut app = roll_app(&start);
+    let roll = &mut app.nav.clip_view.piano_roll;
+    (roll.highlight_start, roll.highlight_end) = (Some(1), Some(6));
+    (roll.row_highlight_low, roll.row_highlight_high) = (Some(62), Some(62));
+    for key in ['j', 'l', 'k'] {
+        press(&mut app, KeyCode::Char(key));
+    }
+    assert_eq!(notes(&app), vec![(61, STEP, 4 * STEP), (62, 2 * STEP, 6 * STEP)], "the keys swept a note up");
+    // Several together: two carried over a third's row; the third stays.
+    let mut app = roll_app(&[(64, 0, STEP), (65, 0, STEP), (63, 0, STEP)]);
+    let roll = &mut app.nav.clip_view.piano_roll;
+    (roll.highlight_start, roll.highlight_end) = (Some(0), Some(0));
+    (roll.row_highlight_low, roll.row_highlight_high) = (Some(64), Some(65));
+    for key in ['j', 'j', 'l', 'k', 'k'] {
+        press(&mut app, KeyCode::Char(key));
+    }
+    assert_eq!(notes(&app), vec![(63, 0, STEP), (64, STEP, STEP), (65, STEP, STEP)]);
+}
+
 /// The keys resize as they always have: Enter on a highlight, then `L`
 /// stretches the end a step and `h` trims the start back a step.
 #[test]

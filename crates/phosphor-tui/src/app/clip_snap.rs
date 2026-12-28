@@ -31,17 +31,18 @@ impl App {
     }
 
     /// `#` in the piano roll: the roll's own snap on or off — the switch
-    /// on its settings tab. On, a dragged note edge lands on the grid line
-    /// nearest the pointer; off, on the cell under it, as fine as the zoom
-    /// draws.
+    /// on its settings tab. On, moved notes land on the grid and a dragged
+    /// note edge on the grid line nearest the pointer; off, notes keep
+    /// their offsets as they move and an edge lands on the cell under the
+    /// pointer, as fine as the zoom draws.
     pub(crate) fn toggle_roll_snap(&mut self) {
         let roll = &mut self.nav.clip_view.piano_roll;
         roll.snap_enabled = !roll.snap_enabled;
         let on = roll.snap_enabled;
         self.flash(if on {
-            "snap on \u{b7} note edges land on the grid"
+            "snap on \u{b7} notes and edges land on the grid"
         } else {
-            "snap off \u{b7} edges go where dropped \u{b7} # snaps"
+            "snap off \u{b7} notes and edges go where placed"
         });
     }
 

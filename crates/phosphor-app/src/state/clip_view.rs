@@ -5,7 +5,7 @@ use super::{LoopStep, SamplerView};
 mod fold;
 pub use fold::ALL_ROWS;
 mod highlight;
-pub use highlight::note_in_selection;
+pub use highlight::{note_in_selection, Carried};
 mod zoom;
 pub use zoom::{RollWindow, RollZoom, Whole};
 mod bars;
@@ -424,6 +424,9 @@ pub struct PianoRollState {
     pub row_highlight_high: Option<u8>,
     /// Whether highlights are locked for stretching (Enter while highlights exist).
     pub highlight_locked: bool,
+    /// The notes the highlight has carried, kept as a set so a note the
+    /// highlight passes over never joins it — see [`highlight::Carried`].
+    pub carried: highlight::Carried,
     // ── Edit mode ──
     pub edit_mode: bool,
     /// Index into the clip's notes vec — the "cursor" note.
@@ -504,6 +507,7 @@ impl PianoRollState {
             yank_buffer: Vec::new(),
             yank_columns: 0,
             highlight_locked: false,
+            carried: highlight::Carried::default(),
             edit_mode: false,
             edit_cursor: 0,
             edit_selected: Vec::new(),

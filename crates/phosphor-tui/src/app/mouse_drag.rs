@@ -114,6 +114,9 @@ pub(crate) struct Grab {
     /// by the first move off the press's cell and kept for the gesture,
     /// so a hand drifting off the line it started on turns nothing.
     pub(crate) axis: Option<Axis>,
+    /// The press was on the empty cell after a short note — that cell, as
+    /// a roll cell: let go there without a drag, it draws a note.
+    pub(crate) after_short: Option<(i64, i64)>,
 }
 
 /// The way a control's drag was started.
@@ -166,6 +169,7 @@ impl App {
             sounding_also: [None; 2],
             double: false,
             axis: None,
+            after_short: None,
         })
     }
 
@@ -331,6 +335,7 @@ impl App {
             if grab.menu && !grab.travelled && !self.nav.question_is_up() {
                 self.right_click_menu(grab.target, grab.pressed);
             }
+            self.click_after_short_note(&grab);
         }
         // A circle carried, a wire drawn, or the click a press on either
         // was — inside the gesture's one step.
