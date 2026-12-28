@@ -3216,7 +3216,8 @@ the piano roll's keys, so you know what to press.
 1. Select the track you're going to play (the bass, say), open `[trk fx]`
    and press **`a`**. Pick **`wingman · midi`**.
 2. It follows the nearest track above that has notes. To pick another,
-   open it with `Enter` and press `h`/`l`.
+   open it with `Enter` and press `h`/`l`, or press `Enter` (or click
+   the `source` row) for a list.
 3. Play or record. The keys the chord track is sounding light up in a cool
    colour, and the same notes in other octaves light softly. The roll's
    rows are tinted the same way, so you can see where the chords change.
@@ -3229,8 +3230,12 @@ cursor, so you can write notes one at a time.
 
 **What you hear, not what's written.** If the chord track has a pitch
 shifter on it, the lit keys move with it: up 3 on the shifter lights keys
-3 higher. A harmonizer adds its interval. A shifter on your own track
-moves them back, so the keys that light are always the keys to press.
+3 higher. A harmonizer adds its interval. Automation or an LFO on the
+shifter moves them as the song plays. An octave switch on the
+instrument (Juno range, Odyssey or TEO-5 transpose, Little Phatty octave)
+counts too. A shifter on your own track moves them back, so the keys that
+light are always the keys to press. A step sequencer track can be
+followed too: its pattern lights while it plays.
 
 The wingman makes no sound and changes no notes. `m` turns its lights off
 and on, `y`/`p` copies it to another track, and `u` undoes any of it. Audio

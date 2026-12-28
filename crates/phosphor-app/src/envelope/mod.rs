@@ -524,5 +524,29 @@ pub fn commands(track: &TrackState, out: &mut Vec<MixerCommand>) {
     }
 }
 
+/// The value the engine plays `target` at on `track` at song tick `tick`,
+/// `seconds` into the song (a free-running LFO counts in seconds):
+/// the lane's, where a lane plays on it, else the player's setting — and
+/// an LFO on it swinging around that, as the engine's stages stack (see
+/// `phosphor_core::mixer::envelopes`). `None` for a control that is not
+/// there. For a screen that shows what is heard, not what is set.
+#[must_use]
+pub fn played_at(track: &TrackState, target: Target, tick: i64, seconds: f64) -> Option<f32> {
+    let param = Param::Control(target);
+    let laned = find_live(track, param)
+        .and_then(|i| track.automation.get(i))
+        .filter(|lane| lane.plays())
+        .and_then(|lane| value_of(track, param, lane.position_at(tick)?));
+    let value = match laned {
+        Some(value) => value,
+        None => setting(track, param)?,
+    };
+    let swung = track.lfos.slot_of(target).filter(|&slot| crate::lfo::is_live(track, slot)).and_then(|slot| {
+        let spec = crate::lfo::spec(track, slot)?;
+        (!spec.lfo.muted).then(|| spec.value_at(value, phosphor_core::modulation::When::Song { tick: tick as f64, seconds }))
+    });
+    Some(swung.unwrap_or(value))
+}
+
 #[cfg(test)]
 mod tests;

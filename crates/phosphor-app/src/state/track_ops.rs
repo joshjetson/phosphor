@@ -460,7 +460,12 @@ impl NavState {
         self.clip_view_target = Some((track_idx, clip_idx));
         if let Some(clip) = self.tracks.get(track_idx).and_then(|t| t.clips.get(clip_idx)) {
             let pitches: Vec<u8> = clip.notes.iter().map(|n| n.note).collect();
-            self.clip_view.piano_roll.frame_notes(pitches.into_iter());
+            if pitches.is_empty() {
+                // An empty clip under a wingman opens on the keys it lights.
+                self.frame_on_wingman(track_idx);
+            } else {
+                self.clip_view.piano_roll.frame_notes(pitches.into_iter());
+            }
         }
     }
 

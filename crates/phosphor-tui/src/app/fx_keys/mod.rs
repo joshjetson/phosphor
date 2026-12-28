@@ -564,9 +564,7 @@ impl App {
 
     /// The MIDI-effect panel: a knob list, the reverb panel's manners.
     fn handle_midi_fx_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
-        if let Some(slot) = self.nav.clip_view.fx.midi_slot.filter(|&slot| {
-            self.nav.current_track().and_then(|t| t.midi_fx.get(slot)).is_some_and(|i| i.fx_type == crate::state::MidiFxType::Wingman)
-        }) {
+        if let Some(slot) = self.open_wingman_slot() {
             return self.handle_wingman_panel_keys(key, slot);
         }
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);

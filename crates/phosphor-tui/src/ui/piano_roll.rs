@@ -85,7 +85,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         clip_start + (frac * clip_len as f64) as i64
     };
     let harmony: Vec<(u16, u16)> = if clip.is_some() && nav.wingman.view().lit {
-        (0..note_w).map(|x| (phosphor_app::wingman::classes(nav.wingman.keys_at(cell_tick(x))), 0)).collect()
+        (0..note_w).map(|x| (phosphor_app::wingman::classes(nav.wingman.keys_at(nav, cell_tick(x))), 0)).collect()
     } else if clip.is_some() && !nav.chord_map.nothing_to_follow() && track.follow_refusal().is_none() {
         (0..note_w)
             .map(|x| {

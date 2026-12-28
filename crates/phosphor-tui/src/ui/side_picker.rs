@@ -1,8 +1,10 @@
-//! UI rendering: the compressor's sidechain source picker, a box in the
-//! middle of the screen over the panel that opened it.
+//! UI rendering: the source picker — the compressor's sidechain key or a
+//! wingman's track — a box in the middle of the screen over the panel that
+//! opened it.
 //!
-//! One line a source: `off`, each track by name, and under a drum kit or a
-//! sampler its pads, indented. The key in force is marked; a frozen
+//! One line a source: for the sidechain `off`, each track by name, and
+//! under a drum kit or a sampler its pads, indented; for a wingman, the
+//! tracks it can light. The key in force is marked; a frozen
 //! track's pads are dim, with the reason on the bottom line when the
 //! cursor is on one. Taller than the room, it scrolls with its cursor.
 //! A click off it puts it away, as Esc does.
@@ -31,17 +33,22 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, picker: &SidePicker, hit
         .style(Style::default().bg(theme::overlay_bg()))
         .borders(ratatui::widgets::Borders::ALL)
         .border_style(theme::border_style())
-        .title(Line::from(Span::styled(" sidechain source ", theme::amber_bright())));
+        .title(Line::from(Span::styled(
+            if picker.wingman.is_some() { " wingman source " } else { " sidechain source " },
+            theme::amber_bright(),
+        )));
     frame.render_widget(block, rect);
 
     let inner = Rect::new(rect.x + 1, rect.y + 1, rect.width.saturating_sub(2), rect.height.saturating_sub(2));
     let shown = usize::from(inner.height.saturating_sub(1)).max(1);
     let first = picker.cursor.saturating_sub(shown - 1).min(lines.saturating_sub(shown));
     let width = usize::from(inner.width);
-    let current = nav
-        .tracks
-        .get(picker.track)
-        .map(|t| t.key_source.map(|id| (id, t.key_pad)));
+    // The source in force, in the choices' own form: a wingman's track, or
+    // the sidechain's key and pad.
+    let current = nav.tracks.get(picker.track).map(|t| match picker.wingman {
+        Some(slot) => t.midi_fx.get(slot).and_then(|s| s.source.as_ref()).map(|s| (s.id, None)),
+        None => t.key_source.map(|id| (id, t.key_pad)),
+    });
     let mut drawn: Vec<Line> = Vec::with_capacity(shown + 1);
     for (i, choice) in picker.choices.iter().enumerate().skip(first).take(shown) {
         hits.line(inner, drawn.len(), Target::SideRow(i));

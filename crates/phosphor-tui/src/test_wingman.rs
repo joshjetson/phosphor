@@ -129,6 +129,31 @@ mod tests {
         assert_eq!(read(&mut app, 100).keys, bits(&AM7) >> 3);
     }
 
+    /// A lane on the chords' shifter stepping from +3 to −2 at bar 2 moves
+    /// the lit keys and the name with it, and the next-chord hint is
+    /// named as it will be heard when it comes.
+    #[test]
+    fn an_automated_shift_moves_the_keys_mid_song() {
+        use phosphor_app::envelope::{Lane, Param};
+        use phosphor_core::modulation::Target;
+        let (mut app, chords, bass) = song();
+        app.add_midi_fx(bass, MidiFxType::Wingman);
+        app.nav.tracks[chords].fx_chain.push(shifter(0.0));
+        let target = Target::Effect { slot: 0, param: PARAM_SEMI };
+        let mut lane = Lane::on(&app.nav.tracks[chords], Param::Control(target));
+        let place = |st: f32| (st + 12.0) / 24.0;
+        lane.write(0, place(3.0));
+        lane.write(BAR - 1, place(3.0));
+        lane.write(BAR, place(-2.0));
+        app.nav.tracks[chords].automation.add(lane);
+        let view = read(&mut app, 100);
+        assert_eq!((view.keys, view.chord.as_deref()), (bits(&AM7) << 3, Some("Cm7")));
+        let view = read(&mut app, BAR - Transport::PPQ / 2);
+        assert_eq!(view.next.as_deref(), Some("C9"), "the hint was not named as it will be heard");
+        let view = read(&mut app, BAR + 10);
+        assert_eq!((view.keys, view.chord.as_deref()), (bits(&D9) >> 2, Some("C9")));
+    }
+
     /// The source follows the clips as they change, and the switch hides
     /// the lights.
     #[test]
@@ -220,6 +245,164 @@ mod tests {
         opened.nav.open_clip_view(bass, 0);
         assert_eq!(read(&mut opened, 100).keys, bits(&AM7));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The mouse event a terminal's SGR report `ESC [ < cb ; x ; y M|m`
+    /// reads as — the bytes iTerm2 sends for the left button, 1-based —
+    /// as crossterm makes it.
+    fn sgr(report: &str) -> crossterm::event::Event {
+        use crossterm::event::{Event, MouseButton, MouseEvent, MouseEventKind};
+        let body = report.strip_prefix("\x1b[<").expect("an SGR report");
+        let (fields, up) = (&body[..body.len() - 1], body.ends_with('m'));
+        let n: Vec<u16> = fields.split(';').map(|f| f.parse().unwrap()).collect();
+        assert_eq!(n[0], 0, "the left button");
+        let kind = if up { MouseEventKind::Up(MouseButton::Left) } else { MouseEventKind::Down(MouseButton::Left) };
+        Event::Mouse(MouseEvent { kind, column: n[1] - 1, row: n[2] - 1, modifiers: crossterm::event::KeyModifiers::NONE })
+    }
+
+    /// The wingman's panel open in the wide pane, as Enter on its rack row
+    /// opens it.
+    fn open_panel(app: &mut App, bass: usize) {
+        app.nav.side_picker = None;
+        app.nav.track_cursor = bass;
+        app.nav.focused_pane = crate::state::Pane::ClipView;
+        app.nav.clip_view.focus = crate::state::ClipViewFocus::FxPanel;
+        app.nav.clip_view.fx_panel_tab = crate::state::FxPanelTab::TrackFx;
+        app.nav.clip_view.fx_cursor = 0;
+        crate::test_support::press(app, crossterm::event::KeyCode::Enter);
+        assert_eq!(app.open_wingman_slot(), Some(0), "the panel did not open");
+    }
+
+    fn song_state(app: &App) -> String {
+        format!("{:?}", app.nav.tracks.iter().map(|t| (&t.name, &t.midi_fx, &t.clips, t.fx_chain.len())).collect::<Vec<_>>())
+    }
+
+    /// Keys and clicks together: raw SGR clicks on every cell of the open
+    /// panel, at the usual size and the smallest, through the real loop's
+    /// door. A click on the source row opens the list Enter opens; no
+    /// click anywhere else on the panel — its keyboard, its words — changes
+    /// the song or panics.
+    #[test]
+    fn every_panel_cell_answers_a_click_safely() {
+        use crate::ui::hit::{Control, Target};
+        for (w, h) in [(140u16, 40u16), (60, 16)] {
+            let (mut app, _, bass) = song();
+            app.add_midi_fx(bass, MidiFxType::Wingman);
+            open_panel(&mut app, bass);
+            crate::test_mouse::frame_at(&mut app, w, h);
+            let row = app.mouse.hits.find(Target::Control(Control::Fx(0))).expect("the source row is not clickable");
+            let before = song_state(&app);
+            let (mut opened, mut cells) = (0, 0);
+            for y in row.y.saturating_sub(2)..h - 1 {
+                for x in row.x..w {
+                    open_panel(&mut app, bass);
+                    crate::test_mouse::frame_at(&mut app, w, h);
+                    for report in [format!("\x1b[<0;{};{}M", x + 1, y + 1), format!("\x1b[<0;{};{}m", x + 1, y + 1)] {
+                        let mut one = Some(sgr(&report));
+                        app.drain_input((w, h), || one.take());
+                        crate::test_mouse::frame_at(&mut app, w, h);
+                    }
+                    cells += 1;
+                    if app.nav.side_picker.as_ref().is_some_and(|p| p.wingman == Some(0)) {
+                        assert_eq!(y, row.y, "a click off the source row at {x},{y} opened the list");
+                        opened += 1;
+                    }
+                    assert_eq!(song_state(&app), before, "a click at {x},{y} on {w}x{h} changed the song");
+                }
+            }
+            assert_eq!(opened, usize::from(row.width), "at {w}x{h} {opened} of the source row's {} cells opened the list ({cells} cells clicked)", row.width);
+        }
+    }
+
+    /// The list picks a source with j/k and Enter as one undo step; Esc
+    /// backs out with nothing changed.
+    #[test]
+    fn the_list_picks_a_source() {
+        use crossterm::event::KeyCode;
+        let (mut app, _, bass) = song();
+        app.create_instrument_track(InstrumentType::Synth);
+        let lead = app.nav.track_cursor;
+        app.nav.tracks[lead].name = "Lead".into();
+        app.add_midi_fx(bass, MidiFxType::Wingman);
+        open_panel(&mut app, bass);
+        crate::test_support::press(&mut app, KeyCode::Enter);
+        let picker = app.nav.side_picker.clone().expect("Enter did not open the list");
+        assert_eq!(picker.choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), vec!["Chords", "Lead"]);
+        assert_eq!(picker.cursor, 0, "the cursor is not on the source in force");
+        crate::test_support::press(&mut app, KeyCode::Char('j'));
+        crate::test_support::press(&mut app, KeyCode::Esc);
+        assert_eq!(source_name(&app, bass).as_deref(), Some("Chords"), "Esc changed the source");
+        crate::test_support::press(&mut app, KeyCode::Enter);
+        crate::test_support::press(&mut app, KeyCode::Char('j'));
+        crate::test_support::press(&mut app, KeyCode::Enter);
+        assert!(app.nav.side_picker.is_none());
+        assert_eq!(source_name(&app, bass).as_deref(), Some("Lead"));
+        app.perform_undo();
+        assert_eq!(source_name(&app, bass).as_deref(), Some("Chords"), "the pick was not one undo step");
+    }
+
+    /// An empty roll opens on the keys the wingman lights, not on the
+    /// octave it last sat on.
+    #[test]
+    fn an_empty_roll_frames_the_lit_keys() {
+        let (mut app, _, bass) = song();
+        app.nav.clip_view.piano_roll.view_bottom_note = 96;
+        app.add_midi_fx(bass, MidiFxType::Wingman);
+        let pr = &app.nav.clip_view.piano_roll;
+        let shown: Vec<u8> = pr.window(usize::from(pr.view_height)).collect();
+        for p in D9.iter().chain(&AM7) {
+            assert!(shown.contains(p), "{p} is off the roll: {shown:?}");
+        }
+    }
+
+    /// The screen as text, at `w` × `h`.
+    fn screen(app: &mut App, w: u16, h: u16) -> String {
+        crate::test_mouse::frame_at(app, w, h);
+        let backend = ratatui::backend::TestBackend::new(w, h);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let snapshot = app.engine.transport.snapshot();
+        terminal.draw(|f| crate::ui::render(f, &snapshot, &app.nav, None)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        (0..h).map(|y| (0..w).map(|x| buffer[(x, y)].symbol()).collect::<String>() + "\n").collect()
+    }
+
+    /// Found driving the song: the roll's settings tab said the roll's
+    /// keys in the hint bar, and another track's effect panel was headed
+    /// with the roll's clip. Each now says what it is.
+    #[test]
+    fn the_settings_hints_and_the_panel_header_say_what_is_open() {
+        let (mut app, chords, bass) = song();
+        app.add_midi_fx(bass, MidiFxType::Wingman);
+        app.nav.open_clip_view(chords, 0);
+        open_panel(&mut app, bass);
+        let text = screen(&mut app, 140, 40);
+        assert!(!text.contains("CHORDS \u{00b7} clip"), "the bass's panel is headed with the chords' clip:\n{text}");
+        assert!(text.contains(" BASS"), "the panel's header does not name its track");
+        app.nav.clip_view.clip_tab = crate::state::ClipTab::Settings;
+        let text = screen(&mut app, 140, 40);
+        let bar = text.lines().last().unwrap_or_default().to_string();
+        assert!(bar.contains("setting") && !bar.contains("zoom"), "the settings tab's hint bar: {bar}");
+    }
+
+    /// A step sequencer playing a pitched instrument is a source like any
+    /// other: its pattern's notes light where the song plays them, every
+    /// time round; stopped, it lights nothing.
+    #[test]
+    fn a_playing_pattern_lights_its_notes() {
+        use phosphor_app::sequencer::ops::SeqOp;
+        let (mut app, _, bass) = song();
+        app.create_instrument_track(InstrumentType::Sequencer);
+        let seq = app.nav.track_cursor;
+        // A pitched child: the pattern's rows are notes, not drums.
+        app.nav.tracks[seq].instrument_type = Some(InstrumentType::Synth);
+        app.sequencer_op(SeqOp::SelectStep(0));
+        app.sequencer_op(SeqOp::ToggleStep);
+        let row = app.nav.tracks[seq].sequencer.as_deref().unwrap().pattern_at(0).lanes[0].note;
+        app.add_midi_fx(bass, MidiFxType::Wingman);
+        app.set_wingman_source(bass, 0, seq);
+        app.nav.open_clip_view(bass, 0);
+        assert_eq!(read(&mut app, 10).keys & 1u128 << row, 1u128 << row, "the pattern's first step did not light");
+        assert_eq!(read(&mut app, 4 * BAR + 10).keys & 1u128 << row, 1u128 << row, "the pattern did not light the next time round");
     }
 
     /// A drum kit's rows are sounds: no wingman there.

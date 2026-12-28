@@ -1,6 +1,6 @@
-//! App methods: the compressor's sidechain source picker — opened by Enter
-//! or a click on the panel's `source` row, or a right-click there — and
-//! the source it chooses.
+//! App methods: the source picker — the compressor's sidechain key, or the
+//! track a wingman lights — opened by Enter or a click on the panel's
+//! `source` row, or a right-click there, and the source it chooses.
 //!
 //! While it is up it has every key, as the right-click menu does: j/k (or
 //! the arrows, or the wheel) walk it, Enter or a click chooses, Esc or a
@@ -17,6 +17,16 @@ impl App {
     /// Open the source picker for the strip under the cursor, on the key
     /// it runs now.
     pub(crate) fn open_side_picker(&mut self) {
+        // The wingman's panel open: the tracks it can light.
+        if let Some(slot) = self.open_wingman_slot() {
+            let here = self.nav.track_cursor;
+            let picker = SidePicker::for_wingman(&self.nav, here, slot);
+            if picker.choices.is_empty() {
+                return self.flash("no other instrument track to follow");
+            }
+            self.nav.side_picker = Some(picker);
+            return;
+        }
         if self.nav.loop_fx().is_some() {
             return self.flash(LOOP_KEY);
         }
@@ -55,10 +65,17 @@ impl App {
         if let Some(why) = choice.refused {
             return self.flash(why);
         }
-        let track = picker.track;
+        let (track, wingman) = (picker.track, picker.wingman);
         self.nav.side_picker = None;
         let (source, pad) = choice.source.map_or((None, None), |(id, pad)| (Some(id), pad));
-        self.set_key(track, source, pad);
+        match wingman {
+            Some(slot) => {
+                if let Some(index) = self.nav.tracks.iter().position(|t| t.mixer_id.is_some() && t.mixer_id == source) {
+                    self.set_wingman_source(track, slot, index);
+                }
+            }
+            None => self.set_key(track, source, pad),
+        }
     }
 
     /// The pointer resting on line `line`: the cursor there.
@@ -102,6 +119,9 @@ impl App {
     /// Whether `target` is the open compressor's `source` row: where a
     /// click or a right-click opens the picker.
     pub(crate) fn is_side_source(&self, target: Target) -> bool {
+        if self.open_wingman_slot().is_some() {
+            return target == Target::Control(Control::Fx(0));
+        }
         target == Target::Control(Control::Fx(COMP_ROW_KEY))
             && self.nav.loop_fx().is_none()
             && self

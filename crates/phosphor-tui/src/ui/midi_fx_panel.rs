@@ -88,7 +88,7 @@ pub(super) fn render(
             return super::chordulator_panel::render(frame, area, nav, track, slot, hits);
         }
         crate::state::MidiFxType::Tonnetz => return super::tonnetz_panel::render(frame, area, nav, track, slot, hits),
-        crate::state::MidiFxType::Wingman => return super::wingman_panel::render(frame, area, nav, track, slot),
+        crate::state::MidiFxType::Wingman => return super::wingman_panel::render(frame, area, nav, track, slot, hits),
         _ => {}
     }
     let cursor = nav.clip_view.fx.band;

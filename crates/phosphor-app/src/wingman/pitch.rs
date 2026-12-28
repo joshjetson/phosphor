@@ -8,7 +8,7 @@
 //! master moves every track alike, so it changes nothing a player matches
 //! against, and is left out.
 
-use phosphor_dsp::fx::pitch::{natural_param, shift_of, PARAM_MIX};
+use phosphor_dsp::fx::pitch::{natural_param, shift_of, PARAM_CENTS, PARAM_MIX, PARAM_SEMI};
 
 use crate::state::{FxInstance, FxType, TrackState};
 
@@ -56,26 +56,46 @@ pub fn moved(bits: u128, k: i32) -> u128 {
     }
 }
 
+/// Where in the song a shift is read: automation and LFOs move a
+/// shifter's controls as the song plays, so what is heard is a question
+/// of when.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct At {
+    pub tick: i64,
+    /// Seconds into the song at `tick`, for an LFO that runs free.
+    pub seconds: f64,
+}
+
 /// A pitch shifter's move, in whole semitones, and whether it is at full
-/// mix — or `None` where it moves nothing heard.
-fn shifter_move(fx: &FxInstance) -> Option<(i32, bool)> {
+/// mix — or `None` where it moves nothing heard. Its controls are read as
+/// the engine plays them at `at`: a lane's value, an LFO's swing round it,
+/// else the knob (see [`crate::envelope::played_at`]).
+fn shifter_move(owner: &TrackState, slot: usize, fx: &FxInstance, at: At) -> Option<(i32, bool)> {
     if fx.fx_type != FxType::PitchShifter || fx.bypass {
         return None;
     }
-    let mix = fx.params.get(PARAM_MIX).copied().or_else(|| natural_param(PARAM_MIX).map(|p| p.default)).unwrap_or(100.0);
-    let k = shift_of(&fx.params).round().clamp(-48.0, 48.0) as i32;
+    let played = |param: usize| {
+        let set = fx.params.get(param).copied().or_else(|| natural_param(param).map(|p| p.default)).unwrap_or(0.0);
+        crate::envelope::played_at(owner, phosphor_core::modulation::Target::Effect { slot, param }, at.tick, at.seconds)
+            .unwrap_or(set)
+    };
+    let mut controls = [0.0f32; PARAM_CENTS + 1];
+    controls[PARAM_SEMI] = played(PARAM_SEMI);
+    controls[PARAM_CENTS] = played(PARAM_CENTS);
+    let mix = played(PARAM_MIX);
+    let k = shift_of(&controls).round().clamp(-48.0, 48.0) as i32;
     (mix > 0.0 && k != 0).then_some((k, mix >= 100.0))
 }
 
 /// Every shifter `track`'s sound passes, in order: its own chain, then
 /// its group's, and that group's group.
-fn shifters<'a>(tracks: &'a [TrackState], track: &'a TrackState) -> impl Iterator<Item = (i32, bool)> + 'a {
+fn shifters<'a>(tracks: &'a [TrackState], track: &'a TrackState, at: At) -> impl Iterator<Item = (i32, bool)> + 'a {
     std::iter::successors(Some(track), |t| {
         let group = t.group?;
         tracks.iter().find(|g| g.mixer_id == Some(group) && g.is_group())
     })
     .take(MOST_GROUPS)
-    .flat_map(|t| t.fx_chain.iter().filter_map(shifter_move))
+    .flat_map(move |t| t.fx_chain.iter().enumerate().filter_map(move |(slot, fx)| shifter_move(t, slot, fx, at)))
 }
 
 /// How far `track`'s instrument moves every key it is played: the octave,
@@ -97,21 +117,21 @@ fn instrument_shift(track: &TrackState) -> i32 {
     }
 }
 
-/// The offsets `track`'s notes are heard at: its instrument's own move,
-/// then every shifter after it.
+/// The offsets `track`'s notes are heard at, `at` that place in the song:
+/// its instrument's own move, then every shifter after it.
 #[must_use]
-pub fn heard(tracks: &[TrackState], track: &TrackState) -> Heard {
+pub fn heard(tracks: &[TrackState], track: &TrackState, at: At) -> Heard {
     let start = Heard::AS_WRITTEN.then(instrument_shift(track), true);
-    shifters(tracks, track).fold(start, |heard, (k, full)| heard.then(k, full))
+    shifters(tracks, track, at).fold(start, |heard, (k, full)| heard.then(k, full))
 }
 
-/// How far a key pressed on `track` is heard from where it is: its
-/// instrument's move and the shifters at full mix only, for a shifter
-/// mixed in part leaves the key's own pitch sounding, and that is the
-/// pitch the player is matching.
+/// How far a key pressed on `track` is heard from where it is, `at` that
+/// place in the song: its instrument's move and the shifters at full mix
+/// only, for a shifter mixed in part leaves the key's own pitch sounding,
+/// and that is the pitch the player is matching.
 #[must_use]
-pub fn carried(tracks: &[TrackState], track: &TrackState) -> i32 {
-    instrument_shift(track) + shifters(tracks, track).filter(|&(_, full)| full).map(|(k, _)| k).sum::<i32>()
+pub fn carried(tracks: &[TrackState], track: &TrackState, at: At) -> i32 {
+    instrument_shift(track) + shifters(tracks, track, at).filter(|&(_, full)| full).map(|(k, _)| k).sum::<i32>()
 }
 
 #[cfg(test)]
@@ -136,6 +156,45 @@ mod tests {
         t.instrument_type = Some(InstrumentType::Synth);
         t.fx_chain = chain;
         t
+    }
+
+    /// At the song's start, with nothing automated, a place in the song
+    /// makes no difference: the tests below ask there.
+    fn heard(tracks: &[TrackState], t: &TrackState) -> Heard {
+        super::heard(tracks, t, At::default())
+    }
+
+    fn carried(tracks: &[TrackState], t: &TrackState) -> i32 {
+        super::carried(tracks, t, At::default())
+    }
+
+    /// A lane on the shifter's semitones moves what is heard as the song
+    /// plays it — up three, then down two from the second bar — and an LFO
+    /// swings it around the lane, as the engine plays them.
+    #[test]
+    fn automation_and_an_lfo_move_what_is_heard() {
+        use crate::envelope::{Lane, Param};
+        use phosphor_core::modulation::{Lfo, Target};
+        let a = 1u128 << 57;
+        let mut t = track(vec![shifter(0.0, 0.0, 100.0, false)]);
+        let target = Target::Effect { slot: 0, param: PARAM_SEMI };
+        let mut lane = Lane::on(&t, Param::Control(target));
+        let place = |st: f32| (st + 12.0) / 24.0;
+        lane.write(0, place(3.0));
+        lane.write(1919, place(3.0));
+        lane.write(1920, place(-2.0));
+        t.automation.add(lane);
+        let at = |tick: i64| At { tick, seconds: 0.0 };
+        assert_eq!(super::heard(&[], &t, at(100)).of(a), 1 << 60, "the lane's +3 was not heard");
+        assert_eq!(super::heard(&[], &t, at(3000)).of(a), 1 << 55, "the lane's -2 was not heard");
+        assert_eq!(super::carried(&[], &t, at(3000)), -2);
+        // A square LFO a quarter of the travel deep, a bar a cycle: up six
+        // semitones round the lane's +3 in the first half of the bar.
+        let mut lfo = Lfo::new(target, 1);
+        lfo.shape = phosphor_core::modulation::Shape::Square;
+        t.lfos.add(lfo);
+        let swung = super::heard(&[], &t, at(100)).of(a);
+        assert_ne!(swung, 1 << 60, "the LFO did not move what is heard");
     }
 
     /// Up three at full mix moves every pitch; cents round to the nearest

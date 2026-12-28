@@ -21,7 +21,7 @@ mod pitch;
 pub mod sources;
 mod steps;
 
-pub use pitch::{carried, heard, moved, Heard};
+pub use pitch::{carried, heard, moved, At, Heard};
 pub use steps::Steps;
 
 use phosphor_core::transport::{Transport, TransportSnapshot};
@@ -65,6 +65,10 @@ struct Built {
     edit: u64,
     cleared: u64,
     rate: u32,
+    /// The source's step sequencer, playing, and its live pattern: a
+    /// pattern started, stopped or switched is no edit, and changes what
+    /// sounds.
+    sequencer: Option<(bool, u8)>,
 }
 
 /// The wingman's memory between frames.
@@ -72,10 +76,11 @@ struct Built {
 pub struct Wingman {
     built: Option<Built>,
     steps: Steps,
-    /// How the source is heard, and how far the roll's track carries the
-    /// keys pressed on it, this frame.
-    heard: Option<Heard>,
-    carry: i32,
+    /// The roll's track and the source, by their places, this frame.
+    pair: Option<(usize, usize)>,
+    /// This frame's hearing, when nothing automated or swung can change
+    /// it along the song: the roll's cells then ask nothing further.
+    fixed: Option<(Heard, i32)>,
     view: View,
     /// The notes the names were last made for.
     named: u128,
@@ -90,51 +95,65 @@ impl Wingman {
     }
 
     /// The keys to press to match the source at `tick` — its clips only,
-    /// for the roll's cells away from the playhead.
+    /// heard as the song has its shifters there — for the roll's cells
+    /// away from the playhead.
     #[must_use]
-    pub fn keys_at(&self, tick: i64) -> u128 {
-        self.heard.map_or(0, |heard| self.keys_of(heard, self.steps.sounding(tick)))
-    }
-
-    fn keys_of(&self, heard: Heard, sounding: u128) -> u128 {
-        moved(heard.of(sounding), -self.carry)
+    pub fn keys_at(&self, nav: &NavState, tick: i64) -> u128 {
+        self.pair.map_or(0, |pair| {
+            // Read again at each place only where something moves the
+            // shift as the song plays; else this frame's reading holds.
+            let hears = match self.fixed {
+                Some(fixed) => fixed,
+                None => hearing(nav, pair, tick),
+            };
+            to_press(hears, self.steps.sounding(tick))
+        })
     }
 
     /// Read the song again for the frame about to be drawn: the roll's
     /// track, its wingman and that wingman's source, at the playhead — or,
     /// stopped, at the roll's cursor while the roll has the keys.
     pub fn follow(&mut self, nav: &NavState, snap: &TransportSnapshot, sample_rate: u32) {
-        let Some((dest, source)) = lit_pair(nav) else {
-            self.heard = None;
+        self.pair = lit_pair(nav);
+        let Some((dest, source)) = self.pair else {
             if self.view.lit {
                 self.view = View::default();
                 (self.named, self.next_named) = (0, 0);
             }
             return;
         };
-        let built = Built { source, edit: nav.undo_stack.edit_id(), cleared: crate::state::note_order::history_cleared(), rate: sample_rate };
+        let built = Built {
+            source,
+            edit: nav.undo_stack.edit_id(),
+            cleared: crate::state::note_order::history_cleared(),
+            rate: sample_rate,
+            sequencer: nav.tracks[source].sequencer.as_deref().map(|s| (s.is_playing(), s.live_slot())),
+        };
         if self.built != Some(built) {
             self.steps = build_steps(nav, source, sample_rate as f32);
             self.built = Some(built);
         }
-        let tracks = &nav.tracks;
-        let heard = pitch::heard(tracks, &tracks[source]);
-        self.heard = Some(heard);
-        self.carry = pitch::carried(tracks, &tracks[dest]);
-
         let tick = reading_tick(nav, snap);
+        let (heard, carry) = hearing(nav, (dest, source), tick);
+        let moving = [dest, source].iter().any(|&i| {
+            let t = &nav.tracks[i];
+            t.automation.any_points() || !t.lfos.is_empty() || t.group.is_some()
+        });
+        self.fixed = (!moving).then_some((heard, carry));
         let (next, written) = self.steps.at(tick);
         // A player at the source's keys is heard too, with its clips.
-        let live = if tracks[source].is_midi_target() { nav.live_keys.bits() } else { 0 };
+        let live = if nav.tracks[source].is_midi_target() { nav.live_keys.bits() } else { 0 };
         let sounding = heard.of(written | live);
         self.view.lit = true;
-        self.view.keys = moved(sounding, -self.carry);
+        self.view.keys = moved(sounding, -carry);
         self.view.classes = classes(sounding);
         if sounding != self.named {
             self.named = sounding;
             self.view.chord = name(sounding);
         }
-        let coming = self.next_set(snap, next, written, tick).map_or(0, |set| heard.of(set));
+        // The next chord as it will be heard when it comes: automation can
+        // move a shifter at the change.
+        let coming = self.next_set(snap, next, written, tick).map_or(0, |(at, set)| hearing(nav, (dest, source), at).0.of(set));
         if coming != self.next_named {
             self.next_named = coming;
             self.view.next = name(coming);
@@ -142,18 +161,48 @@ impl Wingman {
     }
 
     /// The next set of pitches the source's clips sound within a beat of
-    /// `tick` — round the loop when the playhead is about to go round it.
-    fn next_set(&self, snap: &TransportSnapshot, next: usize, now: u128, tick: i64) -> Option<u128> {
+    /// `tick`, and where they begin — round the loop when the playhead is
+    /// about to go round it.
+    fn next_set(&self, snap: &TransportSnapshot, next: usize, now: u128, tick: i64) -> Option<(i64, u128)> {
         let until = tick + LOOK_AHEAD;
         let wraps = snap.playing && snap.looping && snap.loop_end_ticks > tick && snap.loop_end_ticks < until;
         if !wraps {
-            return self.steps.next_after(next, now, until).map(|(_, set)| set);
+            return self.steps.next_after(next, now, until);
         }
-        if let Some((_, set)) = self.steps.next_after(next, now, snap.loop_end_ticks) {
-            return Some(set);
+        if let Some(found) = self.steps.next_after(next, now, snap.loop_end_ticks) {
+            return Some(found);
         }
         let first = self.steps.sounding(snap.loop_start_ticks);
-        (first != 0 && first != now).then_some(first)
+        (first != 0 && first != now).then_some((snap.loop_start_ticks, first))
+    }
+}
+
+/// The keys to press to match `written`, heard and carried as `hears`
+/// says ([`hearing`]).
+fn to_press((heard, carry): (Heard, i32), written: u128) -> u128 {
+    moved(heard.of(written), -carry)
+}
+
+/// How the source of `pair` (the roll's track, the source) is heard at
+/// `tick`, and how far the roll's track carries a key pressed on it there:
+/// both read as the engine plays their controls at that place in the song.
+fn hearing(nav: &NavState, (dest, source): (usize, usize), tick: i64) -> (Heard, i32) {
+    let at = pitch::At { tick, seconds: nav.tempo.seconds_at(tick) };
+    (pitch::heard(&nav.tracks, &nav.tracks[source], at), pitch::carried(&nav.tracks, &nav.tracks[dest], at))
+}
+
+impl NavState {
+    /// Frame the roll on the keys the wingman on `tracks[track_idx]` will
+    /// light — its source's notes as heard, as the keys to press — so an
+    /// empty track opens looking where the chords are rather than at the
+    /// octave the roll last sat on. Nothing without a lit wingman there.
+    pub fn frame_on_wingman(&mut self, track_idx: usize) {
+        let Some(slot) = self.tracks.get(track_idx).and_then(sources::wingman_slot) else { return };
+        let Some(source) = self.tracks[track_idx].midi_fx[slot].source.as_ref().filter(|_| !self.tracks[track_idx].midi_fx[slot].bypass) else { return };
+        let Some(source) = sources::find(&self.tracks, source).filter(|&s| s != track_idx) else { return };
+        let written = self.tracks[source].clips.iter().filter(|c| c.audio.is_none()).flat_map(|c| c.notes.iter()).fold(0u128, |b, n| b | 1u128 << (n.note & 0x7F));
+        let keys = to_press(hearing(self, (track_idx, source), 0), written);
+        self.clip_view.piano_roll.frame_notes((0..128u8).filter(|&p| keys & 1u128 << p != 0));
     }
 }
 
@@ -183,10 +232,12 @@ fn reading_tick(nav: &NavState, snap: &TransportSnapshot) -> i64 {
     }
 }
 
-/// The source's notes through the song, as it plays them, unmuted.
+/// The source's notes through the song, as it plays them, unmuted: its
+/// clips, and its step sequencer's pattern while it plays.
 fn build_steps(nav: &NavState, source: usize, sample_rate: f32) -> Steps {
     let mut notes = Vec::new();
-    for clip in nav.tracks[source].clips.iter().filter(|c| c.audio.is_none() && c.sounds()) {
+    let pattern = sequencer_clip(nav, source);
+    for clip in nav.tracks[source].clips.iter().chain(&pattern).filter(|c| c.audio.is_none() && c.sounds()) {
         let end = clip.end_tick();
         for n in nav.played_notes(source, clip, sample_rate).iter().filter(|n| !n.muted) {
             let start = clip.start_tick + n.start_tick;
@@ -194,6 +245,37 @@ fn build_steps(nav: &NavState, source: usize, sample_rate: f32) -> Steps {
         }
     }
     Steps::build(notes)
+}
+
+/// The bars past the song's last clip a playing pattern is laid out for:
+/// a pattern loops for ever, and the playhead seldom goes far past the
+/// music.
+const PATTERN_TAIL_BARS: i64 = 16;
+
+/// What a playing step sequencer on `tracks[source]` plays, laid out as
+/// one clip from the top of the song — the way the engine anchors it, and
+/// the way a MIDI file writes it ([`crate::sequencer::compile::compile_pass`])
+/// — over the song's clips and the loop, and a few bars more; each time
+/// through compiled where it plays. `None` without one playing.
+fn sequencer_clip(nav: &NavState, source: usize) -> Option<crate::state::Clip> {
+    use crate::sequencer::compile::compile_pass;
+    let sequencer = nav.tracks[source].sequencer.as_deref().filter(|s| s.is_playing())?;
+    let (_, length) = compile_pass(sequencer, 0, None);
+    if length <= 0 {
+        return None;
+    }
+    let last = nav.tracks.iter().flat_map(|t| t.clips.iter()).map(crate::state::Clip::end_tick).max().unwrap_or(0);
+    let end = last.max(nav.loop_editor.end) + PATTERN_TAIL_BARS * 4 * Transport::PPQ;
+    let mut events = Vec::new();
+    let mut origin = 0;
+    while origin < end {
+        events.extend(compile_pass(sequencer, origin, None).0);
+        origin += length;
+    }
+    let mut events: Vec<phosphor_core::clip::ClipEvent> = events.into_iter().map(phosphor_core::pattern::PatternEvent::to_clip_event).collect();
+    events.sort_by_key(|e| (e.tick, phosphor_core::clip::same_tick_order(e.status)));
+    let notes = crate::state::rendered_events_to_notes(events, origin);
+    Some(crate::state::Clip::of_notes(0, origin, notes))
 }
 
 /// The pitch classes of `pitches`, bit 0 = C.

@@ -21,6 +21,7 @@ impl App {
         } else {
             let words = self.wingman_words(track_index);
             self.flash(words);
+            self.frame_empty_roll(track_index);
         }
     }
 

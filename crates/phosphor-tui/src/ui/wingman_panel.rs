@@ -16,7 +16,7 @@ const LOWEST: u8 = 21;
 const HIGHEST: u8 = 108;
 
 /// The panel for the wingman in `slot` of `track`.
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, track: &TrackState, slot: usize) {
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, track: &TrackState, slot: usize, hits: &mut HitMap) {
     let Some(instance) = track.midi_fx.get(slot) else { return };
     let tracks = &nav.tracks;
     let found = instance.source.as_ref().and_then(|s| sources::find(tracks, s));
@@ -34,9 +34,16 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, track: &Trac
         (None, _) => Span::styled("none \u{00b7} h/l picks one", theme::dim()),
     };
     put(frame, area, y, Line::from(vec![Span::styled(" \u{25B6} source  ", bright), source]));
+    // A click on the row lists the sources, as Enter does; a drag steps
+    // them, as h/l do.
+    if y < area.height {
+        hits.add(Rect { y: area.y + y, height: 1, ..area }, Target::Control(Control::Fx(0)));
+    }
     y += 1;
     if let Some(i) = found {
-        let shift = heard_words(wingman::heard(tracks, &tracks[i]), wingman::carried(tracks, track));
+        // As the song has the shifters at the playhead: automation moves them.
+        let at = wingman::At { tick: nav.playhead_ticks, seconds: nav.tempo.seconds_at(nav.playhead_ticks) };
+        let shift = heard_words(wingman::heard(tracks, &tracks[i], at), wingman::carried(tracks, track, at));
         put(frame, area, y, Line::from(vec![Span::styled("   heard   ", theme::muted()), Span::styled(shift, theme::normal())]));
         y += 1;
     }
@@ -76,7 +83,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, track: &Trac
             put(frame, area, y + 1 + dy as u16, line);
         }
     }
-    put(frame, area, help_y, Line::from(Span::styled("  h/l source \u{00b7} m off \u{00b7} esc back", theme::dim())));
+    put(frame, area, help_y, Line::from(Span::styled("  h/l source \u{00b7} enter list \u{00b7} m off \u{00b7} esc back", theme::dim())));
 }
 
 /// The lowest and highest key lit, or the middle of the keyboard when

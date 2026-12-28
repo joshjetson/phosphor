@@ -61,7 +61,14 @@ impl App {
         let Some(next) = sources::stepped(&self.nav.tracks, track_idx, current, delta) else {
             return self.flash("no other instrument track to follow");
         };
-        let source = sources::source_of(&self.nav.tracks, next);
+        self.set_wingman_source(track_idx, slot, next);
+    }
+
+    /// The wingman in `slot` of `tracks[track_idx]` pointed at the track
+    /// at `index`, as one undo step, and said. The one door `h`/`l`, the
+    /// picker and a click all go through.
+    pub(crate) fn set_wingman_source(&mut self, track_idx: usize, slot: usize, index: usize) {
+        let source = sources::source_of(&self.nav.tracks, index);
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackMidiFx { track_idx });
         if let Some(instance) = self.nav.tracks.get_mut(track_idx).and_then(|t| t.midi_fx.get_mut(slot)) {
             instance.source = source;
@@ -69,14 +76,34 @@ impl App {
         self.nav.commit_undo(before, "wingman source");
         let words = self.wingman_words(track_idx);
         self.flash(words);
+        self.frame_empty_roll(track_idx);
     }
 
-    /// One key on the wingman's panel: `h`/`l` pick the source; `m` and
-    /// `b` switch the lights; Esc goes back.
+    /// The roll showing `tracks[track_idx]` with nothing in it yet: framed
+    /// on the keys its wingman lights, so the first take starts there.
+    pub(crate) fn frame_empty_roll(&mut self, track_idx: usize) {
+        let Some((ti, ci)) = self.nav.clip_view_target.filter(|&(ti, _)| ti == track_idx) else { return };
+        let empty = self.nav.tracks.get(ti).is_none_or(|t| t.clips.get(ci).is_none_or(|c| c.notes.is_empty()));
+        if empty {
+            self.nav.frame_on_wingman(track_idx);
+        }
+    }
+
+    /// The slot of the wingman whose panel is open, when one is.
+    pub(crate) fn open_wingman_slot(&self) -> Option<usize> {
+        let slot = self.nav.clip_view.fx.midi_slot?;
+        let on = self.nav.current_track()?.midi_fx.get(slot)?.fx_type == MidiFxType::Wingman;
+        on.then_some(slot)
+    }
+
+    /// One key on the wingman's panel: `h`/`l` step the source and Enter
+    /// lists them to pick from; `m` and `b` switch the lights; Esc goes
+    /// back.
     pub(crate) fn handle_wingman_panel_keys(&mut self, key: crossterm::event::KeyEvent, slot: usize) {
         match key.code {
             KeyCode::Char('h' | 'H') | KeyCode::Left => self.step_wingman_source(slot, -1),
             KeyCode::Char('l' | 'L') | KeyCode::Right => self.step_wingman_source(slot, 1),
+            KeyCode::Enter => self.open_side_picker(),
             KeyCode::Char('b' | 'm') => self.toggle_midi_fx_bypass(slot),
             KeyCode::Esc | KeyCode::Char('q') => self.close_fx_panel(),
             _ => {}
