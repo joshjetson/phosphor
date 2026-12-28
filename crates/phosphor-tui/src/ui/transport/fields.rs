@@ -378,7 +378,7 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
     }
     // Ableton's orange back-to-arrangement button: up only while a turned
     // knob has overridden its automation; a click plays every lane again.
-    if nav.automation.follow.any_overridden() {
+    if nav.any_lane_overridden() {
         let auto = Span::styled("auto", theme::amber_bright().add_modifier(Modifier::BOLD));
         fields.push(field(Keep::Live, vec![auto], Some(Target::Action(SpaceAction::ReenableAutomation))));
     }

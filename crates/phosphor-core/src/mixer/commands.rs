@@ -153,7 +153,7 @@ impl Mixer {
                         inst.set_parameter(param_index, value);
                     }
                     track.rebase_lfos(Target::Instrument(param_index), value);
-                    track.touch_envelope(Target::Instrument(param_index));
+                    track.touch_envelope(Target::Instrument(param_index), Some(value));
                 }
             }
             MixerCommand::CreateClip { track_id, start_tick, length_ticks } => {
@@ -435,7 +435,7 @@ impl Mixer {
                 if let FxTarget::Track(id) = target {
                     if let Some(track) = self.tracks.iter_mut().find(|t| t.id == id) {
                         track.rebase_lfos(Target::Effect { slot, param }, value);
-                        track.touch_envelope(Target::Effect { slot, param });
+                        track.touch_envelope(Target::Effect { slot, param }, Some(value));
                     }
                 }
             }

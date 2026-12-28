@@ -40,6 +40,18 @@ pub(super) struct TrackEnvelopes {
     /// The value each instrument or effect lane last set, so a lane that is
     /// not moving costs its control nothing; NaN until it has set one.
     written: [f32; MAX_LANES],
+    /// What the player last set each lane's control to since the list
+    /// arrived — NaN while untouched. A lane the front end takes away
+    /// because the player turned its knob lets go to this, the turn's
+    /// value, not to the setting the list carried from before the turn.
+    touched_value: [f32; MAX_LANES],
+    /// Where a block that goes round the loop, or jumps to a section on
+    /// its bar line, lands: ticks at or after the region's end read from
+    /// its start on, as the clips' window plays them.
+    region: Option<(i64, i64)>,
+    /// The mute lane has the track muted for the whole of this block, at
+    /// both its ends: what the tracks in a group hear of its mute lane.
+    muted_through: bool,
     /// The LFO place on each lane's control, when there is one.
     lfo_on: [Option<u8>; MAX_LANES],
     /// Whether each LFO place's control carries a lane.
@@ -82,6 +94,9 @@ impl Default for TrackEnvelopes {
             data: None,
             cursors: [Cursor::default(); MAX_LANES],
             written: [f32::NAN; MAX_LANES],
+            touched_value: [f32::NAN; MAX_LANES],
+            region: None,
+            muted_through: false,
             lfo_on: [None; MAX_LANES],
             lane_on: [false; MAX_LFOS],
             volume: None,
@@ -124,6 +139,7 @@ impl TrackEnvelopes {
         let old = std::mem::replace(&mut self.data, data);
         self.cursors = [Cursor::default(); MAX_LANES];
         self.written = [f32::NAN; MAX_LANES];
+        self.touched_value = [f32::NAN; MAX_LANES];
         self.instrument_waits = false;
         self.targets = [None; MAX_LANES];
         self.volume = None;
@@ -171,9 +187,20 @@ impl TrackEnvelopes {
         self.lane_on.get(slot).copied().unwrap_or(false)
     }
 
-    /// The song tick `fraction` of the way through the block.
+    /// The song tick `fraction` of the way through the block: past the
+    /// loop's end — or a section jump's bar line — read from where the
+    /// song lands, so a lane never plays its after-the-loop value.
     fn tick_at(&self, fraction: f64) -> f64 {
-        self.start + (self.end - self.start) * fraction
+        let tick = self.start + (self.end - self.start) * fraction;
+        match self.region {
+            Some((to, at)) if tick >= at as f64 => to as f64 + (tick - at as f64),
+            _ => tick,
+        }
+    }
+
+    /// Whether the mute lane mutes the whole block — at both its ends.
+    pub(super) fn muted_through(&self) -> bool {
+        self.muted_through
     }
 
     /// Lane `index`'s value at `tick`.
@@ -249,14 +276,19 @@ impl TrackEnvelopes {
         self.value(usize::from(lane?), tick)
     }
 
-    /// The player set `target`: its lane, if it has one, sets its control
-    /// again next block rather than leaving the player's value there —
-    /// the front end takes a lane away when the player means to override
-    /// it. A scan of the lanes per command, never per block.
-    fn touched(&mut self, target: Target) {
+    /// The player set `target` to `value`: its lane, if it has one, sets
+    /// its control again next block rather than leaving the player's value
+    /// there — a replay of a panel must not stop a lane — and the value is
+    /// kept, for the lane to let go to when the front end takes it away
+    /// because the player meant to override it. A scan of the lanes per
+    /// command, never per block.
+    fn touched(&mut self, target: Target, value: Option<f32>) {
         for index in 0..self.lanes().len() {
             if self.targets[index] == Some(target) {
                 self.written[index] = f32::NAN;
+                if let Some(value) = value {
+                    self.touched_value[index] = value;
+                }
             }
         }
     }
@@ -342,6 +374,7 @@ impl AudioTrack {
         // Where each old lane's control is now: followed along the chain
         // since its list came.
         let was = self.env.targets;
+        let touched = self.env.touched_value;
         let old = self.env.set(data);
         if let Some(old) = old.as_deref() {
             for (index, lane) in old.lanes.iter().take(MAX_LANES).enumerate() {
@@ -353,13 +386,15 @@ impl AudioTrack {
                 if kept || (instrument_waits && target.is_instrument()) {
                     continue;
                 }
+                // Turned since the list came: the turn is the setting now.
+                let setting = if touched[index].is_nan() { lane.base } else { touched[index] };
                 match target {
                     Target::Instrument(_) => {
                         if let Some(instrument) = self.instrument.as_deref_mut() {
-                            Door::Instrument(instrument).set(target, lane.base);
+                            Door::Instrument(instrument).set(target, setting);
                         }
                     }
-                    Target::Effect { .. } => Door::Chain(&mut self.chain).set(target, lane.base),
+                    Target::Effect { .. } => Door::Chain(&mut self.chain).set(target, setting),
                     // Read afresh every block from the strip's setting.
                     Target::Volume | Target::Pan | Target::Send(_) => {}
                 }
@@ -389,9 +424,12 @@ impl AudioTrack {
         }
     }
 
-    /// The player set `target`: a lane on it sets it again next block.
-    pub(super) fn touch_envelope(&mut self, target: Target) {
-        self.env.touched(target);
+    /// The player set `target` to `value`: a lane on it sets it again next
+    /// block, and lets go to `value` if it is taken away. `None` for a
+    /// write that is not the player's — an LFO letting go — which only has
+    /// the lane set its control again.
+    pub(super) fn touch_envelope(&mut self, target: Target, value: Option<f32>) {
+        self.env.touched(target, value);
     }
 
     /// This block's lanes: where the song is, and the instrument's and the
@@ -401,16 +439,39 @@ impl AudioTrack {
     /// is not moving is not touched. Sets `jumped` when the strip has to
     /// ramp from where it was: its lanes came or went, or the song landed
     /// somewhere new under them.
-    pub(super) fn run_envelopes(&mut self, playing: bool, (start, end): (f64, f64), jumped: &mut bool) {
+    /// `region` is where a block that wraps the loop or jumps lands, as
+    /// the clips' window has it.
+    pub(super) fn run_envelopes(
+        &mut self,
+        playing: bool,
+        (start, end): (f64, f64),
+        region: Option<(i64, i64)>,
+        jumped: &mut bool,
+    ) {
         let env = &mut self.env;
         let has_strip = env.has_strip();
         env.strip_was = std::mem::replace(&mut env.strip_last, has_strip);
         env.playing = playing;
         env.start = start;
         env.end = if playing { end } else { start };
+        env.region = region.filter(|_| playing);
         env.frozen = self.frozen.is_some();
         let landed = env.last_end.is_none_or(|last| (last - start).abs() > 1.0);
-        env.last_end = Some(env.end);
+        env.last_end = Some(env.tick_at(1.0));
+        env.muted_through = match env.mute {
+            Some(i) => {
+                let (first, last) = (env.tick_at(0.0), env.tick_at(1.0));
+                let i = usize::from(i);
+                // Read without walking the cursor the strip reads on: a
+                // binary search at each end, twice a block, bounded and
+                // allocation-free.
+                let at = |tick: f64| {
+                    env.lanes().get(i).and_then(|l| crate::envelope::position_at(&l.points, tick)).is_some_and(crate::envelope::is_muted)
+                };
+                at(first) && at(last)
+            }
+            None => false,
+        };
         if env.has_strip() != env.strip_was || (landed && env.has_strip()) {
             *jumped = true;
         }

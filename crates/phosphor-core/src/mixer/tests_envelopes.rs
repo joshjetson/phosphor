@@ -183,9 +183,28 @@ fn strip_and_chain_under_lanes(frames: usize) -> Vec<f32> {
     all
 }
 
+/// Blocks of a size the 32-frame step grid does not divide — a device's
+/// odd buffer, one frame at a time — start the grid again each block, so
+/// they move a control on frames a little off the grid's: near what
+/// playback in 64s plays, not to the bit. Measured here and held under
+/// −60 dB of the signal, the worst of them across three seconds of a
+/// moving fader, pan and effect.
+#[test]
+fn odd_block_sizes_play_within_sixty_db_of_the_step_grid() {
+    let grid = strip_and_chain_under_lanes(64);
+    let loudest = grid.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    for frames in [1, 37, 470, 1000] {
+        let odd = strip_and_chain_under_lanes(frames);
+        let worst = grid.iter().zip(&odd).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        let db = 20.0 * (worst / loudest).log10();
+        eprintln!("{frames}-frame blocks: {db:.1} dB from the grid");
+        assert!(db < -60.0, "{frames}-frame blocks left the grid's playback by {db:.1} dB");
+    }
+}
+
 /// What you hear is what you get: lanes read the song on the step grid
 /// whatever the block size, so an export in 512-frame blocks is playback
-/// in 64s.
+/// in 64s — to the bit for every size the grid divides.
 #[test]
 fn lanes_play_the_same_in_any_block_size() {
     let playback = strip_and_chain_under_lanes(64);
@@ -215,6 +234,99 @@ fn swapping_the_instrument_writes_no_lane_into_the_new_one() {
     send(&tx, Vec::new());
     block(&mut mixer, &transport, &mut out);
     assert_eq!(new.0.lock().unwrap().writes, 0, "the lane reached the new instrument");
+}
+
+/// The player turns an automated knob: the screen sends the turn, then a
+/// list without the lane. The control keeps the turn — not the setting
+/// the old list carried from before it.
+#[test]
+fn a_turned_knob_keeps_its_turn_when_its_lane_is_taken_away() {
+    let probe = Probe::default();
+    let (mut mixer, tx, transport, _handle) = rig(Box::new(probe.clone()));
+    let mut l = lane(Param::Control(Target::Instrument(2)), UNIT, &[(0, 0.8)]);
+    l.base = 0.3;
+    send(&tx, vec![l]);
+    let mut out = vec![0.0f32; BLOCK * 2];
+    block(&mut mixer, &transport, &mut out);
+    assert!((probe.0.lock().unwrap().set[2] - 0.8).abs() < 1e-6);
+    tx.send(MixerCommand::SetParameter { track_id: 0, param_index: 2, value: 0.82 }).unwrap();
+    send(&tx, Vec::new());
+    block(&mut mixer, &transport, &mut out);
+    assert_eq!(probe.0.lock().unwrap().set[2].to_bits(), 0.82f32.to_bits(), "the turn was lost");
+}
+
+/// A one-bar loop, its track's mute lane off in bar 1 and on from bar 2,
+/// played in blocks that do not divide the bar: the loop never reaches
+/// bar 2, so not one frame is muted. A fader lane likewise never plays its
+/// after-the-loop value.
+#[test]
+fn a_loop_going_round_never_reads_a_lane_past_its_end() {
+    for fader in [false, true] {
+        let source = 0.2;
+        let (mut mixer, tx, transport, _handle) = rig(Box::new(FixedOutput(source)));
+        let lanes = if fader {
+            let mut points = [Point::new(0, 0.5), Point::new(BAR, 1.0)];
+            points[0].hold = true;
+            vec![EngineLane { param: Param::Control(Target::Volume), points: Arc::from(points), taper: FADER, base: 1.0 }]
+        } else {
+            let mut points = [Point::new(0, 0.0), Point::new(BAR, 1.0)];
+            points[0].hold = true;
+            vec![EngineLane { param: Param::Mute, points: Arc::from(points), taper: UNIT, base: 0.0 }]
+        };
+        send(&tx, lanes);
+        transport.set_loop_range(0, BAR);
+        transport.toggle_loop();
+        let frames = 470;
+        let mut out = vec![0.0f32; frames * 2];
+        let in_bar_one = source * FADER.value(0.5) * crate::fx::pan_gains(0.0).0;
+        let (mut quiet, mut loud) = (0, 0.0f32);
+        // Four passes of the loop: a bar at 120 is two seconds.
+        for _ in 0..(RATE as usize * 8 / frames) {
+            block(&mut mixer, &transport, &mut out);
+            for f in out.chunks(2) {
+                if f[0].abs() < 1e-4 {
+                    quiet += 1;
+                }
+                loud = loud.max(f[0].abs());
+            }
+        }
+        if fader {
+            assert!(loud < in_bar_one * 1.01, "the fader played its after-the-loop value: {loud} vs {in_bar_one}");
+        } else {
+            assert_eq!(quiet, 0, "{quiet} frames muted by the lane's bar 2");
+        }
+    }
+}
+
+/// A group's mute lane silences its tracks' sends as its mute button
+/// does, for the blocks it holds muted end to end.
+#[test]
+fn a_groups_mute_lane_silences_its_tracks_sends() {
+    let (tx, rx) = mixer_command_channel();
+    let (clip_tx, _clips) = clip_snapshot_channel();
+    let mut mixer = Mixer::offline(rx, Arc::new(VuLevels::new()), clip_tx, RATE, BLOCK, 1);
+    let group = Arc::new(TrackHandle::new(10, TrackKind::Group));
+    tx.send(MixerCommand::AddTrack { kind: TrackKind::Group, handle: group.clone() }).unwrap();
+    let _child = add_fixed_track(&tx, 0, 0.3);
+    tx.send(MixerCommand::SetGroup { track_id: 0, group: Some(10) }).unwrap();
+    let envelopes = Some(Arc::new(Envelopes { lanes: vec![lane(Param::Mute, UNIT, &[(0, 1.0)])] }));
+    tx.send(MixerCommand::SetEnvelopes { track_id: 10, envelopes }).unwrap();
+    let transport = Transport::new(120.0);
+    transport.play();
+    mixer.apply_pending();
+    let mut out = vec![0.0f32; BLOCK * 2];
+    let mut loudest = 0.0f32;
+    for i in 0..8 {
+        block(&mut mixer, &transport, &mut out);
+        if i > 1 {
+            loudest = out.iter().fold(loudest, |a, s| a.max(s.abs()));
+        }
+    }
+    assert!(loudest < 1e-6, "the muted group was heard: {loudest}");
+    // The child is silenced at its fader — where its sends are taken — as
+    // the group's mute button silences it.
+    let child = mixer.tracks.iter().position(|t| t.id == 0).unwrap();
+    assert_eq!(groups::strip_volume(&mixer.tracks, child, false), None, "the child's sends would play on");
 }
 
 #[test]

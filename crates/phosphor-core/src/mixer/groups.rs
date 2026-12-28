@@ -57,19 +57,26 @@ pub(super) fn mark_solo_kin(tracks: &mut [AudioTrack]) {
 /// of nothing: heard, at no level, its pre-fader sends still open. One
 /// look at the group, by position.
 ///
-/// A mute lane takes the place of the player's mute, and mutes in the
-/// strip's own gains, ramped over a step (see [`super::envelopes`]) — so
-/// a group's mute lane silences the group's sum, its tracks' sends playing
-/// on: cutting their whole strips at a block's edge would click.
+/// A mute lane takes the place of the player's mute. On its own strip it
+/// mutes in the strip's gains, ramped over a step (see
+/// [`super::envelopes`]); on the group a track plays in, it silences the
+/// track — its sends too, as the group's mute button does — for each block
+/// the lane holds muted from end to end. A block the lane switches in
+/// leaves the tracks heard and the group's own ramp does the switching, so
+/// nothing is cut at a block's edge.
 pub(super) fn strip_volume(tracks: &[AudioTrack], index: usize, any_solo: bool) -> Option<f32> {
-    let heard = |track: &AudioTrack| {
-        let muted = !track.env.has_mute_lane() && track.handle.config.is_muted();
+    let heard = |track: &AudioTrack, own: bool| {
+        let muted = match (track.env.has_mute_lane(), own) {
+            (true, true) => false,
+            (true, false) => track.env.muted_through(),
+            (false, _) => track.handle.config.is_muted(),
+        };
         let soloed = track.handle.config.is_soloed() || track.solo_kin;
         is_audible(track.kind, muted, soloed, any_solo)
     };
     let track = &tracks[index];
-    let group_heard = track.group_at.is_none_or(|g| heard(&tracks[g]));
-    (heard(track) && group_heard).then(|| track.handle.config.get_volume())
+    let group_heard = track.group_at.is_none_or(|g| heard(&tracks[g], false));
+    (heard(track, true) && group_heard).then(|| track.handle.config.get_volume())
 }
 
 /// A track and the group it plays into, both to write. Never the same

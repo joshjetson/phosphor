@@ -79,8 +79,14 @@ pub fn choices(nav: &NavState, index: usize) -> Vec<Choice> {
             out.push(Choice { param, label: name(track, param), group: group.to_string() });
         }
     };
-    for lane in track.automation.iter().filter(|l| !l.points.is_empty()) {
-        push(&mut out, lane.param, "drawn");
+    // Drawn lanes by the control each drives now: a lane waiting for
+    // another instrument is not this one's control of the same number.
+    for i in 0..track.automation.len() {
+        if track.automation.get(i).is_some_and(|l| !l.points.is_empty()) {
+            if let Some(param) = super::resolved(track, i) {
+                push(&mut out, param, "drawn");
+            }
+        }
     }
     push(&mut out, Param::Control(Target::Volume), "mix");
     push(&mut out, Param::Control(Target::Pan), "mix");

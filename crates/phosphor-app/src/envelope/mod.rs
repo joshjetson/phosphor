@@ -24,6 +24,7 @@ pub mod edit;
 pub mod follow;
 pub mod picker;
 pub mod rows;
+pub mod sections;
 pub mod session;
 pub mod view;
 
@@ -42,12 +43,39 @@ use crate::state::{InstrumentType, TrackState};
 /// lane waits, drawn red, until its own comes back), and a plugin's own id
 /// for the control, which finds it wherever a plugin update put it. The
 /// same rule an LFO's place keeps ([`crate::lfo::resolve`]).
-#[derive(Debug, Clone, PartialEq)]
+///
+/// Two more things ride with a lane, never saved and never part of what
+/// makes two lanes the same: whether the player has overridden it, so the
+/// override follows the lane wherever its control goes — an effect moved,
+/// an instrument swapped and back — and is in every copy of the song an
+/// export or a freeze renders; and the control's setting as the follow
+/// last saw it, which a turn of the knob is told from.
+#[derive(Debug, Clone)]
 pub struct Lane {
     pub param: Param,
     pub points: Vec<Point>,
     pub made_on: Option<InstrumentType>,
     pub param_id: Option<u32>,
+    /// The instrument word a newer build saved the lane's maker under,
+    /// which this build does not know: the lane waits — no instrument this
+    /// build plays is the one it was made on — and the word is saved back
+    /// as it came.
+    pub unknown_maker: Option<String>,
+    /// The player turned the lane's control: it plays the turn, not the
+    /// lane, until re-enabled.
+    pub overridden: bool,
+    /// The control's setting when the follow last looked.
+    pub seen: Option<f32>,
+}
+
+impl PartialEq for Lane {
+    fn eq(&self, other: &Self) -> bool {
+        self.param == other.param
+            && self.points == other.points
+            && self.made_on == other.made_on
+            && self.param_id == other.param_id
+            && self.unknown_maker == other.unknown_maker
+    }
 }
 
 impl Lane {
@@ -58,7 +86,14 @@ impl Lane {
             Param::Control(target) => (crate::lfo::made_on(track, target), crate::lfo::plugin_param_id(track, target)),
             Param::Mute => (None, None),
         };
-        Self { param, points: Vec::new(), made_on, param_id }
+        Self { param, points: Vec::new(), made_on, param_id, unknown_maker: None, overridden: false, seen: None }
+    }
+
+    /// Whether the engine plays this lane: it has points and the player
+    /// has not overridden it.
+    #[must_use]
+    pub fn plays(&self) -> bool {
+        !self.points.is_empty() && !self.overridden
     }
 }
 
@@ -101,10 +136,45 @@ impl Lanes {
         self.list.get_mut(index)
     }
 
+    /// Lane `index`, for the follow to note what it saw of the lane's
+    /// control and whether the player overrode it: neither is the lanes'
+    /// drawing, so the stamp stays. The follow tells the engine an
+    /// override by its own record of what it sent.
+    pub fn watch_mut(&mut self, index: usize) -> Option<&mut Lane> {
+        self.list.get_mut(index)
+    }
+
     /// The stamp of the lanes as they are.
     #[must_use]
     pub fn rev(&self) -> u64 {
         self.rev
+    }
+
+    /// Lane `index` plays again, and looks at its control afresh. Answers
+    /// whether it was overridden.
+    pub fn reenable(&mut self, index: usize) -> bool {
+        let Some(lane) = self.list.get_mut(index) else { return false };
+        lane.seen = None;
+        std::mem::take(&mut lane.overridden)
+    }
+
+    /// Every lane plays again. Answers how many with points were
+    /// overridden.
+    pub fn reenable_all(&mut self) -> usize {
+        let count = self.list.iter().filter(|l| l.overridden && !l.points.is_empty()).count();
+        for lane in &mut self.list {
+            lane.overridden = false;
+            lane.seen = None;
+        }
+        count
+    }
+
+    /// Every lane looks at its control afresh: what changed since is not a
+    /// turn — a preset recalled, the lanes put back by an undo.
+    pub fn forget_seen(&mut self) {
+        for lane in &mut self.list {
+            lane.seen = None;
+        }
     }
 
     #[must_use]
@@ -225,7 +295,7 @@ pub fn shown_lane_made(track: &mut TrackState) -> Option<usize> {
 /// [`MAX_LANES`].
 pub fn show_param(track: &mut TrackState, param: Param) -> Result<usize, Refusal> {
     taper(track, param)?;
-    if let Some(at) = track.automation.find(param) {
+    if let Some(at) = find_live(track, param) {
         track.automation.shown = at;
         return Ok(at);
     }
@@ -280,12 +350,26 @@ pub fn takes_lanes(track: &TrackState) -> bool {
 #[must_use]
 pub fn resolved(track: &TrackState, index: usize) -> Option<Param> {
     let lane = track.automation.get(index)?;
+    if lane.unknown_maker.is_some() {
+        return None;
+    }
     match lane.param {
         Param::Control(target) => {
             crate::lfo::resolve(track, target, lane.made_on, lane.param_id).map(Param::Control)
         }
         Param::Mute => Some(Param::Mute),
     }
+}
+
+/// The lane on `track` that drives `param` now — found by where each lane
+/// resolves to, not by the control it was saved on, so a lane waiting for
+/// another instrument, or one a plugin update moved, never stands in for
+/// the live control of the same number. The first, when two resolve to
+/// one control (an instrument swapped back to the one a waiting lane was
+/// made on): that one is the lane drawn and played.
+#[must_use]
+pub fn find_live(track: &TrackState, param: Param) -> Option<usize> {
+    (0..track.automation.len()).find(|&i| resolved(track, i) == Some(param))
 }
 
 /// The travel of `param` on `track`: a knob's, as an LFO would swing it, or
@@ -308,6 +392,35 @@ pub fn setting(track: &TrackState, param: Param) -> Option<f32> {
     match param {
         Param::Control(target) => crate::lfo::base(track, target),
         Param::Mute => Some(f32::from(u8::from(track.muted))),
+    }
+}
+
+/// `param` on `track` set to `value`, on the screen and in the engine: the
+/// follow's way of landing a turn where the lane had the control. Mute is
+/// a switch and is never moved this way.
+pub fn set_setting(track: &mut TrackState, param: Param, value: f32, out: &mut Vec<MixerCommand>) {
+    let Some(track_id) = track.mixer_id else { return };
+    match param {
+        Param::Control(Target::Volume) => {
+            track.volume = value;
+            // The engine reads the fader from the track's handle.
+            track.sync_to_audio();
+        }
+        Param::Control(Target::Pan) => {
+            track.pan = value.clamp(-1.0, 1.0);
+            out.push(MixerCommand::SetPan { track_id, pan: track.pan });
+        }
+        Param::Control(Target::Send(slot)) => {
+            let gain = track.set_send(slot, value);
+            out.push(MixerCommand::SetSendLevel { track_id, send: slot, gain });
+        }
+        Param::Control(target) => {
+            if let Some(setting) = crate::lfo::setting_mut(track, target) {
+                *setting = value;
+            }
+            out.extend(crate::lfo::setting_command(track, target, value));
+        }
+        Param::Mute => {}
     }
 }
 
@@ -338,20 +451,22 @@ pub fn name(track: &TrackState, param: Param) -> String {
     }
 }
 
-/// The lanes the engine plays for `track`: every lane with points whose
-/// control is there and has travel, not `overridden`, and not on the
-/// instrument while the track's slot is `lent` to another (a sampler's
-/// source mode) — at most [`MAX_LANES`].
+/// The lanes the engine plays for `track`: every lane that [plays](Lane::plays)
+/// whose control is there, has travel and is not another lane's first,
+/// and not on the instrument while the track's slot is `lent` to another
+/// (a sampler's source mode) — at most [`MAX_LANES`]. The one list for the
+/// live engine, an export and a freeze, so each plays what is heard,
+/// overrides included.
 #[must_use]
-pub fn engine_lanes(track: &TrackState, overridden: impl Fn(Param) -> bool, lent: bool) -> Vec<EngineLane> {
+pub fn engine_lanes(track: &TrackState, lent: bool) -> Vec<EngineLane> {
     (0..track.automation.len())
         .filter_map(|index| {
             let lane = track.automation.get(index)?;
-            if lane.points.is_empty() {
+            if !lane.plays() {
                 return None;
             }
             let param = resolved(track, index)?;
-            if overridden(param) || (lent && matches!(param, Param::Control(Target::Instrument(_)))) {
+            if find_live(track, param) != Some(index) || (lent && matches!(param, Param::Control(Target::Instrument(_)))) {
                 return None;
             }
             Some(EngineLane {
@@ -365,6 +480,32 @@ pub fn engine_lanes(track: &TrackState, overridden: impl Fn(Param) -> bool, lent
         .collect()
 }
 
+/// The player's settings of every lane-carried control on an instrument or
+/// an effect, by lane: kept across a read of a hosted plugin's state, which
+/// holds wherever the lane last set the plugin, so the setting a lane lets
+/// go to stays the player's — the LFOs' guard ([`crate::lfo::bases`]).
+#[must_use]
+pub fn bases(track: &TrackState) -> Vec<(usize, f32)> {
+    (0..track.automation.len())
+        .filter_map(|i| match resolved(track, i)? {
+            Param::Control(target) if !target.is_strip() => Some((i, crate::lfo::base(track, target)?)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Put back what [`bases`] kept, each on its lane's control wherever the
+/// plugin's panel now has it.
+pub fn put_bases(track: &mut TrackState, kept: &[(usize, f32)]) {
+    for &(index, value) in kept {
+        if let Some(Param::Control(target)) = resolved(track, index) {
+            if let Some(setting) = crate::lfo::setting_mut(track, target) {
+                *setting = value;
+            }
+        }
+    }
+}
+
 /// The engine's command for `lanes` on `track`: the list whole, or none.
 #[must_use]
 pub fn command(track: &TrackState, lanes: Vec<EngineLane>) -> Option<MixerCommand> {
@@ -373,12 +514,11 @@ pub fn command(track: &TrackState, lanes: Vec<EngineLane>) -> Option<MixerComman
     Some(MixerCommand::SetEnvelopes { track_id, envelopes })
 }
 
-/// The command a build sends: every lane `track` plays, nothing
-/// overridden — what a fresh engine track, which holds none, needs. A
-/// track with no automation sends nothing, so a song without lanes builds
-/// exactly as it always did.
+/// The command a build sends: every lane `track` plays — what a fresh
+/// engine track, which holds none, needs. A track with no automation sends
+/// nothing, so a song without lanes builds exactly as it always did.
 pub fn commands(track: &TrackState, out: &mut Vec<MixerCommand>) {
-    let lanes = engine_lanes(track, |_| false, false);
+    let lanes = engine_lanes(track, false);
     if !lanes.is_empty() {
         out.extend(command(track, lanes));
     }

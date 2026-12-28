@@ -496,9 +496,37 @@ mod tests {
     /// file on their way to both engines.
     #[test]
     fn an_export_with_automation_is_what_playback_plays() {
+        export_matches_playback("playback-automation", automated_song);
+    }
+
+    /// The same, with the synth's fader and cutoff lanes overridden — the
+    /// player turned both knobs after opening the song: the export plays
+    /// the knobs where they were turned, as playback does, and the other
+    /// lanes as drawn.
+    #[test]
+    fn an_export_with_overridden_lanes_is_what_playback_plays() {
+        use phosphor_app::envelope::{set_setting, Param};
+        use phosphor_app::lfo::Target;
+        export_matches_playback_opened("playback-overridden", automated_song, |app| {
+            let synth = index_of(app, InstrumentType::Synth);
+            let track = &mut app.nav.tracks[synth];
+            let mut out = Vec::new();
+            for (param, value) in [(Param::Control(Target::Volume), 0.8), (Param::Control(Target::Instrument(phosphor_dsp::synth::P_CUTOFF)), 0.65)] {
+                let lane = track.automation.find(param).unwrap();
+                track.automation.watch_mut(lane).unwrap().overridden = true;
+                set_setting(track, param, value, &mut out);
+            }
+            for command in out {
+                let _ = app.engine.shared.mixer_command_tx.send(command);
+            }
+        });
+    }
+
+    /// A song with lanes of every kind, for the two tests above.
+    fn automated_song(source: &mut App) {
         use phosphor_app::envelope::{Lane, Param};
         use phosphor_app::lfo::{Lfo, Place, Target};
-        export_matches_playback("playback-automation", |source| {
+        {
             let bar = 4 * phosphor_core::transport::Transport::PPQ;
             let draw = |track: &mut phosphor_app::state::TrackState, param: Param, points: &[(i64, f32)]| {
                 let mut lane = Lane::on(track, param);
@@ -524,7 +552,7 @@ mod tests {
             draw(track, Param::Mute, &[(bar / 2, 1.0), (bar, 0.0)]);
             let lane = track.automation.get_mut(0).unwrap();
             lane.toggle_hold(0);
-        });
+        }
     }
 
     /// The same, for a song with a chord track that every instrument
@@ -1014,6 +1042,13 @@ mod tests {
     /// Open `shape`d rich session in a live engine and in the renderer and
     /// hold the two to the same samples.
     fn export_matches_playback(name: &str, shape: impl FnOnce(&mut App)) {
+        export_matches_playback_opened(name, shape, |_| {});
+    }
+
+    /// [`export_matches_playback`], with `opened` doing to the opened song
+    /// what a song file does not keep — an automated knob turned, its lane
+    /// overridden — before playback and the export both hear it.
+    fn export_matches_playback_opened(name: &str, shape: impl FnOnce(&mut App), opened: impl FnOnce(&mut App)) {
         use phosphor_app::render::{self, Progress, Song, Span};
         use phosphor_core::mixer::Mixer;
         use phosphor_core::project::TrackKind;
@@ -1053,8 +1088,11 @@ mod tests {
         let mut app = app();
         app.do_load(&path.display().to_string());
         crate::test_support::settle_stretch(&mut app);
-        // As the first frame does: every track told its seat in the song.
+        opened(&mut app);
+        // As the first frame does: every track told its seat in the song,
+        // and the lanes followed.
         app.nav.sync_tracks_to_audio();
+        app.follow_automation();
         let commands = app.drain_mixer_commands();
         assert!(
             commands.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(_), .. })),

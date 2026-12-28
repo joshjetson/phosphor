@@ -334,7 +334,7 @@ pub fn put_bases(track: &mut TrackState, kept: &[(usize, f32)]) {
 }
 
 /// The mirror's own copy of an instrument's or an effect's control.
-fn setting_mut(track: &mut TrackState, target: Target) -> Option<&mut f32> {
+pub(crate) fn setting_mut(track: &mut TrackState, target: Target) -> Option<&mut f32> {
     match target {
         Target::Instrument(param) => track.synth_params.get_mut(param),
         Target::Effect { slot, param } => track.fx_chain.get_mut(slot)?.params.get_mut(param),

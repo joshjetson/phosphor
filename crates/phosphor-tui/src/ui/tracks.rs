@@ -44,15 +44,17 @@ pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap:
 
     // Rows above and below the pane are said in the gutter between the
     // headers and the lanes, where an arrow covers nothing a row needs —
-    // drawn over the header, it hid the last row's pan and sends.
+    // drawn over the header, it hid the last row's pan and sends. Muted,
+    // in the rule's own colour: amber, beside a lane's line, it read as the
+    // playhead's marker gone astray.
     let header_w = header_width(area.width);
     if area.width > header_w && area.height > 0 {
         let gutter = area.x + header_w;
         if nav.can_scroll_up() {
-            frame.render_widget(Span::styled("\u{25B2}", theme::amber()), Rect::new(gutter, area.y, 1, 1));
+            frame.render_widget(Span::styled("\u{25B2}", theme::muted()), Rect::new(gutter, area.y, 1, 1));
         }
         if nav.more_rows_below() {
-            frame.render_widget(Span::styled("\u{25BC}", theme::amber()), Rect::new(gutter, area.bottom() - 1, 1, 1));
+            frame.render_widget(Span::styled("\u{25BC}", theme::muted()), Rect::new(gutter, area.bottom() - 1, 1, 1));
         }
     }
 }

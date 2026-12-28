@@ -93,8 +93,13 @@ impl Ctx<'_> {
     /// its lane plays, amber while overridden.
     fn lane_mark(&self, target: phosphor_app::lfo::Target) -> Option<(char, Style)> {
         let lane = self.nav.automated(self.track, phosphor_app::envelope::Param::Control(target))?;
-        let colour = if lane.overridden { theme::amber_val() } else { theme::rec_active_val() };
-        Some(('\u{2022}', Style::default().fg(colour).bg(theme::bg_val())))
+        // The panels' marks: `•` playing, hollow `◦` overridden.
+        let (mark, colour) = if lane.overridden {
+            ('\u{25E6}', theme::amber_val())
+        } else {
+            ('\u{2022}', theme::rec_active_val())
+        };
+        Some((mark, Style::default().fg(colour).bg(theme::bg_val())))
     }
 
     /// The colour a knob's ring is lit in: the selected knob's, the
@@ -312,7 +317,7 @@ fn buttons(buf: &mut Buffer, area: Rect, ctx: &Ctx, y: u16, hits: &mut HitMap) {
     let mut x = area.x + u16::from(area.width >= 12);
     let focus = |c: MixControl| ctx.cursor == Some(c);
     let cells = [
-        (MixControl::Mute, "M", cell(track.muted, focus(MixControl::Mute), ctx.tc)),
+        (MixControl::Mute, "M", cell(ctx.nav.shows_muted(track), focus(MixControl::Mute), ctx.tc)),
         (MixControl::Solo, "S", solo_style(track.soloed, focus(MixControl::Solo), ctx.tc)),
         (MixControl::Arm, "\u{25CF}", if focus(MixControl::Arm) { cell(false, true, ctx.tc).fg(arm_style(track).fg.unwrap_or(theme::dim_val())) } else { arm_style(track) }),
         (MixControl::Mono, "MONO", if focus(MixControl::Mono) { cell(ctx.nav.master.mono, true, ctx.tc) } else { switch_style(ctx.nav.master.mono, ctx.tc) }),

@@ -2301,12 +2301,19 @@ point to delete it. Each gesture and each ride of the keys is one `u`.
 
 **Turning an automated knob** takes it off its lane, as in Ableton: the
 lane turns grey and says `off`, and an orange `auto` appears on the
-transport. `Backspace` on the lane, a click on `auto`, or `Space+R` plays
-the automation again. Starting the song does not; opening a song always
-plays what is drawn.
+transport. The turn starts from where the lane had the knob, so nothing
+jumps. `Backspace` on the lane, a click on `auto`, or `Space` then a
+capital `R` plays every lane again (`Space` then a small `r` is still
+record). Starting the song does not; opening a song always plays what is
+drawn. Loading a preset or picking a patch does not count as a turn: the
+lanes keep playing.
 
-An automated knob shows `•` after its name and draws where the lane has it
-while the song plays; the mixer marks its fader and pan the same way. An
+An automated knob shows a red `•` after its name and draws where the lane
+has it while the song plays; overridden, the mark turns to an amber `◦`.
+The mixer marks its fader and pan the same way, and a mute lane lights
+the `m` and `M` buttons where it has the track muted. Moving a section
+(`J`/`K` on the ruler), stamping one, or the loop editor's `y`, `x` and
+`p` take the lanes' curves along with the music, in one `u`. An
 LFO on an automated knob swings around the lane. Points sit on beats, so
 they follow tempo changes. Moving a clip leaves its track's automation
 where it is (Ableton moves it with the clip; here the lane belongs to the
@@ -4580,7 +4587,7 @@ knob keeps a chord running after your hands lift.
 **Automation** — Knobs moving over the whole song — a fader ride, a filter
 sweep, a send swell, a plugin's knob — are drawn on the tracks pane:
 `Space+2`, `A` shows the lanes, `j` onto one, `Enter`, then `h`/`l` and
-`k`/`j` draw; `c` picks the control. `Space+R` (or the orange `auto` on the
+`k`/`j` draw; `c` picks the control. `Space` then capital `R` (or the orange `auto` on the
 transport) plays lanes you overrode by turning their knob. Full section:
 [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a).
 
@@ -5347,6 +5354,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `p` | Play / pause |
 | `Space` `0` | Stop and return to bar 1 |
 | `Space` `r` | Toggle recording |
+| `Space` `R` | Automation: every lane you overrode by turning its knob plays again (capital R); see [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) |
 | `Space` `K` | Keep what you just played — a clip of it on the track you played; see [Keep what you just played](#keep-what-you-just-played-spacek) |
 | `Space` `l` | Edit loop region |
 | `Space` `m` | Toggle metronome |
@@ -5376,7 +5384,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `?` | Actions — the right-click menu for the clip or track the cursor is on; see [Right-click menu](#right-click-menu--what-you-can-do-here-) |
 | `Space` `u` | Saved versions — the song as it was, kept on its own; `Enter` goes back to one; see [Saved versions](#saved-versions--spaceu) |
 | `Space` `z` | Undo history — every step, newest first; `Enter` moves the song to one; see [Undo history](#undo-history--spacez) |
-| `Space` `h` | Open help — twenty-nine topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `h` | Open help — a topic for every part of the program, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 
@@ -5674,8 +5682,9 @@ step), `_` ties the previous step. `r` again to disarm.
 | `G` | Ungroup — the tracks stay |
 | `f` | Fold / unfold a group's tracks |
 | `F` | Freeze the track / unfreeze it |
-| `z` / `Z` | Zoom the lanes in / out (1 to 128 bars across) |
-| `[` / `]` | Scroll the lanes back / forward by half a screen |
+| `z` / `Z` | Zoom the lanes in / out (1 to 128 bars across) — on an automation lane too |
+| `[` / `]` | Scroll the lanes back / forward by half a screen; on an automation lane, the lane's control before / after |
+| `A` | Show or hide the track's automation lanes; see [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) |
 | `S` on a clip | Split it at the playhead (to the nearest sixteenth) |
 | `t` | Razor mode: `h`/`l` move the cut line, `H`/`L` a bar, `j`/`k` a track, `Enter` or a click cuts, `Esc` ends it (also the `✂` left of the bar numbers) |
 | `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 |

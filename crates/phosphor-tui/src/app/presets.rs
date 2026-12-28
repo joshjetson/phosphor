@@ -227,6 +227,9 @@ impl App {
         let kit = self.nav.rows_kit(track_idx);
         if let Some(track) = self.nav.tracks.get_mut(track_idx) {
             track.synth_params.copy_from_slice(&loaded.params);
+            // A recalled sound is no turn of a knob: the lanes on its
+            // controls stay in charge, as in Ableton.
+            track.automation.forget_seen();
             // A preset is a sound, and a Drum Rack's preset names one of its
             // machines: loading it over a kit of the player's own plays the
             // machine it names. The kit is a knob step (or an undo) away.

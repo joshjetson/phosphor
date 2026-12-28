@@ -113,13 +113,17 @@ impl App {
         // song at the next save.
         // A control an LFO is on keeps the player's setting over what the
         // plugin reads back, as an instrument's does (see `install_track`).
+        // So does a control an automation lane carries: the plugin's state
+        // holds wherever the lane last set it.
         if let Some(track) = self.nav.tracks.get_mut(track_index) {
             let kept = phosphor_app::lfo::bases(track);
+            let lanes_kept = phosphor_app::envelope::bases(track);
             for ((slot, meter), key) in track.fx_chain.iter_mut().zip(meters).zip(keys) {
                 slot.gr = meter;
                 phosphor_app::plugins::build::attach_effect(slot, key, true);
             }
             phosphor_app::lfo::put_bases(track, &kept);
+            phosphor_app::envelope::put_bases(track, &lanes_kept);
         }
 
         if missing > 0 {

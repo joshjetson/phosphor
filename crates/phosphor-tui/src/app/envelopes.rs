@@ -9,7 +9,8 @@ impl App {
     /// changed told them (see `phosphor_app::envelope::follow`).
     pub(crate) fn follow_automation(&mut self) {
         let lent = self.nav.sampler_source.as_deref().map(|mode| mode.track_idx);
-        let commands = self.nav.automation.follow.follow(&self.nav.tracks, lent);
+        let playhead = self.engine.transport.position_ticks();
+        let commands = self.nav.automation.follow.follow(&mut self.nav.tracks, lent, playhead);
         for command in commands {
             let _ = self.engine.shared.mixer_command_tx.send(command);
         }
@@ -25,11 +26,31 @@ impl App {
         }
     }
 
+    /// Every track's lanes put back as a song-wide step kept them — a track
+    /// it does not list had none — after a section moved or stamped.
+    pub(crate) fn apply_song_lanes(&mut self, lanes: &[(usize, phosphor_app::envelope::Lanes)]) {
+        for index in 0..self.nav.tracks.len() {
+            if self.nav.tracks[index].mixer_id.is_none() {
+                continue;
+            }
+            let kept = lanes.iter().find(|(i, _)| *i == index).map(|(_, l)| l.clone()).unwrap_or_default();
+            if self.nav.tracks[index].automation != kept {
+                self.nav.tracks[index].automation = kept;
+                self.nav.tracks[index].automation.forget_seen();
+            }
+        }
+        self.nav.automation.held = None;
+        self.follow_automation();
+    }
+
     /// A captured set of lanes put back on a track: an undo, a redo, a
     /// chain pasted. The follow tells the engine.
     pub(crate) fn apply_lanes_slice(&mut self, track_idx: usize, lanes: &phosphor_app::envelope::Lanes) {
         if let Some(track) = self.nav.tracks.get_mut(track_idx) {
             track.automation = lanes.clone();
+            // What the lanes saw is the moment they were kept: the setting
+            // may have moved since, and that is no turn of the knob.
+            track.automation.forget_seen();
         }
         // A held point's place may be another point's now.
         self.nav.automation.held = None;

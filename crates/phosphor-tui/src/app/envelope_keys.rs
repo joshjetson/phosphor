@@ -55,8 +55,8 @@ impl App {
             KeyCode::Char(']') => self.cycle_lane(1),
             KeyCode::Char('c') => self.open_lane_picker(),
             KeyCode::Backspace => self.reenable_lane(),
-            // The grid, snap, the menu and quitting are the pane's.
-            KeyCode::Char('#' | '`' | '?' | 'q') => return false,
+            // The grid, snap, the zoom, the menu and quitting are the pane's.
+            KeyCode::Char('#' | '`' | 'z' | 'Z' | '?' | 'q') => return false,
             // A lane row is not its track: the track's own letters — `d`
             // deletes a track there — wait for its row.
             _ => self.flash("Enter draws on the lane \u{00b7} k back to the track"),
@@ -165,8 +165,8 @@ impl App {
             KeyCode::Char('[') => self.cycle_lane(-1),
             KeyCode::Char(']') => self.cycle_lane(1),
             KeyCode::Char('c') => self.open_lane_picker(),
-            // The grid, snap, the menu and quitting are the pane's.
-            KeyCode::Char('#' | '`' | '?' | 'q') => return false,
+            // The grid, snap, the zoom, the menu and quitting are the pane's.
+            KeyCode::Char('#' | '`' | 'z' | 'Z' | '?' | 'q') => return false,
             // The track's own letters wait for its row: `m` on a lane must
             // never mute the track behind it.
             _ => self.flash("Esc hands the keys back to the tracks"),
@@ -270,9 +270,8 @@ impl App {
             return None;
         };
         let answer = edit(track.automation.get_mut(index)?);
-        if let Some(id) = track.mixer_id {
-            self.nav.automation.follow.reenable(id, param);
-        }
+        // Drawn on, the lane plays again, looking at its control afresh.
+        track.automation.reenable(index);
         match gesture {
             Some(gesture) => self.nav.commit_undo_coalesced(before, label, gesture),
             None => self.nav.commit_undo(before, label),
@@ -466,10 +465,11 @@ impl App {
 
     /// Backspace: an overridden lane plays its automation again.
     fn reenable_lane(&mut self) {
-        let (Some(param), Some(track)) = (self.lane_param_here(), self.nav.current_track()) else { return };
-        let (id, name) = (track.mixer_id, envelope::name(track, param));
-        let name = phosphor_app::state::elide_right(&name, 16);
-        if id.is_some_and(|id| self.nav.automation.follow.reenable(id, param)) {
+        let Some(param) = self.lane_param_here() else { return };
+        let Some(track) = self.nav.tracks.get_mut(self.nav.track_cursor) else { return };
+        let name = phosphor_app::state::elide_right(&envelope::name(track, param), 16);
+        let shown = track.automation.shown;
+        if track.automation.reenable(shown) {
             self.flash(format!("{name} plays its automation again"));
         } else {
             self.flash(format!("{name} is playing its automation"));
@@ -479,7 +479,7 @@ impl App {
     /// Space R, or the transport's `auto` cell: every overridden lane plays
     /// its automation again — Ableton's back-to-arrangement button.
     pub(crate) fn reenable_all_lanes(&mut self) {
-        match self.nav.automation.follow.reenable_all() {
+        match self.nav.reenable_all_lanes() {
             0 => self.flash("every lane is playing its automation"),
             1 => self.flash("1 lane plays its automation again"),
             n => self.flash(format!("{n} lanes play their automation again")),

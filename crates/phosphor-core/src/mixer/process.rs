@@ -286,7 +286,7 @@ impl Mixer {
             track.plugin_events.clear();
             track.run_lfos(&lfo_clock);
             let mut jumped = false;
-            track.run_envelopes(playing, lane_ticks, &mut jumped);
+            track.run_envelopes(playing, lane_ticks, region, &mut jumped);
             if jumped {
                 track.lfos.mark_jumped();
             }

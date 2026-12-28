@@ -160,6 +160,9 @@ mod tests {
             points: points.iter().map(|&(t, p)| Point::new(t, p)).collect(),
             made_on: None,
             param_id: None,
+            unknown_maker: None,
+            overridden: false,
+            seen: None,
         }
     }
 

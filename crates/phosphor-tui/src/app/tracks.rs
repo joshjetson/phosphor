@@ -537,9 +537,13 @@ impl App {
         // the middle of a swing: that one keeps the player's setting.
         if let Some(track) = self.nav.tracks.get_mut(track_index) {
             let kept = phosphor_app::lfo::bases(track);
+            // A control a lane carries likewise: the state holds wherever
+            // the lane last set the plugin, and the setting is the player's.
+            let lanes_kept = phosphor_app::envelope::bases(track);
             let key = track.plugin.as_ref().and_then(|p| p.live);
             phosphor_app::plugins::build::attach_instrument(track, key, true);
             phosphor_app::lfo::put_bases(track, &kept);
+            phosphor_app::envelope::put_bases(track, &lanes_kept);
         }
         // A track coming back frozen — an undo, a duplicate, a load — plays
         // its frozen audio from the start.

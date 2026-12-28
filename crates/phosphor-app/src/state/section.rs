@@ -57,6 +57,9 @@ pub struct SectionClipboard {
     /// The chord track's share, ticks from the section's start. Empty when
     /// the song had no chords there.
     pub chords: Vec<crate::chords::ChordPoint>,
+    /// The automation lanes' share, as the chords' is: a section moved or
+    /// stamped takes its curves along. See [`crate::envelope::sections`].
+    pub lanes: Vec<crate::envelope::sections::SectionLane>,
 }
 
 impl SectionClipboard {
@@ -75,6 +78,7 @@ impl SectionClipboard {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.chords.is_empty()
+            && self.lanes.is_empty()
             && self.tracks.iter().all(|t| t.notes.is_empty() && t.controls.is_empty() && t.audio.is_empty())
     }
 }
@@ -139,7 +143,13 @@ impl NavState {
             }
         }
         let scope = self.tracks.iter().filter(|t| holds_music(t)).filter_map(|t| t.mixer_id).collect();
-        SectionClipboard { len_ticks: (end - start).max(1), tracks, scope, chords: self.chords.lift(start, end) }
+        SectionClipboard {
+            len_ticks: (end - start).max(1),
+            tracks,
+            scope,
+            chords: self.chords.lift(start, end),
+            lanes: self.yank_lanes(start, end),
+        }
     }
 
     /// Remove the contents of `[start, end)` from every instrument track,
@@ -148,6 +158,7 @@ impl NavState {
     /// Returns the indices of the tracks that changed.
     pub fn remove_section(&mut self, start: i64, end: i64) -> Vec<usize> {
         self.chords.clear(start, end);
+        self.remove_lanes(start, end);
         let indices: Vec<usize> = self
             .tracks
             .iter()
@@ -182,6 +193,11 @@ impl NavState {
         if replace || !section.chords.is_empty() {
             self.chords.clear(at, at + section.len_ticks);
             self.chords.lay(&section.chords, at);
+        }
+        // The curves go down with a replace — a slab of time — and a layer
+        // leaves the lanes it lands on as they are.
+        if replace {
+            self.paste_lanes(&section.lanes, at, section.len_ticks);
         }
         let mut touched = Vec::new();
         if replace {

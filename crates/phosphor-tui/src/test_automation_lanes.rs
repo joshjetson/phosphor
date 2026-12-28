@@ -192,15 +192,214 @@ fn turning_an_automated_fader_overrides_its_lane_and_backspace_plays_it_again() 
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Char('k'));
     app.follow_automation();
-    let id = app.nav.current_track().unwrap().mixer_id.unwrap();
-    let volume = Param::Control(Control::Volume);
     app.nav.tracks[app.nav.track_cursor].volume = 0.25;
     app.follow_automation();
-    assert!(app.nav.automation.follow.is_overridden(id, volume));
+    assert!(lane(&app).unwrap().overridden);
     assert!(screen(&app, 120, 40).contains("off"), "the lane says it is off");
     press(&mut app, KeyCode::Backspace);
-    assert!(!app.nav.automation.follow.is_overridden(id, volume));
+    assert!(!lane(&app).unwrap().overridden);
     assert!(flash(&app).contains("plays its automation again"));
+}
+
+/// Item: the first turn of an automated synth knob — one `l` on the
+/// panel — reaches the engine and stays there: the lane taken off, the
+/// control where the turn landed, the screen and the engine agreeing.
+#[test]
+fn one_press_on_an_automated_cutoff_lands_in_the_engine() {
+    use phosphor_app::state::{ClipTab, ClipViewFocus};
+    let mut app = on_lane();
+    let t = app.nav.track_cursor;
+    let cutoff = Param::Control(Control::Instrument(phosphor_dsp::synth::P_CUTOFF));
+    let track = &mut app.nav.tracks[t];
+    let at = phosphor_app::envelope::show_param(track, cutoff).unwrap();
+    track.automation.get_mut(at).unwrap().write(0, 0.8);
+    app.follow_automation();
+    // The panel, its cursor on the cutoff.
+    app.nav.focus_pane(Pane::ClipView);
+    app.nav.clip_view_visible = true;
+    app.nav.clip_view_target = None;
+    app.nav.clip_view.focus = ClipViewFocus::PianoRoll;
+    app.nav.clip_view.clip_tab = ClipTab::InstConfig;
+    app.nav.clip_view.synth_param_cursor = phosphor_dsp::synth::P_CUTOFF;
+    let _ = app.drain_mixer_commands();
+    press(&mut app, KeyCode::Char('l'));
+    app.follow_automation();
+    let sent = app.drain_mixer_commands();
+    let shown = app.nav.tracks[t].synth_params[phosphor_dsp::synth::P_CUTOFF];
+    assert!((shown - 0.8).abs() < 0.11, "the turn starts from the lane's 0.8, not the setting: {shown}");
+    let last_set = sent.iter().rev().find_map(|c| match c {
+        MixerCommand::SetParameter { param_index, value, .. } if *param_index == phosphor_dsp::synth::P_CUTOFF => Some(*value),
+        _ => None,
+    });
+    assert_eq!(last_set.map(f32::to_bits), Some(shown.to_bits()), "the engine was told where the screen has it");
+    let lanes_after = sent.iter().position(|c| matches!(c, MixerCommand::SetEnvelopes { .. }));
+    let set_at = sent.iter().rposition(|c| matches!(c, MixerCommand::SetParameter { .. }));
+    assert!(set_at < lanes_after, "the turn reaches the engine before the lane lets go to it");
+    assert!(app.nav.tracks[t].automation.get(at).unwrap().overridden);
+}
+
+/// Item: a lane cleared and drawn again — the fader moved meanwhile — is
+/// not grey: it was not there to see the move.
+#[test]
+fn a_lane_cleared_and_drawn_again_plays() {
+    let mut app = on_lane();
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('k'));
+    app.follow_automation();
+    press_shift(&mut app, 'D');
+    press(&mut app, KeyCode::Char('y'));
+    app.follow_automation();
+    app.nav.tracks[app.nav.track_cursor].volume = 0.4;
+    app.follow_automation();
+    press(&mut app, KeyCode::Char('k'));
+    app.follow_automation();
+    assert!(!lane(&app).unwrap().overridden, "drawn again, it plays");
+    assert!(!screen(&app, 120, 40).contains(" off"), "no grey lane");
+}
+
+/// Item: with the update notice up, the first Esc on a lane hands the keys
+/// back rather than waving the notice away.
+#[test]
+fn esc_on_a_lane_is_the_lanes_not_the_update_notices() {
+    let mut app = on_lane();
+    app.nav.update_available = Some("9.9.9".into());
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Esc);
+    assert!(!app.nav.lane_has_keys(), "the lane kept the keys");
+    assert!(!app.nav.update_dismissed, "the notice took the Esc");
+    press(&mut app, KeyCode::Esc);
+    assert!(!app.nav.cursor_on_lane(), "the second Esc goes back to the track");
+}
+
+/// Item: z and Z zoom the lanes from a lane row and from a lane with the
+/// keys, as from a track's row.
+#[test]
+fn z_zooms_from_a_lane() {
+    let mut app = on_lane();
+    let bars = app.nav.timeline.bars;
+    press(&mut app, KeyCode::Char('z'));
+    assert!(app.nav.timeline.bars < bars, "z on a lane row did not zoom");
+    press(&mut app, KeyCode::Enter);
+    press_shift(&mut app, 'Z');
+    assert_eq!(app.nav.timeline.bars, bars, "Z with the lane's keys did not zoom out");
+}
+
+/// Item: a section swapped on the ruler takes its automation along, and
+/// one u puts music and curves back together.
+#[test]
+fn a_section_swapped_takes_its_curves_and_undoes_as_one() {
+    use phosphor_app::state::arrange;
+    let mut app = on_lane();
+    let t = app.nav.track_cursor;
+    let map = arrange::name_section(&app.nav.tempo, 0, "verse");
+    let map = arrange::name_section(&map, BAR, "chorus");
+    let sections = map.sections().to_vec();
+    let map = map.with_sections(sections, Some(2 * BAR));
+    app.change_tempo_map(map, "sections", None);
+    // The verse holds the fader low, the chorus high.
+    let track = &mut app.nav.tracks[t];
+    let i = phosphor_app::envelope::shown_lane_made(track).unwrap();
+    let lane_now = track.automation.get_mut(i).unwrap();
+    lane_now.write(0, 0.2);
+    lane_now.write(BAR - 1, 0.2);
+    lane_now.write(BAR, 0.9);
+    lane_now.write(2 * BAR - 1, 0.9);
+    let before = lane(&app).unwrap().clone();
+    app.nav.ruler.cursor = 0;
+    let moved = app.nav.swap_sections(0, true).map(|m| m.at);
+    assert!(moved.is_ok(), "{moved:?}");
+    let after = lane(&app).unwrap();
+    assert!((after.position_at(BAR / 2).unwrap() - 0.9).abs() < 1e-5, "the chorus's curve came first");
+    assert!((after.position_at(BAR + BAR / 2).unwrap() - 0.2).abs() < 1e-5, "the verse's went after");
+    // The same through the ruler's key, as one step back.
+    app.nav.tracks[t].automation = phosphor_app::envelope::Lanes::default();
+    app.nav.tracks[t].automation.add(before.clone());
+    app.nav.ruler.open = true;
+    app.nav.ruler.row = phosphor_app::state::ruler::RulerRow::Section;
+    app.nav.ruler.cursor = 0;
+    let swap = crossterm::event::KeyEvent::new(KeyCode::Char('J'), KeyModifiers::SHIFT);
+    assert!(app.handle_section_row_key(swap), "J is the sections row's");
+    assert!((lane(&app).unwrap().position_at(BAR / 2).unwrap() - 0.9).abs() < 1e-5);
+    press(&mut app, KeyCode::Char('u'));
+    assert_eq!(lane(&app).unwrap(), &before, "one u brings the curves back with the music");
+}
+
+/// Item: the loop editor's y and p carry the lanes' points with the music.
+#[test]
+fn the_loop_editors_copy_and_paste_carry_the_curves() {
+    let mut app = on_lane();
+    let t = app.nav.track_cursor;
+    let track = &mut app.nav.tracks[t];
+    let i = phosphor_app::envelope::shown_lane_made(track).unwrap();
+    let lane_now = track.automation.get_mut(i).unwrap();
+    lane_now.write(0, 0.1);
+    lane_now.write(BAR / 2, 0.9);
+    lane_now.write(BAR - 1, 0.1);
+    let section = app.nav.yank_section(0, BAR);
+    assert_eq!(section.lanes.len(), 1);
+    app.nav.paste_section(&section, 2 * BAR, true);
+    let l = lane(&app).unwrap();
+    assert!((l.position_at(2 * BAR + BAR / 2).unwrap() - 0.9).abs() < 1e-5, "the peak was pasted");
+    assert!((l.position_at(BAR + BAR / 2).unwrap() - 0.1).abs() < 1e-5, "the stretch between is untouched");
+}
+
+/// Item: an export of a song with an overridden lane plays the override,
+/// as playback does.
+#[test]
+fn an_export_honours_an_override() {
+    let mut app = on_lane();
+    press(&mut app, KeyCode::Enter);
+    press_shift(&mut app, 'J');
+    app.follow_automation();
+    app.nav.tracks[app.nav.track_cursor].volume = 0.9;
+    app.follow_automation();
+    assert!(lane(&app).unwrap().overridden);
+    let song = phosphor_app::render::Song::of(&app.nav);
+    let mut out = Vec::new();
+    for track in &song.tracks {
+        phosphor_app::envelope::commands(track, &mut out);
+    }
+    assert!(out.is_empty(), "the export would play the lane the player overrode");
+}
+
+/// Item: a hosted plugin's automated knob keeps the player's setting when
+/// the track is rebuilt from the plugin's saved state — which holds
+/// wherever the plugin last was, not the setting — and the song keeps the
+/// setting beside the lane for an open.
+#[test]
+fn a_plugins_automated_setting_survives_a_rebuild_from_its_state() {
+    use crate::state::FxType;
+    use crate::test_plugins::tests::fixture_plugin_as;
+    use phosphor_app::plugins::Format;
+    let mut app = on_lane();
+    let gain = fixture_plugin_as(Format::Clap, phosphor_test_plugin::GAIN_ID, false);
+    let outcome = app.nav.add_fx(FxType::Plugin(gain));
+    app.apply_fx_add(outcome);
+    let t = app.nav.track_cursor;
+    let control = Param::Control(Control::Effect { slot: 0, param: 0 });
+    let track = &mut app.nav.tracks[t];
+    // The setting the plugin — never having run a block here — does not
+    // hold: its state reads back something else.
+    track.fx_chain[0].params[0] = -6.0;
+    let at = phosphor_app::envelope::show_param(track, control).unwrap();
+    track.automation.get_mut(at).unwrap().write(0, 0.9);
+    let saved = phosphor_app::envelope::session::to_session(&app.nav.tracks[t]);
+    assert_eq!(saved[0].base, Some(-6.0), "the song keeps the player's setting beside the lane");
+    app.duplicate_current_track();
+    let copy = &app.nav.tracks[t + 1];
+    assert_eq!(copy.fx_chain[0].params[0], -6.0, "the copy read the plugin's state over the setting");
+}
+
+#[test]
+fn a_track_mute_lane_lights_the_mute_cell() {
+    let mut app = on_lane();
+    let t = app.nav.track_cursor;
+    let track = &mut app.nav.tracks[t];
+    let at = phosphor_app::envelope::show_param(track, Param::Mute).unwrap();
+    track.automation.get_mut(at).unwrap().write(0, 1.0);
+    app.follow_automation();
+    assert!(app.nav.shows_muted(&app.nav.tracks[t]), "the mute lane has it muted: the cell lights");
+    assert!(!app.nav.tracks[t].muted, "the player's switch is untouched");
 }
 
 /// An override puts the orange `auto` on the transport and Space R plays
@@ -218,11 +417,12 @@ fn the_transport_says_auto_and_space_r_and_the_mixer_mark_follow() {
     press(&mut app, KeyCode::Esc);
     press(&mut app, KeyCode::Char(' '));
     press_shift(&mut app, 'R');
-    assert!(!app.nav.automation.follow.any_overridden(), "{}", flash(&app));
+    assert!(!app.nav.any_lane_overridden(), "{}", flash(&app));
     assert!(!screen(&app, 120, 40).lines().next().unwrap().contains("auto"));
     // The mixer reads the lane's level, not the fader's 0.9, with its mark.
     press(&mut app, KeyCode::Char(' '));
     press(&mut app, KeyCode::Char('4'));
+    app.follow_automation();
     let text = screen(&app, 120, 40);
     assert!(text.contains('\u{2022}'), "the mixer does not mark the automated fader:\n{text}");
 }

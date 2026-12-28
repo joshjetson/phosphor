@@ -46,6 +46,10 @@ impl App {
             && !n.export.open
             && !n.practice.open
             && !n.question_is_up()
+            // A lane row's Esc goes back to its track, a lane's hands the
+            // keys back, a held point's lets go: Esc has a job there.
+            && !n.cursor_on_lane()
+            && n.automation.picker.is_none()
     }
 
     /// Lift a newer version out of the shared slot into the navigation state.

@@ -252,7 +252,8 @@ impl Cells {
         });
 
         let solo_s = solo_style(track.soloed, focus(TrackElement::Solo), tc);
-        let mute = Span::styled("m", cell(track.muted, focus(TrackElement::Mute), tc));
+        // A mute lane playing decides the switch.
+        let mute = Span::styled("m", cell(nav.shows_muted(track), focus(TrackElement::Mute), tc));
         let solo = track.has_cell(TrackElement::Solo).then(|| Span::styled("s", solo_s));
 
         // An audio track's input — the cell the cursor stops on, crossed out

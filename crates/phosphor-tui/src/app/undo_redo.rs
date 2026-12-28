@@ -233,9 +233,10 @@ impl App {
                 self.apply_midi_fx_slice(*track_idx, &chain);
                 self.write_follow(*track_idx, *follow);
             }
-            StateSlice::Song { tracks, chords } => {
+            StateSlice::Song { tracks, chords, lanes } => {
                 self.apply_song_clips(tracks);
                 self.apply_chords_slice(chords);
+                self.apply_song_lanes(lanes);
             }
             StateSlice::Chords { track } => self.apply_chords_slice(track),
             StateSlice::Playground { circles } => self.apply_playground_slice(circles),
@@ -331,11 +332,12 @@ impl App {
             }
             // In the order an arranging edit installs itself: the map
             // first, through which clips that follow the tempo are laid.
-            StateSlice::Arrangement { tracks, map, chords } => {
+            StateSlice::Arrangement { tracks, map, chords, lanes } => {
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();
                 self.apply_song_clips(tracks);
                 self.apply_chords_slice(chords);
+                self.apply_song_lanes(lanes);
             }
             StateSlice::Frozen { track_idx, frozen, armed } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {

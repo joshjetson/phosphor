@@ -174,7 +174,7 @@ impl AudioTrack {
         // A lane on the control the LFO left or arrived on sets it again:
         // the base just written is the player's, and the lane is the song's.
         for target in [old, spec].into_iter().flatten().map(|s| s.lfo.target) {
-            self.touch_envelope(target);
+            self.touch_envelope(target, None);
         }
         self.relink_envelopes();
     }

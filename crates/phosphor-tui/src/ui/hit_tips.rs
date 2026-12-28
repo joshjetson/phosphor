@@ -1,6 +1,8 @@
 //! The hint bar's line about a control, a list row or a page under the
 //! pointer: what it is, what the mouse does to it, and the key that does
-//! the same. The rest of the targets are said in `hit::tip`.
+//! the same — and about the drawn editors (an LFO's shape, a wavetable's
+//! frame, an automation lane) and a clip under the razor. The rest of the
+//! targets are said in `hit::tip`.
 
 use phosphor_app::sampler::knobs::PadKnob;
 
@@ -53,7 +55,26 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::RowKey(..) => format!("bypass {d} click switches it {d} key b"),
         Target::Page(_) => format!("page {d} click turns to it {d} key [ ]"),
         Target::Drawbar { .. } => format!("drawbar {d} click or drag pulls it there {d} wheel steps {d} key j/k"),
+        Target::CurvePlot => format!("LFO shape {d} click picks a point or adds one {d} drag moves it {d} drag a line bends it {d} right-click deletes"),
+        Target::TablePlot => format!("table frame {d} click draws {d} drag draws a line {d} u takes a drag back"),
+        Target::Envelope(_) => format!("automation {d} click adds a point {d} drag moves or ramps {d} right-click deletes"),
+        Target::EnvelopeHead(_) => format!("automation lane {d} click selects {d} dbl-click picks {d} key c"),
+        Target::Action(SpaceAction::ReenableAutomation) => {
+            format!("automation overridden {d} click plays every lane again {d} key spc R")
+        }
         _ => return None,
+    })
+}
+
+/// What a click on a clip would do in razor mode: cut it where the line
+/// under the pointer stands — or, said ahead, why it would not.
+pub(super) fn razor_tip(track: usize, nav: &NavState) -> Option<String> {
+    let (_, at) = nav.razor.hover.filter(|&(t, _)| t == track)?;
+    let index = nav.clip_at(track, at)?;
+    nav.cut_refusal(track, index, at).or_else(|| {
+        let number = nav.tracks[track].clips[index].number;
+        let place = phosphor_app::state::position_words(&nav.tempo, at);
+        Some(format!("click cuts clip {number} at {place} \u{00b7} key enter"))
     })
 }
 

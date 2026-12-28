@@ -263,6 +263,8 @@ impl NavState {
                     touched.push(track);
                 }
             }
+            // Laid into the cleared span: the curves go where the music did.
+            self.paste_lanes(&music.lanes, at, music.len_ticks);
         }
         self.land_swapped(whole, &mut touched);
         let moved = if later { s + e - m } else { s };
@@ -335,7 +337,9 @@ impl NavState {
     pub fn stamp_replaces(&self, copy: &SectionCopy, at: i64) -> bool {
         let end = at + copy.len;
         let sections = self.tempo.sections().iter().any(|p| p.tick > at && p.tick < end);
-        sections || !self.yank_section(at, end).is_empty()
+        // Music or chords under it: a lane's curve is there wherever the
+        // lane has points, and is not what the question is about.
+        sections || !SectionClipboard { lanes: Vec::new(), ..self.yank_section(at, end) }.is_empty()
     }
 
     /// `p` on the sections row: `copy` stamped at `at`, replacing what was

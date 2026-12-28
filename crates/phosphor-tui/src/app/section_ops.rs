@@ -196,7 +196,7 @@ impl App {
         for _ in 0..times {
             let at = self.nav.loop_editor.start;
             let landed = self.nav.paste_section(&section, at, replace);
-            if landed.is_empty() && section.chords.is_empty() {
+            if landed.is_empty() && section.chords.is_empty() && section.lanes.is_empty() {
                 break;
             }
             for track_idx in landed {
@@ -209,7 +209,7 @@ impl App {
             let (s, e) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
             self.nav.loop_editor.set_region(s + len, e + len);
         }
-        if touched.is_empty() && self.nav.chords == chords {
+        if touched.is_empty() && self.nav.chords == chords && section.lanes.is_empty() {
             self.flash("the lifted tracks are gone");
             return;
         }
@@ -284,6 +284,9 @@ fn cargo_words(section: &crate::state::SectionClipboard) -> String {
     };
     if !section.chords.is_empty() {
         words = format!("{words}, {}", plural(section.chords.len(), "chord"));
+    }
+    if !section.lanes.is_empty() {
+        words = format!("{words}, {}", plural(section.lanes.len(), "lane"));
     }
     words
 }

@@ -43,7 +43,7 @@ struct Shown<'a> {
 }
 
 impl<'a> Shown<'a> {
-    fn of(nav: &NavState, track: &'a TrackState) -> Self {
+    fn of(track: &'a TrackState) -> Self {
         let index = track.automation.shown;
         let lane = track.automation.get(index);
         // A track with no lanes offers its fader, as the chooser opens on.
@@ -51,7 +51,7 @@ impl<'a> Shown<'a> {
             Some(_) => envelope::resolved(track, index),
             None => Some(envelope::FIRST_PARAM),
         };
-        let overridden = param.zip(track.mixer_id).is_some_and(|(p, id)| nav.automation.follow.is_overridden(id, p));
+        let overridden = lane.is_some_and(|l| l.overridden);
         Shown {
             param,
             points: lane.map_or(&[], |l| l.points.as_slice()),
@@ -74,7 +74,7 @@ fn render_head(frame: &mut Frame, area: Rect, nav: &NavState, index: usize, snap
     let w = usize::from(area.width);
     let tc = theme::track_color(track.color_index);
     let here = nav.focused_pane == Pane::Tracks && nav.track_cursor == index && nav.cursor_on_lane();
-    let shown = Shown::of(nav, track);
+    let shown = Shown::of(track);
     let lanes = track.automation.len();
     let name = match (track.automation.shown_lane(), shown.param) {
         (Some(lane), None) => format!("{} gone", envelope::name(track, lane.param)),
@@ -144,7 +144,7 @@ fn render_curve(frame: &mut Frame, area: Rect, nav: &NavState, index: usize, sna
         }
     }
 
-    let shown = Shown::of(nav, track);
+    let shown = Shown::of(track);
     let tc = theme::track_color(track.color_index);
     let ink = if shown.points.is_empty() || shown.param.is_none() {
         theme::dim_val()
@@ -192,11 +192,15 @@ fn render_curve(frame: &mut Frame, area: Rect, nav: &NavState, index: usize, sna
         };
         *cell = ('\u{25CF}', style);
     }
+    // The playhead runs down the lane where it is empty, and lights the
+    // curve where it crosses it rather than breaking the line there.
     if let Some(px) = playhead_column(&view, snap, w) {
         for row in &mut grid {
             let cell = &mut row[px];
-            if cell.0 != '\u{25CF}' {
-                let bg = cell.1.bg.unwrap_or(theme::bg_val());
+            let bg = cell.1.bg.unwrap_or(theme::bg_val());
+            if cell.0 == '\u{25CF}' || super::kit::plot::is_braille(cell.0) {
+                cell.1 = cell.1.fg(theme::amber_val()).add_modifier(Modifier::BOLD);
+            } else {
                 *cell = ('\u{2502}', Style::default().fg(theme::amber_val()).bg(bg));
             }
         }

@@ -121,9 +121,12 @@ pub enum StateSlice {
         chain: Vec<crate::state::MidiFxInstance>,
         follow: phosphor_core::midi_fx::Follow,
     },
+    /// With every track's automation lanes, which a section's cut and paste
+    /// carry with the music.
     Song {
         tracks: Vec<(usize, Vec<Clip>)>,
         chords: crate::chords::ChordTrack,
+        lanes: Vec<(usize, crate::envelope::Lanes)>,
     },
     /// The panel, and the user drum kit a Drum Rack is playing: the kit
     /// knob walks from the machines into the player's own kits, so one turn
@@ -182,6 +185,7 @@ pub enum StateSlice {
         tracks: Vec<(usize, Vec<Clip>)>,
         map: std::sync::Arc<phosphor_core::tempo_map::TempoMap>,
         chords: crate::chords::ChordTrack,
+        lanes: Vec<(usize, crate::envelope::Lanes)>,
     },
     /// `None` when no group stands at `at`. Its tracks are the `held` rows
     /// right under it — a count, not identities, because a group that
@@ -307,11 +311,12 @@ impl StateSlice {
                 chain: nav.tracks.get(track_idx).map(|t| t.midi_fx.clone()).unwrap_or_default(),
                 follow: nav.tracks.get(track_idx).map(|t| t.follow).unwrap_or_default(),
             },
-            UndoScope::Song => Self::Song { tracks: song_clips(nav), chords: nav.chords.clone() },
+            UndoScope::Song => Self::Song { tracks: song_clips(nav), chords: nav.chords.clone(), lanes: song_lanes(nav) },
             UndoScope::Arrangement => Self::Arrangement {
                 tracks: song_clips(nav),
                 map: std::sync::Arc::clone(&nav.tempo),
                 chords: nav.chords.clone(),
+                lanes: song_lanes(nav),
             },
             UndoScope::Frozen { track_idx } => Self::Frozen {
                 track_idx,
@@ -458,7 +463,9 @@ impl StateSlice {
                 Self::ClipsAndMidiFx { track_idx: a, clips: la, chain: ca, follow: fa },
                 Self::ClipsAndMidiFx { track_idx: b, clips: lb, chain: cb, follow: fb },
             ) => a == b && la == lb && ca == cb && fa == fb,
-            (Self::Song { tracks: a, chords: ca }, Self::Song { tracks: b, chords: cb }) => a == b && ca == cb,
+            (Self::Song { tracks: a, chords: ca, lanes: la }, Self::Song { tracks: b, chords: cb, lanes: lb }) => {
+                a == b && ca == cb && la == lb
+            }
             (Self::Chords { track: a }, Self::Chords { track: b }) => a == b,
             (Self::Playground { circles: a }, Self::Playground { circles: b }) => a.same_as(b),
             // A kit by its identity: two captures of one kit are the same
@@ -504,9 +511,9 @@ impl StateSlice {
             ) => a == b && na == nb,
             (Self::Tempo { map: a }, Self::Tempo { map: b }) => a == b,
             (
-                Self::Arrangement { tracks: ta, map: ma, chords: ca },
-                Self::Arrangement { tracks: tb, map: mb, chords: cb },
-            ) => ta == tb && ma == mb && ca == cb,
+                Self::Arrangement { tracks: ta, map: ma, chords: ca, lanes: la },
+                Self::Arrangement { tracks: tb, map: mb, chords: cb, lanes: lb },
+            ) => ta == tb && ma == mb && ca == cb && la == lb,
             (Self::TrackGroup { at: a, strip: sa, held: ha }, Self::TrackGroup { at: b, strip: sb, held: hb }) => {
                 a == b && sa.is_some() == sb.is_some() && ha == hb
             }
@@ -534,5 +541,16 @@ fn song_clips(nav: &NavState) -> Vec<(usize, Vec<Clip>)> {
         .enumerate()
         .filter(|(_, t)| t.mixer_id.is_some())
         .map(|(i, t)| (i, t.clips.clone()))
+        .collect()
+}
+
+/// Every track's automation lanes that has any, by index — what a section
+/// moved or stamped carries with its music.
+fn song_lanes(nav: &NavState) -> Vec<(usize, crate::envelope::Lanes)> {
+    nav.tracks
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.mixer_id.is_some() && !t.automation.is_empty())
+        .map(|(i, t)| (i, t.automation.clone()))
         .collect()
 }

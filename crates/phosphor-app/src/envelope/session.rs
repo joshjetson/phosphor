@@ -28,6 +28,12 @@ pub struct SessionLane {
     /// the track plays another one now. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instrument: Option<String>,
+    /// The player's setting of a lane-carried instrument or effect control:
+    /// a hosted plugin saves its own state wherever the lane last set it,
+    /// and this is how the song puts the setting back, as an LFO's base
+    /// does. Absent on the strip's lanes, whose settings are saved anyway.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<f32>,
 }
 
 /// One point, written down.
@@ -67,11 +73,11 @@ pub fn param_from_key(key: &str) -> Option<Param> {
 /// A track's lanes, written down: those with points.
 #[must_use]
 pub fn to_session(track: &TrackState) -> Vec<SessionLane> {
-    track
-        .automation
-        .iter()
-        .filter(|lane| !lane.points.is_empty())
-        .map(|lane| SessionLane {
+    let bases = super::bases(track);
+    (0..track.automation.len())
+        .filter_map(|i| Some((i, track.automation.get(i)?)))
+        .filter(|(_, lane)| !lane.points.is_empty())
+        .map(|(i, lane)| SessionLane {
             target: param_key(lane.param),
             points: lane
                 .points
@@ -79,10 +85,12 @@ pub fn to_session(track: &TrackState) -> Vec<SessionLane> {
                 .map(|p| SessionPoint { t: p.tick, v: p.position, bend: p.bend, hold: p.hold })
                 .collect(),
             param_id: lane.param_id,
-            instrument: lane
-                .made_on
-                .filter(|made_on| track.instrument_type != Some(*made_on))
-                .map(crate::midi_learn::target::instrument_word),
+            instrument: lane.unknown_maker.clone().or_else(|| {
+                lane.made_on
+                    .filter(|made_on| track.instrument_type != Some(*made_on))
+                    .map(crate::midi_learn::target::instrument_word)
+            }),
+            base: bases.iter().find(|(at, _)| *at == i).map(|&(_, v)| v),
         })
         .collect()
 }
@@ -101,6 +109,11 @@ pub fn from_session(track: &mut TrackState, saved: &[SessionLane]) -> usize {
         let mut lane = Lane::on(track, param);
         if let Some(word) = &stored.instrument {
             lane.made_on = crate::midi_learn::target::instrument_from_word(word);
+            // A maker this build does not know is no instrument it plays:
+            // the lane waits, its word kept to be saved back.
+            if lane.made_on.is_none() {
+                lane.unknown_maker = Some(word.clone());
+            }
         }
         lane.param_id = stored.param_id.or(lane.param_id);
         for p in &stored.points {
@@ -108,8 +121,12 @@ pub fn from_session(track: &mut TrackState, saved: &[SessionLane]) -> usize {
             lane.points[at].bend = if p.bend.is_finite() { p.bend.clamp(-1.0, 1.0) } else { 0.0 };
             lane.points[at].hold |= p.hold;
         }
-        if track.automation.add(lane).is_none() {
+        let Some(index) = track.automation.add(lane) else {
             dropped += 1;
+            continue;
+        };
+        if let Some(base) = stored.base.filter(|b| b.is_finite()) {
+            super::put_bases(track, &[(index, base)]);
         }
     }
     dropped

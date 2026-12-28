@@ -56,6 +56,7 @@ mod timeline_view;
 mod menu;
 mod sampler_view;
 mod track;
+mod track_element;
 mod transport_ui;
 pub mod undo;
 mod whats_new;
