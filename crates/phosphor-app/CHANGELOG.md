@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.163 — The pitch shifter
+
+A new effect, pitch shifter 1, moves a track, a return or the whole mix up or down by semitones and cents, and every mode lands in tune. Tape, the default, sounds like a warm tape varispeed and is quick enough to play through; harmonizer has the classic 1970s harmonizer character, with feedback for the endless falling spiral and a detune for width; clean is the most transparent, for whole mixes, and can keep a voice's character when you shift it. Glide moves the pitch smoothly. Its delay is reported and the rest of the mix is held back to match, so everything stays in time; changing mode while playing moves the whole mix together without a gap. Twelve sounds come with it.
+
+Stopping now also silences a held-back track's tail at once instead of letting its last moment play out.
+
 ## 0.3.162 — Sidechain you can see, keyed off one drum
 
 The compressor's sidechain has its own section: pick what ducks this sound from a list, listen to that key on its own, and filter it so kicks key cleanly. A drum kit and a sampler offer each of their pads as a key, so a bass can duck only for the kick and not the snare; an ordinary synth track offers itself as a whole. The meter shows the pumping as it happens.
