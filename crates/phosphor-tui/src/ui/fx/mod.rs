@@ -350,7 +350,7 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
         FxType::VintageSampler => vintage::render(frame, area, nav, slot, index, hits),
         FxType::TimeProcessor => time::render(frame, area, nav, slot, index, ink, hits),
         FxType::PitchShifter => pitch::render(frame, area, nav, slot, index, ink, hits),
-        FxType::Limiter => limiter::render(frame, area, nav, slot, index, hits),
+        FxType::Limiter => limiter::render(frame, area, nav, slot, index, ink, hits),
         // A plugin is a track's: one a hand-edited song put on a loop
         // passes the loop through.
         FxType::Plugin(_) if nav.loop_fx().is_some() => frame.render_widget(

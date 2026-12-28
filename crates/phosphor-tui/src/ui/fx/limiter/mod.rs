@@ -7,12 +7,16 @@
 //! with the one line that must survive at any size: the reduction now and
 //! the most it took lately.
 
+mod panel;
+
 use super::{render_knob_list, trim_number, KnobList};
 use super::*;
 
+use phosphor_app::master_meter::{lufs_words, too_hot, turn_down_words};
 use phosphor_app::state::FxInstance;
 use phosphor_dsp::fx::limiter::{
-    label, matches_style, natural_param, PARAM_CEILING, PARAM_CLIP, PARAM_COUNT, PARAM_GAIN, PARAM_RELEASE, PARAM_STYLE,
+    label, matches_style, natural_param, CEILING_DEFAULT_DB, PARAM_CEILING, PARAM_CLIP, PARAM_COUNT, PARAM_GAIN,
+    PARAM_RELEASE, PARAM_STYLE,
 };
 
 use crate::ui::meters::{gr_meter_spans, GR_PANEL_WIDTH};
@@ -21,7 +25,16 @@ fn at(params: &[f32], control: usize) -> f32 {
     params.get(control).copied().or_else(|| natural_param(control).map(|p| p.default)).unwrap_or(0.0)
 }
 
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, hits: &mut HitMap) {
+/// Whether the open chain is the master's: where the loudness readings and
+/// the warnings about the safety limiter belong.
+fn on_master(nav: &NavState) -> bool {
+    nav.loop_fx().is_none() && nav.current_track().is_some_and(phosphor_app::state::TrackState::is_master)
+}
+
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color, hits: &mut HitMap) {
+    if panel::fits(area, on_master(nav)) {
+        return panel::render(frame, area, nav, (slot, index), ink, hits);
+    }
     let params = &slot.params;
     let cursor = nav.clip_view.fx.band.min(PARAM_COUNT - 1);
     render_knob_list(
@@ -37,13 +50,57 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             name: &|control| natural_param(control).map_or("", |p| p.name),
             value: &|control| value(params, control),
             live: &|_| true,
-            alarm: &|_| false,
+            alarm: &|control| alarming(nav, params, control),
             picture: None,
             meter: Some(meter_line(slot)),
             order: ListOrder::PLAIN,
         },
         hits,
     );
+}
+
+/// Whether a control is set somewhere it will surprise: on the master, a
+/// ceiling above the safety limiter's line, where the two limit the mix
+/// twice.
+pub(super) fn alarming(nav: &NavState, params: &[f32], control: usize) -> bool {
+    control == PARAM_CEILING && on_master(nav) && at(params, PARAM_CEILING) > CEILING_DEFAULT_DB
+}
+
+/// What the player should know before trusting the line, in plain words:
+/// on the master, a ceiling above the safety limiter's, or a master fader
+/// turned up after the limiter.
+pub(super) fn warning(nav: &NavState, params: &[f32]) -> Option<String> {
+    if !on_master(nav) {
+        return None;
+    }
+    if at(params, PARAM_CEILING) > CEILING_DEFAULT_DB {
+        return Some("above \u{2212}1.0 dB the safety limiter acts too \u{00b7} try \u{2212}1.0".into());
+    }
+    let fader = nav.current_track().and_then(phosphor_app::state::TrackState::volume_db).unwrap_or(0.0);
+    (fader > 0.05).then(|| format!("master fader {fader:+.1} dB pushes past the ceiling \u{00b7} set it to 0"))
+}
+
+/// The master's loudness as streaming measures it, and what streaming will
+/// turn it down by, fitted to `width`; `None` off the master or before the
+/// reading has started.
+pub(super) fn loudness_line(nav: &NavState, width: usize) -> Option<Line<'static>> {
+    if !on_master(nav) {
+        return None;
+    }
+    let reading = nav.master.meter.as_ref()?.reading();
+    let peak = reading.true_peak_db.map_or_else(|| "\u{2014}".to_string(), |tp| format!("{tp:.1}"));
+    let levels = format!(
+        "  {} LUFS-S \u{00b7} {} LUFS-I \u{00b7} {peak} dBTP",
+        lufs_words(reading.short_term),
+        lufs_words(reading.integrated)
+    );
+    let room = width.saturating_sub(levels.chars().count() + 3);
+    let mut spans = vec![Span::styled(levels, theme::normal())];
+    if let Some(words) = turn_down_words(reading.integrated, room) {
+        let style = if too_hot(&reading) { alarm_style() } else { theme::muted() };
+        spans.push(Span::styled(format!(" \u{00b7} {words}"), style));
+    }
+    Some(Line::from(spans))
 }
 
 /// The line that survives at any size: the reduction now, as the house's
@@ -86,6 +143,20 @@ pub(super) fn value(params: &[f32], control: usize) -> String {
     }
 }
 
+/// A knob's value in the six cells a ring's gap has.
+pub(super) fn short(params: &[f32], control: usize) -> String {
+    let v = at(params, control);
+    match control {
+        PARAM_GAIN => format!("{v:+.1}"),
+        PARAM_CEILING => format!("{v:.1}"),
+        PARAM_RELEASE if v >= 1000.0 => format!("{:.1}s", v / 1000.0),
+        PARAM_RELEASE => format!("{v:.0}ms"),
+        PARAM_CLIP if v <= 0.0 => "off".into(),
+        PARAM_CLIP => format!("{v:.1}"),
+        _ => trim_number(v),
+    }
+}
+
 /// The delay the limiter adds, as the bottom bar and a plugin say theirs.
 pub(super) fn delay_words(nav: &NavState) -> String {
     let late = phosphor_app::fx::latency_of(phosphor_app::state::FxType::Limiter, &[], nav.sample_rate);
@@ -93,11 +164,14 @@ pub(super) fn delay_words(nav: &NavState) -> String {
 }
 
 /// The line that always survives: in the list, the style and the delay
-/// (the front panel's title says those); then the knob under the cursor in
-/// full and its travel.
+/// (the front panel's title says those) — or, when there is one, the
+/// warning about the line, which outranks them; then the knob under the
+/// cursor in full and its travel.
 fn readout(nav: &NavState, params: &[f32], control: usize, slot_index: usize, summary: bool) -> Line<'static> {
     let mut spans = Vec::new();
-    if summary {
+    if let Some(words) = warning(nav, params).filter(|_| summary) {
+        spans.push(Span::styled(format!(" {words} "), alarm_style()));
+    } else if summary {
         spans.extend([
             Span::styled(" lim ", theme::amber_bright().add_modifier(Modifier::BOLD)),
             Span::styled(format!("slot {} ", slot_index + 1), theme::dim()),
@@ -133,6 +207,8 @@ mod tests {
         p[PARAM_RELEASE] = 60.0;
         assert_eq!(value(&p, PARAM_STYLE), "clean \u{00b7}edited");
         p[PARAM_RELEASE] = 1000.0;
-        assert_eq!(value(&p, PARAM_RELEASE), "1.0 s");
+        assert_eq!((value(&p, PARAM_RELEASE).as_str(), short(&p, PARAM_RELEASE).as_str()), ("1.0 s", "1.0s"));
+        p[PARAM_GAIN] = 4.5;
+        assert_eq!(short(&p, PARAM_GAIN), "+4.5");
     }
 }
