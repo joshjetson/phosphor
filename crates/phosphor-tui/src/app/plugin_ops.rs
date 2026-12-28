@@ -133,17 +133,41 @@ impl App {
 
     /// The plan for the mix as the mirror has it, when that differs from
     /// the last one sent — its total put on the screen and it remembered as
-    /// sent. The caller sends it: alone, or with the control that moved a
-    /// delay (see `write_fx_param`).
+    /// sent.
     pub(crate) fn fresh_compensation(&mut self) -> Option<Box<phosphor_core::mixer::Compensation>> {
-        let now = phosphor_app::plugins::latency::of_mirror(&self.nav.tracks, &self.nav.tempo, &self.nav.chord_map, self.nav.sample_rate);
-        if now == self.compensated || !(now.is_late() || self.compensated.is_late()) {
-            return None;
-        }
+        let now = self.changed_latencies()?;
         let plan = phosphor_core::mixer::Compensation::plan(&now);
-        self.nav.audio_setup.plugin_delay = plan.total;
-        self.compensated = now;
+        self.sent_latencies(now, plan.total);
         Some(Box::new(plan))
+    }
+
+    /// The same for the control that moved a delay to send with it (see
+    /// `write_fx_param`): where the lines in the mix serve the new delays
+    /// as they are — a pitch shifter's mode turned, its reach the same —
+    /// only the delays, so the turn allocates no lines; otherwise new ones.
+    pub(crate) fn fresh_replan(&mut self) -> Option<phosphor_core::mixer::Replan> {
+        use phosphor_core::mixer::{Compensation, Replan, Retime};
+        let now = self.changed_latencies()?;
+        let replan = if self.compensated.keeps_lines(&now) {
+            Replan::Delays(Box::new(Retime::of(&now)))
+        } else {
+            Replan::Lines(Box::new(Compensation::plan(&now)))
+        };
+        self.sent_latencies(now, replan.total());
+        Some(replan)
+    }
+
+    /// How late every path of the mix the mirror describes is, when that
+    /// differs from what the last plan sent was for.
+    fn changed_latencies(&self) -> Option<phosphor_core::mixer::Latencies> {
+        let now = phosphor_app::plugins::latency::of_mirror(&self.nav.tracks, &self.nav.tempo, &self.nav.chord_map, self.nav.sample_rate);
+        (now != self.compensated && (now.is_late() || self.compensated.is_late())).then_some(now)
+    }
+
+    /// A plan for `now` sent: its total on the screen, and it remembered.
+    fn sent_latencies(&mut self, now: phosphor_core::mixer::Latencies, total: usize) {
+        self.nav.audio_setup.plugin_delay = total;
+        self.compensated = now;
     }
 
     /// Called every frame: the plugins' home duties (see

@@ -83,6 +83,9 @@ pub struct Gather<'a> {
     tracks: Vec<(usize, Late, Option<usize>)>,
     /// Each group's own inserts' latency and reach, by its mixer id.
     groups: Vec<(usize, Late)>,
+    /// Whether any strip playing live has a built-in whose controls move
+    /// its delay. Without one nothing can move and the mix keeps no room.
+    movable: bool,
 }
 
 /// One strip's own latency, and the latest a turn of a control could make
@@ -104,7 +107,7 @@ impl<'a> Gather<'a> {
     /// Nothing gathered yet, for a song of `map` and `chords` at `rate`.
     #[must_use]
     pub fn new(map: &'a TempoMap, chords: &'a ChordMap, rate: u32) -> Self {
-        Self { map, chords, rate, latencies: Latencies::default(), tracks: Vec::new(), groups: Vec::new() }
+        Self { map, chords, rate, latencies: Latencies::default(), tracks: Vec::new(), groups: Vec::new(), movable: false }
     }
 
     /// One strip — a track, a group, a bus or the master — and how late its
@@ -115,6 +118,7 @@ impl<'a> Gather<'a> {
         // late. One whose audio is missing or out of date plays live.
         let plays_frozen = track.frozen.as_ref().is_some_and(|f| f.audio_for(self.map, self.chords).is_ok());
         let late = if plays_frozen { Late::default() } else { Late { frames, reach: frames + self.headroom(&track.fx_chain) } };
+        self.movable |= !plays_frozen && track.fx_chain.iter().any(|slot| crate::fx::delays(slot.fx_type));
         match track.kind {
             TrackKind::Return(slot) => self.latencies.buses[slot.index()] = Some(late.frames),
             TrackKind::Master => self.latencies.master = late.frames,
@@ -138,13 +142,14 @@ impl<'a> Gather<'a> {
             .sum()
     }
 
-    /// What was gathered: each track's whole path to the master, and the
-    /// latest any path could become.
+    /// What was gathered: each track's whole path to the master, and —
+    /// where a control can move a delay — the latest any path could become.
     #[must_use]
     pub fn finish(mut self) -> Latencies {
         let group_of = |id: Option<usize>| id.and_then(|id| self.groups.iter().find(|(g, _)| *g == id)).map_or(Late::default(), |(_, l)| *l);
         let paths: Vec<(usize, Late)> = self.tracks.iter().map(|&(track_id, own, group)| (track_id, own + group_of(group))).collect();
-        self.latencies.reach = paths.iter().map(|(_, late)| late.reach).fold(self.latencies.reach, usize::max);
+        let reach = paths.iter().map(|(_, late)| late.reach).fold(self.latencies.reach, usize::max);
+        self.latencies.reach = if self.movable { reach } else { 0 };
         self.latencies.tracks = paths.into_iter().map(|(track_id, late)| TrackLatency { track_id, frames: late.frames }).collect();
         self.latencies
     }

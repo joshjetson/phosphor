@@ -301,7 +301,7 @@ mod tests {
             MixerCommand::SetRecordTap { track_id, .. } => format!("SetRecordTap t{track_id}"),
             MixerCommand::SetCompensation(plan) => format!("SetCompensation total={}", plan.total),
             MixerCommand::SetFxParamRetimed { target, slot, param, value, plan } => {
-                format!("SetFxParamRetimed {target:?} slot{slot} {param}={value} total={}", plan.total)
+                format!("SetFxParamRetimed {target:?} slot{slot} {param}={value} total={}", plan.total())
             }
         }
     }

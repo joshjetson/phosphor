@@ -229,7 +229,7 @@ pub enum MixerCommand {
     /// applying the whole range is **8.6 µs**, or 18 µs counting the `Vec`s
     /// being built and freed. One callback's own rendering with 32 voices on
     /// it is 48 µs, and the shortest deadline the budget is sized against is
-    /// 726 µs. So the range is charged by its length — see [`commands::command_cost`] —
+    /// 726 µs. So the range is charged by its length — see [`command_cost::command_cost`] —
     /// rather than being made the one heavy item a callback may take, which
     /// would have spread a single keypress over three callbacks for no
     /// measurable gain.
@@ -496,15 +496,16 @@ pub enum MixerCommand {
     /// retires the plan with the lines it replaced. See [`compensation`].
     SetCompensation(Box<Compensation>),
     /// A control that moves its effect's delay — a pitch shifter's mode —
-    /// and the plan for the new delay, applied together: the effect and
-    /// every line held back for it start crossing in the same block, which
-    /// two commands could not promise, the budget being free to split them.
+    /// and the plan for the new delay — new lines, or the delays alone when
+    /// the lines serve as they are — applied together: the effect and every
+    /// line held back for it start counting on the same frame, which two
+    /// commands could not promise, the budget being free to split them.
     SetFxParamRetimed {
         target: FxTarget,
         slot: usize,
         param: usize,
         value: f32,
-        plan: Box<Compensation>,
+        plan: compensation::Replan,
     },
     /// Put an LFO in one of a track's eight LFO slots, or take it away with
     /// `None`. The spec travels by value — a few dozen bytes into a slot

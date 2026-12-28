@@ -149,8 +149,8 @@ pub struct Mixer {
     /// the latest bus's return. See [`compensation`].
     direct_pdc: Option<compensation::DelayLine>,
     /// A plan whose bigger lines are still taking over from the strips',
-    /// a few a block. See [`compensation::grow`].
-    growing: Option<Box<compensation::Compensation>>,
+    /// a slice a block. See [`growth`].
+    growing: Option<growth::Growth>,
     /// How late the mix is heard because of the compensation: what the
     /// metronome is held back by.
     pdc_total: usize,
@@ -240,6 +240,8 @@ pub enum Retired {
     Chain(FxChain),
     /// A compensation plan, holding the delay lines it replaced.
     Compensation(Box<Compensation>),
+    /// New delays for the lines as they are, once told.
+    Retime(Box<compensation::Retime>),
     /// A removed track's delay line.
     DelayLine(compensation::DelayLine),
     /// Pad-tap buffers a newer pad key replaced. See [`pad_keys`].
@@ -418,6 +420,7 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
             }
         }
         Retired::Compensation(_)
+        | Retired::Retime(_)
         | Retired::DelayLine(_)
         | Retired::PadTaps(_)
         | Retired::Clip(_)
@@ -572,6 +575,7 @@ impl Mixer {
 
 mod audio_clips;
 mod bus;
+mod command_cost;
 mod commands;
 mod count_in;
 mod frozen;
@@ -597,7 +601,8 @@ mod track_input;
 mod track_record;
 pub mod compensation;
 mod delay_line;
-pub use compensation::{Compensation, Latencies, TrackLatency, RETIME_SECONDS};
+mod growth;
+pub use compensation::{Compensation, Latencies, Replan, Retime, TrackLatency, RETIME_SECONDS};
 pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};
 pub use protocol::{mixer_command_channel, MixerCommand, SamplerRange};
 pub use takes::{clip_snapshot_channel, RawTake, TakeSender, Takes};
@@ -610,7 +615,7 @@ use live_midi::event_age_ticks;
 use track::{sort_events_by_offset, TrackEventSink};
 
 #[cfg(test)]
-use commands::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS_PER_HEAVY};
+use command_cost::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS_PER_HEAVY};
 #[cfg(test)]
 use limiter::LIMITER_CEILING;
 #[cfg(test)]

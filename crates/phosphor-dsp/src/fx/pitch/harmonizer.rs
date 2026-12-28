@@ -130,8 +130,12 @@ impl Harmonizer {
     /// added in, delayed `delay` session samples more.
     #[inline]
     pub(super) fn next(&mut self, input: [f64; 2], rate: f64, spread: f64, feedback: f64, delay: f64) -> [f64; 2] {
-        let [left, right] = self.last.map(|last| returned(feedback * last));
-        self.looped.push(input[0] + left, input[1] + right);
+        if feedback == 0.0 {
+            self.looped.push(input[0], input[1]);
+        } else {
+            let [left, right] = self.last.map(|last| returned(feedback * last));
+            self.looped.push(input[0] + left, input[1] + right);
+        }
         let first = self.looped.written() - 2;
         let mut inner = [[0.0; 2]; 2];
         for (phase, out) in inner.iter_mut().enumerate() {

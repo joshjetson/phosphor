@@ -80,17 +80,21 @@ impl App {
 
     /// A mode change moves the track's delay, and the whole mix moves with
     /// it — while playing, a moment heard again or skipped, crossed over in
-    /// 20 ms. Say the new delay in the panel's own words for it, and on an
-    /// armed track say plainly when it is too late to play through.
+    /// 20 ms. Say the new delay in the panel's own words for it, and on a
+    /// track being played through live say plainly when it is too late.
     fn say_pitch_mode(&mut self) {
         let Some(params) = self.fx_params() else { return };
         let mode = mode_of(params);
         let late = mode_latency(mode, f64::from(self.nav.sample_rate));
         let late = words(late as u32, self.nav.sample_rate).unwrap_or_default();
         let name = Mode::LABELS[Mode::ALL.iter().position(|&m| m == mode).unwrap_or(0)];
-        // Short enough for the bottom bar of the smallest terminal.
-        let armed = self.nav.tracks.get(self.nav.track_cursor).is_some_and(|t| t.armed);
-        let said = if armed && mode == Mode::Clean {
+        // Short enough for the bottom bar of the smallest terminal. Played
+        // through live is what the mix does not hold back: the armed track
+        // the keyboard plays, or an armed audio track monitoring its input.
+        let live = self.nav.tracks.get(self.nav.track_cursor).is_some_and(|t| {
+            t.handle.as_ref().is_some_and(|h| phosphor_core::mixer::compensation::is_monitored(h, t.kind))
+        });
+        let said = if live && mode == Mode::Clean {
             "clean is too late to play live \u{00b7} use tape".to_string()
         } else {
             format!("mode {name} \u{00b7} {late} \u{00b7} mix moves too")

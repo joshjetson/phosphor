@@ -136,6 +136,7 @@ mod sections;
 mod sound_watch;
 mod tempo;
 mod tracks;
+mod inserts;
 mod transport;
 mod undo_redo;
 mod update_ops;

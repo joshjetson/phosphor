@@ -104,6 +104,13 @@ impl Engine {
         self.commands.len()
     }
 
+    /// The panic — every tail cut, as the song's stop does. Test-only, like
+    /// [`Engine::queued`].
+    #[cfg(any(test, feature = "test-introspection"))]
+    pub fn panic(&mut self) {
+        self.mixer.panic();
+    }
+
     /// The master limiter out — see [`Mixer::without_limiter`].
     pub fn without_limiter(&mut self) {
         self.mixer.without_limiter();

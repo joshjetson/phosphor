@@ -34,12 +34,13 @@
 //! [`Spectral::fresh`] is the start after a clear, with no history to take
 //! in; [`Spectral::start`], all at once, is the last resort.
 
-use audio_stretch::{AudioInput, AudioOutput, Stretch};
+use audio_stretch::Stretch;
 
 use crate::clock_kernel::{Kernel, KERNEL};
 use crate::oversample::Decimator;
 use crate::stretch::smooth::SEED;
 
+use super::history::{From, History, Out, Stretcher};
 use super::latency::{prime_span, spectral_window, stretcher_latency, CHUNK, PRIME_SPEED};
 use super::level::Level;
 use super::ring::Ring;
@@ -52,70 +53,12 @@ const MARGIN: i64 = 48;
 /// every one that arrives.
 const CATCH_UP: i64 = CHUNK as i64 / 2;
 
-/// The input at the session's rate, for the stretcher to be fed from.
-struct History {
-    data: [Vec<f32>; 2],
-    mask: usize,
+#[cfg(test)]
+thread_local! {
+    /// Whole starts on this thread: the tests hold it at none, proving the
+    /// waits leave the last resort unreached.
+    pub(super) static WHOLE_STARTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
-
-impl History {
-    fn new(frames: usize) -> Self {
-        let capacity = frames.max(CHUNK).next_power_of_two();
-        Self { data: [vec![0.0; capacity], vec![0.0; capacity]], mask: capacity - 1 }
-    }
-
-    fn at(&self, channel: usize, frame: i64) -> f32 {
-        if frame < 0 { 0.0 } else { self.data[channel][frame as usize & self.mask] }
-    }
-}
-
-/// A stretch of the history from `from` on, as the stretcher's input.
-struct From<'a> {
-    history: &'a History,
-    from: i64,
-}
-
-impl AudioInput<f32> for From<'_> {
-    fn channels(&self) -> usize {
-        2
-    }
-
-    fn sample(&self, channel: usize, index: usize) -> f32 {
-        self.history.at(channel, self.from + index as i64)
-    }
-}
-
-/// The scratch one call's output lands in.
-struct Out<'a>(&'a mut [Vec<f32>; 2]);
-
-impl AudioOutput<f32> for Out<'_> {
-    fn channels(&self) -> usize {
-        2
-    }
-
-    fn sample(&self, channel: usize, index: usize) -> f32 {
-        self.0[channel][index]
-    }
-
-    fn set_sample(&mut self, channel: usize, index: usize, value: f32) {
-        self.0[channel][index] = value;
-    }
-}
-
-/// The stretcher, movable to the audio thread.
-///
-/// `Stretch` is not `Send` for one reason: the custom frequency map a
-/// caller may give it is a boxed closure with no `Send` bound. This engine
-/// never gives it one — `set_freq_map` allocates, and the pitch here comes
-/// from the resampler — so the field stays `None` for the stretcher's whole
-/// life, and everything else in it is plain owned buffers.
-struct Stretcher(Stretch);
-
-// SAFETY: see the type's notes — the only field that is not `Send` is the
-// frequency map, which is never set, so the stretcher owns nothing that is
-// tied to a thread. Read `Stretch`'s fields again on any upgrade of
-// `audio-stretch`: a new field that is not `Send` would make this unsound.
-unsafe impl Send for Stretcher {}
 
 /// Where one chunk's output sits in the stretched stream: the frame it
 /// would start at were frames fractional, and the ratio it was made at.
@@ -251,6 +194,14 @@ impl Spectral {
         self.priming = Some((self.written, ready));
     }
 
+    /// Get ready to sound `wait` frames from the next one with only silence
+    /// before — right after a clear: set going from now, taking in what
+    /// comes, so it has the little there is by then.
+    pub(super) fn begin_fresh(&mut self, ratio: f64, wait: usize) {
+        self.fresh(ratio);
+        self.priming = Some((self.written, self.written + wait as i64));
+    }
+
     /// While priming, after each frame remembered: feed the chunks the
     /// pace allows and the history holds. A comparison a frame, a chunk at
     /// a time — the same work whatever blocks the frames come in.
@@ -304,6 +255,8 @@ impl Spectral {
     /// priming has finished, which the shifter's own waits are there to
     /// make never happen. Call before the next frame is remembered.
     pub(super) fn start(&mut self, ratio: f64) {
+        #[cfg(test)]
+        WHOLE_STARTS.with(|n| n.set(n.get() + 1));
         self.priming = None;
         self.learn_from = i64::MIN;
         let (input, output) = self.latency;

@@ -1,14 +1,14 @@
 //! A pitch shifter's mode changed while the song plays, in the real mixer:
 //! the track through it and the tracks held back for it move to the new
-//! delay together, in the same block and over the same crossing, so the mix
+//! delay together, on the same frame and over the same crossing, so the mix
 //! never comes apart, never falls silent and never clicks.
 
 use std::sync::Arc;
 
 use phosphor_core::fx::FxTarget;
-use phosphor_core::mixer::{Compensation, Latencies, MixerCommand, TrackLatency};
+use phosphor_core::mixer::{Compensation, Latencies, MixerCommand, Replan, Retime, TrackLatency};
 use phosphor_core::project::{TrackHandle, TrackKind};
-use phosphor_dsp::fx::pitch::{mode_latency, most_latency, Mode, PARAM_MODE};
+use phosphor_dsp::fx::pitch::{mode_latency, most_latency, Mode, PARAM_DETUNE, PARAM_MODE};
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::render::Engine;
@@ -16,9 +16,6 @@ use crate::state::FxType;
 
 const RATE: u32 = 48_000;
 const BLOCK: usize = 128;
-/// Blocks before the change: long enough for every mode to have settled.
-const BEFORE: usize = 375;
-const AFTER: usize = 375;
 
 /// What a test instrument plays: the same noise on every track, a sign
 /// apart, or a steady tone. The noise is dark — under a few hundred hertz —
@@ -77,18 +74,30 @@ impl Plugin for Player {
     fn reset(&mut self) {}
 }
 
-/// The plan with track 0's pitch shifter in `mode` and track 1 plain, its
-/// lines told to wait what the shifter waits, as the panel sends it.
-fn plan(mode: Mode) -> Box<Compensation> {
+/// How late the paths are with track 0's pitch shifter in `mode` and
+/// track 1 plain.
+fn latencies(mode: Mode) -> Latencies {
     let rate = f64::from(RATE);
-    let latencies = Latencies {
+    Latencies {
         tracks: vec![TrackLatency { track_id: 0, frames: mode_latency(mode, rate) }, TrackLatency { track_id: 1, frames: 0 }],
         reach: most_latency(rate),
         ..Latencies::default()
-    };
-    let mut plan = Box::new(Compensation::plan(&latencies));
+    }
+}
+
+/// The plan's lines for `mode`, told to wait what the shifter waits.
+fn plan(mode: Mode) -> Box<Compensation> {
+    let mut plan = Box::new(Compensation::plan(&latencies(mode)));
     plan.wait = wait(mode);
     plan
+}
+
+/// The new delays alone for `mode`, as the panel sends them with a turn of
+/// the mode.
+fn delays(mode: Mode) -> Replan {
+    let mut delays = Replan::Delays(Box::new(Retime::of(&latencies(mode))));
+    delays.set_wait(wait(mode));
+    delays
 }
 
 /// Frames a change into `mode` waits before it crosses.
@@ -102,16 +111,38 @@ fn mode_value(mode: Mode) -> f32 {
     Mode::ALL.iter().position(|&m| m == mode).unwrap() as f32
 }
 
-/// Track 0 plays `through` into a pitch shifter at no shift in `from`,
-/// track 1 plays `beside`; the mode turns to `to` after [`BEFORE`] blocks,
-/// with its plan, as the panel sends it — or, `apart`, the plan a block
-/// after the mode. The master's left side, mono.
-fn render(through: Source, beside: Source, from: Mode, to: Mode) -> Vec<f32> {
-    render_sent(through, beside, (from, to), false)
+/// How a render is played.
+#[derive(Clone, Copy)]
+struct Run {
+    /// Frames a block.
+    block: usize,
+    /// An LFO on the shifter's track sweeping one of its unused controls,
+    /// so the chain is run in the LFO's short steps.
+    lfo: bool,
+    /// The plan sent a block after the mode, not with it.
+    apart: bool,
+    /// A panic this many blocks after the change.
+    panic_after: Option<usize>,
 }
 
-fn render_sent(through: Source, beside: Source, (from, to): (Mode, Mode), apart: bool) -> Vec<f32> {
-    let mut engine = Engine::offline(RATE, BLOCK, 120.0, 1);
+impl Run {
+    const PLAIN: Self = Self { block: BLOCK, lfo: false, apart: false, panic_after: None };
+
+    /// The frame the change comes at: the first block start a second in.
+    const fn switch(self) -> usize {
+        (RATE as usize).div_ceil(self.block) * self.block
+    }
+}
+
+/// Track 0 plays `through` into a pitch shifter at no shift in `from`,
+/// track 1 plays `beside`; the mode turns to `to` a second in, with its
+/// plan, as the panel sends it. The master's left side, mono.
+fn render(through: Source, beside: Source, from: Mode, to: Mode) -> Vec<f32> {
+    render_run(through, beside, (from, to), Run::PLAIN)
+}
+
+fn render_run(through: Source, beside: Source, (from, to): (Mode, Mode), run: Run) -> Vec<f32> {
+    let mut engine = Engine::offline(RATE, run.block, 120.0, 1);
     engine.without_limiter();
     for (id, source) in [(0, through), (1, beside)] {
         engine.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle: Arc::new(TrackHandle::new(id, TrackKind::Instrument)) });
@@ -122,18 +153,28 @@ fn render_sent(through: Source, beside: Source, (from, to): (Mode, Mode), apart:
     engine.send(MixerCommand::AddFx { target, slot: 0, effect: shifter });
     engine.send(MixerCommand::SetFxParam { target, slot: 0, param: PARAM_MODE, value: mode_value(from) });
     engine.send(MixerCommand::SetCompensation(plan(from)));
+    if run.lfo {
+        use phosphor_core::modulation::{Lfo, LfoSpec, Target, Taper};
+        let mut lfo = Lfo::new(Target::Effect { slot: 0, param: PARAM_DETUNE }, 1);
+        (lfo.sync, lfo.hz, lfo.depth) = (false, 3.0, 100);
+        let spec = LfoSpec { lfo, base: 25.0, taper: Taper::Linear { min: 0.0, max: 50.0 } };
+        engine.send(MixerCommand::SetLfo { track_id: 0, slot: 0, spec: Some(spec) });
+    }
     engine.apply_pending();
-    let mut out = Vec::with_capacity((BEFORE + AFTER) * BLOCK);
-    for block in 0..BEFORE + AFTER {
+    let before = run.switch() / run.block;
+    let mut out = Vec::with_capacity(2 * before * run.block);
+    for block in 0..2 * before {
         let value = mode_value(to);
-        match (block - BEFORE.min(block), apart) {
-            _ if block < BEFORE => {}
-            (0, false) => engine.send(MixerCommand::SetFxParamRetimed { target, slot: 0, param: PARAM_MODE, value, plan: plan(to) }),
-            (0, true) => engine.send(MixerCommand::SetFxParam { target, slot: 0, param: PARAM_MODE, value }),
-            (1, true) => engine.send(MixerCommand::SetCompensation(plan(to))),
+        match (block.checked_sub(before), run.apart) {
+            (Some(0), false) => engine.send(MixerCommand::SetFxParamRetimed { target, slot: 0, param: PARAM_MODE, value, plan: delays(to) }),
+            (Some(0), true) => engine.send(MixerCommand::SetFxParam { target, slot: 0, param: PARAM_MODE, value }),
+            (Some(1), true) => engine.send(MixerCommand::SetCompensation(plan(to))),
             _ => {}
         }
-        out.extend(engine.block(BLOCK, &[]).chunks(2).map(|frame| frame[0]));
+        if block.checked_sub(before).is_some() && block.checked_sub(before) == run.panic_after {
+            engine.panic();
+        }
+        out.extend(engine.block(run.block, &[]).chunks(2).map(|frame| frame[0]));
     }
     out
 }
@@ -146,13 +187,15 @@ fn windows(y: &[f32], from: usize, to: usize) -> (f64, f64) {
     })
 }
 
-const SWITCH: usize = BEFORE * BLOCK;
+/// Where the change comes in the plain run: a second in, every mode long
+/// settled.
+const SWITCH: usize = Run::PLAIN.switch();
 
 /// **The mix moves as one**: the same noise on two tracks, one through the
 /// shifter at no shift and turned upside down, the other held back for it.
 /// They cancel — and go on cancelling through the change of mode and after
 /// it, because the shifter and the line holding the other track back cross
-/// to the new delay in the same block over the same 20 ms. Had either moved
+/// to the new delay on the same frame over the same 20 ms. Had either moved
 /// a block before the other, what is left would be the whole noise.
 #[test]
 fn a_change_of_mode_moves_the_whole_mix_together() {
@@ -169,10 +212,49 @@ fn a_change_of_mode_moves_the_whole_mix_together() {
         assert!(left <= within * level, "{from:?} to {to:?}: {left:.4} left of {level:.4}");
         // The same change with the plan a block behind the mode: the two
         // tracks part for a block, and what is left is plainly heard.
-        let apart = render_sent(Source::Noise(-1.0), Source::Noise(1.0), (from, to), true);
+        let apart = render_run(Source::Noise(-1.0), Source::Noise(1.0), (from, to), Run { apart: true, ..Run::PLAIN });
         let (parted, _) = windows(&apart, SWITCH - 4_800, apart.len());
         println!("{from:?} to {to:?}, the plan a block late: {:.1} dB left", db(parted));
         assert!(parted >= 4.0 * left, "{from:?} to {to:?}: a plan a block late left only {parted:.4}");
+    }
+}
+
+/// **In step however the blocks fall**: the same cancelling tracks, the
+/// change into clean and back, in blocks that do not divide clean's
+/// priming (256, 1 000), with an LFO on the shifter's track running its
+/// chain in short steps, and with a panic while clean primes or while the
+/// modes cross. The wait is counted frame by frame on both sides and the
+/// crossing starts on the frame it runs out, so what is left stays at the
+/// filters' floor.
+#[test]
+fn the_mix_stays_in_step_in_any_blocks_with_an_lfo_or_a_panic() {
+    let (level, _) = windows(&render(Source::Noise(0.0), Source::Noise(1.0), Mode::Tape, Mode::Tape), SWITCH / 2, SWITCH);
+    let runs = [
+        ("blocks of 256", Run { block: 256, ..Run::PLAIN }),
+        ("blocks of 1000", Run { block: 1_000, ..Run::PLAIN }),
+        ("an LFO, blocks of 128", Run { lfo: true, ..Run::PLAIN }),
+        ("an LFO, blocks of 1000", Run { block: 1_000, lfo: true, ..Run::PLAIN }),
+        ("a panic while clean primes", Run { panic_after: Some(10), ..Run::PLAIN }),
+        ("a panic while the modes cross", Run { panic_after: Some(39), ..Run::PLAIN }),
+    ];
+    let db = |v: f64| 20.0 * (v / level).log10();
+    for (name, run) in runs {
+        for (from, to) in [(Mode::Tape, Mode::Clean), (Mode::Clean, Mode::Tape)] {
+            let y = render_run(Source::Noise(-1.0), Source::Noise(1.0), (from, to), run);
+            // A panic cuts both tracks' pasts to silence, and the sound
+            // coming back steps in through the shifter's filters but not
+            // through the plain line: a few milliseconds of edge, no more,
+            // after which the two cancel as before — had the panic parted
+            // them, the whole noise would be left from then on.
+            let settled = run.panic_after.map_or(run.switch() - 4_800, |n| {
+                run.switch() + (n + 1) * run.block + most_latency(f64::from(RATE)) + 960
+            });
+            let (edge, _) = windows(&y, run.switch() - 4_800, y.len());
+            let (left, _) = windows(&y, settled, y.len());
+            println!("{name}, {from:?} to {to:?}: at most {:.1} dB left, {:.1} dB at the most", db(left), db(edge));
+            assert!(left <= 0.05 * level, "{name}, {from:?} to {to:?}: {left:.4} left of {level:.4}");
+            assert!(edge <= 0.1 * level, "{name}, {from:?} to {to:?}: {edge:.4} at the edge of {level:.4}");
+        }
     }
 }
 

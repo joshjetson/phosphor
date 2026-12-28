@@ -28,12 +28,12 @@
 //! longest delay the mix could move to ([`Latencies::reach`]), so the new
 //! delay reads sound that is already there, and it crosses from the old
 //! read to the new over [`RETIME_SECONDS`], the time an effect takes to
-//! cross between its own delays, starting in the same block — after the
+//! cross between its own delays, starting on the same frame — after the
 //! same wait, when the effect has to get ready first ([`Compensation::wait`]).
 //! The whole mix moves together: it plays a moment again (the delay grew)
 //! or skips one (it shrank), smoothly, with no gap and no click. When a
 //! chain edit has every line keep more past, the bigger lines take over a
-//! strip a block ([`grow`]), never all at once.
+//! slice at a time (`growth`), never all at once.
 
 pub use super::delay_line::{DelayLine, RETIME_SECONDS};
 
@@ -53,18 +53,57 @@ pub struct Compensation {
     pub total: usize,
     /// Frames every line waits before it crosses to its new delay: the
     /// time the effect that moved waits too (a pitch shifter priming its
-    /// clean mode), so the two still cross in the same block. Set by the
+    /// clean mode), so the two still cross on the same frame. Set by the
     /// caller; none for a plan of its own.
     pub wait: usize,
 }
 
+/// The new delays alone, for a change that leaves every line as it is — a
+/// pitch shifter's mode turned, its reach the same: the lines are moved
+/// rather than made, so a turn of the mode allocates no line at all.
+pub struct Retime {
+    /// Every track's new delay, by the mixer's track id.
+    tracks: Vec<(usize, usize)>,
+    direct: usize,
+    buses: [Option<usize>; crate::fx::MAX_RETURNS],
+    /// As a plan's.
+    pub total: usize,
+    pub wait: usize,
+}
+
+/// What a change of delay sends with the control that made it: new lines,
+/// or the lines as they are told new delays.
+pub enum Replan {
+    Lines(Box<Compensation>),
+    Delays(Box<Retime>),
+}
+
+impl Replan {
+    /// How late everything is heard after it.
+    #[must_use]
+    pub fn total(&self) -> usize {
+        match self {
+            Self::Lines(plan) => plan.total,
+            Self::Delays(delays) => delays.total,
+        }
+    }
+
+    /// Every line to wait `frames` before it crosses.
+    pub fn set_wait(&mut self, frames: usize) {
+        match self {
+            Self::Lines(plan) => plan.wait = frames,
+            Self::Delays(delays) => delays.wait = frames,
+        }
+    }
+}
+
 /// Put `plan` in `mixer`'s strips, none made or freed, every line moving
-/// to its new delay from the next block. A strip whose line keeps at least
+/// to its new delay from the next frame. A strip whose line keeps at least
 /// as much past as the plan's moves its own line, and the plan's goes back
 /// unused; a strip with no line, or one the plan takes away, swaps. A
 /// strip whose line keeps less moves its own as far as it reaches for now,
-/// and the plan's bigger line takes over later, a few a block ([`grow`]):
-/// the answer is whether any is left to, and then the mixer keeps the plan
+/// and the plan's bigger line takes over later, bit by bit (`growth`): the
+/// answer is whether any is left to, and then the mixer keeps the plan
 /// until they have. A track the plan does not name keeps its line until the
 /// next plan does. A walk of the tracks per track the plan names: tens,
 /// once per change.
@@ -92,55 +131,29 @@ pub(super) fn apply(mixer: &mut super::Mixer, plan: &mut Compensation) -> bool {
     grows
 }
 
+/// Tell `mixer`'s lines `delays`' new delays. A strip with no line is held
+/// back by nothing, as the plan that made the lines said.
+pub(super) fn retime(mixer: &mut super::Mixer, delays: &Retime) {
+    let (step, wait) = (step(mixer), delays.wait);
+    for &(id, frames) in &delays.tracks {
+        if let Some(line) = mixer.tracks.iter_mut().find(|t| t.id == id).and_then(|t| t.pdc.as_mut()) {
+            line.retime(frames, step, wait);
+        }
+    }
+    if let Some(line) = mixer.direct_pdc.as_mut() {
+        line.retime(delays.direct, step, wait);
+    }
+    for (bus, frames) in mixer.returns.iter_mut().zip(delays.buses) {
+        if let (Some(line), Some(frames)) = (bus.pdc.as_mut(), frames) {
+            line.retime(frames, step, wait);
+        }
+    }
+    mixer.pdc_total = delays.total;
+}
+
 /// How far a crossing goes a frame at the mixer's rate.
 fn step(mixer: &super::Mixer) -> f64 {
     1.0 / (RETIME_SECONDS * f64::from(mixer.sample_rate))
-}
-
-/// Frames of past the lines that grow copy in one block, past the first:
-/// a strip a block at a pitch shifter's reach. Measured on an M1 Max, a
-/// take-over of 32 768 frames is 78 µs, 2.9% of a 128-frame block, so this
-/// is about 1.5% — rather than every strip's at once, which for a big song
-/// was more than a whole block.
-const GROWTH_PER_BLOCK: usize = 16_384;
-
-/// At the top of a block, while the mixer keeps a plan whose lines are
-/// bigger than the strips', the next few take over from the strips' own
-/// (at least one a block, so it always finishes); once none is left the
-/// plan goes home holding the old lines. A line waiting its turn has gone
-/// on being written and read meanwhile, so it hands over its whole past.
-pub(super) fn grow(mixer: &mut super::Mixer) {
-    fn adopt(slot: &mut Option<DelayLine>, new: &mut Option<DelayLine>, budget: &mut usize) -> bool {
-        let (Some(old), Some(line)) = (slot.as_mut(), new.as_mut()) else { return false };
-        if line.room() <= old.room() {
-            return false;
-        }
-        let cost = old.room() + 1;
-        if cost > *budget && *budget < GROWTH_PER_BLOCK {
-            return true;
-        }
-        *budget = budget.saturating_sub(cost);
-        line.take_over(old);
-        std::mem::swap(slot, new);
-        false
-    }
-    let Some(mut plan) = mixer.growing.take() else { return };
-    let mut budget = GROWTH_PER_BLOCK;
-    let mut left = false;
-    for (id, line) in &mut plan.tracks {
-        if let Some(track) = mixer.tracks.iter_mut().find(|t| t.id == *id) {
-            left |= adopt(&mut track.pdc, line, &mut budget);
-        }
-    }
-    left |= adopt(&mut mixer.direct_pdc, &mut plan.direct, &mut budget);
-    for (bus, line) in mixer.returns.iter_mut().zip(&mut plan.buses) {
-        left |= adopt(&mut bus.pdc, line, &mut budget);
-    }
-    if left {
-        mixer.growing = Some(plan);
-    } else {
-        mixer.retire(super::Retired::Compensation(plan));
-    }
 }
 
 /// Whether a track is being played live through — the armed track the
@@ -148,7 +161,8 @@ pub(super) fn grow(mixer: &mut super::Mixer) {
 /// track is not held back while someone can be playing along on it (see
 /// [`super::mix::Pass::live_input`]): what is played has to be heard as it
 /// is played, as other DAWs keep monitoring free of compensation.
-pub(super) fn is_monitored(handle: &crate::project::TrackHandle, kind: crate::project::TrackKind) -> bool {
+#[must_use]
+pub fn is_monitored(handle: &crate::project::TrackHandle, kind: crate::project::TrackKind) -> bool {
     let config = &handle.config;
     config.is_armed()
         && match kind {
@@ -174,11 +188,23 @@ pub struct Latencies {
     pub buses: [Option<usize>; crate::fx::MAX_RETURNS],
     /// The master's inserts.
     pub master: usize,
-    /// The latest any track's or bus's path could become by turning a
-    /// control — a pitch shifter's mode — rather than by editing a chain.
-    /// Every line keeps that much of its strip's past, so a delay that
-    /// changes mid-song reads sound that is there.
+    /// Where a turn of a control — a pitch shifter's mode — can move a
+    /// delay, the latest any track's or bus's path could become; none where
+    /// nothing can (no shifter, plugins alone). Every line then keeps that
+    /// much of its strip's past, so a delay that changes mid-song reads
+    /// sound that is there.
     pub reach: usize,
+}
+
+impl Latencies {
+    /// Whether the lines `self` was planned with serve `now` as they are,
+    /// told new delays: delays that can move, as far as they could before,
+    /// on the same strips.
+    #[must_use]
+    pub fn keeps_lines(&self, now: &Self) -> bool {
+        let strips = |l: &Self| (l.tracks.iter().map(|t| t.track_id).collect::<Vec<_>>(), l.buses.map(|b| b.is_some()));
+        self.reach > 0 && self.reach == now.reach && strips(self) == strips(now)
+    }
 }
 
 impl Latencies {
@@ -198,17 +224,37 @@ impl Compensation {
     /// the audio thread.
     #[must_use]
     pub fn plan(latencies: &Latencies) -> Self {
+        let delays = Retime::of(latencies);
+        // Where a delay can move, every strip keeps the past it may need,
+        // held back or not — a line at no delay passes its strip's sound
+        // through untouched; where none can, only the strips held back have
+        // a line, and only as long as their delay.
+        let room = latencies.reach;
+        let line = |frames: usize| match room {
+            0 => (frames > 0).then(|| DelayLine::keeping(frames, frames)),
+            room => Some(DelayLine::keeping(frames, room)),
+        };
+        Self {
+            tracks: delays.tracks.iter().map(|&(id, frames)| (id, line(frames))).collect(),
+            direct: line(delays.direct),
+            buses: delays.buses.map(|frames| frames.and_then(line)),
+            total: delays.total,
+            wait: 0,
+        }
+    }
+}
+
+impl Retime {
+    /// Every strip's delay to even out `latencies`. Allocates a little:
+    /// call it anywhere but the audio thread.
+    #[must_use]
+    pub fn of(latencies: &Latencies) -> Self {
         let latest_track = latencies.tracks.iter().map(|t| t.frames).max().unwrap_or(0);
         let latest_bus = latencies.buses.iter().flatten().copied().max().unwrap_or(0);
-        // Where a delay can change, every strip keeps the past it may need,
-        // held back or not: a line at no delay passes its strip's sound
-        // through untouched.
-        let room = latencies.reach.max(latest_track).max(latest_bus);
-        let line = |frames: usize| (room > 0).then(|| DelayLine::keeping(frames, room));
         Self {
-            tracks: latencies.tracks.iter().map(|t| (t.track_id, line(latest_track - t.frames))).collect(),
-            direct: line(latest_bus),
-            buses: latencies.buses.map(|frames| frames.and_then(|frames| line(latest_bus - frames))),
+            tracks: latencies.tracks.iter().map(|t| (t.track_id, latest_track - t.frames)).collect(),
+            direct: latest_bus,
+            buses: latencies.buses.map(|frames| frames.map(|frames| latest_bus - frames)),
             total: latest_track + latest_bus + latencies.master,
             wait: 0,
         }
@@ -254,6 +300,25 @@ mod tests {
         assert_eq!(plan.buses.each_ref().map(frames)[..2], [0, 10]);
         assert!(plan.buses[2..].iter().all(Option::is_none), "a slot with no return is held back by nothing");
         assert_eq!(plan.total, 64 + 10 + 5);
+    }
+
+    /// Where nothing can move a delay (plugins alone), only the late are
+    /// held back, each by a line as long as its delay — the plan of old;
+    /// where a control can, every strip keeps the room to move in, and a
+    /// change keeping that room is sent as delays alone.
+    #[test]
+    fn only_a_mix_whose_delays_can_move_keeps_room() {
+        let fixed = Latencies { tracks: vec![TrackLatency { track_id: 4, frames: 64 }, TrackLatency { track_id: 7, frames: 0 }], ..Latencies::default() };
+        let plan = Compensation::plan(&fixed);
+        assert!(plan.tracks[0].1.is_none(), "the latest track has a line where nothing can move");
+        assert_eq!(plan.tracks[1].1.as_ref().map(|l| (l.frames(), l.room())), Some((64, 64)));
+        let movable = Latencies { reach: 500, ..fixed.clone() };
+        let plan = Compensation::plan(&movable);
+        assert!(plan.tracks.iter().all(|(_, l)| l.as_ref().is_some_and(|l| l.room() == 500)), "a strip without room to move");
+        assert!(!fixed.keeps_lines(&fixed), "lines without room were kept for new delays");
+        let moved = Latencies { tracks: vec![TrackLatency { track_id: 4, frames: 300 }, TrackLatency { track_id: 7, frames: 0 }], ..movable.clone() };
+        assert!(movable.keeps_lines(&moved), "a turn of a control made new lines");
+        assert!(!movable.keeps_lines(&Latencies { reach: 900, ..moved }), "more room was not asked for with new lines");
     }
 
     #[test]

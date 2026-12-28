@@ -47,6 +47,12 @@ impl Mixer {
             // instruments have been silenced is exactly the sound the panic
             // key exists to stop.
             track.chain.reset();
+            // What the track's delay line holds back is a tail as much as a
+            // reverb's — and the effects it waits for have just let go of
+            // theirs, so it stays in step with them.
+            if let Some(line) = track.pdc.as_mut() {
+                line.silence();
+            }
             // And the MIDI effects drop their state silently — a latched arp
             // still firing note-ons a millisecond after the panic is the
             // worst possible version of a panic that does not panic.
@@ -91,8 +97,14 @@ impl Mixer {
         if spare_playground {
             return;
         }
+        if let Some(line) = self.direct_pdc.as_mut() {
+            line.silence();
+        }
         for bus in &mut self.returns {
             bus.chain.reset();
+            if let Some(line) = bus.pdc.as_mut() {
+                line.silence();
+            }
             bus.buf_l.fill(0.0);
             bus.buf_r.fill(0.0);
             bus.dirty = false;

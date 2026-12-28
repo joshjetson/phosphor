@@ -189,11 +189,15 @@ pub(super) fn run_strip(
 /// they existed.
 pub(super) fn run_bus(bus: &mut BusStrip, frames: usize, context: &FxContext<'_>) {
     // A bus held back for another bus's latency runs every block, fed or
-    // not, so what is in its line still comes out after the sends stop.
+    // not, so what is in its line still comes out after the sends stop. A
+    // line at no delay only keeps the bus's past, for when its delay moves:
+    // silence in is silence out, and an empty return stays asleep.
     if let Some(line) = bus.pdc.as_mut() {
         line.process(&mut bus.buf_l[..frames], &mut bus.buf_r[..frames]);
-        bus.fed = true;
-        bus.dirty = true;
+        if line.holds_back() {
+            bus.fed = true;
+            bus.dirty = true;
+        }
     }
     if (!bus.fed && bus.chain.is_empty()) || bus.handle.is_none() {
         return;

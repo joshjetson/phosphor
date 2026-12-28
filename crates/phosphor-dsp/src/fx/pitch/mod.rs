@@ -26,6 +26,7 @@
 mod dry;
 mod engines;
 mod harmonizer;
+mod history;
 mod latency;
 mod level;
 mod params;
@@ -71,6 +72,8 @@ pub struct PitchShifter {
     /// The mode sounding, and the one it is crossing over from.
     mode: Mode,
     leaving: Option<Mode>,
+    /// The mode the controls ask for, read once a block.
+    wanted: Mode,
     crossing: Smoother,
     cross_step: f64,
     /// The pitch now, in semitones, gliding towards the controls'.
@@ -108,6 +111,7 @@ impl PitchShifter {
             engines: Engines::new(8_000.0),
             dry: Dry::new([0; 3]),
             mode: Mode::Tape,
+            wanted: Mode::Tape,
             leaving: None,
             crossing: Smoother { value: 1.0, target: 1.0 },
             cross_step: 1.0,
@@ -154,16 +158,27 @@ impl PitchShifter {
         self.reset();
     }
 
-    /// Drop every tail and every history, and start the engines afresh.
+    /// Drop every tail and every history, and start the engines afresh. A
+    /// change of mode under way — waiting or crossing — carries on from
+    /// silence, as the mixer's lines waiting with it do through a panic, so
+    /// the two stay in step; clean, waited for, primes on that silence.
     pub fn reset(&mut self) {
         self.input.clear();
         self.engines.clear();
         self.dry.clear();
-        self.leaving = None;
-        self.waiting = None;
-        self.waking = None;
-        self.crossing.snap(1.0);
-        self.engines.start_fresh(self.mode, &self.input, self.rate);
+        for mode in std::iter::once(self.mode).chain(self.leaving) {
+            self.engines.start_fresh(mode, &self.input, self.rate);
+        }
+        let changing = self.waiting.filter(|_| self.wanted == Mode::Clean && !self.resting);
+        let waking = self.waking.filter(|_| self.clean_involved());
+        if let Some(wait) = changing.or(waking) {
+            self.engines.prime_clean_fresh(self.rate, wait);
+        }
+    }
+
+    /// Whether clean is sounding, leaving, or about to be crossed to.
+    fn clean_involved(&self) -> bool {
+        [Some(self.mode), self.leaving, Some(self.wanted)].contains(&Some(Mode::Clean))
     }
 
     /// Take every glide straight to its target: a session load sets the
@@ -175,8 +190,8 @@ impl PitchShifter {
         self.leaving = None;
         self.waiting = None;
         self.crossing.snap(1.0);
-        if self.mode != mode_of(&self.params) {
-            self.mode = mode_of(&self.params);
+        if self.mode != self.wanted {
+            self.mode = self.wanted;
             self.engines.start_fresh(self.mode, &self.input, self.rate);
         }
         self.shift = self.shift_target;
@@ -222,12 +237,9 @@ impl PitchShifter {
         self.engaged.target = if bypassed { 0.0 } else { 1.0 };
     }
 
-    /// The controls' targets, settled once a block, and a change of mode
-    /// begun — held until the one crossing over now has landed, and into
-    /// clean, held [`prime_frames`] while clean gets ready. Whatever mode is
-    /// wanted when the wait runs out is the one crossed to. The mixer's
-    /// delay lines keep the very same rule (`DelayLine::retime` in the
-    /// engine), so a change and the tracks held back for it move together.
+    /// The controls' targets, settled once a block, the mode wanted among
+    /// them; the change to it is moved on frame by frame (`change`), held
+    /// [`prime_frames`] into clean.
     fn resolve(&mut self) {
         let p = self.params.map(f64::from);
         self.mix.target = p[PARAM_MIX] / 100.0;
@@ -238,47 +250,61 @@ impl PitchShifter {
         self.engines.keep_formants(keeps_formants(&self.params));
         let glide = p[PARAM_GLIDE].max(f64::from(GLIDE_FLOOR_MS)) / 1000.0;
         self.glide_a = 1.0 - (-1.0 / (glide * self.sample_rate)).exp();
-        let wanted = mode_of(&self.params);
-        if self.leaving.is_some() {
+        self.wanted = mode_of(&self.params);
+    }
+
+    /// Before each frame, a change of mode moved on: begun once the one
+    /// crossing over now has landed, waited — into clean, while clean
+    /// primes — and crossed to whatever mode is wanted when the wait runs
+    /// out. Frame by frame, whatever steps the host runs the effect in, as
+    /// the mixer's delay lines keep the very same rule (`DelayLine` in the
+    /// engine), so a change and the tracks held back for it move together.
+    #[inline]
+    fn change(&mut self) {
+        if self.leaving.is_some() || (self.waiting.is_none() && self.wanted == self.mode) {
             return;
         }
-        if self.waiting.is_none() && wanted != self.mode {
-            // The wait the panel tells the mix's lines to keep, worked out
-            // the one way.
-            let wait = latency::change_wait(&self.params, self.sample_rate);
-            if wait > 0 && !self.resting {
-                self.engines.prime_clean(self.rate, wait);
-            }
-            self.waiting = Some(wait);
-        }
-        if self.waiting == Some(0) {
-            self.waiting = None;
-            if wanted != self.mode {
-                self.leaving = Some(self.mode);
-                self.mode = wanted;
-                self.crossing.value = 0.0;
-                self.crossing.target = 1.0;
-                self.dry.change(&self.input, wanted);
-                if !self.resting {
-                    self.engines.start(wanted, &self.input, self.rate);
+        let left = match self.waiting {
+            Some(left) => left,
+            None => {
+                // The wait the panel tells the mix's lines to keep, worked
+                // out the one way.
+                let wait = latency::change_wait(&self.params, self.sample_rate);
+                if wait > 0 && !self.resting {
+                    self.engines.prime_clean(self.rate, wait);
                 }
+                wait
+            }
+        };
+        if left > 0 {
+            self.waiting = Some(left - 1);
+            return;
+        }
+        self.waiting = None;
+        if self.wanted != self.mode {
+            self.leaving = Some(self.mode);
+            self.mode = self.wanted;
+            self.crossing.value = 0.0;
+            self.crossing.target = 1.0;
+            self.dry.change(&self.input, self.mode);
+            if !self.resting {
+                self.engines.start(self.mode, &self.input, self.rate);
             }
         }
     }
 
     /// At the top of a block, put back in the signal and resting: wake the
-    /// engines — at once, or with clean sounding, once it has primed, the
-    /// dry going on meanwhile as it did while bypassed.
+    /// engines — at once, or with clean involved, once it has primed, the
+    /// dry going on meanwhile as it did while bypassed. Inside the effect
+    /// alone, so a block's grain is fine.
     fn wake(&mut self) {
         if !self.resting || self.engaged.target == 0.0 {
             self.waking = None;
             return;
         }
         if self.waking.is_none() {
-            // Clean sounding, leaving, or about to be crossed to.
-            let clean = [Some(self.mode), self.leaving, Some(mode_of(&self.params))].contains(&Some(Mode::Clean));
-            let wait = if clean { self.prime } else { 0 };
-            if clean {
+            let wait = if self.clean_involved() { self.prime } else { 0 };
+            if wait > 0 {
                 self.engines.prime_clean(self.rate, wait);
             }
             self.waking = Some(wait);
@@ -299,13 +325,14 @@ impl PitchShifter {
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             (*l, *r) = self.process_sample(*l, *r);
         }
-        for wait in [&mut self.waiting, &mut self.waking].into_iter().flatten() {
+        if let Some(wait) = &mut self.waking {
             *wait = wait.saturating_sub(left.len());
         }
     }
 
     #[inline]
     fn process_sample(&mut self, left: f32, right: f32) -> (f32, f32) {
+        self.change();
         let controls = self.glide();
         let mix = self.mix.advance(self.host_a);
         // At rest the switch holds where it landed until the engines are

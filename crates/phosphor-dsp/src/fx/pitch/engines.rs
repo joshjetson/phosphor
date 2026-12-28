@@ -85,6 +85,11 @@ impl Engines {
         self.spectral.begin(rate, wait);
     }
 
+    /// The same right after a clear, with only silence behind.
+    pub(super) fn prime_clean_fresh(&mut self, rate: f64, wait: usize) {
+        self.spectral.begin_fresh(rate, wait);
+    }
+
     /// Take in one input frame, whatever mode sounds, for the engines that
     /// keep their own history — and feed clean while it gets ready.
     #[inline]

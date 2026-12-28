@@ -100,9 +100,9 @@ impl Mixer {
         // Bounded: whatever does not fit in this callback's budget is applied
         // by the next one, in order. See `commands`.
         let _ = self.drain_commands();
-        compensation::grow(self);
-
         let num_frames = output.len() / 2;
+        growth::grow(self, num_frames);
+
         let playing = transport.is_playing();
 
         // ── Key listen clears itself on a stop ──

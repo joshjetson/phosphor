@@ -156,6 +156,56 @@ fn a_change_asked_to_wait_crosses_when_the_wait_runs_out() {
     }
 }
 
+/// Two effects on one strip moved in the same frame — one into clean, one
+/// not — and the line waits the longer before it crosses.
+#[test]
+fn two_changes_at_once_wait_the_longer() {
+    let x = noise(24_000);
+    let mut line = DelayLine::keeping(32, 4_000);
+    let y = through(&mut line, &x, 50 * 128, |l| {
+        l.retime(2_000, step(), 640);
+        l.retime(2_500, step(), 0);
+    });
+    let crossing = 50 * 128 + 640;
+    for i in 1_000..crossing {
+        assert_eq!(y[i], x[i - 32], "frame {i} left the old delay before the longer wait ran out");
+    }
+    for i in crossing + 960..x.len() {
+        assert_eq!(y[i], x[i - 2_500], "frame {i}");
+    }
+}
+
+/// A panic silences what a line holds — a tail like any other — but a
+/// change waiting keeps its time, in step with the effects that keep
+/// theirs: the crossing comes on the same frame, from silence.
+#[test]
+fn a_panic_silences_a_line_and_keeps_its_change() {
+    let x = noise(24_000);
+    let mut line = DelayLine::keeping(32, 4_000);
+    let panic = 52 * 128;
+    let mut out = x.clone();
+    let mut right = x.clone();
+    for (block, (l, r)) in out.chunks_mut(128).zip(right.chunks_mut(128)).enumerate() {
+        match block {
+            50 => line.retime(2_000, step(), 640),
+            52 => line.silence(),
+            _ => {}
+        }
+        line.process(l, r);
+    }
+    assert!(out[panic..panic + 32].iter().all(|&v| v == 0.0), "the line played what it held before the panic");
+    for i in panic + 32..50 * 128 + 640 {
+        assert_eq!(out[i], x[i - 32], "frame {i}");
+    }
+    // Across, the new delay reaches back past the panic for a while —
+    // silence — then gives the input from 2 000 frames before.
+    let across = 50 * 128 + 640 + 960;
+    assert!(out[across..panic + 2_000].iter().all(|&v| v == 0.0), "the new delay played what was held before the panic");
+    for i in panic + 2_000..x.len() {
+        assert_eq!(out[i], x[i - 2_000], "frame {i}: the change lost its time");
+    }
+}
+
 /// What growing costs: a line keeping 32 768 frames of past — twice a
 /// block's budget — taken over by a bigger one. Run alone in a release
 /// build, since a debug build's timing says nothing:
@@ -164,7 +214,10 @@ fn a_change_asked_to_wait_crosses_when_the_wait_runs_out() {
 #[test]
 #[ignore = "timing: run alone in a release build"]
 fn a_take_over_costs_a_sliver_of_a_block() {
-    let old = DelayLine::keeping(0, 32_767);
+    let mut old = DelayLine::keeping(0, 32_767);
+    let mut past = noise(32_768);
+    let mut right = past.clone();
+    old.process(&mut past, &mut right);
     let mut best = f64::MAX;
     for _ in 0..20 {
         let mut new = DelayLine::keeping(0, 65_535);
@@ -213,10 +266,10 @@ impl phosphor_plugin::Plugin for Tone {
     fn reset(&mut self) {}
 }
 
-/// **Bigger lines take over a few a block**: a chain edit that has every
-/// line keep more past hands it to them one or two at a time, each line
-/// keeping its place meanwhile — so no block copies every strip's past at
-/// once, and the tones going through never step out of their stride.
+/// **Bigger lines take over bit by bit**: a chain edit that has every line
+/// keep more past hands it over a slice a block, each line playing on
+/// meanwhile — so no block copies more than its share, and the tones going
+/// through never step out of their stride.
 #[test]
 fn bigger_lines_take_over_a_few_a_block() {
     use super::compensation::{Compensation, Latencies, TrackLatency};
@@ -258,9 +311,10 @@ fn bigger_lines_take_over_a_few_a_block() {
     for _ in 0..50 {
         block(&mut mixer, &mut heard);
     }
-    // Each old line keeps 20 001 frames, past a block's budget: one a
-    // block, so the eight tracks' and the direct sum's take nine blocks.
-    assert_eq!(blocks, 9, "the lines took over in {blocks} blocks");
+    // Each old line keeps 20 001 frames and a block copies 16 384 of
+    // them: the eight tracks' and the direct sum's 180 009 frames take
+    // twelve blocks, never a line's whole past in one.
+    assert_eq!(blocks, 12, "the lines took over in {blocks} blocks");
     let step = |a: usize, b: usize| heard[a..b].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
     let (steady, through) = (step(100 * 128, 200 * 128), step(200 * 128, heard.len()));
     assert!(through <= 1.01 * steady, "a step of {through} against the tones' {steady}");

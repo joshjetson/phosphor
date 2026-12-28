@@ -91,14 +91,18 @@ mod tests {
         rig.app.toggle_fx_bypass(slot);
         assert_eq!(total(&mut rig), None, "bypassed, it moved the mix in time");
         // A mode change carries its own plan, in the one command, so the
-        // shifter and the lines held back for it move in the same block;
-        // the next frame then has nothing left to send.
+        // shifter and the lines held back for it move on the same frame;
+        // the next frame then has nothing left to send. The lines already
+        // keep room for clean, so it carries the new delays alone, and no
+        // line is made for a turn of the mode.
         rig.app.set_fx_param(track, slot, PARAM_MODE, 2.0);
         let carried = rig.app.drain_mixer_commands().iter().find_map(|c| match c {
-            MixerCommand::SetFxParamRetimed { param: PARAM_MODE, plan, .. } => Some(plan.total),
+            MixerCommand::SetFxParamRetimed { param: PARAM_MODE, plan, .. } => {
+                Some((plan.total(), matches!(plan, phosphor_core::mixer::Replan::Delays(_))))
+            }
             _ => None,
         });
-        assert_eq!(carried, Some(mode_latency(Mode::Clean, f64::from(rate))), "a mode change did not carry its plan");
+        assert_eq!(carried, Some((mode_latency(Mode::Clean, f64::from(rate)), true)), "a mode change did not carry its delays alone");
         assert_eq!(total(&mut rig), None, "the plan was sent twice");
     }
 

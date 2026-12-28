@@ -3,6 +3,7 @@
 //! a few chunks at a time, then sounds exactly as a shifter in clean all
 //! along would.
 
+use super::super::spectral::WHOLE_STARTS;
 use super::*;
 
 /// Dark noise, the same every run: under a few hundred hertz, where the
@@ -54,12 +55,63 @@ fn a_change_into_clean_primes_then_sounds_as_clean() {
     assert!(clean <= -35.0, "clean, once across, strays {clean:.1} dB");
 }
 
+/// A second of `x` through a fresh shifter in tape, then the rest after a
+/// change into clean, in blocks of `block`, `between` run on the shifter
+/// before each block after the change with how many have gone.
+fn into_clean(x: &[f32], block: usize, mut between: impl FnMut(&mut PitchShifter, usize)) -> Vec<f32> {
+    let mut p = shifter(FS, &[(PARAM_MODE, 0.0)]);
+    let at = FS as usize;
+    let mut y = mono(&mut p, &x[..at], block);
+    p.set_param_natural(PARAM_MODE, 2.0);
+    for (n, chunk) in x[at..].chunks(block).enumerate() {
+        between(&mut p, n);
+        y.extend(mono(&mut p, chunk, block));
+    }
+    y
+}
+
+/// **Frame for frame, whatever the steps**: a change into clean run in the
+/// 32-frame steps an LFO runs a chain in, and in blocks of 1 000, comes out
+/// the very same samples — the wait counted frame by frame, the crossing
+/// starting on the frame it runs out, as the mixer's lines do.
+#[test]
+fn a_change_into_clean_is_the_same_in_any_steps() {
+    let x = dark(FS as usize * 2);
+    let starts = WHOLE_STARTS.with(std::cell::Cell::get);
+    let (small, large) = (into_clean(&x, 32, |_, _| {}), into_clean(&x, 1_000, |_, _| {}));
+    assert!(small == large, "the change into clean differs between steps of 32 and blocks of 1 000");
+    assert_eq!(WHOLE_STARTS.with(std::cell::Cell::get), starts, "clean started all at once");
+}
+
+/// **A panic mid-wait**: the tails cut a tenth of the way through clean's
+/// priming, the change carries on from the silence and crosses on time —
+/// in step with the mixer's lines, which keep their wait through a panic —
+/// and once across, clean is the input since the panic, held back.
+#[test]
+fn a_panic_while_clean_primes_keeps_the_change_on_time() {
+    let x = dark(FS as usize * 2);
+    let starts = WHOLE_STARTS.with(std::cell::Cell::get);
+    let y = into_clean(&x, 128, |p, n| {
+        if n == 4 {
+            p.reset();
+        }
+    });
+    let at = FS as usize;
+    let cut = at + 4 * 128;
+    let heard: Vec<f32> = x.iter().enumerate().map(|(i, &v)| if i < cut { 0.0 } else { v }).collect();
+    let clean = worst_stray(&y, &heard, mode_latency(Mode::Clean, FS), at + prime_frames(FS) + 960 + mode_latency(Mode::Clean, FS));
+    println!("after a panic mid-wait, clean strays {clean:.1} dB");
+    assert!(clean <= -35.0, "after a panic mid-wait clean strays {clean:.1} dB");
+    assert_eq!(WHOLE_STARTS.with(std::cell::Cell::get), starts, "clean started all at once");
+}
+
 /// **Lifting the bypass in clean**: bypassed, the dry is heard at clean's
 /// delay; lifted, the dry goes on while clean primes, then the shifter
 /// fades in — at no shift never straying from the input in time.
 #[test]
 fn lifting_the_bypass_in_clean_primes_while_the_dry_plays() {
     let x = dark(FS as usize * 2);
+    let starts = WHOLE_STARTS.with(std::cell::Cell::get);
     let mut p = shifter(FS, &[(PARAM_MODE, 2.0)]);
     p.set_bypassed(true);
     let at = FS as usize;
@@ -69,4 +121,5 @@ fn lifting_the_bypass_in_clean_primes_while_the_dry_plays() {
     let stray = worst_stray(&y, &x, mode_latency(Mode::Clean, FS), at - 9_600);
     println!("lifting the bypass in clean, the most it strays is {stray:.1} dB");
     assert!(stray <= -35.0, "lifting the bypass strayed {stray:.1} dB");
+    assert_eq!(WHOLE_STARTS.with(std::cell::Cell::get), starts, "clean started all at once");
 }
