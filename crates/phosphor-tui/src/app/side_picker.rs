@@ -73,20 +73,27 @@ impl App {
     /// the compressor rests — the sidechain is off — until another source
     /// is picked or the pad comes back (an undo brings it back keyed, since
     /// the key is kept). Watched every frame rather than at each of the
-    /// many ways a pad can go; only strips with a pad key look.
+    /// many ways a pad can go; only strips with a pad key look, each pad
+    /// looked up on its own, and nothing is built unless one has just gone.
     pub(crate) fn watch_pad_keys(&mut self) {
-        let mut gone = Vec::new();
+        let nav = &self.nav;
+        let gone_at = |id: usize| {
+            let index = nav.tracks.iter().position(|t| t.mixer_id == Some(id))?;
+            phosphor_app::sidechain::gone_pad(nav, index)
+        };
+        // Those that came back, or whose strip went, are forgotten.
+        self.pads_gone.retain(|&id| gone_at(id).is_some());
         let mut news = None;
         for (index, track) in self.nav.tracks.iter().enumerate() {
             let Some(id) = track.mixer_id.filter(|_| track.key_pad.is_some()) else { continue };
-            if let Some(message) = phosphor_app::sidechain::gone_pad(&self.nav, index) {
-                if !self.pads_gone.contains(&id) {
-                    news = Some(message);
-                }
-                gone.push(id);
+            if self.pads_gone.contains(&id) {
+                continue;
+            }
+            if let Some(source) = phosphor_app::sidechain::gone_pad(&self.nav, index) {
+                news = Some(phosphor_app::sidechain::gone_message(source));
+                self.pads_gone.push(id);
             }
         }
-        self.pads_gone = gone;
         if let Some(message) = news {
             self.flash(message);
         }

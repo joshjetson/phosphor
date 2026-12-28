@@ -57,6 +57,26 @@ pub(super) fn resolve(tracks: &mut [AudioTrack], frames: usize) {
     }
 }
 
+/// Hand back the taps of every track no pad key names any more, to be
+/// freed off the audio thread. A track that keeps a pad key — even one its
+/// chain is not listening to this block — keeps its taps, since the spare
+/// that brought them has been spent. A walk of the tracks only for a track
+/// that has taps, which a song with no pad key has none of.
+pub(super) fn release_unused(tracks: &mut [AudioTrack], mut retire: impl FnMut(Box<PadTaps>)) {
+    for index in 0..tracks.len() {
+        if tracks[index].pad_taps.is_none() {
+            continue;
+        }
+        let id = tracks[index].id;
+        let named = tracks.iter().any(|t| t.key_pad.is_some() && t.key_source == Some(id));
+        if !named {
+            if let Some(taps) = tracks[index].pad_taps.take() {
+                retire(taps);
+            }
+        }
+    }
+}
+
 /// Two different tracks of the list, both to write.
 fn pair_mut(tracks: &mut [AudioTrack], a: usize, b: usize) -> (&mut AudioTrack, &mut AudioTrack) {
     assert_ne!(a, b, "a track keyed off itself");
