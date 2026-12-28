@@ -5,6 +5,8 @@
 
 mod bbd_chorus;
 mod blep;
+mod bucket;
+mod clock_kernel;
 pub mod cs80;
 mod dc_block;
 mod delay_line;
