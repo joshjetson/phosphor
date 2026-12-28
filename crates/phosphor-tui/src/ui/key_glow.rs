@@ -59,7 +59,8 @@ impl KeyGlow {
             let key = theme::wingman_key();
             Some((key, theme::ink_on(key)))
         } else if self.tones & 1 << (note % 12) != 0 {
-            Some((theme::chord_tone_bg(), theme::normal_val()))
+            let tone = theme::wingman_tone();
+            Some((tone, theme::ink_on(tone)))
         } else {
             None
         }
@@ -122,7 +123,7 @@ mod tests {
         let glow = KeyGlow { live: 1 << 57, wingman: 1 << 57 | 1 << 60, tones: 1 << 9 | 1, ..KeyGlow::default() };
         let tc = theme::track_color(0);
         assert_eq!(glow.colours(60, tc).map(|c| c.0), Some(theme::wingman_key()));
-        assert_eq!(glow.colours(72, tc).map(|c| c.0), Some(theme::chord_tone_bg()), "another octave");
+        assert_eq!(glow.colours(72, tc).map(|c| c.0), Some(theme::wingman_tone()), "another octave");
         assert_eq!(glow.colours(57, tc).map(|c| c.0), Some(theme::glow().accent), "the held key is the player's");
         assert_eq!(glow.mark(57), Some("\u{25CF}"), "the very key the chords sound");
         assert_eq!(glow.mark(60), None, "nothing is held there");

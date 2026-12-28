@@ -124,6 +124,16 @@ fn pairings(p: &Palette) -> Vec<(String, Color, Color, f64)> {
         add(format!("a wingman key on a {rows} row"), super::wingman_key(), ground, MARK);
     }
     add("a wingman key's name".into(), ink_on(super::wingman_key()), super::wingman_key(), TEXT);
+    // Its soft keys — the chord's notes an octave away — seen on both rows,
+    // on the panel keyboard's ivory and beside a bright key, in every
+    // theme: Paper and Manila once fell to about 1.1:1.
+    let tone = super::wingman_tone();
+    for (on, ground) in
+        [("white-key row", piano_white_bg()), ("black-key row", piano_black_bg()), ("ivory key", super::key_ivory()), ("bright wingman key", super::wingman_key())]
+    {
+        add(format!("a wingman soft key against a {on}"), tone, ground, FAINT);
+    }
+    add("a wingman soft key's name".into(), ink_on(tone), tone, TEXT);
     for (i, &tc) in p.track_colors.iter().enumerate() {
         add(format!("a tonnetz voicing key held in track {i}'s colour"), tc, super::piano_white_bg(), MARK);
     }

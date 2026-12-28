@@ -532,25 +532,26 @@ fn tune_semitones(value: f32) -> f64 {
 }
 
 /// How far the panel moves every key, in semitones, for a screen that
-/// shows the keys as heard: the octave the lowest sounding oscillator is
-/// tuned to. The lowest partial is the pitch an ear hears, so a patch with
-/// every oscillator at −12 plays an octave low, and a bass with subs at −12
-/// and −24 under oscillators at 0 sounds from its lowest sub. Only whole
-/// octaves count — an oscillator a fifth away colours the note, it does not
-/// move it — and an oscillator silent, on noise, or taken off to the
-/// matrix (D's mod modes) does not sound. None sounding moves nothing.
+/// shows the keys as heard: an octave shift only where it is unambiguous —
+/// every sounding oscillator tuned the same whole number of octaves away,
+/// as a patch with every oscillator at −12 is. Where they differ (the
+/// default patch's sub an octave under the rest, a fifth on top) nothing
+/// moves: the chord the player wrote is the chord they see, and the soft
+/// keys in every octave cover the rest. An oscillator silent, on noise, or
+/// taken off to the matrix (D's mod modes) does not sound. None sounding
+/// moves nothing.
 #[must_use]
 pub fn key_shift(params: &[f32]) -> i32 {
     let at = |i: usize| params.get(i).copied().unwrap_or(0.0);
     let d_sounds = DMode::from_index(selector(at(P_D_MODE), 3)) == DMode::Audio;
-    (0..4)
+    let mut tunes = (0..4)
         .filter(|&osc| osc < 3 || d_sounds)
         .map(|osc| P_A_WAVE + osc * P_OSC_STRIDE)
         .filter(|&base| at(base + 4) > 0.0 && Shape::from_index(selector(at(base), SHAPE_COUNT)) != Shape::Noise)
-        .map(|base| tune_semitones(at(base + 2)) as i32)
-        .filter(|semis| semis % 12 == 0)
-        .min()
-        .unwrap_or(0)
+        .map(|base| tune_semitones(at(base + 2)) as i32);
+    let Some(first) = tunes.next() else { return 0 };
+    let shared = tunes.all(|semis| semis == first);
+    if shared && first % 12 == 0 { first } else { 0 }
 }
 
 /// The coarse tune knob's position for `semitones`, −24 to +24.

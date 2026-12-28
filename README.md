@@ -3240,7 +3240,9 @@ shifter on it, the lit keys move with it: up 3 on the shifter lights keys
 shifter moves them as the song plays. An octave switch on the
 instrument (Juno range, Odyssey or TEO-5 transpose, Little Phatty octave)
 counts too, and so does a DX7 voice's own transpose and the Phosphor
-Synth's oscillators: the octave its lowest sounding oscillator sits at.
+Synth's oscillators when every one that sounds is tuned the same octaves
+away (all at −12, say). When they differ, like the default patch's sub
+under the rest, the keys stay where the chord was written.
 A pitch shifter on your own track moves them back, so the keys that light
 are the keys to press. Your own instrument's octave doesn't move them:
 your bass plays the same notes lower, and the `○` shows they fit. A step sequencer track can be

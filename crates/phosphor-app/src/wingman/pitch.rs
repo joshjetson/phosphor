@@ -100,8 +100,9 @@ fn shifters<'a>(tracks: &'a [TrackState], track: &'a TrackState, at: At) -> impl
 
 /// How far `track`'s instrument moves every key it is played, read by the
 /// instrument's own decoding: the octave, range or transpose switch of the
-/// instruments that have one, a DX7 voice's own transpose, and the octave
-/// the Phosphor Synth's lowest sounding oscillator sits at. Left alone: a
+/// instruments that have one, a DX7 voice's own transpose, and the octaves
+/// the Phosphor Synth's sounding oscillators all share, when they do. Left
+/// alone: a
 /// sample's pitch, which is the player's to set; the Prophet-6's transpose
 /// buttons, which are the instrument's global state and not in the song;
 /// and the other synths' per-oscillator tunings (Jupiter, Prophet,
@@ -278,6 +279,15 @@ mod tests {
         // A fifth colours the note; it does not move it.
         tune_all(&mut t, 7);
         assert_eq!(heard(&[], &t), Heard::AS_WRITTEN);
+        // Oscillators that differ — a sub an octave under the rest, as the
+        // default patch has — move nothing: the chord as written.
+        tune_all(&mut t, 0);
+        t.synth_params[P_A_TUNE + 2 * P_OSC_STRIDE] = phosphor_dsp::synth::tune_knob(-12);
+        t.synth_params[P_A_TUNE + 2 * P_OSC_STRIDE + 2] = 1.0;
+        assert_eq!(heard(&[], &t), Heard::AS_WRITTEN, "a sub under the rest moved the keys");
+        let mut default = track(Vec::new());
+        default.synth_params = crate::preset::defaults(InstrumentType::Synth);
+        assert_eq!(heard(&[], &default), Heard::AS_WRITTEN, "the default patch moved the keys");
         t.instrument_type = Some(InstrumentType::DX7);
         t.synth_params = crate::preset::defaults(InstrumentType::DX7);
         let shift = phosphor_dsp::dx7::key_shift(&t.synth_params);

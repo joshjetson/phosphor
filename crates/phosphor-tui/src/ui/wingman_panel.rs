@@ -70,11 +70,9 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, track: &Trac
             if view.keys & 1u128 << n != 0 {
                 KeyPaint::lit(key)
             } else if view.classes & 1 << (n % 12) != 0 {
-                // A shade of the lit colour over the key's own rest, so the
-                // other octaves read as the same notes, softer — on ivory a
-                // ground-coloured tint would read as a hole.
-                let rest = if super::keyboard::is_black(n) { super::keyboard::black_rest() } else { theme::key_ivory() };
-                KeyPaint::lit(theme::blend(rest, key, 40))
+                // The roll's soft key: the other octaves read as the same
+                // notes, softer.
+                KeyPaint::lit(theme::wingman_tone())
             } else {
                 KeyPaint::plain(n)
             }
