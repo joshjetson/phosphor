@@ -9,7 +9,8 @@
 //! same of the live mix, and two more: the loudness of the last moment and
 //! the last few seconds, and the peak between the samples.
 
-mod true_peak;
+pub(crate) mod interpolate;
+pub(crate) mod true_peak;
 pub use true_peak::TruePeak;
 
 /// The loudest sample in `samples`, linear.

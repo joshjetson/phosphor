@@ -3,10 +3,20 @@
 //! a converter or an MP3 encoder will meet — is seen. A sample peak can sit
 //! three decibels under it; the true peak is what a master is checked by.
 
+use super::interpolate::{hann, phases, History};
+
 /// Taps a phase: twelve, as the standard's own filter has.
-const TAPS: usize = 12;
+pub(crate) const TAPS: usize = 12;
 /// Readings a sample: four times over.
-const PHASES: usize = 4;
+pub(crate) const PHASES: usize = 4;
+
+/// The standard's filter: a Hann-windowed sinc whose phases land at the
+/// quarter points between samples. The limiter's detector reads the same
+/// one, so it can hold its output under what this meter reads.
+#[must_use]
+pub(crate) fn meter_phases() -> [[f32; TAPS]; PHASES] {
+    phases::<TAPS, PHASES>(hann)
+}
 
 /// The loudest a stereo stream reaches between its samples, linear.
 ///
@@ -15,9 +25,8 @@ const PHASES: usize = 4;
 pub struct TruePeak {
     /// Each phase's taps, newest sample first.
     phases: [[f32; TAPS]; PHASES],
-    /// Each channel's last [`TAPS`] samples, written round from `at`.
-    history: [[f32; TAPS]; 2],
-    at: usize,
+    /// Each channel's last [`TAPS`] samples.
+    history: [History<TAPS>; 2],
     peak: f32,
 }
 
@@ -30,42 +39,25 @@ impl Default for TruePeak {
 impl TruePeak {
     #[must_use]
     pub fn new() -> Self {
-        // A windowed sinc cutting at the original Nyquist, centred between
-        // two taps so the four phases land at the quarter points between
-        // samples. Each phase is scaled to pass a steady level unchanged.
-        let len = TAPS * PHASES;
-        let centre = (len - 1) as f64 / 2.0;
-        let tap = |n: usize| {
-            let x = (n as f64 - centre) / PHASES as f64;
-            let sinc = if x == 0.0 { 1.0 } else { (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x) };
-            let hann = 0.5 - 0.5 * (std::f64::consts::TAU * (n as f64 + 0.5) / len as f64).cos();
-            sinc * hann
-        };
-        let mut phases = [[0.0f32; TAPS]; PHASES];
-        for (k, phase) in phases.iter_mut().enumerate() {
-            let taps: Vec<f64> = (0..TAPS).map(|j| tap(j * PHASES + k)).collect();
-            let sum: f64 = taps.iter().sum();
-            for (slot, t) in phase.iter_mut().zip(taps) {
-                *slot = (t / sum) as f32;
-            }
-        }
-        Self { phases, history: [[0.0; TAPS]; 2], at: 0, peak: 0.0 }
+        Self { phases: meter_phases(), history: [History::new(), History::new()], peak: 0.0 }
     }
 
     /// Interleaved stereo frames, in order.
     pub fn feed(&mut self, interleaved: &[f32]) {
         for frame in interleaved.as_chunks::<2>().0 {
-            self.at = (self.at + TAPS - 1) % TAPS;
             for (channel, &sample) in frame.iter().enumerate() {
                 let history = &mut self.history[channel];
-                history[self.at] = sample;
+                history.push(sample);
+                let window = history.window();
                 // The sample itself counts: a true peak is never under the
                 // sample peak.
                 let mut loudest = sample.abs();
                 for phase in &self.phases {
+                    // Summed tap by tap in order, so every reading is the
+                    // one this meter has always given.
                     let mut sum = 0.0;
-                    for (j, &c) in phase.iter().enumerate() {
-                        sum += c * history[(self.at + j) % TAPS];
+                    for (&c, &x) in phase.iter().zip(window) {
+                        sum += c * x;
                     }
                     loudest = loudest.max(sum.abs());
                 }
@@ -120,5 +112,31 @@ mod tests {
             .collect();
         meter.feed(&frames);
         assert!((meter.peak() - 0.5).abs() < 5e-3, "{}", meter.peak());
+    }
+
+    /// **The meter reads to the bit what it read before its filter and its
+    /// history were shared with the limiter**: the readings below were
+    /// taken from the meter as it was, on noise and on an inter-sample sine.
+    #[test]
+    fn its_readings_are_the_ones_it_always_gave() {
+        let mut seed = 12_345u64;
+        let noise: Vec<f32> = (0..20_000)
+            .map(|_| {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                ((seed >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+            })
+            .collect();
+        let mut meter = TruePeak::new();
+        meter.feed(&noise);
+        assert_eq!(meter.peak().to_bits(), 1_070_015_752);
+        let sine: Vec<f32> = (0..9_600)
+            .map(|i| {
+                let s = (0.9 * (std::f64::consts::TAU * 11_000.0 * (i / 2) as f64 / 48_000.0 + 0.3).sin()) as f32;
+                s * if i % 2 == 0 { 1.0 } else { 0.7 }
+            })
+            .collect();
+        let mut meter = TruePeak::new();
+        meter.feed(&sine);
+        assert_eq!(meter.peak().to_bits(), 1_063_666_157);
     }
 }
