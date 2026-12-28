@@ -52,7 +52,7 @@ mod tests;
 
 use std::sync::LazyLock;
 
-use crate::clock_kernel::{read, row, Kernel, KERNEL, REACH, TAPS};
+use crate::clock_kernel::{add_step, read, Kernel, KERNEL, REACH};
 use clock::Clock;
 
 /// How far the clock's record runs ahead of the audio, in samples.
@@ -227,10 +227,7 @@ impl Bucket {
             let delta = word - self.word;
             self.word = word;
             if delta != 0.0 {
-                for k in 0..TAPS {
-                    let at = newest.wrapping_sub(REACH).wrapping_add(k) & (HOLD - 1);
-                    self.pending[at] = row(&kernel.step, ago, k).mul_add(delta, self.pending[at]);
-                }
+                add_step(&mut self.pending, HOLD - 1, newest.wrapping_sub(REACH), ago, delta, kernel);
             }
             tick += 1.0;
         }

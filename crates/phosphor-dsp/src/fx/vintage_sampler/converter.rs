@@ -31,7 +31,7 @@
 //! host samples apiece. The kernel and its tables are
 //! [`crate::clock_kernel`]'s, shared with the bucket-brigade line.
 
-use crate::clock_kernel::{read, row, Kernel, REACH, TAPS};
+use crate::clock_kernel::{add_step, read, Kernel, REACH, TAPS};
 use crate::word::quantize;
 
 /// The machine stores twelve bits.
@@ -137,10 +137,7 @@ impl Converter {
 
             // The step, band-limited, spread over the outputs it touches.
             if delta != 0.0 {
-                for k in 0..TAPS {
-                    let at = n.wrapping_sub(REACH).wrapping_add(k) & MASK;
-                    self.pending[at] = row(&kernel.step, ago, k).mul_add(delta, self.pending[at]);
-                }
+                add_step(&mut self.pending, MASK, n.wrapping_sub(REACH), ago, delta, kernel);
             }
         }
         self.history[n] = x;

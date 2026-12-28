@@ -47,7 +47,7 @@ pub(crate) struct Kernel {
     read: Vec<[f64; TAPS]>,
     /// Row `p` is the band-limited step's correction for a tick `p / PHASES`
     /// of a sample ago, at the outputs from [`REACH`] samples back onwards.
-    pub(crate) step: Vec<[f64; TAPS]>,
+    step: Vec<[f64; TAPS]>,
 }
 
 impl Kernel {
@@ -129,14 +129,15 @@ fn bessel_i0(x: f64) -> f64 {
     sum
 }
 
-/// Interpolate one row of a table between its two neighbouring positions.
+/// The two tabulated positions either side of `ago`, and how far between
+/// them it falls. Worked out once for a whole row rather than once a tap:
+/// the taps are then interpolated by exactly the same arithmetic, so what
+/// comes out is the same to the bit, for a third of the work.
 #[inline]
-pub(crate) fn row(table: &[[f64; TAPS]], ago: f64, k: usize) -> f64 {
+fn rows(table: &[[f64; TAPS]], ago: f64) -> (&[f64; TAPS], &[f64; TAPS], f64) {
     let at = ago * PHASES as f64;
     let p = (at as usize).min(PHASES - 1);
-    let frac = at - p as f64;
-    let (a, b) = (table[p][k], table[p + 1][k]);
-    frac.mul_add(b - a, a)
+    (&table[p], &table[p + 1], at - p as f64)
 }
 
 /// Read a ring between samples: the signal `REACH + ago` samples before
@@ -144,9 +145,23 @@ pub(crate) fn row(table: &[[f64; TAPS]], ago: f64, k: usize) -> f64 {
 /// words, the vintage sampler's dry line and the bucket-brigade's samples.
 #[inline]
 pub(crate) fn read(ring: &[f64], mask: usize, before: usize, ago: f64, kernel: &Kernel) -> f64 {
+    let (a, b, frac) = rows(&kernel.read, ago);
     let mut sum = 0.0;
     for k in 0..TAPS {
-        sum = row(&kernel.read, ago, k).mul_add(ring[before.wrapping_sub(k + 1) & mask], sum);
+        sum = frac.mul_add(b[k] - a[k], a[k]).mul_add(ring[before.wrapping_sub(k + 1) & mask], sum);
     }
     sum
+}
+
+/// Put a step of `delta`, `ago` of a sample before the output at slot
+/// `first + REACH`, into a ring of corrections as a band-limited step: the
+/// correction spread over the [`TAPS`] outputs from slot `first` on. One
+/// hold for the converter's words and the bucket-brigade's.
+#[inline]
+pub(crate) fn add_step(pending: &mut [f64], mask: usize, first: usize, ago: f64, delta: f64, kernel: &Kernel) {
+    let (a, b, frac) = rows(&kernel.step, ago);
+    for k in 0..TAPS {
+        let at = first.wrapping_add(k) & mask;
+        pending[at] = frac.mul_add(b[k] - a[k], a[k]).mul_add(delta, pending[at]);
+    }
 }

@@ -163,10 +163,18 @@ fn a_long_tail_never_turns_subnormal() {
         times.push(start.elapsed().as_secs_f64());
         assert!(left.iter().chain(&right).all(|v| *v == 0.0 || v.abs() >= f32::MIN_POSITIVE), "a subnormal came out");
     }
-    times.sort_by(f64::total_cmp);
-    let (median, slowest) = (times[times.len() / 2], times[times.len() * 999 / 1000]);
-    println!("per block: median {:.1} µs, 99.9th {:.1} µs", median * 1e6, slowest * 1e6);
-    assert!(slowest < 20.0 * median.max(2.0e-6));
+    // The median of the last ten seconds against the first ten: a memory
+    // falling into subnormal numbers slows the end of a tail, and a median
+    // shrugs off the odd block another test running alongside stole.
+    let median = |span: &[f64]| {
+        let mut sorted = span.to_vec();
+        sorted.sort_by(f64::total_cmp);
+        sorted[sorted.len() / 2]
+    };
+    let tenth = times.len() / 6;
+    let (early, late) = (median(&times[..tenth]), median(&times[times.len() - tenth..]));
+    println!("per block: median {:.1} µs early in the tail, {:.1} µs at its end", early * 1e6, late * 1e6);
+    assert!(late < 3.0 * early.max(2.0e-6));
 }
 
 /// **Test 14.** At a mix of zero the output is the input, bit for bit,

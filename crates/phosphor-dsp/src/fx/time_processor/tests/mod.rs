@@ -4,6 +4,7 @@
 use std::f64::consts::{PI, TAU};
 
 mod compander;
+mod cpu;
 mod modulation;
 mod response;
 mod sounds;

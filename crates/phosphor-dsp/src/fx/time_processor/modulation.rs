@@ -185,19 +185,20 @@ impl Sweep {
         self.across = (self.across + self.cross_step).min(1.0);
         let direction = self.direction.advance_linear(2.0 * self.cross_step);
         let now = level(self.wave, self.phase);
-        let before = level(self.previous, self.phase);
+        // The shape being left is only worked out while it is still heard.
+        let before = if self.across < 1.0 { level(self.previous, self.phase) } else { now };
         let (lo, hi) = (f64::from(SHORTEST_MS), f64::from(LONGEST_MS));
-        for line in 0..2 {
-            let depth = self.depth[line].advance(a);
-            let sign = if line == 0 { 1.0 } else { direction };
-            let mut cv = delay_cv(self.wave, centre[line], depth, sign * now);
+        let lines = self.depth.iter_mut().zip(&mut self.cv).zip(centre).zip([1.0, direction]);
+        for (((depth, slewed), centre), sign) in lines {
+            let depth = depth.advance(a);
+            let mut cv = delay_cv(self.wave, centre, depth, sign * now);
             if self.across < 1.0 {
-                let old = delay_cv(self.previous, centre[line], depth, sign * before);
+                let old = delay_cv(self.previous, centre, depth, sign * before);
                 cv = (cv - old).mul_add(self.across, old);
             }
             // `max` then `min`, so a NaN lands on the shortest delay.
             let cv = cv.max(lo).min(hi);
-            self.cv[line] = self.slew_a.mul_add(cv - self.cv[line], self.cv[line]);
+            *slewed = self.slew_a.mul_add(cv - *slewed, *slewed);
         }
         self.cv
     }
