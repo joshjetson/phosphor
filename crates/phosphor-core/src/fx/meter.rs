@@ -66,6 +66,12 @@ pub struct GrMeter {
     /// processor's sweep — for a picture's live dot. NaN from a stage with
     /// nothing that moves.
     position: AtomicU32,
+    /// What the panel asks the speakers to hear from this stage instead of
+    /// its output — the limiter's listen switches — the other way along the
+    /// same window. Zero is the stage itself. Panel intent rather than
+    /// audio state, so a reset leaves it; and a render builds its stages
+    /// afresh, with it at zero, so it never reaches a file.
+    monitor: std::sync::atomic::AtomicU8,
 }
 
 impl Default for GrMeter {
@@ -82,7 +88,21 @@ impl GrMeter {
             peak: AtomicU32::new(0.0f32.to_bits()),
             input: AtomicU32::new(f32::NAN.to_bits()),
             position: AtomicU32::new(f32::NAN.to_bits()),
+            monitor: std::sync::atomic::AtomicU8::new(0),
         }
+    }
+
+    /// What the panel asks the speakers to hear from this stage; zero is
+    /// the stage itself. Read once a block.
+    #[must_use]
+    pub fn monitor(&self) -> u8 {
+        self.monitor.load(Ordering::Relaxed)
+    }
+
+    /// Ask the speakers for something else from this stage, or zero for
+    /// the stage itself.
+    pub fn set_monitor(&self, value: u8) {
+        self.monitor.store(value, Ordering::Relaxed);
     }
 
     /// The detector's level in dB, when the stage reports one.
@@ -240,9 +260,12 @@ impl GrBallistics {
             self.shown_db = reduction;
         } else {
             // `shown *= e^(-dt/τ)` written as a one-pole step, which is the
-            // same thing and composes exactly across block sizes.
+            // same thing and composes exactly across block sizes — and never
+            // past the reduction happening now. Released all the way towards
+            // nothing, a stage holding a steady reduction would read it on
+            // one block and a third less on the next, flickering by blocks.
             let decay = (-dt / GR_RELEASE_SECONDS).exp();
-            self.shown_db *= decay;
+            self.shown_db = (self.shown_db * decay).min(reduction);
             if self.shown_db > -GR_IDLE_DB {
                 self.shown_db = 0.0;
             }
@@ -327,6 +350,23 @@ mod tests {
             .iter()
             .fold(0.0f32, |worst, r| worst.max((r - results[0]).abs()));
         assert!(spread < 0.01, "block size and rate changed the decay by {spread:.4}");
+    }
+
+    /// A steady reduction reads steady, block after block: the bar lets go
+    /// towards what is happening now, never past it.
+    #[test]
+    fn a_steady_reduction_reads_steady() {
+        let mut gr = GrBallistics::new();
+        gr.observe(0.25, 4_800, 48_000.0);
+        gr.observe(0.3, 4_800, 48_000.0);
+        let settled: Vec<f32> = (0..6)
+            .map(|_| {
+                gr.observe(0.3, 4_800, 48_000.0);
+                gr.current_db()
+            })
+            .collect();
+        let steady = 20.0 * 0.3f32.log10();
+        assert!(settled.iter().all(|db| (db - steady).abs() < 1e-4), "{settled:?}");
     }
 
     /// The cell holds the worst moment for a second and a half, then falls

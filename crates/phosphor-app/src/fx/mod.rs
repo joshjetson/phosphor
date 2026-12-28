@@ -5,27 +5,33 @@
 //! new session's send buses have to be built with one already in them. Three
 //! lists of effects is one list that eventually forgets an effect.
 //!
-//! **All eight are registered**, and the rule that got them here stays:
+//! **All nine are registered**, and the rule that got them here stays:
 //! [`build`] answers `None` for anything this build cannot actually make, and
 //! the caller says so out loud rather than adding a slot that does nothing.
 //! That is the whole of what "the menu does not lie" costs, and the day a
-//! ninth effect is added it is what will keep the menu honest again.
+//! tenth effect is added it is what will keep the menu honest again.
 
 pub mod channel_eq;
 pub mod compressor;
 pub mod delay;
 pub mod eq;
+pub mod limiter;
+pub mod limiter_aim;
+#[cfg(test)]
+mod limiter_aim_tests;
 pub mod pitch;
 #[cfg(test)]
 mod pitch_retime_tests;
 pub mod reverb;
 pub mod tape;
 pub mod time_processor;
+pub mod trail;
 pub mod vintage_sampler;
 
 pub use compressor::Compressor;
 pub use delay::Delay;
 pub use eq::Eq;
+pub use limiter::Limiter;
 pub use pitch::PitchShifter;
 pub use reverb::Reverb;
 pub use tape::Tape;
@@ -46,7 +52,7 @@ use crate::state::{FxInstance, FxType};
 
 /// The effect behind a menu entry, or `None` if this build cannot make one.
 ///
-/// The landing point for each of the eight, and all eight are here. The
+/// The landing point for each of the nine, and all nine are here. The
 /// `Option` stays because it is what the menu, the session loader and the bus
 /// bootstrap all check before they promise a player something: an effect that
 /// is registered here works everywhere, and one that is not is refused
@@ -62,6 +68,7 @@ pub fn build(fx_type: FxType) -> Option<Box<dyn Effect>> {
         FxType::VintageSampler => Some(Box::new(VintageSampler::new())),
         FxType::TimeProcessor => Some(Box::new(TimeProcessor::new())),
         FxType::PitchShifter => Some(Box::new(PitchShifter::new())),
+        FxType::Limiter => Some(Box::new(Limiter::new())),
         // Not one of this build's: a plugin is made from its saved state by
         // `crate::plugins::build`, never from its type alone.
         FxType::Plugin(_) => None,
@@ -131,6 +138,7 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
         FxType::VintageSampler => info!(phosphor_dsp::fx::vintage_sampler::natural_param),
         FxType::TimeProcessor => info!(phosphor_dsp::fx::time_processor::natural_param),
         FxType::PitchShifter => info!(phosphor_dsp::fx::pitch::natural_param),
+        FxType::Limiter => info!(phosphor_dsp::fx::limiter::natural_param),
         FxType::Plugin(_) => None,
     }
 }
@@ -139,23 +147,26 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
 /// worked out from its settings without building one — so the mixer's
 /// delay compensation can be planned on the screen's thread, from the
 /// mirror, as a plugin's is from its own report. Zero for every built-in
-/// but the pitch shifter, and for a plugin, whose delay is its own report
-/// (see [`crate::plugins::latency`]). The pitch shifter's own test pins
-/// this to what the effect reports.
+/// but the pitch shifter and the limiter, and for a plugin, whose delay is
+/// its own report (see [`crate::plugins::latency`]). Each of the two pins
+/// this to what the effect reports in its own test.
 #[must_use]
 pub fn latency_of(fx_type: FxType, params: &[f32], sample_rate: u32) -> usize {
     match fx_type {
         FxType::PitchShifter => phosphor_dsp::fx::pitch::latency(params, f64::from(sample_rate)),
+        FxType::Limiter => phosphor_dsp::fx::limiter::latency(f64::from(sample_rate)),
         _ => 0,
     }
 }
 
 /// The most delay a built-in effect can take on by turning its controls,
-/// at `sample_rate`: for the pitch shifter, its slowest mode's.
+/// at `sample_rate`: for the pitch shifter, its slowest mode's; for the
+/// limiter, the one delay it always has.
 #[must_use]
 pub fn reach_of(fx_type: FxType, sample_rate: u32) -> usize {
     match fx_type {
         FxType::PitchShifter => phosphor_dsp::fx::pitch::most_latency(f64::from(sample_rate)),
+        FxType::Limiter => phosphor_dsp::fx::limiter::latency(f64::from(sample_rate)),
         _ => 0,
     }
 }
@@ -175,7 +186,7 @@ pub fn change_wait(fx_type: FxType, params: &[f32], sample_rate: u32) -> usize {
 /// [`latency_of`] can answer more than zero for.
 #[must_use]
 pub fn delays(fx_type: FxType) -> bool {
-    fx_type == FxType::PitchShifter
+    matches!(fx_type, FxType::PitchShifter | FxType::Limiter)
 }
 
 /// Whether this build can actually make one of these.
@@ -207,8 +218,8 @@ pub fn params_of(effect: &dyn Effect) -> Vec<f32> {
 /// Where a newly added effect goes in a chain that already has slots in it.
 ///
 /// The canonical order is `EQ → comp → vintage sampler → tape → time
-/// processor → pitch shifter → delay → reverb`, and an effect is *inserted
-/// at* its place in it rather than
+/// processor → pitch shifter → delay → reverb → plugins → limiter`, and an
+/// effect is *inserted at* its place in it rather than
 /// appended. What is already in
 /// the chain never moves: a player who put the delay before the compressor
 /// meant it, and an editor that quietly re-sorts their chain is an editor
@@ -286,7 +297,7 @@ pub fn wet_dry_index(fx_type: FxType) -> Option<usize> {
         FxType::VintageSampler => Some(phosphor_dsp::fx::vintage_sampler::PARAM_MIX),
         FxType::TimeProcessor => Some(phosphor_dsp::fx::time_processor::PARAM_MIX),
         FxType::PitchShifter => Some(phosphor_dsp::fx::pitch::PARAM_MIX),
-        FxType::Eq | FxType::Compressor | FxType::Plugin(_) => None,
+        FxType::Eq | FxType::Compressor | FxType::Limiter | FxType::Plugin(_) => None,
     }
 }
 
@@ -320,19 +331,19 @@ mod tests {
         }
     }
 
-    /// The menu offers eight effects and no more. The gate and the limiter
-    /// that used to be in it were never built. The newest is last, so the
-    /// seven a hand already knows stay where they were.
+    /// The menu offers nine effects and no more. The gate that used to be in
+    /// it was never built, and the limiter that sat beside it is now a real
+    /// one. The newest is last, so the eight a hand already knows stay where
+    /// they were.
     #[test]
-    fn the_menu_is_the_eight_real_effects() {
-        assert_eq!(FxType::ALL.len(), 8);
+    fn the_menu_is_the_nine_real_effects() {
+        assert_eq!(FxType::ALL.len(), 9);
         let labels: Vec<String> = FxType::ALL.iter().map(|f| f.label().into_owned()).collect();
         assert_eq!(
             labels,
-            ["eq", "comp", "tape", "delay", "reverb", "vintage sampler 1", "time processor 1", "pitch shifter 1"]
+            ["eq", "comp", "tape", "delay", "reverb", "vintage sampler 1", "time processor 1", "pitch shifter 1", "limiter"]
         );
         assert!(!labels.iter().any(|l| l == "gate"), "the gate is not built");
-        assert!(!labels.iter().any(|l| l == "limiter"), "the limiter is not a slot");
         // The trim is real, and deliberately not in the menu.
         assert!(build_by_name(Gain::NAME).is_some());
         assert!(!labels.iter().any(|l| l == Gain::NAME));
@@ -391,17 +402,24 @@ mod tests {
             FxInstance::new(FxType::Delay, vec![]),
         ];
         assert_eq!(insert_position(&modulated, FxType::PitchShifter), 1, "between time processor and delay");
+        // The limiter is the last thing on a chain, after any plugin.
+        let finished = vec![
+            FxInstance::new(FxType::Reverb, vec![]),
+            FxInstance::new(FxType::Plugin(crate::plugins::intern(crate::plugins::Origin::Unknown("test-chain-kazoo".into()))), vec![]),
+        ];
+        assert_eq!(insert_position(&finished, FxType::Limiter), 2, "the limiter goes last");
+        assert_eq!(insert_position(&[FxInstance::new(FxType::Limiter, vec![])], FxType::Reverb), 0, "before a limiter");
     }
 
-    /// Only the pitch shifter delays its sound; every other built-in plans
-    /// as zero, whatever its settings.
+    /// Only the pitch shifter and the limiter delay their sound; every other
+    /// built-in plans as zero, whatever its settings.
     #[test]
-    fn only_the_pitch_shifter_has_a_latency() {
+    fn only_the_pitch_shifter_and_the_limiter_have_a_latency() {
         for &fx_type in FxType::ALL {
             let late = latency_of(fx_type, &default_params(fx_type), 48_000);
             assert_eq!(late > 0, delays(fx_type), "{fx_type:?} plans {late}");
-            assert_eq!(delays(fx_type), fx_type == FxType::PitchShifter);
-            if fx_type != FxType::PitchShifter {
+            assert_eq!(delays(fx_type), matches!(fx_type, FxType::PitchShifter | FxType::Limiter));
+            if !delays(fx_type) {
                 assert_eq!(build(fx_type).unwrap().latency(), 0, "{fx_type:?} reports a delay");
             }
         }

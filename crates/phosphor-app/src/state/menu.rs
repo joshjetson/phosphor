@@ -10,12 +10,13 @@ use crate::plugins::PluginId;
 
 /// The effects a player can put in an insert slot.
 ///
-/// Eight built in, and only the eight that exist. The list used to carry a
+/// Nine built in, and only the nine that exist. The list used to carry a
 /// gate and a limiter that were never built; a menu entry for a thing that
 /// does nothing is worse than no entry, because the player spends the next
-/// minute wondering what they did wrong. The safety limiter on the master is
-/// not in here either: it is not a slot, it cannot be moved, and framing it
-/// as an effect invites someone to try to delete it.
+/// minute wondering what they did wrong. The limiter here now is a real
+/// one. The safety limiter on the master is not in here: it is not a slot,
+/// it cannot be moved, and framing it as an effect invites someone to try
+/// to delete it.
 ///
 /// Anything else — an installed plugin, or an effect a newer Phosphor wrote
 /// into a session — is a [`FxType::Plugin`], named through the registry in
@@ -30,6 +31,7 @@ pub enum FxType {
     VintageSampler,
     TimeProcessor,
     PitchShifter,
+    Limiter,
     Plugin(PluginId),
 }
 
@@ -45,6 +47,7 @@ impl FxType {
             Self::VintageSampler => "vintage sampler 1",
             Self::TimeProcessor => "time processor 1",
             Self::PitchShifter => "pitch shifter 1",
+            Self::Limiter => "limiter",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::name(id)),
         })
     }
@@ -61,6 +64,7 @@ impl FxType {
             Self::VintageSampler => "vs1",
             Self::TimeProcessor => "tp1",
             Self::PitchShifter => "pit",
+            Self::Limiter => "lim",
             Self::Plugin(id) => {
                 return Cow::Owned(crate::plugins::name(id).to_lowercase().chars().take(3).collect())
             }
@@ -85,6 +89,7 @@ impl FxType {
             Self::VintageSampler => "vintage-sampler-1",
             Self::TimeProcessor => "time-processor-1",
             Self::PitchShifter => "pitch-shifter-1",
+            Self::Limiter => "limiter",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::session::foreign_key(id)),
         })
     }
@@ -110,8 +115,10 @@ impl FxType {
     /// doubling — comes after the colour and before time and space, where a
     /// modulation pedal sits on a board. The pitch shifter follows it and
     /// comes before the echoes, so a delay repeats the shifted note rather
-    /// than shifting its own repeats. Ranks are only ever compared, never
-    /// saved, so they renumber freely.
+    /// than shifting its own repeats. The limiter is the last thing an
+    /// engineer puts on a chain, after any plugin: it holds the line for
+    /// everything before it. Ranks are only ever compared, never saved, so
+    /// they renumber freely.
     pub fn canonical_rank(self) -> u8 {
         match self {
             Self::Eq => 1,
@@ -123,6 +130,7 @@ impl FxType {
             Self::Delay => 7,
             Self::Reverb => 8,
             Self::Plugin(_) => 9,
+            Self::Limiter => 10,
         }
     }
 
@@ -146,6 +154,7 @@ impl FxType {
         Self::VintageSampler,
         Self::TimeProcessor,
         Self::PitchShifter,
+        Self::Limiter,
     ];
 }
 
@@ -611,6 +620,12 @@ pub enum ConfirmKind {
     /// into it. Undoable — one `u` brings back all three — and asked about,
     /// because the question says how many tracks lose their reverb.
     DeleteReturn,
+    /// Aiming the master's limiter at a loudness: a job that renders the
+    /// song, so it asks before it starts. Its result undoes.
+    AimLimiter,
+    /// An aim that would take more limiting than sounds good: applied only
+    /// on a yes.
+    AimSquashed,
 }
 
 #[derive(Debug)]

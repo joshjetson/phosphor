@@ -187,6 +187,35 @@ fn a_frozen_track_through_the_pitch_shifter_plays_what_it_played_live() {
     }
 }
 
+/// A track pushed into a limiter freezes to what it played live, sample for
+/// sample, in the default style and the fastest: the limiter's delay is
+/// planned the same way in both renders.
+#[test]
+fn a_frozen_track_through_the_limiter_plays_what_it_played_live() {
+    use phosphor_dsp::fx::limiter::{recall, PARAM_GAIN};
+    for style in [0, 2] {
+        let dir = scratch(&format!("limiter-{style}"));
+        let session = dir.join("song.phos");
+        let map = Arc::new(TempoMap::constant(12_000));
+        let mut tracks = song(2);
+        tracks[0].sends = [0.0; phosphor_core::fx::MAX_RETURNS];
+        let mut params = crate::fx::default_params(FxType::Limiter);
+        recall(style, &mut params);
+        params[PARAM_GAIN] = 12.0;
+        tracks[0].fx_chain.push(FxInstance::new(FxType::Limiter, params));
+        let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
+        let live = render_all(tracks.clone(), &map, 2 * BAR);
+        let mut frozen_tracks = tracks;
+        frozen_tracks[0].frozen = Some(frozen);
+        frozen_tracks[0].fx_chain.clear();
+        let played = render_all(frozen_tracks, &map, 2 * BAR);
+        assert!(live.iter().filter(|s| s.abs() > 0.01).count() > live.len() / 10, "style {style}: the song is mostly silence");
+        let first = differs(&live, &played, &[]);
+        assert_eq!(first, None, "style {style}: the frozen track left the live one at sample {first:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// An export that rings out: the song stops at its end and the frozen
 /// track's delay rings on exactly as the live one does, rather than being
 /// cut by the stop's fade.

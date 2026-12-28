@@ -400,6 +400,11 @@ pitch-shifter-1 feedbk linear
 pitch-shifter-1 delay linear
 pitch-shifter-1 detune linear
 pitch-shifter-1 mix linear
+limiter style switch
+limiter gain linear
+limiter ceil linear
+limiter releas log
+limiter clip linear
 ";
 
 #[test]

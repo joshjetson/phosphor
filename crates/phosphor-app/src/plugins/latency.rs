@@ -5,10 +5,11 @@
 //! instrument, and every plugin insert that is not bypassed (a bypassed
 //! plugin is not run, so its delay is not on the path), read from the
 //! plugins' homes by their keys, the same lookup the panel draws from —
-//! and of the built-ins that delay their sound. Only the pitch shifter
-//! does; its delay is worked out from its settings (`crate::fx::latency_of`)
-//! and counted bypassed or not, because it takes its own bypass and keeps
-//! its delay while off, so a bypass never moves a track in time.
+//! and of the built-ins that delay their sound: the pitch shifter and the
+//! limiter. Their delay is worked out from their settings
+//! (`crate::fx::latency_of`) and counted bypassed or not, because each takes
+//! its own bypass and keeps its delay while off, so a bypass never moves a
+//! track in time.
 
 use phosphor_core::mixer::{Latencies, TrackLatency};
 use phosphor_core::project::TrackKind;
@@ -51,7 +52,7 @@ pub fn of_slot(slot: Option<&PluginSlot>) -> u32 {
     of_key(slot.and_then(|s| s.live))
 }
 
-/// What `samples` of a plugin's or a pitch shifter's delay are in the
+/// What `samples` of a plugin's or a built-in's delay are in the
 /// player's words at `rate`: `1.5 ms delay`. The rest of the mix is held
 /// back to match, so it is a fact about the effect, not a fault. Short, to
 /// fit the bottom bar of a small terminal. `None` when there is none.
@@ -198,8 +199,8 @@ mod tests {
     }
 
     /// A pitch shifter is on its path at its mode's delay, bypassed or not:
-    /// it keeps its delay while off. Every other built-in adds nothing, so a
-    /// song with no pitch shifter plans exactly as it always did.
+    /// it keeps its delay while off. Every other built-in but the limiter
+    /// adds nothing, so a song with neither plans exactly as it always did.
     #[test]
     fn a_pitch_shifter_is_on_its_path_bypassed_or_not() {
         use crate::state::FxType;
@@ -210,8 +211,28 @@ mod tests {
         assert_eq!(path(None, &chain, [None; 3], 48_000), late);
         chain[1].bypass = true;
         assert_eq!(path(None, &chain, [None; 3], 48_000), late, "bypassed, it keeps its delay");
-        let plain: Vec<FxInstance> = FxType::ALL.iter().filter(|&&t| t != FxType::PitchShifter).map(|&t| slot(t)).collect();
+        let plain: Vec<FxInstance> = FxType::ALL.iter().filter(|&&t| !crate::fx::delays(t)).map(|&t| slot(t)).collect();
         assert_eq!(path(None, &plain, vec![None; plain.len()], 48_000), 0, "every other built-in is zero");
+    }
+
+    /// A limiter is on its path at its one delay, bypassed or not, and the
+    /// mix keeps no more room for it than that: nothing it has can move it.
+    #[test]
+    fn a_limiter_is_on_its_path_and_never_moves() {
+        use crate::state::FxType;
+        let late = crate::fx::latency_of(FxType::Limiter, &[], 48_000);
+        assert_eq!(late, 309);
+        let mut lim = FxInstance::new(FxType::Limiter, crate::fx::default_params(FxType::Limiter));
+        assert_eq!(path(None, std::slice::from_ref(&lim), [None], 48_000), late);
+        lim.bypass = true;
+        assert_eq!(path(None, std::slice::from_ref(&lim), [None], 48_000), late, "bypassed, it keeps its delay");
+        let (map, chords) = (TempoMap::constant(12_000), ChordMap::EMPTY);
+        let mut track = strip(TrackKind::Instrument, 1, None);
+        track.fx_chain.push(lim);
+        let mut gather = Gather::new(&map, &chords, 48_000);
+        gather.strip(&track, late);
+        let planned = gather.finish();
+        assert_eq!(planned.reach, late, "the room kept is the delay it has");
     }
 
     /// A pitch shifter in tape mode makes its path late by tape's delay,

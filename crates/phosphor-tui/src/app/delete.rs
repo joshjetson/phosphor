@@ -112,6 +112,8 @@ impl App {
             ConfirmKind::DeleteCircle => self.delete_circle(),
             ConfirmKind::Unlink => self.unlink_circle(),
             ConfirmKind::DeleteReturn => self.delete_return_here(),
+            ConfirmKind::AimLimiter => self.start_aim(),
+            ConfirmKind::AimSquashed => self.apply_pending_aim(),
         }
     }
 
@@ -171,7 +173,9 @@ impl App {
             | ConfirmKind::Quit
             | ConfirmKind::DeleteCircle
             | ConfirmKind::Unlink
-            | ConfirmKind::DeleteReturn => {}
+            | ConfirmKind::DeleteReturn
+            | ConfirmKind::AimLimiter
+            | ConfirmKind::AimSquashed => {}
         }
     }
 

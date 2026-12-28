@@ -608,6 +608,9 @@ pub use protocol::{mixer_command_channel, MixerCommand, SamplerRange};
 pub use takes::{clip_snapshot_channel, RawTake, TakeSender, Takes};
 pub use shape::TrackShape;
 pub use track::AudioTrack;
+/// The safety limiter's line, linear, for a limiter in front of it that
+/// must keep it idle.
+pub use limiter::LIMITER_CEILING as SAFETY_CEILING;
 
 use bus::{is_audible, is_bus, return_bus, strip_gain, BusStrip};
 use limiter::MasterLimiter;

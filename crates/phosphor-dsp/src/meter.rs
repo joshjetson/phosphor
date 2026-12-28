@@ -9,8 +9,13 @@
 //! same of the live mix, and two more: the loudness of the last moment and
 //! the last few seconds, and the peak between the samples.
 
-mod true_peak;
+pub(crate) mod interpolate;
+pub(crate) mod kweight;
+pub(crate) mod true_peak;
 pub use true_peak::TruePeak;
+
+use kweight::{lufs_of, Quarters, ABSOLUTE_GATE_LUFS, BLOCK_QUARTERS, SHORT_QUARTERS};
+
 
 /// The loudest sample in `samples`, linear.
 #[must_use]
@@ -78,69 +83,6 @@ impl SilenceWatch {
 
 // ── Loudness ──
 
-/// One second-order section, transposed direct form II.
-#[derive(Debug, Clone, Copy, Default)]
-struct Biquad {
-    b0: f64,
-    b1: f64,
-    b2: f64,
-    a1: f64,
-    a2: f64,
-    z1: f64,
-    z2: f64,
-}
-
-impl Biquad {
-    fn run(&mut self, x: f64) -> f64 {
-        let y = self.b0 * x + self.z1;
-        self.z1 = self.b1 * x - self.a1 * y + self.z2;
-        self.z2 = self.b2 * x - self.a2 * y;
-        y
-    }
-}
-
-/// The two stages of ITU-R BS.1770's K-weighting at `rate`: a high shelf
-/// that models the head, and a high-pass that discounts the lows the ear
-/// barely hears as loudness.
-///
-/// The standard publishes coefficients for 48 kHz only. These are the
-/// analogue prototypes behind them, mapped to any rate by the bilinear
-/// transform — at 48 kHz they reproduce the published values.
-fn k_weighting(rate: f64) -> [Biquad; 2] {
-    let shelf = {
-        let f0 = 1_681.974_450_955_533;
-        let gain_db = 3.999_843_853_973_347;
-        let q = 0.707_175_236_955_419_6;
-        let k = (std::f64::consts::PI * f0 / rate).tan();
-        let vh = 10f64.powf(gain_db / 20.0);
-        let vb = vh.powf(0.499_666_774_154_541_6);
-        let a0 = 1.0 + k / q + k * k;
-        Biquad {
-            b0: (vh + vb * k / q + k * k) / a0,
-            b1: 2.0 * (k * k - vh) / a0,
-            b2: (vh - vb * k / q + k * k) / a0,
-            a1: 2.0 * (k * k - 1.0) / a0,
-            a2: (1.0 - k / q + k * k) / a0,
-            ..Biquad::default()
-        }
-    };
-    let high_pass = {
-        let f0 = 38.135_470_876_024_44;
-        let q = 0.500_327_037_323_877_3;
-        let k = (std::f64::consts::PI * f0 / rate).tan();
-        let a0 = 1.0 + k / q + k * k;
-        Biquad {
-            b0: 1.0,
-            b1: -2.0,
-            b2: 1.0,
-            a1: 2.0 * (k * k - 1.0) / a0,
-            a2: (1.0 - k / q + k * k) / a0,
-            ..Biquad::default()
-        }
-    };
-    [shelf, high_pass]
-}
-
 /// Integrated loudness and sample peak of a stereo stream, per ITU-R
 /// BS.1770-4 / EBU R 128.
 ///
@@ -155,49 +97,20 @@ fn k_weighting(rate: f64) -> [Biquad; 2] {
 /// the relative gate needs every one of them once the stream has ended.
 #[derive(Debug, Clone)]
 pub struct LoudnessMeter {
-    filters: [[Biquad; 2]; 2],
-    /// Frames in one 100 ms quarter.
-    quarter_frames: u64,
-    /// The quarter being summed: weighted energy, and frames in it so far.
-    energy: f64,
-    frames: u64,
-    /// The last thirty quarters' energies — three seconds, the short-term
-    /// window — oldest first. The newest four are the 400 ms block.
-    quarters: [f64; SHORT_QUARTERS],
-    filled: usize,
+    /// The stream K-weighted and summed in quarters (`kweight`).
+    quarters: Quarters,
     /// Every block's mean energy.
     blocks: Vec<f64>,
     peak: f32,
 }
 
-/// Quarters in the 400 ms block, and in the 3 s short-term window.
-const BLOCK_QUARTERS: usize = 4;
-const SHORT_QUARTERS: usize = 30;
-
-/// Blocks under this are silence (BS.1770-4's absolute gate).
-const ABSOLUTE_GATE_LUFS: f64 = -70.0;
 /// Blocks this far under the ungated average are a quiet passage.
 const RELATIVE_GATE_LU: f64 = -10.0;
-
-fn lufs_of(energy: f64) -> f64 {
-    -0.691 + 10.0 * energy.log10()
-}
 
 impl LoudnessMeter {
     #[must_use]
     pub fn new(sample_rate: u32) -> Self {
-        let rate = f64::from(sample_rate.max(1));
-        let k = k_weighting(rate);
-        Self {
-            filters: [k, k],
-            quarter_frames: (rate / 10.0).round().max(1.0) as u64,
-            energy: 0.0,
-            frames: 0,
-            quarters: [0.0; SHORT_QUARTERS],
-            filled: 0,
-            blocks: Vec::new(),
-            peak: 0.0,
-        }
+        Self { quarters: Quarters::new(sample_rate), blocks: Vec::new(), peak: 0.0 }
     }
 
     /// Interleaved stereo frames, in order.
@@ -206,43 +119,18 @@ impl LoudnessMeter {
         // frames — and is skipped if it ever did.
         for frame in interleaved.chunks(2).filter(|f| f.len() == 2) {
             self.peak = self.peak.max(frame[0].abs()).max(frame[1].abs());
-            let mut sum = 0.0;
-            for (channel, &sample) in frame.iter().enumerate() {
-                let [shelf, high_pass] = &mut self.filters[channel];
-                let weighted = high_pass.run(shelf.run(f64::from(sample)));
-                sum += weighted * weighted;
-            }
-            self.energy += sum;
-            self.frames += 1;
-            if self.frames == self.quarter_frames {
-                self.close_quarter();
+            if self.quarters.feed(frame[0], frame[1]) {
+                if let Some(block) = self.quarters.window(BLOCK_QUARTERS) {
+                    self.blocks.push(block);
+                }
             }
         }
-    }
-
-    fn close_quarter(&mut self) {
-        let mean = self.energy / self.frames as f64;
-        self.energy = 0.0;
-        self.frames = 0;
-        self.quarters.rotate_left(1);
-        self.quarters[SHORT_QUARTERS - 1] = mean;
-        self.filled = (self.filled + 1).min(SHORT_QUARTERS);
-        if let Some(block) = self.window(BLOCK_QUARTERS) {
-            self.blocks.push(block);
-        }
-    }
-
-    /// The mean energy of the newest `quarters`, once that many are in.
-    /// Summed oldest first, as the blocks always were.
-    fn window(&self, quarters: usize) -> Option<f64> {
-        (self.filled >= quarters)
-            .then(|| self.quarters[SHORT_QUARTERS - quarters..].iter().sum::<f64>() / quarters as f64)
     }
 
     /// A window's energy in LUFS, or `None` while it is silence.
     fn ungated(&self, quarters: usize) -> Option<f64> {
         let floor = 10f64.powf((ABSOLUTE_GATE_LUFS + 0.691) / 10.0);
-        self.window(quarters).filter(|&e| e > floor).map(lufs_of)
+        self.quarters.window(quarters).filter(|&e| e > floor).map(lufs_of)
     }
 
     /// Momentary loudness: the last 400 ms, ungated, in LUFS — `None`
@@ -300,6 +188,28 @@ mod tests {
                 [s, s]
             })
             .collect()
+    }
+
+    /// **The meter reads to the bit what it read before its K-weighting and
+    /// its quarters were shared with the limiter**: the readings below were
+    /// taken from the meter as it was, on noise that gets louder and
+    /// quieter by turns.
+    #[test]
+    fn its_readings_are_the_ones_it_always_gave() {
+        let mut seed = 99u64;
+        let frames: Vec<f32> = (0..48_000 * 2 * 7)
+            .map(|i| {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                let noise = ((seed >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0;
+                noise * if (i / 96_000) % 2 == 0 { 0.5 } else { 0.05 }
+            })
+            .collect();
+        let mut meter = LoudnessMeter::new(44_100);
+        meter.feed(&frames);
+        assert_eq!(meter.integrated().map(f64::to_bits), Some(13_841_524_318_728_531_655));
+        assert_eq!(meter.momentary().map(f64::to_bits), Some(13_840_307_411_933_285_470));
+        assert_eq!(meter.short_term().map(f64::to_bits), Some(13_842_473_372_876_422_351));
+        assert_eq!(meter.blocks(), 73);
     }
 
     /// EBU Tech 3341's first case: a stereo 1 kHz sine at −23 dBFS reads

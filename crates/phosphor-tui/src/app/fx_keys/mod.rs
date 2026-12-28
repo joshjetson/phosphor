@@ -37,6 +37,7 @@ use phosphor_app::lfo::panel::Open;
 use phosphor_app::state::{FxType, FxView};
 use phosphor_dsp::fx::delay::PARAM_COUNT as DELAY_PARAMS;
 use phosphor_dsp::fx::eq::{iso_step_down, iso_step_up, PARAM_COUNT};
+use phosphor_dsp::fx::limiter::PARAM_COUNT as LIMITER_PARAMS;
 use phosphor_dsp::fx::pitch::PARAM_COUNT as PITCH_PARAMS;
 use phosphor_dsp::fx::reverb::PARAM_COUNT as REVERB_PARAMS;
 use phosphor_dsp::fx::tape::PARAM_COUNT as TAPE_PARAMS;
@@ -46,6 +47,7 @@ use phosphor_dsp::fx::vintage_sampler::PARAM_COUNT as VINTAGE_PARAMS;
 pub(super) mod comp;
 mod delay;
 mod eq;
+mod limiter;
 mod pitch;
 mod reverb;
 mod tape;
@@ -220,6 +222,11 @@ impl App {
             return;
         };
         self.nav.clip_view.fx.open(slot);
+        // A limiter opens on its gain: pushing it until the meter moves is
+        // the first thing anyone does with one.
+        if fx_type == FxType::Limiter {
+            self.nav.clip_view.fx.band = phosphor_dsp::fx::limiter::PARAM_GAIN;
+        }
         self.nav.clip_view.clip_tab = ClipTab::Fx;
         self.nav.clip_view.focus = ClipViewFocus::PianoRoll;
         let words: String = if self.nav.face_here().is_some() {
@@ -235,6 +242,7 @@ impl App {
                 FxType::VintageSampler => "j/k picks, h/l adjusts \u{00b7} bw down for grit".into(),
                 FxType::TimeProcessor => "j/k picks, h/l turns \u{00b7} sound row recalls".into(),
                 FxType::PitchShifter => "j/k picks, h/l turns \u{00b7} H/L an octave".into(),
+                FxType::Limiter => "h/l pushes the gain \u{00b7} j/k picks a knob".into(),
                 FxType::Plugin(id) => {
                     let live = self.nav.fx_chain_here().get(slot).and_then(|i| i.plugin.as_ref()?.live);
                     crate::ui::plugin_fx_hint(id, live)
@@ -407,6 +415,7 @@ impl App {
             Some(FxType::VintageSampler) => self.handle_knob_panel_keys(key, VINTAGE_PARAMS, Self::adjust_vintage_control),
             Some(FxType::TimeProcessor) => self.handle_knob_panel_keys(key, TIME_PARAMS, Self::adjust_time_control),
             Some(FxType::PitchShifter) => self.handle_knob_panel_keys(key, PITCH_PARAMS, Self::adjust_pitch_control),
+            Some(FxType::Limiter) => self.handle_limiter_panel_keys(key),
             Some(FxType::Plugin(id)) => self.handle_plugin_fx_keys(key, id),
             Some(FxType::Eq) => self.handle_eq_panel_keys(key),
             None => {}
@@ -441,6 +450,8 @@ impl App {
             FxType::VintageSampler => view.band.min(VINTAGE_PARAMS - 1),
             FxType::TimeProcessor => view.band.min(TIME_PARAMS - 1),
             FxType::PitchShifter => view.band.min(PITCH_PARAMS - 1),
+            // The listen row is not a control.
+            FxType::Limiter => Some(view.band).filter(|&row| row < LIMITER_PARAMS)?,
             FxType::Compressor => Some(view.band).filter(|&row| row < phosphor_dsp::fx::compressor::PARAM_COUNT)?,
             FxType::Plugin(_) => view.band,
         })
@@ -463,6 +474,7 @@ impl App {
             Some(FxType::VintageSampler) => VINTAGE_PARAMS,
             Some(FxType::TimeProcessor) => TIME_PARAMS,
             Some(FxType::PitchShifter) => PITCH_PARAMS,
+            Some(FxType::Limiter) => crate::ui::fx::LIMITER_ROWS,
             _ => 0,
         }
     }
@@ -477,6 +489,7 @@ impl App {
             Some(FxType::VintageSampler) => self.adjust_vintage_control(delta, coarse),
             Some(FxType::TimeProcessor) => self.adjust_time_control(delta, coarse),
             Some(FxType::PitchShifter) => self.adjust_pitch_control(delta, coarse),
+            Some(FxType::Limiter) => self.adjust_limiter_control(delta, coarse),
             _ => {}
         }
     }

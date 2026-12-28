@@ -124,6 +124,16 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
                 theme::dim()
             },
         )
+    } else if let Some(listen) = limiter_listen(nav) {
+        // The limiter's listening changes what the speakers play, as key
+        // listen does, and says so as plainly.
+        (
+            match listen {
+                phosphor_dsp::fx::limiter::Listen::Delta => "-- LISTEN: DELTA --",
+                _ => "-- LISTEN: MATCHED --",
+            },
+            Style::default().fg(theme::rec_active_val()).bg(theme::bg_val()).add_modifier(Modifier::BOLD),
+        )
     } else if nav.master.mono {
         // The mono check is key listen's kind of switch — it changes what
         // the speakers play, not the song — and as easy to forget on.
@@ -244,6 +254,14 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     } else {
         ("-- NORMAL --", theme::normal())
     }
+}
+
+/// What the open limiter has the speakers listening to, when it is not
+/// the limiter itself.
+fn limiter_listen(nav: &NavState) -> Option<phosphor_dsp::fx::limiter::Listen> {
+    let slot = nav.fx_chain_here().get(nav.clip_view.fx.slot?)?;
+    let listen = (slot.fx_type == phosphor_app::state::FxType::Limiter).then(|| crate::ui::fx::limiter_listening(slot))?;
+    (listen != phosphor_dsp::fx::limiter::Listen::Off).then_some(listen)
 }
 
 /// The wavetable synth's modulation gestures, each its own grammar: the

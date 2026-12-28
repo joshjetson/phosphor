@@ -1,8 +1,11 @@
 //! Two times, and the filter that gets us there.
 //!
 //! Shared by the effects that have to run something at twice the session's
-//! rate — the tape's hysteresis, the vintage sampler's converter — so there
-//! is one halfband in the crate and not one per effect. Moved here out of the
+//! rate — the tape's hysteresis, the vintage sampler's converter, the
+//! limiter's clipper — so there is one oversampler in the crate and not one
+//! per effect, with a choice of two halfbands: the short minimum-phase one
+//! everything used first, and a linear-phase one for a stage that must stay
+//! flat to 20 kHz and line up with a plain delay. Moved here out of the
 //! tape unchanged, coefficient for coefficient and in the same summation
 //! order, which is why the tape renders bit for bit as it did before.
 
@@ -54,21 +57,119 @@ const HALFBAND: [f64; 31] = [
     -3.042_009_811_501_558e-4,
 ];
 
-/// How many taps the halfband has, and how long each polyphase branch is.
-const TAPS: usize = HALFBAND.len();
-const BRANCH: usize = TAPS.div_ceil(2);
+/// The limiter's clip stage's filter, linear phase.
+///
+/// A 63-tap Kaiser halfband (β 7.86): flat within 0.001 dB to 0.42 of the
+/// base rate (20.1 kHz at 48 kHz), down 78.7 dB from 0.58 of it. A mastering
+/// stage must not dull the top octave the way the minimum-phase filter's
+/// 0.38 would, and it must not smear phase either, since its dry twin is a
+/// plain delay it crossfades with: the pair carries exactly 31 samples of
+/// delay at the base rate, so the dry is held back 31 samples and the two
+/// line up. Its centre tap is exactly a half and every other even tap
+/// exactly zero, so the interpolator passes the input's own samples
+/// through untouched at the even points.
+const LINEAR: [f64; 63] = [
+    -2.744_267_472_108_361e-5, 0.0, 1.197_051_821_386_163e-4, 0.0,
+    -3.158_352_207_053_954e-4, 0.0, 6.766_592_920_799_049e-4, 0.0,
+    -1.281_212_528_167_017e-3, 0.0, 2.228_789_824_478_838e-3, 0.0,
+    -3.642_289_596_773_477e-3, 0.0, 5.675_232_386_604_234e-3, 0.0,
+    -8.527_338_908_055_654e-3, 0.0, 1.247_922_112_094_588e-2, 0.0,
+    -1.797_137_307_651_137e-2, 0.0, 2.579_628_939_849_855e-2, 0.0,
+    -3.762_829_861_757_986e-2, 0.0, 5.783_241_723_091_181e-2, 0.0,
+    -1.025_115_160_313_414e-1, 0.0, 3.170_969_922_181_974e-1, 0.5,
+    3.170_969_922_181_974e-1, 0.0, -1.025_115_160_313_414e-1, 0.0,
+    5.783_241_723_091_181e-2, 0.0, -3.762_829_861_757_986e-2, 0.0,
+    2.579_628_939_849_855e-2, 0.0, -1.797_137_307_651_137e-2, 0.0,
+    1.247_922_112_094_588e-2, 0.0, -8.527_338_908_055_654e-3, 0.0,
+    5.675_232_386_604_234e-3, 0.0, -3.642_289_596_773_477e-3, 0.0,
+    2.228_789_824_478_838e-3, 0.0, -1.281_212_528_167_017e-3, 0.0,
+    6.766_592_920_799_049e-4, 0.0, -3.158_352_207_053_954e-4, 0.0,
+    1.197_051_821_386_163e-4, 0.0, -2.744_267_472_108_361e-5,
+];
 
-/// The two polyphase branches of the interpolator, already doubled for the
-/// gain a zero-stuffed upsampler loses.
-const UP_EVEN: [f64; BRANCH] = up_branch(0);
-const UP_ODD: [f64; BRANCH] = up_branch(1);
+/// The second of two 2× stages, from twice the rate to four times: a
+/// 25-tap Kaiser halfband (β 8.96, its end taps zero). What it is given has
+/// already been band-limited to the base rate's band by the first stage, so
+/// its transition can be wide — flat within 0.0006 dB to an eighth of its
+/// rate, down 83.5 dB from three eighths — and it is short: 12 samples of
+/// delay at four times the rate each way, 6 at the base rate for the pair.
+const LINEAR_WIDE: [f64; 25] = [
+    0.0, -2.171_299_418_771_675e-4, 0.0, 2.112_001_329_630_832e-3,
+    0.0, -9.417_128_389_448_392e-3, 0.0, 2.960_806_856_451_565e-2,
+    0.0, -8.116_818_977_811_711e-2, 0.0, 3.090_823_782_152_962e-1,
+    0.5, 3.090_823_782_152_962e-1, 0.0, -8.116_818_977_811_711e-2,
+    0.0, 2.960_806_856_451_565e-2, 0.0, -9.417_128_389_448_392e-3,
+    0.0, 2.112_001_329_630_832e-3, 0.0, -2.171_299_418_771_675e-4,
+    0.0,
+];
 
-const fn up_branch(phase: usize) -> [f64; BRANCH] {
-    let mut out = [0.0; BRANCH];
+/// The longest filter here, which every history is sized for: a shorter
+/// one reads the front of the same arrays, the same values in the same
+/// order, so the tape and the others render as they always did.
+const MOST_TAPS: usize = LINEAR.len();
+const MOST_BRANCH: usize = MOST_TAPS.div_ceil(2);
+
+/// One of the halfbands: its taps, zero-padded, and the two polyphase
+/// branches of its interpolator.
+pub(crate) trait Halfband: Copy + std::fmt::Debug + 'static {
+    /// How many taps it has, and how long each polyphase branch is.
+    const TAPS: usize;
+    const BRANCH: usize = Self::TAPS.div_ceil(2);
+    const KERNEL: [f64; MOST_TAPS];
+    /// The interpolator's two branches, already doubled for the gain a
+    /// zero-stuffed upsampler loses.
+    const UP_EVEN: [f64; MOST_BRANCH] = up_branch(&Self::KERNEL, Self::TAPS, 0);
+    const UP_ODD: [f64; MOST_BRANCH] = up_branch(&Self::KERNEL, Self::TAPS, 1);
+}
+
+/// The house's 2× filter (above): short, minimum phase, no delay to report.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MinimumPhase;
+
+impl Halfband for MinimumPhase {
+    const TAPS: usize = HALFBAND.len();
+    const KERNEL: [f64; MOST_TAPS] = pad(&HALFBAND);
+}
+
+/// The limiter's clip stage's filter (above): flat to 20 kHz, linear
+/// phase, 31 samples of delay for the pair.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LinearPhase;
+
+impl Halfband for LinearPhase {
+    const TAPS: usize = LINEAR.len();
+    const KERNEL: [f64; MOST_TAPS] = pad(&LINEAR);
+}
+
+/// The second stage of four times (above): short and wide, linear phase.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LinearPhaseWide;
+
+impl Halfband for LinearPhaseWide {
+    const TAPS: usize = LINEAR_WIDE.len();
+    const KERNEL: [f64; MOST_TAPS] = pad(&LINEAR_WIDE);
+}
+
+/// Samples of delay the two linear-phase stages carry, up and down, at the
+/// base rate: the first's pair, and the second's at half its own rate.
+pub(crate) const LINEAR_PAIR_DELAY: usize = (LINEAR.len() - 1) / 2 + (LINEAR_WIDE.len() - 1) / 4;
+
+const fn pad<const N: usize>(taps: &[f64; N]) -> [f64; MOST_TAPS] {
+    let mut out = [0.0; MOST_TAPS];
     let mut i = 0;
-    while i < BRANCH {
+    while i < N {
+        out[i] = taps[i];
+        i += 1;
+    }
+    out
+}
+
+const fn up_branch(kernel: &[f64; MOST_TAPS], taps: usize, phase: usize) -> [f64; MOST_BRANCH] {
+    let mut out = [0.0; MOST_BRANCH];
+    let mut i = 0;
+    while i < taps.div_ceil(2) {
         let tap = 2 * i + phase;
-        out[i] = if tap < TAPS { 2.0 * HALFBAND[tap] } else { 0.0 };
+        out[i] = if tap < taps { 2.0 * kernel[tap] } else { 0.0 };
         i += 1;
     }
     out
@@ -80,19 +181,19 @@ const fn up_branch(phase: usize) -> [f64; BRANCH] {
 /// later — so the dot product is over a contiguous slice and the compiler can
 /// vectorise it, rather than a wrapping index it cannot.
 #[derive(Debug, Clone)]
-pub(crate) struct Oversampler {
-    up: [f64; BRANCH * 2],
+pub(crate) struct Oversampler<K: Halfband = MinimumPhase> {
+    up: [f64; MOST_BRANCH * 2],
     up_pos: usize,
-    down: Decimator,
+    down: Decimator<K>,
 }
 
-impl Oversampler {
+impl<K: Halfband> Oversampler<K> {
     pub(crate) fn new() -> Self {
-        Self { up: [0.0; BRANCH * 2], up_pos: 0, down: Decimator::new() }
+        Self { up: [0.0; MOST_BRANCH * 2], up_pos: 0, down: Decimator::new() }
     }
 
     pub(crate) fn clear(&mut self) {
-        self.up = [0.0; BRANCH * 2];
+        self.up = [0.0; MOST_BRANCH * 2];
         self.up_pos = 0;
         self.down.clear();
     }
@@ -100,11 +201,12 @@ impl Oversampler {
     /// One input sample in, two oversampled samples out, in time order.
     #[inline]
     pub(crate) fn upsample(&mut self, x: f64) -> (f64, f64) {
-        self.up_pos = if self.up_pos == 0 { BRANCH - 1 } else { self.up_pos - 1 };
+        let branch = K::BRANCH;
+        self.up_pos = if self.up_pos == 0 { branch - 1 } else { self.up_pos - 1 };
         self.up[self.up_pos] = x;
-        self.up[self.up_pos + BRANCH] = x;
-        let window = &self.up[self.up_pos..self.up_pos + BRANCH];
-        (dot(&UP_EVEN, window), dot(&UP_ODD, window))
+        self.up[self.up_pos + branch] = x;
+        let window = &self.up[self.up_pos..self.up_pos + branch];
+        (dot(&K::UP_EVEN[..branch], window), dot(&K::UP_ODD[..branch], window))
     }
 
     /// Two oversampled samples in, one output sample out.
@@ -118,14 +220,15 @@ impl Oversampler {
 /// rate in the first place — an oscillator — and so has nothing to
 /// interpolate.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Decimator {
-    history: [f64; TAPS * 2],
+pub(crate) struct Decimator<K: Halfband = MinimumPhase> {
+    history: [f64; MOST_TAPS * 2],
     pos: usize,
+    kernel: std::marker::PhantomData<K>,
 }
 
-impl Decimator {
+impl<K: Halfband> Decimator<K> {
     pub(crate) const fn new() -> Self {
-        Self { history: [0.0; TAPS * 2], pos: 0 }
+        Self { history: [0.0; MOST_TAPS * 2], pos: 0, kernel: std::marker::PhantomData }
     }
 
     pub(crate) fn clear(&mut self) {
@@ -135,12 +238,13 @@ impl Decimator {
     /// Two samples at twice the rate in, one out.
     #[inline]
     pub(crate) fn downsample(&mut self, first: f64, second: f64) -> f64 {
+        let taps = K::TAPS;
         for value in [first, second] {
-            self.pos = if self.pos == 0 { TAPS - 1 } else { self.pos - 1 };
+            self.pos = if self.pos == 0 { taps - 1 } else { self.pos - 1 };
             self.history[self.pos] = value;
-            self.history[self.pos + TAPS] = value;
+            self.history[self.pos + taps] = value;
         }
-        dot(&HALFBAND, &self.history[self.pos..self.pos + TAPS])
+        dot(&K::KERNEL[..taps], &self.history[self.pos..self.pos + taps])
     }
 }
 

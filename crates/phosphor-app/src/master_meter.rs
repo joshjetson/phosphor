@@ -150,6 +150,50 @@ pub fn lufs_words(lufs: Option<f64>) -> String {
     lufs.map_or_else(|| "\u{2014}".to_string(), |l| format!("{l:.1}"))
 }
 
+/// Where the big streaming services play every song, in integrated LUFS:
+/// a song louder than its target is turned down to it, so loudness past it
+/// buys nothing there but the squashing it cost.
+pub const STREAMING_TARGETS: [(&str, f64); 3] = [("Spotify", -14.0), ("Apple", -16.0), ("YouTube", -14.0)];
+
+/// A master louder than this should keep its true peak under
+/// [`LOUD_TRUE_PEAK_DB`]: Spotify's own advice, since its encoder overshoots
+/// a loud master more.
+pub const LOUD_LUFS: f64 = -14.0;
+pub const LOUD_TRUE_PEAK_DB: f32 = -2.0;
+
+/// What each streaming service turns a song of `integrated` LUFS down by,
+/// in dB, never less than nothing.
+#[must_use]
+pub fn turn_downs(integrated: f64) -> [(&'static str, f64); 3] {
+    STREAMING_TARGETS.map(|(service, target)| (service, (integrated - target).max(0.0)))
+}
+
+/// The turn-downs in the player's words, fitted to `width` columns: every
+/// service where there is room, the first alone where there is not, and a
+/// plain sentence when nothing is turned down. `None` before there is an
+/// integrated loudness to judge by.
+#[must_use]
+pub fn turn_down_words(integrated: Option<f64>, width: usize) -> Option<String> {
+    let downs = turn_downs(integrated?);
+    if downs.iter().all(|&(_, db)| db < 0.05) {
+        let long = "under every streaming target \u{00b7} nothing is turned down";
+        return Some(if long.chars().count() <= width { long.to_string() } else { "not turned down".to_string() });
+    }
+    let all = downs.iter().map(|(service, db)| format!("{service} {db:.1}")).collect::<Vec<_>>().join(" \u{00b7} ");
+    let long = format!("turned down by {all} dB");
+    if long.chars().count() <= width {
+        return Some(long);
+    }
+    let (service, db) = downs[0];
+    Some(format!("{service} \u{2212}{db:.1}"))
+}
+
+/// Whether a master this loud peaks higher than streaming wants.
+#[must_use]
+pub fn too_hot(reading: &Reading) -> bool {
+    reading.integrated.is_some_and(|i| i > LOUD_LUFS) && reading.true_peak_db.is_some_and(|tp| tp > LOUD_TRUE_PEAK_DB)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,5 +219,25 @@ mod tests {
         assert!((r.true_peak_db.unwrap() + 20.0).abs() < 0.2);
         meter.reset();
         assert_eq!(meter.reading(), Reading { momentary: None, short_term: None, integrated: None, true_peak_db: None });
+    }
+
+    /// What each service turns a song down by, in words that fit, and a
+    /// sentence when nothing is.
+    #[test]
+    fn the_turn_downs_read_in_plain_words() {
+        let downs = turn_downs(-10.8);
+        let expected = [("Spotify", 3.2), ("Apple", 5.2), ("YouTube", 3.2)];
+        for ((service, db), (want_service, want_db)) in downs.iter().zip(expected) {
+            assert_eq!(*service, want_service);
+            assert!((db - want_db).abs() < 1e-9, "{service} {db}");
+        }
+        assert_eq!(turn_downs(-20.0).map(|(_, db)| db), [0.0; 3], "a quiet song is never turned up here");
+        assert_eq!(turn_down_words(Some(-10.8), 80).as_deref(), Some("turned down by Spotify 3.2 \u{00b7} Apple 5.2 \u{00b7} YouTube 3.2 dB"));
+        assert_eq!(turn_down_words(Some(-10.8), 20).as_deref(), Some("Spotify \u{2212}3.2"));
+        assert_eq!(turn_down_words(Some(-18.0), 80).as_deref(), Some("under every streaming target \u{00b7} nothing is turned down"));
+        assert_eq!(turn_down_words(None, 80), None);
+        let hot = Reading { integrated: Some(-9.0), true_peak_db: Some(-1.0), ..Reading::default() };
+        assert!(too_hot(&hot));
+        assert!(!too_hot(&Reading { true_peak_db: Some(-2.5), ..hot }));
     }
 }

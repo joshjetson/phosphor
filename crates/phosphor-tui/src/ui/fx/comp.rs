@@ -16,11 +16,11 @@
 //! watching. Under the threshold and doing nothing, there is no dot.
 
 use std::cell::RefCell;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::*;
 
+use phosphor_app::fx::trail::GrTrail;
 use phosphor_core::fx::GrMeter;
 use phosphor_dsp::fx::compressor::{
     auto_makeup_for, auto_release_of, character_name, matches_character, natural_param as comp_param,
@@ -266,53 +266,13 @@ fn comp_readout(nav: &NavState, params: &[f32], row: usize, slot_index: usize) -
 
 // ── The gain it has taken off ──
 
-/// How often the trail takes a reading, and how many it keeps: a reading a
-/// dot column, about six seconds of them.
+/// How often the trail takes a reading: a reading a dot column, about six
+/// seconds across the picture.
 const TRAIL_STEP: Duration = Duration::from_millis(25);
-const TRAIL_LEN: usize = 256;
-
-/// The last few seconds of one compressor's gain reduction, read off its
-/// meter as the panel is drawn. Kept on the drawing thread and nowhere
-/// else: it is a view of the meter, not anything the song holds.
-struct Trail {
-    /// Which meter it is reading; another one starts it afresh.
-    meter: usize,
-    readings: [f32; TRAIL_LEN],
-    head: usize,
-    len: usize,
-    last: Option<Instant>,
-}
 
 thread_local! {
-    static TRAIL: RefCell<Trail> =
-        const { RefCell::new(Trail { meter: 0, readings: [0.0; TRAIL_LEN], head: 0, len: 0, last: None }) };
-}
-
-impl Trail {
-    /// Take the readings owed since the last frame, one a step.
-    fn read(&mut self, meter: &Arc<GrMeter>, now: Instant) {
-        let id = Arc::as_ptr(meter) as usize;
-        if id != self.meter {
-            *self = Trail { meter: id, readings: [0.0; TRAIL_LEN], head: 0, len: 0, last: None };
-        }
-        let owed = self.last.map_or(1, |last| (now.saturating_duration_since(last).as_millis() / TRAIL_STEP.as_millis()) as usize);
-        if owed == 0 {
-            return;
-        }
-        let reduction = -meter.current_db();
-        for _ in 0..owed.min(TRAIL_LEN) {
-            self.readings[self.head] = reduction;
-            self.head = (self.head + 1) % TRAIL_LEN;
-            self.len = (self.len + 1).min(TRAIL_LEN);
-        }
-        self.last = Some(now);
-    }
-
-    /// Oldest first.
-    fn iter(&self) -> impl ExactSizeIterator<Item = f32> + '_ {
-        let start = (self.head + TRAIL_LEN - self.len) % TRAIL_LEN;
-        (0..self.len).map(move |i| self.readings[(start + i) % TRAIL_LEN])
-    }
+    /// The open compressor's trail, kept on the drawing thread.
+    static TRAIL: RefCell<GrTrail> = const { RefCell::new(GrTrail::new(TRAIL_STEP)) };
 }
 
 /// The detector's level where the dot should go: none from a compressor
@@ -442,28 +402,4 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
         },
         hits,
     );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The trail takes one reading a step, however often it is drawn, keeps
-    /// the newest, and starts afresh on another compressor.
-    #[test]
-    fn the_trail_reads_on_time_not_on_frames() {
-        let meter = Arc::new(GrMeter::new());
-        let mut trail = Trail { meter: 0, readings: [0.0; TRAIL_LEN], head: 0, len: 0, last: None };
-        let t0 = Instant::now();
-        trail.read(&meter, t0);
-        trail.read(&meter, t0 + Duration::from_millis(5));
-        assert_eq!(trail.len, 1, "a frame inside a step took a reading");
-        trail.read(&meter, t0 + TRAIL_STEP * 4);
-        assert_eq!(trail.len, 5);
-        trail.read(&meter, t0 + TRAIL_STEP * 4000);
-        assert_eq!(trail.iter().len(), TRAIL_LEN);
-        let other = Arc::new(GrMeter::new());
-        trail.read(&other, t0);
-        assert_eq!(trail.len, 1, "another compressor's trail carried on from this one's");
-    }
 }

@@ -57,6 +57,7 @@ mod history;
 mod keys;
 mod kits;
 mod lane_keys;
+mod limiter_aim;
 mod fx_clipboard;
 mod fx_keys;
 mod lfo_ops;
@@ -293,6 +294,14 @@ pub struct App {
     /// How late each path of the mix was when the engine was last sent delay
     /// compensation for it. See `sync_compensation`.
     pub(crate) compensated: phosphor_core::mixer::Latencies,
+    /// The meter of the limiter whose panel is watching its loudness and
+    /// may be listening in, so it can be let go of when the panel goes.
+    /// See `fx_keys::limiter`.
+    pub(crate) limiter_watch: Option<std::sync::Arc<phosphor_core::fx::GrMeter>>,
+    /// The master limiter's aim, while it renders, and its result while it
+    /// waits on a question. See `limiter_aim`.
+    pub(crate) aim_job: Option<limiter_aim::AimJob>,
+    pub(crate) aim_pending: Option<limiter_aim::PendingAim>,
     /// The loops' tempo renders: made on a thread of their own, kept for
     /// the sounds that play them. See `stretch_ops`.
     pub(crate) stretch: phosphor_app::stretch::Renders,
@@ -816,6 +825,9 @@ impl App {
             plugin_wait: None,
             retired,
             compensated: phosphor_core::mixer::Latencies::default(),
+            limiter_watch: None,
+            aim_job: None,
+            aim_pending: None,
             stretch: phosphor_app::stretch::Renders::default(),
             loop_tempo_for: None,
             freeze_job: None,
@@ -1060,6 +1072,7 @@ impl App {
         // Quitting mid-export: stop the render and wait for it, so its
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
+        self.abandon_aim();
         self.abandon_freeze();
         self.abandon_table_import();
         // A set being recorded is kept, whole to the last frame heard: the
@@ -1145,6 +1158,7 @@ impl App {
             self.follow_tempo();
             self.tick_playground();
             self.poll_freeze();
+            self.poll_aim();
             self.poll_table_import();
             self.poll_recorder();
             self.tick_versions(std::time::Instant::now());
