@@ -79,6 +79,22 @@ impl Ring {
         read_pair([&self.data[0], &self.data[1]], self.mask, whole as usize + REACH, whole - at, kernel)
     }
 
+    /// Take over the newest `span` inner samples of `other`, its count and
+    /// its way in, so this ring carries on exactly as `other` would: for a
+    /// ring that has rested to start again from the input's own history
+    /// rather than from silence. A copy of a few thousand samples, no
+    /// allocation.
+    pub(super) fn take_recent(&mut self, other: &Ring, span: usize) {
+        let end = other.written;
+        for index in end.saturating_sub(span as u64)..end {
+            for channel in 0..2 {
+                self.data[channel][index as usize & self.mask] = other.data[channel][index as usize & other.mask];
+            }
+        }
+        self.written = end;
+        self.up = other.up.clone();
+    }
+
     /// Channel `channel` at a whole inner position, silence before the
     /// first sample.
     #[inline]

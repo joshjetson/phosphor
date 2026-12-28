@@ -32,8 +32,14 @@ pub(super) fn power(y: &[f32]) -> Vec<f64> {
 /// The frequency of the strongest peak within 3% of `near`, placed between
 /// bins by a parabola through the log magnitudes.
 pub(super) fn peak_hz(spectrum: &[f64], near: f64, fs: f64) -> f64 {
+    peak_hz_within(spectrum, near, 0.03, fs)
+}
+
+/// The same within `span` of `near`, as a fraction: for a partial with
+/// another close beside it.
+pub(super) fn peak_hz_within(spectrum: &[f64], near: f64, span: f64, fs: f64) -> f64 {
     let centre = near * N as f64 / fs;
-    let (lo, hi) = (((centre * 0.97) as usize).max(2), ((centre * 1.03) as usize + 2).min(spectrum.len() - 2));
+    let (lo, hi) = (((centre * (1.0 - span)) as usize).max(2), ((centre * (1.0 + span)) as usize + 2).min(spectrum.len() - 2));
     let k = (lo..hi).max_by(|&a, &b| spectrum[a].total_cmp(&spectrum[b])).unwrap_or(lo);
     let (a, b, c) = (spectrum[k - 1].sqrt().ln(), spectrum[k].sqrt().ln(), spectrum[k + 1].sqrt().ln());
     let offset = 0.5 * (a - c) / (a - 2.0 * b + c);

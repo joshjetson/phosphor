@@ -14,6 +14,7 @@
 
 use crate::clock_kernel::REACH;
 
+use super::harmonizer::LINE_MIN;
 use super::params::{mode_of, Mode, CENTS_RANGE, SEMI_RANGE};
 
 /// Tape's grains: 40 ms, a new one every 10 ms, so four heads sound at
@@ -28,12 +29,12 @@ pub(super) const TAPE_HEADS: usize = 4;
 /// How far either side of its place a tape splice may move to find the
 /// point where the waveform already matches: a period of 62.5 Hz across.
 pub(super) const TAPE_SEARCH_SECONDS: f64 = 0.008;
-/// The harmonizer's grains: 20 ms and blind, two heads crossfading all the
-/// time, as the first ones did.
-pub(super) const HARMONIZER_HOP_SECONDS: f64 = 0.010;
-pub(super) const HARMONIZER_HEADS: usize = 2;
-/// The widest the detuned pair spreads either way, in cents.
-pub const DETUNE_MAX_CENTS: f64 = 50.0;
+/// The span the harmonizer's heads sweep: 30 ms, so a head reads a long
+/// stretch between its jumps back and the delay it adds is half that.
+pub(super) const HARMONIZER_WINDOW_SECONDS: f64 = 0.030;
+/// How long the harmonizer's fades — a reader going home, the detuned pair
+/// coming in or going out — take.
+pub(super) const HARMONIZER_FADE_SECONDS: f64 = 0.020;
 
 /// Session samples of delay the 2× filter pair adds on the way in and out:
 /// the halfband's 2.4 samples, as `oversample` measures it, to the nearest
@@ -46,8 +47,8 @@ pub(super) const CHUNK: usize = 64;
 
 /// The fastest and slowest a reader ever runs: the furthest shift either
 /// way, semitones and cents together.
-pub(super) fn ratio_reach(extra_cents: f64) -> (f64, f64) {
-    let octaves = (f64::from(SEMI_RANGE) + f64::from(CENTS_RANGE) / 100.0) / 12.0 + extra_cents / 1200.0;
+pub(super) fn ratio_reach() -> (f64, f64) {
+    let octaves = (f64::from(SEMI_RANGE) + f64::from(CENTS_RANGE) / 100.0) / 12.0;
     (octaves.exp2(), (-octaves).exp2())
 }
 
@@ -73,7 +74,7 @@ pub(super) struct Shape {
 impl Shape {
     /// Tape's grains at a session rate.
     pub(super) fn tape(sample_rate: f64) -> Self {
-        let (fastest, slowest) = ratio_reach(0.0);
+        let (fastest, slowest) = ratio_reach();
         Self {
             hop: inner(TAPE_HOP_SECONDS, sample_rate),
             heads: TAPE_HEADS,
@@ -81,12 +82,6 @@ impl Shape {
             fastest,
             slowest,
         }
-    }
-
-    /// The harmonizer's grains at a session rate: blind.
-    pub(super) fn harmonizer(sample_rate: f64) -> Self {
-        let (fastest, slowest) = ratio_reach(DETUNE_MAX_CENTS);
-        Self { hop: inner(HARMONIZER_HOP_SECONDS, sample_rate), heads: HARMONIZER_HEADS, reach: 0, fastest, slowest }
     }
 
     /// Inner samples a grain lasts.
@@ -166,16 +161,26 @@ pub(super) fn inner_latency(mode: Mode, sample_rate: f64) -> usize {
     2 * core_latency(mode, sample_rate)
 }
 
+/// Inner samples behind the write head a mode's readers read at a ratio of
+/// one: all of its latency, but for the harmonizer's delay line's shortest
+/// read, which comes after its heads.
+#[must_use]
+pub(super) fn reader_behind(mode: Mode, sample_rate: f64) -> usize {
+    inner_latency(mode, sample_rate) - if mode == Mode::Harmonizer { 2 * LINE_MIN } else { 0 }
+}
+
 /// A mode's latency in session samples before the filter pair.
-fn core_latency(mode: Mode, sample_rate: f64) -> usize {
+pub(super) fn core_latency(mode: Mode, sample_rate: f64) -> usize {
     let fs = if sample_rate.is_finite() && sample_rate > 0.0 { sample_rate } else { 48_000.0 };
     match mode {
         Mode::Tape => Shape::tape(fs).behind().div_ceil(2),
-        Mode::Harmonizer => Shape::harmonizer(fs).behind().div_ceil(2),
+        // At home a head reads half the window behind its shortest delay,
+        // which is the kernel's reach.
+        Mode::Harmonizer => (inner(HARMONIZER_WINDOW_SECONDS, fs) / 2 + REACH + 1).div_ceil(2) + LINE_MIN,
         Mode::Clean => {
             let (window, interval, split) = spectral_window(fs);
             let (input, output) = stretcher_latency(window, interval, split);
-            spectral_reach(input, output, ratio_reach(0.0).1)
+            spectral_reach(input, output, ratio_reach().1)
         }
     }
 }

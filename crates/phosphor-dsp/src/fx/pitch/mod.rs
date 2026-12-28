@@ -3,21 +3,29 @@
 //! or slower, with its length put back.
 //!
 //! ```text
-//! in ─┬─ ↑2 ring ─┬─ dry, read at the mode's latency ─────────────────────┐
-//!     │           └─ glide(st) → r ─ tape: splices read at r ─ ↓2 ────────┤ mix → out
-//!     └─ (the other modes, in their stages)                               ┘
+//! in ─┬─ ↑2 ring ─┬─ dry, read at the mode's latency (`dry`) ────────────────┐
+//!     │           └─ glide(st) → r ─┬─ tape: searched splices at r ─ ↓2 ───────┤ mix → out
+//!     │                             ├─ harmonizer: blind splices, delay, feedback┤
+//!     └─────────────────────────────┴─ clean: spectral stretch, then read at r ──┘
 //! ```
+//!
+//! This file is the coordinator: the controls, the glide, the change of
+//! mode, the mix and the bypass. The engines are `splice` (with `search`),
+//! `harmonizer` and `spectral`, gathered in `engines`; what every mode
+//! reads is a `ring`; how late each mode is, `latency`.
 //!
 //! # What it keeps from the rest of the house
 //!
 //! Every control glides per sample: the pitch in semitones at the glide's
 //! own time, the gains at the house's. A mode change crosses over in 20 ms.
 //! The latency is constant within a mode and declared, and the dry is read
-//! at exactly that latency through the same filters the wet passes, so a
-//! half mix at no shift is the input twice in time, never a slap. Every
+//! at exactly that latency through the same filters the wet passes. Every
 //! schedule counts samples from the effect's own start, so a render cut
 //! into any blocks is the same render to the bit.
 
+mod dry;
+mod engines;
+mod harmonizer;
 mod latency;
 mod params;
 mod ring;
@@ -32,10 +40,9 @@ pub use params::*;
 pub use sounds::{matches_sound, recall, Sound, SOUNDS};
 
 use crate::glide::{Smoother, SMOOTH_SECONDS};
-use crate::oversample::Decimator;
-use latency::Shape;
+use dry::Dry;
+use engines::{Controls, Engines};
 use ring::Ring;
-use splice::Splicer;
 
 /// How long the bypass takes to cross over: the mixer's own bypass fade, so
 /// a pitch shifter switches as every other slot does.
@@ -54,18 +61,13 @@ pub struct PitchShifter {
     params: [f32; PARAM_COUNT],
     /// The input at the inner rate, which every mode reads.
     input: Ring,
-    tape: Splicer,
-    /// Inner samples behind the write head each mode's dry is read.
-    behind: [u64; 3],
+    engines: Engines,
+    dry: Dry,
     /// The mode sounding, and the one it is crossing over from.
     mode: Mode,
     leaving: Option<Mode>,
     crossing: Smoother,
     cross_step: f64,
-    /// The dry paths' way out of the inner rate: the mode sounding's, and
-    /// the one it is crossing over from.
-    dry: [Decimator; 2],
-    dry_leaving: [Decimator; 2],
     /// The pitch now, in semitones, gliding towards the controls'.
     shift: f64,
     shift_target: f64,
@@ -78,6 +80,10 @@ pub struct PitchShifter {
     /// Bypassed and landed: the engines rest.
     resting: bool,
     mix: Smoother,
+    feedback: Smoother,
+    /// The detuned pair's spread in cents, and the delay in samples.
+    detune: Smoother,
+    delay: Smoother,
     host_a: f64,
 }
 
@@ -89,14 +95,12 @@ impl PitchShifter {
             sample_rate: 0.0,
             params: default_natural_params(),
             input: Ring::new(64),
-            tape: Splicer::new(Shape::tape(48_000.0), 0),
-            behind: [0; 3],
+            engines: Engines::new(8_000.0),
+            dry: Dry::new([0; 3]),
             mode: Mode::Tape,
             leaving: None,
             crossing: Smoother { value: 1.0, target: 1.0 },
             cross_step: 1.0,
-            dry: [Decimator::new(); 2],
-            dry_leaving: [Decimator::new(); 2],
             shift: 0.0,
             shift_target: 0.0,
             glide_a: 1.0,
@@ -105,6 +109,9 @@ impl PitchShifter {
             engage_step: 1.0,
             resting: false,
             mix: Smoother::default(),
+            feedback: Smoother::default(),
+            detune: Smoother::default(),
+            delay: Smoother::default(),
             host_a: 1.0,
         };
         shifter.set_sample_rate(sample_rate);
@@ -119,13 +126,13 @@ impl PitchShifter {
             return;
         }
         self.sample_rate = fs;
-        self.behind = Mode::ALL.map(|m| latency::inner_latency(m, fs) as u64);
-        let tape = Shape::tape(fs);
+        let behind = Mode::ALL.map(|m| latency::inner_latency(m, fs) as u64);
         // Deep enough for the slowest mode's dry, and for the earliest a
         // grain or a join reaches behind it.
-        let deepest = self.behind.iter().max().copied().unwrap_or(0) as usize;
-        self.input = Ring::new(deepest + 4 * (tape.grain() + tape.reach));
-        self.tape = Splicer::new(tape, latency::inner_latency(Mode::Tape, fs));
+        let tape = latency::Shape::tape(fs);
+        self.input = Ring::new(behind.iter().max().copied().unwrap_or(0) as usize + 4 * (tape.grain() + tape.reach));
+        self.engines = Engines::new(fs);
+        self.dry = Dry::new(behind);
         self.engage_step = 1.0 / (BYPASS_SECONDS * fs);
         self.cross_step = 1.0 / (MODE_SECONDS * fs);
         self.host_a = 1.0 - (-1.0 / (SMOOTH_SECONDS * fs)).exp();
@@ -136,11 +143,10 @@ impl PitchShifter {
     /// Drop every tail and every history, and start the engines afresh.
     pub fn reset(&mut self) {
         self.input.clear();
-        self.dry = [Decimator::new(); 2];
-        self.dry_leaving = [Decimator::new(); 2];
+        self.dry.clear();
         self.leaving = None;
         self.crossing.snap(1.0);
-        self.start(self.mode);
+        self.engines.start(self.mode, &self.input, self.rate);
     }
 
     /// Take every glide straight to its target: a session load sets the
@@ -149,16 +155,17 @@ impl PitchShifter {
     /// towards it.
     pub fn snap(&mut self) {
         self.resolve();
-        if self.mode != mode_of(&self.params) {
-            self.mode = mode_of(&self.params);
-            self.start(self.mode);
-        }
         self.leaving = None;
         self.crossing.snap(1.0);
+        if self.mode != mode_of(&self.params) {
+            self.mode = mode_of(&self.params);
+            self.engines.start(self.mode, &self.input, self.rate);
+        }
         self.shift = self.shift_target;
         self.rate = (self.shift / 12.0).exp2();
-        self.mix.snap(self.mix.target);
-        self.engaged.snap(self.engaged.target);
+        for s in [&mut self.mix, &mut self.feedback, &mut self.detune, &mut self.delay, &mut self.engaged] {
+            s.snap(s.target);
+        }
     }
 
     /// One control, in its own unit. Real-time safe.
@@ -200,30 +207,24 @@ impl PitchShifter {
     /// The controls' targets, settled once a block, and a change of mode
     /// begun — or held until the one crossing over now has landed.
     fn resolve(&mut self) {
-        let p = &self.params;
-        self.mix.target = f64::from(p[PARAM_MIX]) / 100.0;
-        self.shift_target = shift_of(p);
-        let glide = f64::from(p[PARAM_GLIDE].max(GLIDE_FLOOR_MS)) / 1000.0;
+        let p = self.params.map(f64::from);
+        self.mix.target = p[PARAM_MIX] / 100.0;
+        self.feedback.target = p[PARAM_FEEDBACK] / 100.0;
+        self.detune.target = p[PARAM_DETUNE];
+        self.delay.target = p[PARAM_DELAY] * self.sample_rate / 1000.0;
+        self.shift_target = shift_of(&self.params);
+        let glide = p[PARAM_GLIDE].max(f64::from(GLIDE_FLOOR_MS)) / 1000.0;
         self.glide_a = 1.0 - (-1.0 / (glide * self.sample_rate)).exp();
-        let wanted = mode_of(p);
+        let wanted = mode_of(&self.params);
         if wanted != self.mode && self.leaving.is_none() {
             self.leaving = Some(self.mode);
             self.mode = wanted;
             self.crossing.value = 0.0;
             self.crossing.target = 1.0;
-            self.dry_leaving = self.dry;
-            self.dry = self.primed_dry(wanted);
+            self.dry.change(&self.input, wanted);
             if !self.resting {
-                self.start(wanted);
+                self.engines.start(wanted, &self.input, self.rate);
             }
-        }
-    }
-
-    /// Start a mode's engine reading the input from now.
-    fn start(&mut self, mode: Mode) {
-        match mode {
-            Mode::Tape => self.tape.start(&self.input, self.rate),
-            Mode::Harmonizer | Mode::Clean => {}
         }
     }
 
@@ -237,27 +238,29 @@ impl PitchShifter {
 
     #[inline]
     fn process_sample(&mut self, left: f32, right: f32) -> (f32, f32) {
-        self.glide();
+        let controls = self.glide();
         let engaged = self.engaged.advance_linear(self.engage_step);
         let mix = self.mix.advance(self.host_a);
         let resting = engaged == 0.0 && self.engaged.target == 0.0;
         if resting != self.resting {
             self.resting = resting;
             if !resting {
-                self.start(self.mode);
-                self.leaving.into_iter().for_each(|m| self.start(m));
+                for mode in std::iter::once(self.mode).chain(self.leaving) {
+                    self.engines.start(mode, &self.input, self.rate);
+                }
             }
         }
         // Engines start before a frame goes in, so each reads its first
         // instant where it should: see `Splicer::start`.
-        self.input.push(f64::from(left), f64::from(right));
+        let frame = [f64::from(left), f64::from(right)];
+        self.input.push(frame[0], frame[1]);
 
-        let mut dry = Self::dry_of(&self.input, self.behind[self.mode as usize], &mut self.dry);
-        let mut wet = if resting { dry } else { self.wet(self.mode, dry) };
+        let mut dry = self.dry.now(&self.input, self.mode);
+        let mut wet = if resting { dry } else { self.engines.next(self.mode, &self.input, frame, dry, controls) };
         if let Some(leaving) = self.leaving {
             let f = self.crossing.advance_linear(self.cross_step);
-            let dry_old = Self::dry_of(&self.input, self.behind[leaving as usize], &mut self.dry_leaving);
-            let wet_old = if resting { dry_old } else { self.wet(leaving, dry_old) };
+            let dry_old = self.dry.leaving(&self.input, leaving);
+            let wet_old = if resting { dry_old } else { self.engines.next(leaving, &self.input, frame, dry_old, controls) };
             for c in 0..2 {
                 dry[c] = f.mul_add(dry[c] - dry_old[c], dry_old[c]);
                 wet[c] = f.mul_add(wet[c] - wet_old[c], wet_old[c]);
@@ -270,45 +273,22 @@ impl PitchShifter {
         (amount.mul_add(wet[0] - dry[0], dry[0]) as f32, amount.mul_add(wet[1] - dry[1], dry[1]) as f32)
     }
 
-    /// The pitch one sample further along its glide.
+    /// Every glide one sample further: the pitch at the glide's own time,
+    /// the harmonizer's controls at the house's.
     #[inline]
-    fn glide(&mut self) {
+    fn glide(&mut self) -> Controls {
         let towards = self.shift_target - self.shift;
         if towards != 0.0 {
             self.shift = if towards.abs() < ARRIVED { self.shift_target } else { self.glide_a.mul_add(towards, self.shift) };
             self.rate = (self.shift / 12.0).exp2();
         }
-    }
-
-    /// A mode's wet, one frame. `dry` stands in for the modes whose engines
-    /// come in later stages.
-    #[inline]
-    fn wet(&mut self, mode: Mode, dry: [f64; 2]) -> [f64; 2] {
-        match mode {
-            Mode::Tape => self.tape.next(&self.input, self.rate, 1.0),
-            Mode::Harmonizer | Mode::Clean => dry,
+        let a = self.host_a;
+        let detune = self.detune.advance(a);
+        Controls {
+            rate: self.rate,
+            spread: if detune == 0.0 { 1.0 } else { (detune / 1200.0).exp2() },
+            feedback: self.feedback.advance(a),
+            delay: self.delay.advance(a),
         }
-    }
-
-    /// The input `behind` inner samples late, through the same filters the
-    /// wet passes, so at no shift the two are the same signal.
-    #[inline]
-    fn dry_of(input: &Ring, behind: u64, down: &mut [Decimator; 2]) -> [f64; 2] {
-        let first = input.written() as i64 - behind as i64 - 2;
-        [0, 1].map(|c| down[c].downsample(input.at(c, first), input.at(c, first + 1)))
-    }
-
-    /// A dry path's way out for a mode, its history already full, so it
-    /// starts mid-signal rather than from silence.
-    fn primed_dry(&self, mode: Mode) -> [Decimator; 2] {
-        let mut down = [Decimator::new(); 2];
-        let newest = self.input.written() as i64 - self.behind[mode as usize] as i64 - 2;
-        for k in (0..16).rev() {
-            let first = newest - 2 * k;
-            for (c, d) in down.iter_mut().enumerate() {
-                d.downsample(self.input.at(c, first), self.input.at(c, first + 1));
-            }
-        }
-        down
     }
 }

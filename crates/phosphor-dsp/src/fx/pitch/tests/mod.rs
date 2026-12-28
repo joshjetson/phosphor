@@ -9,6 +9,7 @@ mod accuracy;
 mod artefacts;
 mod clicks;
 mod cpu;
+mod harmonizer;
 mod latency;
 mod meter;
 mod render;

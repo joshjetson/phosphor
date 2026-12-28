@@ -29,6 +29,11 @@ pub const CENTS_RANGE: f32 = 100.0;
 /// The quickest glide: the house's own smoothing time, the floor every
 /// control already arrives through. The knob reads it rather than zero.
 pub const GLIDE_FLOOR_MS: f32 = 15.0;
+/// The harmonizer's longest delay, in milliseconds.
+pub const DELAY_MAX_MS: f32 = 100.0;
+/// The widest the harmonizer's detuned pair spreads either way, in cents:
+/// the classic micro-pitch widener's range.
+pub const DETUNE_MAX_CENTS: f32 = 50.0;
 
 /// The table every other view of the parameters is generated from. The
 /// defaults are transparent — no shift, all wet — so a slot that has just
@@ -42,8 +47,8 @@ const PARAMS: [NaturalParam; PARAM_COUNT] = [
     NaturalParam { name: "glide", unit: "ms", min: GLIDE_FLOOR_MS, max: 2000.0, default: 30.0 },
     NaturalParam { name: "formnt", unit: "", min: 0.0, max: 1.0, default: 0.0 },
     NaturalParam { name: "feedbk", unit: "%", min: 0.0, max: 95.0, default: 0.0 },
-    NaturalParam { name: "delay", unit: "ms", min: 0.0, max: 100.0, default: 0.0 },
-    NaturalParam { name: "detune", unit: "c", min: 0.0, max: 50.0, default: 0.0 },
+    NaturalParam { name: "delay", unit: "ms", min: 0.0, max: DELAY_MAX_MS, default: 0.0 },
+    NaturalParam { name: "detune", unit: "c", min: 0.0, max: DETUNE_MAX_CENTS, default: 0.0 },
     NaturalParam { name: "mix", unit: "%", min: 0.0, max: 100.0, default: 100.0 },
 ];
 
