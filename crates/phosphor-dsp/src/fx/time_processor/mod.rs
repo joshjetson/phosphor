@@ -40,7 +40,7 @@ mod stereo;
 #[cfg(test)]
 mod tests;
 
-pub use modulation::sweep_ms;
+pub use modulation::{sweep_ms, swept_ms};
 pub use params::*;
 pub use sounds::{matches_sound, recall, Sound, SOUNDS};
 
@@ -172,6 +172,19 @@ impl TimeProcessor {
     #[must_use]
     pub fn param_natural(&self, index: usize) -> f32 {
         self.params.get(index).copied().unwrap_or(0.0)
+    }
+
+    /// Where the sweep is in its cycle, 0 to 1: the panel's live dot.
+    #[must_use]
+    pub fn sweep_phase(&self) -> f64 {
+        self.sweep.phase()
+    }
+
+    /// The loudest the input has driven the stages since the last ask, in
+    /// dB against their clip — the hardware's headroom lights — and start
+    /// counting again. Read once a block.
+    pub fn take_headroom_db(&mut self) -> f32 {
+        (20.0 * self.pair.take_drive().max(1.0e-9).log10()) as f32
     }
 
     /// Milliseconds to samples at the lines' rate.

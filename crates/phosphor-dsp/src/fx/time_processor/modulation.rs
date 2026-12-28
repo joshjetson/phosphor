@@ -27,7 +27,6 @@
 use phosphor_plugin::TransportInfo;
 
 use crate::glide::Smoother;
-use crate::synth::Wave as Shape;
 use crate::wavetable::lfo::DIVISIONS;
 
 use super::params::*;
@@ -37,8 +36,9 @@ use super::params::*;
 /// end to end.
 const HALF_SPAN_MS: f64 = 0.5 * (LONGEST_MS as f64 - SHORTEST_MS as f64);
 /// The exponential shape's range at full depth: 100:1, a little past the
-/// hardware's 70:1 sweep.
-const EXP_SPAN: f64 = 100.0;
+/// hardware's 70:1 sweep — as its natural log, so a sample costs one `exp`
+/// rather than a `powf`.
+const LN_EXP_SPAN: f64 = 4.605_170_185_988_092;
 /// The hardware's control-voltage filter: a square sweep slews over half a
 /// millisecond, and the bucket brigade turns what is left into a glide.
 const SLEW_SECONDS: f64 = 0.000_5;
@@ -54,7 +54,7 @@ const JUMP_SECONDS: f64 = 0.001;
 #[must_use]
 fn delay_cv(wave: Wave, centre: f64, depth: f64, level: f64) -> f64 {
     match wave {
-        Wave::Exp => centre * EXP_SPAN.powf(0.5 * depth * level),
+        Wave::Exp => centre * (LN_EXP_SPAN * 0.5 * depth * level).exp(),
         _ => depth.mul_add(HALF_SPAN_MS * level, centre),
     }
 }
@@ -69,20 +69,52 @@ pub fn sweep_ms(params: &[f32], line: usize) -> (f32, f32, bool, bool) {
     let wave = wave_of(params);
     let (low, high) = (delay_cv(wave, centre, depth / 100.0, -1.0), delay_cv(wave, centre, depth / 100.0, 1.0));
     let (lo, hi) = (f64::from(SHORTEST_MS), f64::from(LONGEST_MS));
-    (low.clamp(lo, hi) as f32, high.clamp(lo, hi) as f32, low < lo, high > hi)
+    // A sweep that lands on an end exactly, give or take the last bit of
+    // its arithmetic, touches the end rather than being held against it.
+    let (held_low, held_high) = (low < lo * (1.0 - 1.0e-9), high > hi * (1.0 + 1.0e-9));
+    (low.clamp(lo, hi) as f32, high.clamp(lo, hi) as f32, held_low, held_high)
 }
 
-/// The sweep's level, −1 to 1, for a shape at a place in its cycle: the
-/// instruments' own shapes, the exponential riding the triangle.
-fn level(wave: Wave, phase: f64) -> f64 {
-    let shape = match wave {
-        Wave::Sine => Shape::Sine,
-        Wave::Triangle | Wave::Exp => Shape::Triangle,
-        Wave::Square => Shape::Square,
-        Wave::RampUp => Shape::SawUp,
-        Wave::RampDown => Shape::SawDown,
-    };
-    shape.at(phase, 0)
+/// Where line `line` is, in milliseconds after the clamp, with the sweep
+/// at `phase` of its cycle — for the panel's live dot, from the formula the
+/// sound uses (before its half-millisecond slew, which no eye can see).
+#[must_use]
+pub fn swept_ms(params: &[f32], line: usize, phase: f64) -> f32 {
+    let at = |index: usize| f64::from(params.get(index).copied().unwrap_or(0.0));
+    let (centre, depth) = if line == 0 { (at(PARAM_DELAY_A), at(PARAM_DEPTH_A)) } else { (at(PARAM_DELAY_B), at(PARAM_DEPTH_B)) };
+    let sign = if line == 1 && is_on(params, PARAM_SWEEP_B) { -1.0 } else { 1.0 };
+    let wave = wave_of(params);
+    let cv = delay_cv(wave, centre, depth / 100.0, sign * level(wave, phase.rem_euclid(1.0)));
+    cv.clamp(f64::from(SHORTEST_MS), f64::from(LONGEST_MS)) as f32
+}
+
+/// The sweep's level, −1 to 1, at `phase` (0 to 1) of its cycle, the
+/// exponential riding the triangle: the instruments' own shapes in their
+/// own phase convention (a triangle starts at the bottom, a square high),
+/// written out here without their wrap of the phase, which this sweep
+/// keeps inside its cycle itself — a `rem_euclid` a sample is a library
+/// call the audio thread need not make.
+#[inline]
+pub(super) fn level(wave: Wave, phase: f64) -> f64 {
+    match wave {
+        Wave::Sine => (std::f64::consts::TAU * phase).sin(),
+        Wave::Triangle | Wave::Exp => {
+            if phase < 0.5 {
+                4.0 * phase - 1.0
+            } else {
+                3.0 - 4.0 * phase
+            }
+        }
+        Wave::Square => {
+            if phase < 0.5 {
+                1.0
+            } else {
+                -1.0
+            }
+        }
+        Wave::RampUp => 2.0 * phase - 1.0,
+        Wave::RampDown => 1.0 - 2.0 * phase,
+    }
 }
 
 /// The sweep and the two lines' control voltages.
@@ -128,6 +160,11 @@ impl Sweep {
     pub(super) fn set_rate(&mut self, rate: f64) {
         self.slew_a = 1.0 - (-1.0 / (SLEW_SECONDS * rate)).exp();
         self.cross_step = 1.0 / (CROSS_SECONDS * rate);
+    }
+
+    /// Where in its cycle the sweep is, 0 to 1.
+    pub(super) fn phase(&self) -> f64 {
+        self.phase
     }
 
     /// Back to the top of the cycle, stopped.

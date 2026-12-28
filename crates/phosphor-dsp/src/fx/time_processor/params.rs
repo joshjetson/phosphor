@@ -4,22 +4,25 @@
 use super::super::tape::NaturalParam;
 use crate::wavetable::lfo::DIVISIONS;
 
+// In the front panel's reading order — the sound, then line A, line B, the
+// sweep, the routing and the output, each section's knobs before its
+// switches — so j and k walk the panel the way the eye does.
 pub const PARAM_SOUND: usize = 0;
 pub const PARAM_DELAY_A: usize = 1;
-pub const PARAM_DELAY_B: usize = 2;
-pub const PARAM_DEPTH_A: usize = 3;
-pub const PARAM_DEPTH_B: usize = 4;
-pub const PARAM_WAVE: usize = 5;
-pub const PARAM_RATE: usize = 6;
-pub const PARAM_SYNC: usize = 7;
-pub const PARAM_DIVISION: usize = 8;
-pub const PARAM_SWEEP_B: usize = 9;
-pub const PARAM_PHASE_A: usize = 10;
-pub const PARAM_PHASE_B: usize = 11;
-pub const PARAM_ROUTE: usize = 12;
-pub const PARAM_FEEDBACK: usize = 13;
-pub const PARAM_BALANCE: usize = 14;
-pub const PARAM_SPREAD: usize = 15;
+pub const PARAM_DEPTH_A: usize = 2;
+pub const PARAM_PHASE_A: usize = 3;
+pub const PARAM_DELAY_B: usize = 4;
+pub const PARAM_DEPTH_B: usize = 5;
+pub const PARAM_PHASE_B: usize = 6;
+pub const PARAM_SWEEP_B: usize = 7;
+pub const PARAM_RATE: usize = 8;
+pub const PARAM_WAVE: usize = 9;
+pub const PARAM_SYNC: usize = 10;
+pub const PARAM_DIVISION: usize = 11;
+pub const PARAM_FEEDBACK: usize = 12;
+pub const PARAM_BALANCE: usize = 13;
+pub const PARAM_SPREAD: usize = 14;
+pub const PARAM_ROUTE: usize = 15;
 pub const PARAM_MIX: usize = 16;
 pub const PARAM_INPUT_DB: usize = 17;
 pub const PARAM_OUTPUT_DB: usize = 18;
@@ -40,20 +43,20 @@ const DIVISION_DEFAULT: usize = 3;
 const PARAMS: [NaturalParam; PARAM_COUNT] = [
     NaturalParam { name: "sound", unit: "", min: 0.0, max: (super::sounds::SOUNDS.len() - 1) as f32, default: 0.0 },
     NaturalParam { name: "delayA", unit: "ms", min: SHORTEST_MS, max: LONGEST_MS, default: 7.0 },
-    NaturalParam { name: "delayB", unit: "ms", min: SHORTEST_MS, max: LONGEST_MS, default: 11.0 },
     NaturalParam { name: "depthA", unit: "%", min: 0.0, max: 100.0, default: 15.0 },
+    NaturalParam { name: "phaseA", unit: "", min: 0.0, max: 1.0, default: 0.0 },
+    NaturalParam { name: "delayB", unit: "ms", min: SHORTEST_MS, max: LONGEST_MS, default: 11.0 },
     NaturalParam { name: "depthB", unit: "%", min: 0.0, max: 100.0, default: 15.0 },
-    NaturalParam { name: "wave", unit: "", min: 0.0, max: (Wave::ALL.len() - 1) as f32, default: 1.0 },
+    NaturalParam { name: "phaseB", unit: "", min: 0.0, max: 1.0, default: 0.0 },
+    NaturalParam { name: "sweepB", unit: "", min: 0.0, max: 1.0, default: 1.0 },
     NaturalParam { name: "rate", unit: "Hz", min: 0.02, max: 20.0, default: 0.35 },
+    NaturalParam { name: "wave", unit: "", min: 0.0, max: (Wave::ALL.len() - 1) as f32, default: 1.0 },
     NaturalParam { name: "sync", unit: "", min: 0.0, max: 1.0, default: 0.0 },
     NaturalParam { name: "div", unit: "", min: 0.0, max: (DIVISIONS.len() - 1) as f32, default: DIVISION_DEFAULT as f32 },
-    NaturalParam { name: "sweepB", unit: "", min: 0.0, max: 1.0, default: 1.0 },
-    NaturalParam { name: "phaseA", unit: "", min: 0.0, max: 1.0, default: 0.0 },
-    NaturalParam { name: "phaseB", unit: "", min: 0.0, max: 1.0, default: 0.0 },
-    NaturalParam { name: "route", unit: "", min: 0.0, max: (Route::ALL.len() - 1) as f32, default: 0.0 },
     NaturalParam { name: "feedbk", unit: "%", min: 0.0, max: 105.0, default: 0.0 },
     NaturalParam { name: "bal", unit: "%", min: -100.0, max: 100.0, default: 0.0 },
     NaturalParam { name: "spread", unit: "%", min: 0.0, max: 100.0, default: 100.0 },
+    NaturalParam { name: "route", unit: "", min: 0.0, max: (Route::ALL.len() - 1) as f32, default: 0.0 },
     NaturalParam { name: "mix", unit: "%", min: 0.0, max: 100.0, default: 50.0 },
     NaturalParam { name: "input", unit: "dB", min: -18.0, max: 12.0, default: 0.0 },
     NaturalParam { name: "output", unit: "dB", min: -24.0, max: 12.0, default: 0.0 },

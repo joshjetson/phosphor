@@ -13,7 +13,7 @@
 //!   at the nearest host sample ([`read`]).
 //! * **A hold** puts each step of a staircase in at its own fractional
 //!   instant as a band-limited step (a BLEP): the ideal step plus a short
-//!   precomputed correction ([`Kernel::step`] through [`row`]), so the
+//!   precomputed correction ([`add_step`]), so the
 //!   staircase carries no images above what the rate can hold, and none
 //!   fold back.
 //!
@@ -151,6 +151,25 @@ pub(crate) fn read(ring: &[f64], mask: usize, before: usize, ago: f64, kernel: &
         sum = frac.mul_add(b[k] - a[k], a[k]).mul_add(ring[before.wrapping_sub(k + 1) & mask], sum);
     }
     sum
+}
+
+/// [`read`] on four running sums rather than one.
+///
+/// The single sum is twelve multiply-adds each waiting on the last — a
+/// chain the processor cannot overlap — and the bucket brigade reads up to
+/// five times a sample on each line. Four sums break the chain, as the
+/// oversampler's dot product does. The order of the additions changes, so
+/// the result differs from [`read`] in its last bits, which is why the
+/// vintage sampler, whose sound was fixed with [`read`], keeps it.
+#[inline]
+pub(crate) fn read_split(ring: &[f64], mask: usize, before: usize, ago: f64, kernel: &Kernel) -> f64 {
+    let (a, b, frac) = rows(&kernel.read, ago);
+    let mut sums = [0.0f64; 4];
+    for k in 0..TAPS {
+        let tap = frac.mul_add(b[k] - a[k], a[k]);
+        sums[k % 4] = tap.mul_add(ring[before.wrapping_sub(k + 1) & mask], sums[k % 4]);
+    }
+    (sums[0] + sums[1]) + (sums[2] + sums[3])
 }
 
 /// Put a step of `delta`, `ago` of a sample before the output at slot

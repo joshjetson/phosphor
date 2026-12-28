@@ -51,8 +51,12 @@ pub const SOUNDS: [Sound; 14] = [
     Sound { name: "reso flange", delay: [2.0, 2.0], depth: [55.0, 55.0], wave: Wave::Exp, rate: 0.1, sweep_inverted: true, feedback: 85.0, spread: 100.0, ..BASE },
     Sound { name: "thru-zero", delay: [3.0, 3.0], depth: [0.0, 10.0], rate: 0.1, phase_inverted: [false, true], spread: 0.0, mix: 100.0, ..BASE },
     Sound { name: "jet sweep", delay: [2.0, 2.2], depth: [70.0, 70.0], wave: Wave::Exp, rate: 0.05, sweep_inverted: false, feedback: 60.0, spread: 0.0, ..BASE },
-    Sound { name: "vibrato", delay: [5.0, 5.0], depth: [2.0, 2.0], wave: Wave::Sine, rate: 5.5, sweep_inverted: false, mix: 100.0, ..BASE },
-    Sound { name: "rotary", delay: [4.0, 4.0], depth: [2.0, 2.0], wave: Wave::Sine, rate: 6.0, mix: 70.0, ..BASE },
+    // Vibrato is pitch alone: both lines together in the middle, nothing
+    // dry. The rotary is the spinning horn: two lines apart in time, swept
+    // against each other a little deeper and faster, hard left and right,
+    // with the dry under them — movement across the field, not just pitch.
+    Sound { name: "vibrato", delay: [5.0, 5.0], depth: [2.0, 2.0], wave: Wave::Sine, rate: 5.5, sweep_inverted: false, spread: 0.0, mix: 100.0, ..BASE },
+    Sound { name: "rotary", delay: [1.5, 3.0], depth: [4.0, 4.0], wave: Wave::Sine, rate: 6.7, mix: 60.0, ..BASE },
     Sound { name: "doppler", delay: [20.0, 20.0], depth: [60.0, 60.0], wave: Wave::Sine, rate: 0.3, mix: 100.0, ..BASE },
     Sound { name: "complex doppler", delay: [15.0, 25.0], depth: [30.0, 30.0], wave: Wave::Sine, rate: 0.7, route: Route::Cross, feedback: 30.0, mix: 60.0, ..BASE },
     Sound { name: "cardboard tube", delay: [9.0, 13.0], depth: [2.0, 2.0], wave: Wave::Sine, rate: 0.3, route: Route::Series, feedback: 60.0, spread: 30.0, mix: 40.0, ..BASE },

@@ -79,8 +79,10 @@ fn two_lines_in_antiphase_cancel_by_ninety_decibels() {
 }
 
 /// **Test 10.** At 95, 100 and 105% feedback with a 0.7 tone, then a minute
-/// of silence: the output never passes the loop's bound; 95% dies away to
-/// exact silence, and 105% settles into a steady song rather than a climb.
+/// of silence, the output at 0 dB stays within full scale but for 4% at the
+/// tone's onset; 95% dies away to
+/// exact silence, and 105% settles into a steady song about 6 dB under full
+/// scale rather than a climb.
 #[test]
 fn the_feedback_is_bounded_and_105_percent_sings_steadily() {
     for feedback in [95.0, 100.0, 105.0] {
@@ -90,9 +92,25 @@ fn the_feedback_is_bounded_and_105_percent_sings_steadily() {
         let (out, _) = run(&mut tp, |i| if i < tone { host_sine(700.0, 0.7)(i) } else { 0.0 }, n, 512);
         let loudest = peak(&out);
         let second = |s: usize| rms(&out[s * HOST as usize..(s + 1) * HOST as usize]);
-        println!("{feedback}%: peak {loudest:.3}, rms at 2 s {:.2e}, 30 s {:.2e}, 60 s {:.2e}", second(2), second(30), second(60));
+        let song = peak(&out[30 * HOST as usize..]);
+        println!(
+            "{feedback}%: peak {loudest:.3}, song peak {song:.3} ({:.1} dBFS), rms at 2 s {:.2e}, 30 s {:.2e}, 60 s {:.2e}",
+            db(song),
+            second(2),
+            second(30),
+            second(60)
+        );
         assert!(out.iter().all(|v| v.is_finite()));
-        assert!(loudest <= 2.5, "{feedback}% reached {loudest}");
+        // The only moment past full scale is the tone's onset, 37 ms in: a
+        // −3 dBFS tone with the loop's half on top drives the stages to
+        // their clip while the compander's averaging detectors — the chip's
+        // own, symmetric — are still finding the level, and the expander
+        // lets 4% of overshoot through. Nothing steady passes full scale.
+        assert!(loudest <= 1.05, "{feedback}% reached {loudest}");
+        assert!(song <= 1.0);
+        if feedback > 100.0 {
+            assert!((0.35..0.71).contains(&song), "105% sings at {song}, not about -6 dBFS");
+        }
         if feedback < 100.0 {
             assert!(out[n - HOST as usize..].iter().all(|&v| v == 0.0), "95% never came to rest");
         }
@@ -102,6 +120,29 @@ fn the_feedback_is_bounded_and_105_percent_sings_steadily() {
             assert!(db(b / a).abs() < 1.0, "105% drifted from {a} to {b}");
         }
     }
+}
+
+/// **A route change makes no click.** A tone through 30 ms lines, switched
+/// from parallel to series and back: the wet fades out, waits out the new
+/// route's transit, and fades in, so no sample steps further from the last
+/// than the tone itself does.
+#[test]
+fn a_route_change_makes_no_click() {
+    let mut tp = processor(HOST, &[(PARAM_DELAY_A, 30.0), (PARAM_DELAY_B, 30.0), (PARAM_DEPTH_A, 0.0), (PARAM_DEPTH_B, 0.0), (PARAM_MIX, 100.0)]);
+    let tone = host_sine(300.0, 0.5);
+    let second = HOST as usize;
+    let (steady, _) = run(&mut tp, &tone, second, 256);
+    let step = |x: &[f32]| x.windows(2).map(|w| f64::from((w[1] - w[0]).abs())).fold(0.0, f64::max);
+    let before = step(&steady[second / 2..]);
+    let mut worst = 0.0f64;
+    for (k, route) in [1.0, 0.0].into_iter().enumerate() {
+        tp.set_param_natural(PARAM_ROUTE, route);
+        let offset = (k + 1) * second;
+        let (after, _) = run(&mut tp, |i| tone(i + offset), second, 256);
+        worst = worst.max(step(&after));
+    }
+    println!("biggest step across the route changes {worst:.5}, the tone's own {before:.5}");
+    assert!(worst <= before * 1.02, "a route change clicked: {worst} against {before}");
 }
 
 /// **Test 11.** The knob torture: every control that moves the loop,

@@ -246,7 +246,7 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
         FxType::Reverb => reverb::picture(buf, area, params, ink),
         FxType::Tape => tape::picture(buf, area, params, ink),
         FxType::VintageSampler => vintage::picture(buf, area, params, ink),
-        FxType::TimeProcessor => time::picture(buf, area, params, ink),
+        FxType::TimeProcessor => time::picture(buf, area, fx, ink),
         FxType::Plugin(_) => {}
     }
 }

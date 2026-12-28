@@ -135,6 +135,33 @@ fn the_handover_cannot_be_heard() {
     assert!(worst_step < 0.05, "the level stepped {worst_step} dB");
 }
 
+/// **Test 5, fast.** A 20 Hz square throws the clock across the handover
+/// forty times a second, each throw landing deep on the other side, under
+/// a 12 kHz tone, where the hold's droop differs most between the two
+/// reads. Against the same line held tick by tick it stays within −50 dBc,
+/// and its biggest step from one sample to the next is no bigger than the
+/// tick-by-tick line's: the handovers make no clicks of their own.
+#[test]
+fn a_fast_sweep_across_the_handover_cannot_be_heard_either() {
+    let (mut hybrid, mut ticked) = (line(), line());
+    ticked.force_ticks = true;
+    let n = FS as usize;
+    let sweep = |i: usize| if (i as f64 * 20.0 / FS).fract() < 0.5 { ms(2.0) } else { ms(9.0) };
+    hybrid.reset(sweep(0));
+    ticked.reset(sweep(0));
+    let tone = |i: usize| 0.5 * (TAU * 12_000.0 * i as f64 / FS).sin();
+    let a = run(&mut hybrid, tone, sweep, n);
+    let b = run(&mut ticked, tone, sweep, n);
+    let settled = &a[n / 4..];
+    let residual: Vec<f32> = a.iter().zip(&b).map(|(x, y)| x - y).collect();
+    let gap = 20.0 * (rms(&residual[n / 4..]) / rms(&b[n / 4..])).log10();
+    let step = |x: &[f32]| x.windows(2).map(|w| f64::from((w[1] - w[0]).abs())).fold(0.0, f64::max);
+    let (hybrid_step, ticked_step) = (step(settled), step(&b[n / 4..]));
+    println!("fast handovers: residual {gap:.1} dBc, biggest step {hybrid_step:.4} against {ticked_step:.4}");
+    assert!(gap < -50.0);
+    assert!(hybrid_step <= ticked_step * 1.02);
+}
+
 /// The line is a function of what went in and nothing else: two lines fed
 /// the same are the same to the bit, and a reset makes a line new again.
 #[test]

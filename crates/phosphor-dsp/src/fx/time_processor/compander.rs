@@ -22,10 +22,16 @@
 /// level, 2/π. A full-scale sine passes the compressor at unity and reaches
 /// the stages at their clip, which is how the hardware was lined up.
 pub(super) const REFERENCE: f64 = std::f64::consts::FRAC_2_PI;
+/// Its inverse, so the expander multiplies rather than divides.
+const PER_REFERENCE: f64 = std::f64::consts::FRAC_PI_2;
 
-/// The most the compressor will lift a quiet signal. Past it a quieter
-/// input is no longer raised, so silence and the hiss under it are never
-/// pumped up without limit; it is reached 60 dB under full scale.
+/// The most the compressor will lift a quiet signal: 30 dB, reached 60 dB
+/// under full scale. Past it a quieter input is no longer raised, so
+/// silence and the hiss under it are never pumped up without limit. The
+/// expander has no such floor, so below −60 dBFS the round trip is no
+/// longer unity but a downward expansion — 2:1 below that point, which
+/// takes a fading tail and the line's hiss down together rather than
+/// leaving the hiss at −72 dB under nothing.
 const MOST_GAIN: f64 = 31.622_776_601_683_79;
 
 /// The detectors' time constant, in seconds.
@@ -63,7 +69,7 @@ impl Expander {
     #[inline]
     pub(super) fn tick(&mut self, x: f64, a: f64) -> f64 {
         self.level = a.mul_add(x.abs() - self.level, self.level);
-        x * self.level / REFERENCE
+        x * self.level * PER_REFERENCE
     }
 
     pub(super) fn flush(&mut self) {

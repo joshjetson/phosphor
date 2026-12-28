@@ -62,6 +62,10 @@ pub struct GrMeter {
     /// visual release as the bar — where a transfer curve's live dot goes.
     /// NaN from a stage that does not report one, as the limiter does not.
     input: AtomicU32,
+    /// Where a moving part of the effect is in its cycle, 0..1 — the time
+    /// processor's sweep — for a picture's live dot. NaN from a stage with
+    /// nothing that moves.
+    position: AtomicU32,
 }
 
 impl Default for GrMeter {
@@ -77,6 +81,7 @@ impl GrMeter {
             current: AtomicU32::new(0.0f32.to_bits()),
             peak: AtomicU32::new(0.0f32.to_bits()),
             input: AtomicU32::new(f32::NAN.to_bits()),
+            position: AtomicU32::new(f32::NAN.to_bits()),
         }
     }
 
@@ -89,6 +94,17 @@ impl GrMeter {
     /// Hand the UI the detector's level: one store a block.
     pub fn publish_input(&self, db: f32) {
         self.input.store(db.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Where the stage's moving part is in its cycle, 0..1, when it has one.
+    #[must_use]
+    pub fn position(&self) -> Option<f32> {
+        Some(f32::from_bits(self.position.load(Ordering::Relaxed))).filter(|p| p.is_finite())
+    }
+
+    /// Hand the UI where the moving part is: one store a block.
+    pub fn publish_position(&self, position: f32) {
+        self.position.store(position.to_bits(), Ordering::Relaxed);
     }
 
     /// `(current, peak)` in decibels of reduction, both ≤ 0.
@@ -131,6 +147,7 @@ impl GrMeter {
     pub fn reset(&self) {
         self.publish(0.0, 0.0);
         self.publish_input(f32::NAN);
+        self.publish_position(f32::NAN);
     }
 }
 

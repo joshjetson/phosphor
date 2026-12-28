@@ -37,6 +37,28 @@ fn a_triangle_sweep_is_a_square_of_pitch() {
     assert!((falling / want_falling - 1.0).abs() < 0.03);
 }
 
+/// The sweep's shapes, written out for the audio thread, are the
+/// instruments' own, point for point across the cycle.
+#[test]
+fn the_sweep_shapes_are_the_instruments_shapes() {
+    use super::super::modulation::level;
+    use crate::synth::Wave as Shape;
+    let pairs = [
+        (Wave::Sine, Shape::Sine),
+        (Wave::Triangle, Shape::Triangle),
+        (Wave::Exp, Shape::Triangle),
+        (Wave::Square, Shape::Square),
+        (Wave::RampUp, Shape::SawUp),
+        (Wave::RampDown, Shape::SawDown),
+    ];
+    for (wave, shape) in pairs {
+        for k in 0..1000 {
+            let phase = k as f64 / 1000.0;
+            assert_eq!(level(wave, phase), shape.at(phase, 0), "{wave:?} at {phase}");
+        }
+    }
+}
+
 /// The panel's readout of a sweep — its range and its limit lights — from
 /// the same formula the sound uses.
 #[test]

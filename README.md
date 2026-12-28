@@ -3198,6 +3198,15 @@ starts), *double track*, *triple track*, *detune*, *flange*, *neg flange*,
 `input` and `output`. Turn anything and the row reads `chorus ·edited`, so
 you can still see where you started.
 
+**The panel** is laid out like the unit's front: the sound's name across
+the top, the two lines on a time axis with a dot where each one is right
+now, then five boxes — **LINE A**, **LINE B**, **SWEEP**, **ROUTING** and
+**OUTPUT** — with a ring for every knob and a word for every switch.
+`j`/`k` walks them in reading order, box by box; click any ring or word to
+pick it, drag to turn it. Beside the input, six **head** lights show how hard
+you are driving the lines: the last one lights at the clip. In a small
+terminal the panel folds into a list of the same controls.
+
 | Knob | What it does |
 |------|--------------|
 | `delayA`, `delayB` | Each line's delay, 0.5 to 50 ms, in clean steps, so A and B can be set exactly equal |
@@ -3206,9 +3215,9 @@ you can still see where you started.
 | `rate` | The sweep's speed, 0.02 to 20 Hz. Greyed while `sync` is on |
 | `sync`, `div` | Lock the sweep to the song's tempo, at a note value. A render sweeps just as playback did |
 | `sweepB` | Line B sweeps with A (`same`) or against it (`invert`) |
-| `phaseA`, `phaseB` | Flip a line upside down. This also flips the feedback: `+` is positive flanging, `−` negative |
+| `phaseA`, `phaseB` | Flip a line upside down. This also flips the feedback, and `feedbk` says which you have: `pos flange` or `neg flange` |
 | `route` | `parallel` (left into A, right into B), `series` (A then B, for taps at A and A+B), `cross` (each line fed back from the other) |
-| `feedbk` | Feedback, 0 to 105%. Past 100% it keeps ringing on its own and reads `sings` |
+| `feedbk` | Feedback, 0 to 105%. Past 100% it keeps ringing on its own, about 6 dB under full scale, and reads `sings` |
 | `bal` | Balance: A against B, both level at `centre` |
 | `spread` | Each line's place across the stereo field. At 0 both are in the middle |
 | `mix` | Blend with the dry sound. At 100 you hear only the lines (`wet only`), which gives true vibrato |

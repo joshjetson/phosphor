@@ -25,6 +25,8 @@ pub(crate) struct Sweep {
     pub(crate) hi: f64,
     pub(crate) at: f64,
     pub(crate) limits: (bool, bool),
+    /// Where the line is right now, when the effect says.
+    pub(crate) now: Option<f64>,
 }
 
 /// Both lines on the axis, A over B, each sweep a bar with its letter at its
@@ -56,6 +58,11 @@ pub(crate) fn sweeps(buf: &mut Buffer, area: Rect, lines: &[Sweep; 2], ink: Colo
             put_char(buf, column(sweep.hi), y, '\u{25B6}', alarm);
         }
         put_char(buf, column(sweep.at), y, ['A', 'B'][line], bar.add_modifier(Modifier::BOLD));
+        // The live dot rides the bar, over the letter when it passes it.
+        if let Some(now) = sweep.now {
+            let dot = Style::default().fg(theme::playhead_fg()).bg(theme::bg_val()).add_modifier(Modifier::BOLD);
+            put_char(buf, column(now), y, '\u{25CF}', dot);
+        }
     }
     if labelled(area) {
         // The names, each only where it fits inside the picture whole.
@@ -76,8 +83,8 @@ mod tests {
     #[test]
     fn the_lines_sit_on_their_times_and_stay_inside() {
         let lines = [
-            Sweep { lo: 0.5, hi: 10.0, at: 5.0, limits: (true, false) },
-            Sweep { lo: 11.0, hi: 50.0, at: 30.0, limits: (false, true) },
+            Sweep { lo: 0.5, hi: 10.0, at: 5.0, limits: (true, false), now: Some(7.0) },
+            Sweep { lo: 11.0, hi: 50.0, at: 30.0, limits: (false, true), now: None },
         ];
         for (w, h) in [(6, 1), (20, 1), (40, 5), (64, 12), (7, 3)] {
             let frame = Rect::new(0, 0, w + 4, h + 4);

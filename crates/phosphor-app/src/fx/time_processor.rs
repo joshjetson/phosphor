@@ -9,30 +9,40 @@
 //! | index | control | unit | travel |
 //! |---|---|---|---|
 //! | 0 | `sound` | — | a place in `SOUNDS` |
-//! | 1, 2 | `delay A`, `delay B` | ms | 0.5 .. 50 |
-//! | 3, 4 | `depth A`, `depth B` | % | 0 .. 100 |
-//! | 5 | `wave` | — | a place in `Wave::ALL` |
-//! | 6 | `rate` | Hz | 0.02 .. 20 |
-//! | 7 | `sync` | — | 0 or 1 |
-//! | 8 | `div` | — | a place in the division list |
-//! | 9 | `sweep B` | — | 0 same, 1 inverted |
-//! | 10, 11 | `phase A`, `phase B` | — | 0 normal, 1 inverted |
-//! | 12 | `route` | — | a place in `Route::ALL` |
-//! | 13 | `feedbk` | % | 0 .. 105 |
-//! | 14 | `balance` | % | −100 (A) .. +100 (B) |
-//! | 15 | `spread` | % | 0 .. 100 |
+//! | 1, 4 | `delayA`, `delayB` | ms | 0.5 .. 50 |
+//! | 2, 5 | `depthA`, `depthB` | % | 0 .. 100 |
+//! | 3, 6 | `phaseA`, `phaseB` | — | 0 normal, 1 inverted |
+//! | 7 | `sweepB` | — | 0 same, 1 inverted |
+//! | 8 | `rate` | Hz | 0.02 .. 20 |
+//! | 9 | `wave` | — | a place in `Wave::ALL` |
+//! | 10 | `sync` | — | 0 or 1 |
+//! | 11 | `div` | — | a place in the division list |
+//! | 12 | `feedbk` | % | 0 .. 105 |
+//! | 13 | `bal` | % | −100 (A) .. +100 (B) |
+//! | 14 | `spread` | % | 0 .. 100 |
+//! | 15 | `route` | — | a place in `Route::ALL` |
 //! | 16 | `mix` | % | 0 .. 100 |
 //! | 17 | `input` | dB | −18 .. +12 |
 //! | 18 | `output` | dB | −24 .. +12 |
+//!
+//! It publishes two things for the panel through its meter, a store each a
+//! block: the input's headroom at the stages and where the sweep is.
 
-use phosphor_core::fx::{Effect, FxContext, FxParamInfo};
+use std::sync::Arc;
+
+use phosphor_core::fx::{Effect, FxContext, FxParamInfo, GrBallistics, GrMeter};
 use phosphor_dsp::fx::time_processor::{TimeProcessor as Core, PARAM_COUNT};
 
 /// The rate it is built at before the mixer installs it at the device's.
 const DESIGN_RATE: f64 = 48_000.0;
 
-/// A time processor in an insert slot.
-pub struct TimeProcessor(Core);
+/// A time processor in an insert slot, and the meter its panel reads.
+pub struct TimeProcessor {
+    core: Core,
+    /// The headroom's visual release, the compressor's own ballistics.
+    ballistics: GrBallistics,
+    meter: Arc<GrMeter>,
+}
 
 impl TimeProcessor {
     /// The stable name a session stores this under, and the same string
@@ -41,7 +51,7 @@ impl TimeProcessor {
 
     #[must_use]
     pub fn new() -> Self {
-        Self(Core::new(DESIGN_RATE))
+        Self { core: Core::new(DESIGN_RATE), ballistics: GrBallistics::new(), meter: Arc::new(GrMeter::new()) }
     }
 }
 
@@ -60,17 +70,31 @@ impl Effect for TimeProcessor {
     /// are glide targets, and the first block should be the saved processor
     /// rather than the factory one gliding towards it.
     fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
-        self.0.set_sample_rate(sample_rate);
-        self.0.snap();
-        self.0.reset();
+        self.core.set_sample_rate(sample_rate);
+        self.core.snap();
+        self.core.reset();
+        self.ballistics.reset();
+        self.meter.reset();
     }
 
+    /// The song's position goes in; the headroom and the sweep's place come
+    /// out through the meter, every block, silent ones included, so the
+    /// headroom's release keeps time.
     fn process(&mut self, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>) {
-        self.0.process(left, right, &ctx.transport);
+        let frames = left.len().min(right.len());
+        self.core.process(left, right, &ctx.transport);
+        self.ballistics.publish_level(&self.meter, self.core.take_headroom_db(), frames, ctx.sample_rate);
+        self.meter.publish_position(self.core.sweep_phase() as f32);
     }
 
     fn reset(&mut self) {
-        self.0.reset();
+        self.core.reset();
+        self.ballistics.reset();
+        self.meter.reset();
+    }
+
+    fn gr_meter(&self) -> Option<Arc<GrMeter>> {
+        Some(Arc::clone(&self.meter))
     }
 
     fn parameter_count(&self) -> usize {
@@ -82,11 +106,11 @@ impl Effect for TimeProcessor {
     }
 
     fn get_parameter(&self, index: usize) -> f32 {
-        self.0.param_natural(index)
+        self.core.param_natural(index)
     }
 
     fn set_parameter(&mut self, index: usize, value: f32) {
-        self.0.set_param_natural(index, value);
+        self.core.set_param_natural(index, value);
     }
 
     /// **Zero.** The lines take their kernel's reach out of the delay they
@@ -178,6 +202,28 @@ mod tests {
             left
         };
         assert_ne!(render(true), render(false));
+    }
+
+    /// The meter carries the headroom and the sweep's place: a hot input
+    /// reads near the clip, a quiet one well under it, and the sweep is
+    /// somewhere in its cycle.
+    #[test]
+    fn it_publishes_its_headroom_and_its_sweep() {
+        let level = |amplitude: f32| {
+            let mut fx = installed();
+            let meter = fx.gr_meter().expect("a meter");
+            assert_eq!(meter.input_db(), None);
+            let mut left: Vec<f32> = (0..4096).map(|i| (i as f32 * 0.05).sin() * amplitude).collect();
+            let mut right = left.clone();
+            fx.process(&mut left, &mut right, &FxContext::bare(FS as f32));
+            let phase = meter.position().expect("a sweep position");
+            assert!((0.0..1.0).contains(&phase));
+            meter.input_db().expect("a headroom reading")
+        };
+        let (hot, quiet) = (level(1.0), level(0.01));
+        println!("full scale reads {hot:.1} dB, -40 dBFS reads {quiet:.1} dB");
+        assert!(hot > -1.0 && hot < 1.0, "{hot}");
+        assert!(quiet < -15.0, "{quiet}");
     }
 
     /// Reset drops the tail and keeps the controls.

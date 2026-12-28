@@ -139,9 +139,9 @@ mod tests {
 
         let text = screen(&rig.app, 140, 44);
         for expected in [
-            "tp1", "sound", "chorus", "delayA 7.0 ms \u{00b7} 146k clk", "depthA 15% \u{00b7} 3.3\u{2013}10.7", "wave", "triangle",
-            "rate", "0.35 Hz", "sweepB invert", "phaseA normal", "route", "parallel", "feedbk", "bal    centre",
-            "spread", "mix", "input", "output", "+0.0 dB",
+            "TIME PROCESSOR 1", "CHORUS", "LINE A", "LINE B", "SWEEP", "ROUTING", "OUTPUT", "7.0ms", "11.0ms", "15%",
+            "0.35Hz", "delay", "depth", "rate", "feedbk", "spread", "mix", "input", "output", "phase  normal",
+            "sweep  invert", "wave   triangle", "sync   off", "route  parallel", "head", "sound chorus",
         ] {
             assert!(text.contains(expected), "the panel is missing `{expected}`:\n{text}");
         }

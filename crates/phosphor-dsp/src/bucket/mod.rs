@@ -28,6 +28,15 @@
 //!   answer. A clock in the megahertz — a half-millisecond delay — would
 //!   otherwise cost forty ticks a sample.
 //!
+//! The smooth read has one more condition: the pitch. A clock that has just
+//! leapt up plays the queue back faster than it went in, and past about
+//! twice as fast the top of the band is pushed beyond what the rate can
+//! hold. Tick by tick, the band-limited steps take it off, as the
+//! hardware's reconstruction filter did; a bare read would fold it back
+//! down. So while the clock at the exit runs more than [`MOST_SMOOTH_PITCH`]
+//! times the clock at the entry, the line stays tick by tick, whatever the
+//! clock's speed — for one transit at most, after a leap.
+//!
 //! Both read the same record, so both compute the same transit time and
 //! the same pitch. The handover has hysteresis and a [`FADE_SECONDS`]
 //! crossfade whose two gains sum to exactly one, since the line runs inside
@@ -52,7 +61,7 @@ mod tests;
 
 use std::sync::LazyLock;
 
-use crate::clock_kernel::{add_step, read, Kernel, KERNEL, REACH};
+use crate::clock_kernel::{add_step, read_split, Kernel, KERNEL, REACH};
 use clock::Clock;
 
 /// How far the clock's record runs ahead of the audio, in samples.
@@ -68,6 +77,14 @@ const SHORTEST: f64 = (LEAD + REACH + 2) as f64;
 /// line does not flap.
 const ENTER_SMOOTH: f64 = 4.5;
 const LEAVE_SMOOTH: f64 = 3.5;
+
+/// The fastest the queue may play back, against how fast it went in, for
+/// the smooth read to stand in for the ticks: the anti-alias filter leaves
+/// nothing above 18 kHz, and twice that is still inside what the slowest
+/// rate the line runs at can hold. The way back allows a little more, so a
+/// sweep sitting on the limit does not flap.
+const MOST_SMOOTH_PITCH: f64 = 2.0;
+const LEAVE_SMOOTH_PITCH: f64 = 2.4;
 
 /// How long a handover between the two takes.
 const FADE_SECONDS: f64 = 0.005;
@@ -182,7 +199,14 @@ impl Bucket {
         let (before, after) = self.clock.advance(self.step(delay));
 
         let rate = after - before;
-        let smooth = rate > ENTER_SMOOTH || (self.fade > 0.0 && rate >= LEAVE_SMOOTH);
+        // The clock now over the clock when what leaves now went in, at the
+        // last entry either way of computing the line read.
+        let entry = if self.fade > 0.0 { self.smooth_entry } else { self.tick_entry };
+        let pitch = rate / (self.clock.at(entry.wrapping_add(1)) - self.clock.at(entry)).max(1.0e-9);
+        let smooth = self.fade > 0.0;
+        let fast = rate > ENTER_SMOOTH || (smooth && rate >= LEAVE_SMOOTH);
+        let held = pitch <= MOST_SMOOTH_PITCH || (smooth && pitch <= LEAVE_SMOOTH_PITCH);
+        let smooth = fast && held;
         #[cfg(test)]
         let smooth = smooth && !self.force_ticks;
         let was = self.fade;
@@ -203,7 +227,7 @@ impl Bucket {
     fn read_at(&self, index: usize, frac: f64) -> f64 {
         let kernel: &Kernel = &KERNEL;
         let (ceil, ago) = if frac > 0.0 { (index.wrapping_add(1), 1.0 - frac) } else { (index, 0.0) };
-        read(&self.history, self.mask, ceil.wrapping_add(REACH), ago, kernel)
+        read_split(&self.history, self.mask, ceil.wrapping_add(REACH), ago, kernel)
     }
 
     /// Every tick between the clock's last two entries: each releases the
@@ -214,11 +238,12 @@ impl Bucket {
     #[inline]
     fn ticks(&mut self, before: f64, after: f64, bend: &impl Fn(f64) -> f64) -> f64 {
         let kernel: &Kernel = &KERNEL;
-        let rate = after - before;
+        // One division a sample rather than one a tick.
+        let per_tick = 1.0 / (after - before);
         let newest = self.now.wrapping_add(LEAD);
         let mut tick = before.floor() + 1.0;
         while tick <= after {
-            let ago = (after - tick) / rate;
+            let ago = (after - tick) * per_tick;
             let (index, frac) = self.clock.find(self.tick_entry, tick - self.stages + 0.5);
             self.tick_entry = index;
             let value = bend(self.read_at(index, frac));

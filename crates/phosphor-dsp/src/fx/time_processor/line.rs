@@ -24,9 +24,11 @@ pub(super) const RING: usize = 16_384;
 const CUBIC: f64 = 0.0118;
 /// Where the stages' swing starts to give out, and the most it can be. A
 /// full-scale input reaches the stages at one, as the hardware was lined
-/// up, so the knee starts just under it.
+/// up — their clip, past which nothing goes, so through the expander no
+/// steady sound can come out over full scale — and the knee starts just
+/// under it.
 const STAGE_KNEE: f64 = 0.9;
-const STAGE_CEILING: f64 = 1.1;
+const STAGE_CEILING: f64 = 1.0;
 
 /// The hiss the stages add, as an RMS under a full-scale sine across the
 /// audio band: the chip's own figure, 70 dB, and an estimate of this unit.
@@ -86,6 +88,11 @@ pub(super) struct Line {
     noise: Noise,
     seed: u32,
     reconstruction: Reconstruction,
+    /// The loudest the line's input — the input and the feedback summed —
+    /// has been since the panel last asked: what the headroom meter shows,
+    /// metered where the hardware's was, ahead of the compressor. A steady
+    /// input at one is what brings the stages to their clip.
+    drive: f64,
 }
 
 impl Line {
@@ -98,6 +105,7 @@ impl Line {
             noise: Noise::new(seed),
             seed,
             reconstruction: Reconstruction::default(),
+            drive: 0.0,
         }
     }
 
@@ -125,13 +133,24 @@ impl Line {
     /// `chained` line is the second of two in series: it is fed the first
     /// line's output, already compressed and band-limited, as the
     /// hardware's second bucket brigade was fed straight from the first.
-    /// Its own compressor and filter still run on `x`, so that when the
-    /// route changes back they are already where the music is rather than
-    /// opening on it at full gain.
+    /// Its compressor then waits, and a route change back gives it the
+    /// transit and a settling time to find the music before it is heard
+    /// (see the pair's route change).
     #[inline]
-    pub(super) fn tick(&mut self, x: f64, chained: Option<f64>, delay: f64, v: &Voicing) -> f64 {
-        let own = self.anti_alias.tick(self.compressor.tick(x, v.detector), &v.filters);
-        let held = self.bucket.tick(chained.unwrap_or(own), delay, stage);
+    pub(super) fn tick(&mut self, x: f64, chained: bool, delay: f64, v: &Voicing) -> f64 {
+        let x = if chained {
+            x
+        } else {
+            self.drive = self.drive.max(x.abs());
+            self.anti_alias.tick(self.compressor.tick(x, v.detector), &v.filters)
+        };
+        let held = self.bucket.tick(x, delay, stage);
         self.reconstruction.tick(self.noise.tick().mul_add(v.hiss, held), &v.filters)
+    }
+
+    /// How loud the line's input has been since the last ask, 1 being what
+    /// brings the stages to their clip, and start counting again.
+    pub(super) fn take_drive(&mut self) -> f64 {
+        std::mem::take(&mut self.drive)
     }
 }

@@ -12,7 +12,7 @@
 use super::*;
 
 use phosphor_dsp::fx::time_processor::{
-    is_on, natural_param, recall, uses, Route, Wave, PARAM_BALANCE, PARAM_DELAY_A, PARAM_DELAY_B, PARAM_DIVISION,
+    natural_param, recall, uses, Route, Wave, PARAM_BALANCE, PARAM_DELAY_A, PARAM_DELAY_B, PARAM_DIVISION,
     PARAM_INPUT_DB, PARAM_OUTPUT_DB, PARAM_PHASE_A, PARAM_PHASE_B, PARAM_RATE, PARAM_ROUTE, PARAM_SOUND, PARAM_SWEEP_B,
     PARAM_SYNC, PARAM_WAVE, SOUNDS,
 };
@@ -74,8 +74,10 @@ impl App {
                 self.set_fx_param_here(slot, control, now);
             }
         }
-        let synced = if is_on(&params, PARAM_SYNC) { " (synced)" } else { "" };
-        self.status_message = Some((format!("sound: {}{synced}", SOUNDS[index].name), std::time::Instant::now()));
+        // Every sound sweeps at a rate of its own, so a recall turns sync
+        // off: a sound recalled under the player's tempo would not be the
+        // sound its name promises.
+        self.status_message = Some((format!("sound: {}", SOUNDS[index].name), std::time::Instant::now()));
     }
 }
 
