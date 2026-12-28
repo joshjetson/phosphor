@@ -191,6 +191,15 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
             }
         }
     }
+    // A return nothing feeds is silent whatever is on it: said under its
+    // rack for as long as it lasts, so effects put there are not taken
+    // for broken.
+    if let Some(slot) = track.and_then(|t| t.return_slot()).filter(|&slot| !nav.return_is_fed(slot)) {
+        let letter = nav.return_letter(slot).unwrap_or('?');
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(format!("  nothing sends to {letter}"), theme::normal())));
+        lines.push(Line::from(Span::styled(format!("  turn up send {letter}"), theme::dim())));
+    }
     // The sends, under it all, as a console's sit under its inserts.
     let sends_cursor = track.and_then(|track| sends::block(&mut lines, &mut pending, area, nav, track, focused));
 

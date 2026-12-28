@@ -64,9 +64,22 @@ impl App {
                 // at the bottom.
                 // A plugin's name can be long; the bar is not.
                 let name = phosphor_app::state::elide_right(&fx_type.label(), 24);
-                match late {
-                    Some(late) => format!("{name} added at slot {} \u{b7} {late}", slot + 1),
-                    None => format!("{name} added at slot {}", slot + 1),
+                // On a return nothing feeds, that matters more than where
+                // it landed: the effect cannot be heard until a send opens,
+                // and a player who took the return for the master would
+                // otherwise think it broken. The name gives way so the
+                // line fits beside the mode tag on the narrowest screen.
+                let unfed = match target {
+                    phosphor_core::fx::FxTarget::Return(bus) if !self.nav.return_is_fed(bus) => self.nav.return_letter(bus),
+                    _ => None,
+                };
+                match (unfed, late) {
+                    (Some(letter), _) => {
+                        let name = phosphor_app::state::elide_right(&fx_type.label(), 12);
+                        format!("{name} on return {letter} \u{b7} no sends to it yet")
+                    }
+                    (None, Some(late)) => format!("{name} added at slot {} \u{b7} {late}", slot + 1),
+                    (None, None) => format!("{name} added at slot {}", slot + 1),
                 }
             }
             FxAdd::ChainFull => format!(

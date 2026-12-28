@@ -90,8 +90,13 @@ impl App {
         let live = self.nav.tracks.get(self.nav.track_cursor).is_some_and(|t| {
             t.handle.as_ref().is_some_and(|h| phosphor_core::mixer::compensation::is_monitored(h, t.kind))
         });
-        let said = if live && mode == Mode::Clean {
-            "clean is too late to play live \u{00b7} use tape".to_string()
+        // Tight playing is felt late from about 20 ms on, and tape listens
+        // far enough ahead to join an 808's sub that it is past that: only
+        // the harmonizer is quick enough to play through, so the other two
+        // say how late they are and point to it.
+        let said = if live && mode != Mode::Harmonizer {
+            let ms = |mode| (mode_latency(mode, f64::from(self.nav.sample_rate)) as f64 * 1000.0 / f64::from(self.nav.sample_rate)).round();
+            format!("{name} lags {} ms live \u{00b7} harmonizer is {} ms", ms(mode), ms(Mode::Harmonizer))
         } else {
             format!("mode {name} \u{00b7} {late} \u{00b7} mix moves too")
         };

@@ -73,8 +73,10 @@ pub enum Mode {
     /// length is put back by long splices joined where the waveform already
     /// matches. No spectrum, so no phasiness and no smear.
     Tape,
-    /// The 1975 sound: the same engine with short blind splices, plus
-    /// feedback, a musical delay and a detuned pair either side.
+    /// The studio harmonizer: a swept delay line with short splices, each
+    /// landed where the waveform matches — the de-glitched design that
+    /// followed the 1975 original's blind splices — plus feedback, a
+    /// musical delay and a detuned pair either side.
     Harmonizer,
     /// For the hardest material: a spectral stretch, then the same exact
     /// resampling, with the formants followed or kept.

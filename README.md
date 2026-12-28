@@ -1630,6 +1630,13 @@ To make the whole song loud, add the
 [limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over)
 last on the master: its `A` aims the song at −14 LUFS.
 
+**Return or master? The top line says.** A return's rack reads
+`RVB · return A · send bus` across the top, the master's
+`MASTER · whole mix`. An effect on a return is only heard through the
+tracks' sends to it, so while no track sends to a return its rack says
+`nothing sends to A`, and adding an effect there says so too. Turn up a
+track's send to it, or put the effect on the master instead.
+
 **The master strip.** Beside the master's rack is its page (`Tab` or `l`
 to it): big left and right meters with the loudest peak, the safety
 limiter (it holds the mix under −1 dBFS, always on, and shows how much it
@@ -3397,7 +3404,7 @@ whole octave, `Enter` holds, `Esc` goes back. Every turn undoes with `u`.
   a tape machine, so the pitch is exact and a voice gets bigger and darker
   going down, smaller and brighter going up. The best all-round choice:
   drums, bass, vocals, a whole mix nudged into a new key.
-- **harmonizer**: the 1975 sound, warble and all, with `feedbk` (each pass
+- **harmonizer**: the studio harmonizer, short splices kept in tune, with `feedbk` (each pass
   shifted again — the endlessly falling snare), a `delay` of up to 100 ms,
   and `detune`, a slightly lower twin on the left and a higher one on the
   right for a wide double.
@@ -3418,7 +3425,7 @@ on it for whammy moves.
 
 **The delay.** Moving pitch while keeping time means listening a little
 ahead, so each mode adds a delay, shown at the top of the panel: about
-39 ms for tape, 15 ms for the harmonizer and a quarter of a second for
+48 ms for tape, 15 ms for the harmonizer and a quarter of a second for
 clean. Phosphor holds the rest of the mix back to match, bypassed or not,
 so everything stays in time. Change the mode while the song plays and the
 whole mix moves to the new delay together, in a 20 ms crossfade: you hear
@@ -3426,12 +3433,16 @@ a moment again (going to a slower mode) or skip one (going to a faster
 one) — to or from clean, about a fifth of a second. Clean takes a tenth
 of a second to get ready before it comes in, spreading its start-up work
 so no moment of audio is asked to do it all at once. If you play live
-through it, use tape or the harmonizer; clean is too late to play along to.
+through it, use the harmonizer: tape's 48 ms is late for tight playing,
+and clean is far too late to play along to. Picking either on a track
+you are playing says so. (Tape listens that far ahead so it can find a
+place to join even an 808's sub, down to 30 Hz, and keep it in tune.)
 On a group, the tracks' sends reach the reverb and delay buses early by the
 shifter's delay, because they leave before the group's effects.
 
 Settings save with the song, copy with the chain, and freeze and export
-exactly as you hear them. The harmonizer is the lightest mode on the CPU.
+exactly as you hear them. On an M1 Max one shifter takes about 2 to 3% of
+a core in tape, 1.5% in the harmonizer and 1 to 3% in clean.
 
 ---
 

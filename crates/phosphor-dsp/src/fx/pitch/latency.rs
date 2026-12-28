@@ -27,8 +27,30 @@ use super::params::{mode_of, Mode, CENTS_RANGE, SEMI_RANGE};
 pub(super) const TAPE_HOP_SECONDS: f64 = 0.010;
 pub(super) const TAPE_HEADS: usize = 4;
 /// How far either side of its place a tape splice may move to find the
-/// point where the waveform already matches: a period of 62.5 Hz across.
-pub(super) const TAPE_SEARCH_SECONDS: f64 = 0.008;
+/// point where the waveform already matches: a period of 29.4 Hz across,
+/// so an 808's sub and a five-string bass's low B (31 Hz) find a join a
+/// whole period on. A span shorter than a note's period has no matching
+/// place in it at most joins, and the note comes out beside its pitch:
+/// measured with 8 ms either side (62.5 Hz), a 41.2 Hz low E a fourth up
+/// put nothing on the wanted pitch at all. The reach is latency, 17 ms
+/// either side costing tape 9 ms more than 8 did. The harmonizer's joins
+/// search the same span, all of it on the later side of their place (see
+/// `harmonizer`), which costs it memory rather than latency.
+pub(super) const TAPE_SEARCH_SECONDS: f64 = 0.017;
+/// How long before a join is due its search is set going, to be done a
+/// share a sample by then: three 48 kHz blocks of 128, so even there a
+/// search is spread over three or four, and inside the time between one
+/// join and the next — tape's 10 ms hop, and the 13 ms between a
+/// harmonizer reader's wraps at its fastest.
+pub(super) const SEARCH_LEAD_SECONDS: f64 = 0.008;
+
+/// Inner samples between the samples a search reads: the rate over 48 kHz,
+/// so a search reads the 96 kHz a 48 kHz session's inner rate is, and costs
+/// the same at any rate (see `search`).
+pub(super) fn search_step(sample_rate: f64) -> usize {
+    (sample_rate / 48_000.0).round().max(1.0) as usize
+}
+
 /// The span the harmonizer's heads sweep: 30 ms, so a head reads a long
 /// stretch between its jumps back and the delay it adds is half that.
 pub(super) const HARMONIZER_WINDOW_SECONDS: f64 = 0.030;
@@ -63,12 +85,15 @@ pub(super) fn inner(seconds: f64, sample_rate: f64) -> usize {
 pub(super) struct Shape {
     pub(super) hop: usize,
     pub(super) heads: usize,
-    /// How far either side of its nominal place a join may move; zero for
-    /// blind splices.
+    /// How far either side of its nominal place a join may move.
     pub(super) reach: usize,
     /// The fastest and slowest any reader runs.
     pub(super) fastest: f64,
     pub(super) slowest: f64,
+    /// Inner samples between the samples a join's search reads, and how
+    /// far ahead of the join it is set going.
+    pub(super) step: usize,
+    pub(super) lead: usize,
 }
 
 impl Shape {
@@ -81,6 +106,8 @@ impl Shape {
             reach: inner(TAPE_SEARCH_SECONDS, sample_rate),
             fastest,
             slowest,
+            step: search_step(sample_rate),
+            lead: inner(SEARCH_LEAD_SECONDS, sample_rate),
         }
     }
 

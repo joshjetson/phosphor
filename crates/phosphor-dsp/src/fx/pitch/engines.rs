@@ -41,6 +41,11 @@ impl Engines {
                 behind(Mode::Harmonizer),
                 (sample_rate * f64::from(DELAY_MAX_MS) / 1000.0).ceil() as usize,
                 latency::inner(latency::HARMONIZER_FADE_SECONDS, sample_rate),
+                (
+                    latency::inner(latency::TAPE_SEARCH_SECONDS, sample_rate),
+                    latency::search_step(sample_rate),
+                    latency::inner(latency::SEARCH_LEAD_SECONDS, sample_rate),
+                ),
             ),
             spectral: Spectral::new(sample_rate, latency::core_latency(Mode::Clean, sample_rate), latency::ratio_reach().0),
         }

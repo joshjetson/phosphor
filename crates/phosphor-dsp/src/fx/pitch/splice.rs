@@ -50,6 +50,9 @@ pub(super) struct Splicer {
     /// The raised cosine over a whole grain, one value per inner sample.
     window: Vec<f64>,
     search: Search,
+    /// Where the newest head read when the next join's search was set
+    /// going, a few milliseconds ahead of it.
+    prepared: Option<f64>,
     /// Where each head reads now, newest first.
     heads: [f64; MOST_HEADS],
     /// The correlation at the join that started each head, newest first:
@@ -74,7 +77,8 @@ impl Splicer {
             shape,
             behind,
             window,
-            search: Search::new(shape.reach, longest, offset),
+            search: Search::decimated(shape.reach, longest, offset, shape.step),
+            prepared: None,
             heads: [0.0; MOST_HEADS],
             matched: [1.0; MOST_HEADS],
             since: 0,
@@ -95,6 +99,8 @@ impl Splicer {
         self.matched = [1.0; MOST_HEADS];
         self.since = 0;
         self.down = [Decimator::new(); 2];
+        self.search.cancel();
+        self.prepared = None;
     }
 
     /// One session sample, read from `ring` at `rate` and brought down to
@@ -105,8 +111,13 @@ impl Splicer {
         let first = ring.written() - 2;
         let mut inner = [[0.0; 2]; 2];
         for (phase, out) in inner.iter_mut().enumerate() {
+            let t = (first + phase as u64) as f64;
+            if self.since + self.shape.lead == self.shape.hop {
+                self.prepare(t, rate);
+            }
+            self.search.advance(ring);
             if self.since == self.shape.hop {
-                self.join(ring, (first + phase as u64) as f64, rate);
+                self.join(ring, t, rate);
             }
             *out = self.read(ring, rate);
         }
@@ -167,6 +178,24 @@ impl Splicer {
         1.0 / level.sqrt().max(1.0e-12)
     }
 
+    /// Set the next join's search going at inner time `t`, `lead` inner
+    /// samples before it is due: on the newest head where it reads now and
+    /// a nominal place the same lag behind it as the join's will be then,
+    /// should the rate hold — the lag being what a search finds, and the
+    /// input either side of both places already written. At a ratio of one
+    /// a join needs no search.
+    fn prepare(&mut self, t: f64, rate: f64) {
+        if rate == 1.0 {
+            return;
+        }
+        let lead = self.shape.lead as f64;
+        let continuation = self.heads[0];
+        let lag = continuation + rate * lead - self.nominal(t + lead, rate);
+        let window = self.shape.window(self.behind, rate);
+        self.search.begin(continuation, continuation - lag, window, 0, self.shape.lead);
+        self.prepared = Some(continuation);
+    }
+
     /// A new grain at inner time `t`: every head moves one along, the
     /// oldest retires, and the new one starts at its nominal place, moved
     /// to where it matches the newest.
@@ -174,6 +203,7 @@ impl Splicer {
         let continuation = self.heads[0];
         let nominal = self.nominal(t, rate);
         let window = self.shape.window(self.behind, rate);
+        let prepared = self.prepared.take().zip(self.search.finish(ring));
         let Join { start, correlation } = if rate == 1.0 && continuation == nominal {
             // Carrying straight on: at a ratio of one a grain continues
             // the last exactly, and there is nothing to search for.
@@ -182,6 +212,10 @@ impl Splicer {
             // Back at a ratio of one after a shift: home to the nominal
             // place, so the delay is exactly the one declared again.
             self.search.join_at(ring, continuation, nominal, window)
+        } else if let Some((from, join)) = prepared {
+            // Searched ahead: the lag it found from where the newest head
+            // was then, from where it is now.
+            Join { start: continuation - (from - join.start), ..join }
         } else {
             self.search.join(ring, continuation, nominal, window)
         };

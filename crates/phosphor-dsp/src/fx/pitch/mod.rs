@@ -5,7 +5,7 @@
 //! ```text
 //! in ─┬─ ↑2 ring ─┬─ dry, read at the mode's latency (`dry`) ────────────────┐
 //!     │           └─ glide(st) → r ─┬─ tape: searched splices at r ─ ↓2 ───────┤ mix → out
-//!     │                             ├─ harmonizer: blind splices, delay, feedback┤
+//!     │                             ├─ harmonizer: short splices, delay, feedback┤
 //!     └─────────────────────────────┴─ clean: spectral stretch, then read at r ──┘
 //! ```
 //!
