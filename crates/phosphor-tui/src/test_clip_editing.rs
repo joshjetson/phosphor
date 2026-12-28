@@ -612,3 +612,51 @@ fn after_the_edits_an_export_is_what_playback_plays() {
     let first_difference = played.iter().zip(&exported).position(|(x, y)| x.to_bits() != y.to_bits());
     assert_eq!(first_difference, None, "the export left playback here");
 }
+
+/// On a grid finer than a beat each press of `l` moves the held clip a
+/// step, and the bar says where it went: the place to the sixteenth off
+/// the beat, where "beat 9" read the same for four presses running.
+#[test]
+fn a_clip_moved_off_the_beat_says_where_it_went() {
+    let mut lanes = Lanes::new(BIG);
+    let a = lanes.a;
+    lanes.lay(a, beats(2 * BAR, 1, 60));
+    lanes.select(a, 0);
+    // auto → bar → 1/2 → beat → 1/8 → 1/16
+    for _ in 0..5 {
+        press(&mut lanes.app, KeyCode::Char('`'));
+    }
+    assert!(lanes.status().starts_with("grid 1/16"), "{}", lanes.status());
+    lanes.hold(a, 0);
+    press(&mut lanes.app, KeyCode::Char('l'));
+    assert_eq!(lanes.spans(a), vec![(2 * BAR + PPQ / 4, BAR)]);
+    assert_eq!(lanes.status(), "clip moved to 3.1.2");
+    press(&mut lanes.app, KeyCode::Char('l'));
+    assert_eq!(lanes.status(), "clip moved to 3.1.3");
+    press(&mut lanes.app, KeyCode::Char('l'));
+    press(&mut lanes.app, KeyCode::Char('l'));
+    assert_eq!(lanes.spans(a), vec![(2 * BAR + PPQ, BAR)]);
+    assert_eq!(lanes.status(), "clip moved to beat 10", "a whole beat still reads as one");
+}
+
+/// A clip number typed on a track's row and then Enter jumps to that clip
+/// at once, and the Enter is not also a press of the cell the cursor was
+/// on — the follow cell here, which it used to step on.
+#[test]
+fn enter_after_a_clip_number_jumps_to_the_clip() {
+    let mut lanes = Lanes::new(BIG);
+    let a = lanes.a;
+    lanes.lay(a, beats(0, 1, 60));
+    lanes.lay(a, beats(2 * BAR, 1, 62));
+    lanes.select(a, 0);
+    lanes.app.nav.track_element = TrackElement::Follow;
+    let follow = lanes.app.nav.tracks[a].follow;
+    press(&mut lanes.app, KeyCode::Char('2'));
+    press(&mut lanes.app, KeyCode::Enter);
+    assert_eq!(lanes.app.nav.track_element, TrackElement::Clip(1), "Enter did not take the typed number");
+    assert_eq!(lanes.app.nav.tracks[a].follow, follow, "the Enter also stepped the follow cell");
+    assert!(!lanes.app.nav.element_locked);
+    // The next Enter is an ordinary one: it holds the clip it jumped to.
+    press(&mut lanes.app, KeyCode::Enter);
+    assert!(lanes.app.nav.element_locked);
+}

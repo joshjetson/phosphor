@@ -1088,6 +1088,14 @@ impl App {
                 dbg::user("Enter → choose fx");
                 self.fx_menu_choose();
             }
+            // A clip number being typed: Enter takes it at once, as the
+            // bar's `clip:12_` invites, rather than acting on the cell under
+            // the cursor while the number waits out its half second.
+            KeyCode::Enter if !self.nav.number_buf.display().is_empty() => {
+                if let Some(number) = self.nav.number_buf.commit() {
+                    self.nav.jump_to_clip(number);
+                }
+            }
             // The follow cell steps its mode, as the input cell steps its
             // input — but with an undo step and a reason when refused, which
             // are the app's to give.

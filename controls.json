@@ -122,7 +122,7 @@
     "/": "swap the list for the typed-path prompt this replaced — for paths no list can reach; esc closes that field. From the save picker it carries the name you had started typing into the field",
     "Esc": "close, choosing nothing — in the save picker that cancels the save outright, and nothing is written",
     "takes": "on a sampler, this session's own takes folder (<session>.samples/) is pinned at the top of the list when it exists, so a take recorded ten minutes ago is one Enter away",
-    "memory": "the folder you were last in is where the next picker opens, for as long as phosphor is running — so save-as after an open starts where you just were. The first picker of a run opens on the home folder",
+    "memory": "the folder you were last in is where the next picker opens, for as long as phosphor is running — so save-as after an open starts where you just were. The first picker of a run opens on phosphor's own folder for it: <app dir>/sessions for songs and MIDI files, <app dir>/samples for sounds",
     "empty": "an empty projects folder says 'no projects yet · ctrl+s saves your first one here'; an empty samples folder says 'drop .wav files in this folder, or press / to type a path'; an empty folder in the save picker says 'nothing here yet · a name still saves into this folder' · a folder that cannot be read says so rather than looking empty"
   },
   "save_picker": {
