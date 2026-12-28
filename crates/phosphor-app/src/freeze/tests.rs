@@ -152,6 +152,41 @@ fn a_frozen_track_through_the_time_processor_plays_what_it_played_live() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What you hear is what you freeze through the pitch shifter, in every
+/// mode: its delay is compensated in the live render and taken out of the
+/// stem, so the frozen track plays sample for sample what the chain did
+/// live — tape a fourth up, the harmonizer falling, clean down with the
+/// formants kept.
+#[test]
+fn a_frozen_track_through_the_pitch_shifter_plays_what_it_played_live() {
+    use phosphor_dsp::fx::pitch::recall;
+    for sound in [6, 10, 11] {
+        let dir = scratch(&format!("pitch-{sound}"));
+        let session = dir.join("song.phos");
+        let map = Arc::new(TempoMap::constant(12_000));
+        let mut tracks = song(2);
+        // No send: a live render with a delay on its path starts that many
+        // frames in, so the reverb's own slow modulation has run that much
+        // further by the first frame than it has in a render with no delay
+        // — a millionth-scale difference that is the reverb's, not the
+        // freeze's.
+        tracks[0].sends = [0.0; phosphor_core::fx::MAX_RETURNS];
+        let mut params = crate::fx::default_params(FxType::PitchShifter);
+        recall(sound, &mut params);
+        tracks[0].fx_chain.insert(0, FxInstance::new(FxType::PitchShifter, params));
+        let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
+        let live = render_all(tracks.clone(), &map, 2 * BAR);
+        let mut frozen_tracks = tracks;
+        frozen_tracks[0].frozen = Some(frozen);
+        frozen_tracks[0].fx_chain.clear();
+        let played = render_all(frozen_tracks, &map, 2 * BAR);
+        assert!(live.iter().filter(|s| s.abs() > 0.01).count() > live.len() / 10, "sound {sound}: the song is mostly silence");
+        let first = differs(&live, &played, &[]);
+        assert_eq!(first, None, "sound {sound}: the frozen track left the live one at sample {first:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// An export that rings out: the song stops at its end and the frozen
 /// track's delay rings on exactly as the live one does, rather than being
 /// cut by the stop's fade.

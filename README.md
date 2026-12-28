@@ -165,6 +165,7 @@ Tell us what you think, and what you're making, on
 [Sampler](#sampler--a-sound-on-every-key) ·
 [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
 [Time Processor 1](#time-processor-1--chorus-flanger-doubler) ·
+[Pitch Shifter 1](#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
 [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
 [Motion and the scope](#motion--the-screen-moves-with-the-music-space)
@@ -3258,6 +3259,55 @@ song, copy with the chain, and freeze and export exactly as you hear them.
 
 ---
 
+## Pitch Shifter 1 — move a track or the whole mix up or down
+
+Pitch a track, a bus or the master up or down — up to an octave either way,
+plus cents — and it stays in time with the song.
+
+**Add it**: select the track, `h`/`l` to its `fx` cell, `Enter`, then
+`j`/`k` to **pitch shifter 1** and `Enter` (or `a` inside `[trk fx]`). It
+lands after a time processor and before a delay. `Enter` on its slot opens
+the panel: `j`/`k` picks a knob, `h`/`l` turns it, `H`/`L` turns `semi` a
+whole octave, `Enter` holds, `Esc` goes back. Every turn undoes with `u`.
+
+**Three modes**, on the `mode` switch at the top:
+
+- **tape** (where it starts): the sound is played faster or slower, as on
+  a tape machine, so the pitch is exact and a voice gets bigger and darker
+  going down, smaller and brighter going up. The best all-round choice:
+  drums, bass, vocals, a whole mix nudged into a new key.
+- **harmonizer**: the 1975 sound, warble and all, with `feedbk` (each pass
+  shifted again — the endlessly falling snare), a `delay` of up to 100 ms,
+  and `detune`, a slightly lower twin on the left and a higher one on the
+  right for a wide double.
+- **clean**: the smoothest on chords and full mixes. `formnt keep` keeps a
+  singer sounding like themselves in the new key.
+
+**Start from a sound.** The top row, `sound`, steps through *plain*,
+*key up*, *key down*, *octave dn*, *sub*, *fifth up*, *chipmunk*, *giant*,
+*slow dive*, *doubler*, *falling* and *keep voice*. Each sets everything,
+mode and mix too.
+
+**The panel** shows the pitch strip — the note going in, where you are
+sending it, and a dot where the pitch is right now while it glides — and
+says what the shift does: with a song key set, `+3 st · C major → Eb major`;
+otherwise the interval, `fifth up`. `glide` is how long a pitch move takes,
+from a quick 15 ms to a slow two-second dive. Automate `semi` or put an LFO
+on it for whammy moves.
+
+**The delay.** Moving pitch while keeping time means listening a little
+ahead, so each mode adds a delay, shown at the top of the panel: about
+39 ms for tape, 15 ms for the harmonizer and a quarter of a second for
+clean. Phosphor holds the rest of the mix back to match, bypassed or not,
+so everything stays in time. If you play live through it, use tape or the
+harmonizer.
+
+Settings save with the song, copy with the chain, and freeze and export
+exactly as you hear them. On a Raspberry Pi the harmonizer is the lightest
+mode.
+
+---
+
 ## Sampler — a sound on every key
 
 An instrument like the others, except the sound is yours. **`Space+A`**,
@@ -4156,8 +4206,9 @@ holds it back, 10 ms at a time (`>` and `<` by a sixteenth of a beat).
 
 ### Effects on a loop
 
-Each circle keeps its own effects — the same seven a track has: EQ,
-compressor, vintage sampler, tape, time processor, delay and reverb. They belong to the
+Each circle keeps its own effects — the built-in ones a track has: EQ,
+compressor, vintage sampler, tape, time processor, delay and reverb (the
+pitch shifter stays on tracks, where its delay is kept in time). They belong to the
 loop, not the deck: whichever deck plays the circle plays it through them,
 and so does the cue, so your headphones hear what the room will.
 
@@ -5018,6 +5069,11 @@ section: [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound).
 the knobs; `h`/`l` on the top row steps through fourteen sounds. Full
 section: [Time Processor 1](#time-processor-1--chorus-flanger-doubler).
 
+**Pitch a track up or down** — Select the track, `h`/`l` to its `fx` cell,
+`Enter`, `j`/`k` to *pitch shifter 1*, `Enter`. `Enter` on its slot opens
+the panel; `j`/`k` to `semi`, `h`/`l` a semitone at a time. Full section:
+[Pitch Shifter 1](#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down).
+
 **Wavetables of your own** — Select the Wavetable's track, `Space+3`, `Tab`
 until `[inst]`, `v` for the panel, `]` to an oscillator's page. `i` imports
 a table file (`.wav`, `.wt`, `.mp3`), `w` writes the table to your library,
@@ -5477,7 +5533,7 @@ every change reaches the audio thread at once.
 Six insert slots on every track, every bus and the master. The `[trk fx]` tab
 is the chain; `Enter` on a slot opens that effect's panel in the wide pane
 beside it. Adding an effect drops it at its canonical place in the chain
-(`EQ → comp → vintage sampler → tape → time processor → delay → reverb`) and never moves what
+(`EQ → comp → vintage sampler → tape → time processor → pitch shifter → delay → reverb`) and never moves what
 is already there.
 
 | Key | Where | Action |
@@ -5514,7 +5570,7 @@ Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 a stride. A control the band type does not use — a bell has no slope, a matched
 shelf no Q — is greyed and will not move.
 
-**The compressor, reverb, delay, tape, vintage sampler and time processor panels** are
+**The compressor, reverb, delay, tape, vintage sampler, time processor and pitch shifter panels** are
 columns of knobs rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
 holding is what stops `j`/`k` walking off the control being turned. Beside

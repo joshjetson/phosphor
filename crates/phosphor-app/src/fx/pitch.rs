@@ -22,15 +22,19 @@
 //! | 8 | `detune` | c | 0 .. 50 (harmonizer only) |
 //! | 9 | `mix` | % | 0 .. 100 |
 
-use phosphor_core::fx::{Effect, FxContext, FxParamInfo};
+use std::sync::Arc;
+
+use phosphor_core::fx::{Effect, FxContext, FxParamInfo, GrMeter};
 use phosphor_dsp::fx::pitch::{PitchShifter as Core, PARAM_COUNT};
 
 /// The rate it is built at before the mixer installs it at the device's.
 const DESIGN_RATE: f64 = 48_000.0;
 
-/// A pitch shifter in an insert slot.
+/// A pitch shifter in an insert slot, and the meter its panel reads the
+/// gliding pitch from.
 pub struct PitchShifter {
     core: Core,
+    meter: Arc<GrMeter>,
 }
 
 impl PitchShifter {
@@ -40,7 +44,7 @@ impl PitchShifter {
 
     #[must_use]
     pub fn new() -> Self {
-        Self { core: Core::new(DESIGN_RATE) }
+        Self { core: Core::new(DESIGN_RATE), meter: Arc::new(GrMeter::new()) }
     }
 }
 
@@ -62,14 +66,24 @@ impl Effect for PitchShifter {
         self.core.set_sample_rate(sample_rate);
         self.core.snap();
         self.core.reset();
+        self.meter.reset();
     }
 
+    /// The pitch the glide has reached goes out through the meter's
+    /// position, in semitones, a store each block: the panel's strip draws
+    /// where the pitch is on its way.
     fn process(&mut self, left: &mut [f32], right: &mut [f32], _ctx: &FxContext<'_>) {
         self.core.process(left, right);
+        self.meter.publish_position(self.core.shift_now() as f32);
     }
 
     fn reset(&mut self) {
         self.core.reset();
+        self.meter.reset();
+    }
+
+    fn gr_meter(&self) -> Option<Arc<GrMeter>> {
+        Some(Arc::clone(&self.meter))
     }
 
     fn parameter_count(&self) -> usize {

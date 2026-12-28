@@ -28,6 +28,7 @@ mod comp;
 mod delay;
 mod eq;
 mod pitch;
+mod rack;
 mod reverb;
 mod sends;
 mod tape;
