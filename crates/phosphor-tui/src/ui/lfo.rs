@@ -66,7 +66,7 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open, sn
     // being shaped, moving, wherever its own knob is on the screen.
     let setting = lfo::taper(track, lfo.target).ok().zip(lfo::base(track, lfo.target)).map(|(t, b)| t.position(b));
     if let Some(setting) = setting {
-        let bar = super::params::bar(setting, width.saturating_sub(2).min(30), Mark::of(track, lfo.target).swing);
+        let bar = super::params::bar(setting, width.saturating_sub(2).min(30), Mark::of(nav, track, lfo.target).swing);
         lines.push(Line::from(Span::styled(format!("  {bar}"), theme::muted())));
     }
     // Room for the wave, drawn after the words.
@@ -125,61 +125,72 @@ fn wave(buf: &mut ratatui::buffer::Buffer, area: Rect, lfo: &Lfo, snap: &Transpo
     super::kit::pictures::wave(buf, area, &level, ink, now);
 }
 
-/// What an LFO adds to how its control is drawn: a `∿` after its name, and
-/// a `▒` on its bar where the swing has it now.
+/// What an LFO or an automation lane adds to how its control is drawn: a
+/// mark after its name — `•` drawn by a lane (`◦` while overridden), `∿`
+/// swung by an LFO — and a `▒` on its bar where it is now.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Mark {
     pub carries: bool,
-    /// The knob position the engine last put the control at; `None` while
-    /// the LFO is muted or its control is not playing.
+    /// A lane with points draws the control: `Some(overridden)`.
+    pub lane: Option<bool>,
+    /// The knob position the control is at now: where a playing lane has
+    /// it at the playhead, or where the engine last put it for an LFO;
+    /// `None` while neither moves it.
     pub swing: Option<f32>,
 }
 
 impl Mark {
-    /// `target` on `track`, as the engine last moved it: nothing when the
-    /// LFO in its place is waiting for another control — the instrument it
-    /// was made on, swapped out. A scan of the track's eight LFO places,
-    /// per control drawn.
-    pub fn of(track: &TrackState, target: phosphor_app::lfo::Target) -> Self {
-        let Some(slot) = track.lfos.slot_of(target) else { return Self::default() };
-        let Some(lfo) = track.lfos.get(slot) else { return Self::default() };
+    /// `target` on `track`, as its lane and the engine last moved it:
+    /// nothing of an LFO waiting for another control — the instrument it
+    /// was made on, swapped out. A scan of the track's eight LFO places
+    /// and its lanes, per control drawn.
+    pub fn of(nav: &NavState, track: &TrackState, target: phosphor_app::lfo::Target) -> Self {
+        let lane = nav.automated(track, phosphor_app::envelope::Param::Control(target));
+        let mut mark = Self { lane: lane.map(|l| l.overridden), swing: lane.and_then(|l| l.position), carries: false };
+        let Some(slot) = track.lfos.slot_of(target) else { return mark };
+        let Some(lfo) = track.lfos.get(slot) else { return mark };
         if lfo::resolved(track, slot) != Some(target) {
-            return Self::default();
+            return mark;
         }
+        mark.carries = true;
         let swing = (!lfo.muted && lfo::is_live(track, slot))
             .then_some(track.handle.as_ref())
             .flatten()
             .and_then(|handle| handle.lfo.get(slot))
             .map(|at| f32::from_bits(at.load(std::sync::atomic::Ordering::Relaxed)))
             .filter(|at| !at.is_nan());
-        Self { carries: true, swing }
+        mark.swing = mark.swing.or(swing);
+        mark
     }
 
     /// A control of the panel the keys are on: none in source mode, whose
     /// panel is another instrument's for the moment.
     pub fn on_panel(nav: &NavState, param: usize) -> Self {
         match nav.current_track().filter(|_| nav.panel_source().is_none()) {
-            Some(track) => Self::of(track, phosphor_app::lfo::Target::Instrument(param)),
+            Some(track) => Self::of(nav, track, phosphor_app::lfo::Target::Instrument(param)),
             None => Self::default(),
         }
     }
 
-    /// A strip cell's value: where the swing has the control now, in the
-    /// control's own units, while an LFO moves it — or `base`, the setting,
-    /// while the cursor is on the cell, where h and l turn the setting.
-    pub fn strip_value(track: &TrackState, target: phosphor_app::lfo::Target, base: f32, focused: bool) -> f32 {
-        let swing = Self::of(track, target).swing.filter(|_| !focused);
+    /// A strip cell's value: where a lane or a swing has the control now,
+    /// in the control's own units — or `base`, the setting, while the
+    /// cursor is on the cell, where h and l turn the setting.
+    pub fn strip_value(nav: &NavState, track: &TrackState, target: phosphor_app::lfo::Target, base: f32, focused: bool) -> f32 {
+        let swing = Self::of(nav, track, target).swing.filter(|_| !focused);
         swing.zip(lfo::taper(track, target).ok()).map_or(base, |(at, taper)| taper.value(at))
     }
 
-    /// `name` left-aligned in `width` cells, ending in `∿` when its control
-    /// carries an LFO.
+    /// `name` left-aligned in `width` cells, ending in its mark when a
+    /// lane draws its control or an LFO swings it.
     pub fn name(self, name: &str, width: usize) -> String {
-        if !self.carries {
-            return format!("{name:<width$}");
-        }
+        let mark = match (self.lane, self.carries) {
+            (Some(false), _) => '\u{2022}',
+            (Some(true), _) => '\u{25E6}',
+            (None, true) => '\u{223F}',
+            (None, false) => return format!("{name:<width$}"),
+        };
         let kept: String = name.chars().take(width.saturating_sub(1)).collect();
-        format!("{:<width$}", format!("{kept}\u{223F}"))
+        format!("{:<width$}", format!("{kept}{mark}"))
     }
 }
 

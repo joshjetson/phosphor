@@ -38,7 +38,7 @@ pub(super) fn block(
         let name = phosphor_app::state::elide_right(&nav.strip_name(row), 5);
         hits.push((area, lines.len(), Target::Control(Control::Send(slot))));
         let target = phosphor_app::lfo::Target::Send(slot);
-        let mark = crate::ui::lfo::Mark::of(track, target);
+        let mark = crate::ui::lfo::Mark::of(nav, track, target);
         let percent = phosphor_app::sends::percent(gain) / 100.0;
         // An LFO's place drawn on the bar's own law: its knob position is
         // a gain, read back through the send's taper and put in percent.

@@ -143,7 +143,8 @@
       "G": "ungroup the group under the cursor (or the one the cursor's track is in): its tracks stay; asks first when the group has effects (one undo step)",
       "f": "fold the group's tracks out of sight, and back (saved with the song, not an undo step)",
       "F": "freeze the track: rendered on its own thread from bar 1 to the song's end and its tail, into <song>.samples/freeze/; the track then plays that audio with its instrument and inserts resting, its fader, pan, mute, solo and sends live; the row says frz (red when the audio is missing or the tempo changed since: it plays live). F on a frozen track unfreezes it. Esc on that track's row while a freeze renders asks whether to cancel it (elsewhere Esc does what it always does). A track keyed from a frozen track hears its frozen sound; frozen tracks ring out on export. The song must be saved first",
-      "q": "quit (asks first over unsaved changes)"
+      "q": "quit (asks first over unsaved changes)",
+      "A": "show or hide the automation lanes: a lane row under every track, instrument, audio or group (see timeline_automation)"
     },
     "selected": {
       "h/l": "navigate elements (label→fx→vol→mute→solo→arm→clips)",
@@ -584,8 +585,34 @@
     "delete": "Space+D with y/n confirmation. Selects adjacent clip after delete.",
     "piano_roll_sync": "Clip view always shows the selected clip. Stretching/trimming updates piano roll in real time."
   },
+  "timeline_automation": {
+    "description": "Automation lanes over the song on the tracks pane: A shows a lane row under every track; each lane draws one control — the fader, pan, a send, mute, an instrument's knob, an effect's, a plugin's — as points in beats and in the knob's own travel (a fader in dB, a cutoff in octaves), straight, bent or stepped between them. A track with no lanes offers its fader",
+    "j/k (lane row)": "walk onto a track's lane and off it; on a lane row the track's own letters wait for its row",
+    "Enter (lane row)": "the lane takes the keys: -- AUTOMATION --; Esc hands them back",
+    "c": "pick the control the lane draws: drawn lanes first, then mix, the instrument, each effect; / finds by name, n/N the next and the one before",
+    "[ / ]": "the track's other lanes",
+    "h/l": "walk the lanes' grid (` sets it, # snaps); a held point moves with it, never past its neighbours",
+    "H/L": "jump to the point before / after the cursor",
+    "k/j": "raise / lower the value at the cursor (a point made there on the line); K/J ten times as far; on mute, on or off",
+    "a": "a point on the line at the cursor",
+    "Enter": "hold the point under the cursor (one made there if none); Esc lets go",
+    ", / .": "bend the segment after the point down / up, −1 to 1 in tenths",
+    "|": "the segment after the point holds its value to the next point (a step), or slopes again",
+    "d": "delete the point at once; off a point with the loop brace showing: Delete 6 volume points in the brace?  y/n",
+    "D": "clear the lane: Clear volume automation? 14 points  y/n",
+    "y / p": "copy the point under the cursor, or the brace's points / paste them at the cursor, replacing what lies under the pasted span",
+    "Backspace": "an overridden lane plays its automation again",
+    "Space+R": "every overridden lane plays again (the transport's orange auto cell does the same)",
+    "mouse": "click the lane: a point on the line there; press a point and drag: it moves, a row a step of its travel; drag from empty lane: a straight ramp; right-click a point: deleted; click a lane's header: the cursor onto it, double-click: the picker. Each gesture is one u",
+    "override": "turning an automated control — keys, mouse, a learned MIDI knob, the Deck, playing or stopped — takes it off its lane until re-enabled: the lane goes grey and says off, the knob's mark turns hollow. Not saved: a song opens playing what is drawn",
+    "knob": "an automated control has • after its name and draws where its lane has it while the song plays; the mixer marks its fader and pan",
+    "lfo": "an LFO on an automated control swings around the lane's value",
+    "frozen": "a frozen track's instrument and effect lanes are in its frozen audio (editing one asks to unfreeze); its fader, pan, sends and mute lanes stay live",
+    "timing": "lanes are read every 32 samples on the song's own clock, so an export, a freeze and playback move every control the same; stopped, a control follows the playhead",
+    "undo": "every edit is one u; a ride of held keys on one point is one"
+  },
   "automation_lane": {
-    "description": "A in the piano roll opens a lane under the note grid — velocity first, then the controllers — sharing the column grid so stems and points sit under the notes in each column.",
+    "description": "A in the piano roll opens a controller lane under the note grid — velocity first, then the controllers — sharing the column grid so stems and points sit under the notes in each column.",
     "A": "open the lane and give it the keys; A again hands them back to the note grid",
     "k/j": "velocity lane: the cursor column's notes — or every highlighted note, together — louder/softer by 4 (K/J by 16), clamped 1-127, the label reading 'vel 96' or 'vel 64–112 · 3 notes'; a controller: raise/lower its value at the cursor column and draw a point (K/J = bigger steps)",
     "h/l": "walk columns; on a controller the value carries along, so a ramp is walk-right-and-raise",

@@ -48,7 +48,8 @@ cargo install phosphor-studio --locked && phosphor
 ## Why Phosphor
 
 - 🖥️ **A terminal DAW that feels like a real DAW.** Tracks and clips on a
-  timeline, a piano roll, a mixer with sends and effects, automation,
+  timeline, a piano roll, a mixer with sends and effects, automation lanes
+  for any knob,
   arranging, recording — the workflow you know from Ableton, Logic or FL
   Studio, drawn in text and driven entirely from the keyboard. As far as we
   know, nothing else in a terminal comes close.
@@ -168,6 +169,7 @@ Tell us what you think, and what you're making, on
 [Pitch Shifter 1](#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down) ·
 [Limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
+[Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) ·
 [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
 [Motion and the scope](#motion--the-screen-moves-with-the-music-space)
 
@@ -2197,7 +2199,7 @@ brighter the harder they are, and you can change it three ways.
   only they change, so you can shape one voice of a chord.
 
 `[`/`]` switch the same lane to the mod wheel, pitch bend or aftertouch
-(see Automation). Each ride of the keys, each drag and each ramp is one
+(see Controller lanes). Each ride of the keys, each drag and each ramp is one
 `u`. What you set is what plays, in the song and in an export.
 
 ---
@@ -2259,6 +2261,60 @@ plugin's knob stays on that knob after a plugin update moves it.
 
 The LFO's panel draws two cycles of its wave, turned over when its depth
 is; while the song plays a synced LFO, a dot shows where it is now.
+
+---
+
+## Automation lanes — knobs moving over the song (`A`)
+
+Draw a fader fade-out, a filter sweep into the chorus, a reverb send that
+swells, a mute that drops the drums for two bars — over the song, the way
+every DAW draws automation.
+
+1. On the tracks pane, press `A`. A lane row opens under every track.
+2. `j` onto a track's lane and press `Enter`: the lane has the keys
+   (`-- AUTOMATION --`). It starts on the track's fader; `c` picks another
+   control — the fader, pan, sends and mute, the instrument's knobs, every
+   effect's, a plugin's — with `/` to find one by name.
+3. `h`/`l` walk along the grid, `k`/`j` raise and lower the value at the
+   cursor (`K`/`J` in bigger steps). Each place you set is a point; the
+   line between points is what plays.
+4. `Esc` hands the keys back; `A` hides the lanes.
+
+| Key | On a lane with the keys |
+|---|---|
+| `h` / `l` | walk the grid (`` ` `` sets it, `#` snaps) |
+| `H` / `L` | jump to the point before / after |
+| `k` / `j`, `K` / `J` | the value at the cursor, a point made there |
+| `a` | a point on the line, where the curve already is |
+| `Enter` | hold a point: `h`/`l` move it, `k`/`j` set it, `Esc` lets go |
+| `,` / `.` | bend the segment after the point |
+| `\|` | make that segment a step |
+| `d` / `D` | delete the point / clear the lane (asks) — with the loop brace on, `d` off a point asks to delete the points in the brace |
+| `y` / `p` | copy the point (or the brace's points), paste at the cursor |
+| `[` / `]` | the track's other lanes |
+| `Backspace` | play an overridden lane again |
+
+With the mouse: click the lane to add a point on the line, drag a point to
+move it (a row up or down is a small step, so the lane's height never
+limits you), drag from an empty spot to draw a straight ramp, right-click a
+point to delete it. Each gesture and each ride of the keys is one `u`.
+
+**Turning an automated knob** takes it off its lane, as in Ableton: the
+lane turns grey and says `off`, and an orange `auto` appears on the
+transport. `Backspace` on the lane, a click on `auto`, or `Space+R` plays
+the automation again. Starting the song does not; opening a song always
+plays what is drawn.
+
+An automated knob shows `•` after its name and draws where the lane has it
+while the song plays; the mixer marks its fader and pan the same way. An
+LFO on an automated knob swings around the lane. Points sit on beats, so
+they follow tempo changes. Moving a clip leaves its track's automation
+where it is (Ableton moves it with the clip; here the lane belongs to the
+track). Exports and freezes play every lane as you hear it; a frozen track
+keeps its synth and effect lanes in its frozen audio while its fader, pan,
+sends and mute lanes stay live. Switches and selectors (a patch, a
+waveform) can't be drawn yet, and the buses and the master don't take
+lanes yet.
 
 ---
 
@@ -4521,7 +4577,14 @@ input, `i` turns monitoring on and off. Full section:
 8ths, dilla 16ths, wide updown, chord pulse), `Esc` backs out. The latch
 knob keeps a chord running after your hands lift.
 
-**Automation** — Open the piano roll, press `A`: a lane opens under the
+**Automation** — Knobs moving over the whole song — a fader ride, a filter
+sweep, a send swell, a plugin's knob — are drawn on the tracks pane:
+`Space+2`, `A` shows the lanes, `j` onto one, `Enter`, then `h`/`l` and
+`k`/`j` draw; `c` picks the control. `Space+R` (or the orange `auto` on the
+transport) plays lanes you overrode by turning their knob. Full section:
+[Automation lanes](#automation-lanes--knobs-moving-over-the-song-a).
+
+**Controller lanes** — Open the piano roll, press `A`: a lane opens under the
 notes and takes the keys. It opens on velocity; `[`/`]` switch to the
 controllers (mod, bend, aftertouch) and, last, `poly at` — the pressure of
 the note on the cursor's row. `k`/`j` draw the value up/down

@@ -618,7 +618,7 @@ pub(in crate::ui) fn render_knob_list(frame: &mut Frame, area: Rect, nav: &NavSt
 /// carries when an LFO is on it. `slot` is the effect's place in the chain.
 fn row_name(nav: &NavState, slot: usize, control: usize, name: &str, here: bool) -> String {
     let mark = nav.current_track().filter(|_| nav.loop_fx().is_none()).map_or_else(Default::default, |track| {
-        super::lfo::Mark::of(track, phosphor_app::lfo::Target::Effect { slot, param: control })
+        super::lfo::Mark::of(nav, track, phosphor_app::lfo::Target::Effect { slot, param: control })
     });
     format!("{}{}", if here { "\u{25B8}" } else { " " }, mark.name(name, 7))
 }

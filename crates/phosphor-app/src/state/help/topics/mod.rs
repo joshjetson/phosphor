@@ -15,6 +15,7 @@ pub(super) mod sends;
 pub(super) mod mixer;
 pub(super) mod tonnetz;
 pub(super) mod lfo;
+pub(super) mod automation;
 pub(super) mod instruments;
 pub(super) mod plugins;
 pub(super) mod controllers;

@@ -692,6 +692,9 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             let grid = phosphor_app::state::lane_grid::grid_words(nav.lane_grid);
             format!("grid {grid} {d} click for the list {d} key `")
         }
+        Target::Action(SpaceAction::ReenableAutomation) => {
+            format!("automation overridden {d} click plays every lane again {d} key spc R")
+        }
         Target::Action(_) => return None,
         Target::Transport(el) => match el {
             TransportElement::Bpm => turn("tempo"),

@@ -227,7 +227,7 @@ impl Cells {
         // Every row has a fader: a send's return level and the master's
         // volume are faders as much as a track's is.
         let v_f = focus(TrackElement::Volume);
-        let volume = super::lfo::Mark::strip_value(track, phosphor_app::lfo::Target::Volume, track.volume, v_f);
+        let volume = super::lfo::Mark::strip_value(nav, track, phosphor_app::lfo::Target::Volume, track.volume, v_f);
         let vol = Span::styled(fader_label(volume), cell(nav.element_locked && v_f, v_f, tc));
         // Every row has inserts too, a bus's and the master's among them.
         // A frozen track's are in its frozen audio, so the cell says `frz`
@@ -301,7 +301,7 @@ impl Cells {
         };
         let routing = if !is_special {
             use phosphor_app::lfo::Target;
-            let now = |target, base, focused| super::lfo::Mark::strip_value(track, target, base, focused);
+            let now = |target, base, focused| super::lfo::Mark::strip_value(nav, track, target, base, focused);
             // The two cells are the first two returns by place, A and B,
             // whatever slots they are in, each wearing its letter: `A▊`
             // with a small bar of how much, `A··` when off, and the number

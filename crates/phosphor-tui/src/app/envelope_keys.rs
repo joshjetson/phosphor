@@ -476,6 +476,16 @@ impl App {
         }
     }
 
+    /// Space R, or the transport's `auto` cell: every overridden lane plays
+    /// its automation again — Ableton's back-to-arrangement button.
+    pub(crate) fn reenable_all_lanes(&mut self) {
+        match self.nav.automation.follow.reenable_all() {
+            0 => self.flash("every lane is playing its automation"),
+            1 => self.flash("1 lane plays its automation again"),
+            n => self.flash(format!("{n} lanes play their automation again")),
+        }
+    }
+
     /// `[`/`]`: the track's next lane under it, or the one before.
     fn cycle_lane(&mut self, step: i32) {
         let Some(track) = self.nav.tracks.get_mut(self.nav.track_cursor) else { return };

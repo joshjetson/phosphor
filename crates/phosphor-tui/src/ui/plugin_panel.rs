@@ -119,7 +119,7 @@ pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, (slot, at
         let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
         let plain = slot.params.get(index).copied().map_or(param.default, f64::from);
         let mark = nav.current_track().map_or_else(Default::default, |track| {
-            super::lfo::Mark::of(track, phosphor_app::lfo::Target::Effect { slot: at, param: index })
+            super::lfo::Mark::of(nav, track, phosphor_app::lfo::Target::Effect { slot: at, param: index })
         });
         hits.line(area, lines.len(), super::Target::Control(super::Control::Fx(index)));
         lines.push(Line::from(vec![

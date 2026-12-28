@@ -55,6 +55,7 @@ impl NavState {
             '#' => Some(SpaceAction::ToggleSnap),
             '`' => Some(SpaceAction::LaneGrid),
             '?' => Some(SpaceAction::ContextMenu),
+            'R' => Some(SpaceAction::ReenableAutomation),
             '=' => Some(SpaceAction::Scope),
             '*' => Some(SpaceAction::Motion),
             'h' => {

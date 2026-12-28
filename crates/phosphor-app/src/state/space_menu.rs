@@ -57,6 +57,9 @@ pub enum SpaceAction {
     LaneGrid,
     /// The right-click menu for what the tracks pane's cursor is on (`?`).
     ContextMenu,
+    /// Every overridden automation lane plays again (`R`; the transport's
+    /// `auto` cell).
+    ReenableAutomation,
     /// The scope — the mix as a vectorscope and a spectrum — up in the
     /// clip view's place, or put away.
     Scope,
@@ -304,6 +307,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+#", "snap",      "clips snap to the grid and edges, or move freely"),
     ("spc+`", "grid",      "the grid clips snap to: auto, a note, a triplet"),
     ("spc+?", "actions",   "the right-click menu for the clip or track you're on"),
+    ("spc+R", "re-enable", "overridden automation lanes play again"),
     // GO TO
     ("spc+1", "transport", "the transport: tempo, key, record, loop, click"),
     ("spc+2", "tracks",    "the tracks and their clips"),
@@ -324,7 +328,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 8), ("SONG", 7), ("EDIT", 8), ("GO TO", 7), ("SETUP", 7)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 8), ("SONG", 7), ("EDIT", 9), ("GO TO", 7), ("SETUP", 7)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).

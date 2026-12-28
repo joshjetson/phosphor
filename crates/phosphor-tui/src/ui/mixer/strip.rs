@@ -81,6 +81,22 @@ impl Ctx<'_> {
         }
     }
 
+    /// Where `target` is now: its automation lane's value at the playhead
+    /// (or its LFO's swing) — `base`, the setting, while the control is
+    /// held, where the keys turn the setting.
+    fn now(&self, target: phosphor_app::lfo::Target, base: f32, control: MixControl) -> f32 {
+        let held = self.held && self.cursor == Some(control);
+        crate::ui::lfo::Mark::strip_value(self.nav, self.track, target, base, held)
+    }
+
+    /// The mark an automated control wears beside its readout: red while
+    /// its lane plays, amber while overridden.
+    fn lane_mark(&self, target: phosphor_app::lfo::Target) -> Option<(char, Style)> {
+        let lane = self.nav.automated(self.track, phosphor_app::envelope::Param::Control(target))?;
+        let colour = if lane.overridden { theme::amber_val() } else { theme::rec_active_val() };
+        Some(('\u{2022}', Style::default().fg(colour).bg(theme::bg_val())))
+    }
+
     /// The colour a knob's ring is lit in: the selected knob's, the
     /// track's, or quiet while the EQ is out.
     fn ring(&self, control: MixControl) -> Color {
@@ -248,8 +264,8 @@ fn sends(buf: &mut Buffer, area: Rect, ctx: &Ctx, y: u16, shape: Shape, hits: &m
         let Some(slot) = ctx.nav.return_at_place(place) else { continue };
         let top = y + i as u16;
         let letter = phosphor_app::state::returns::place_letter(place);
-        let gain = ctx.track.send(slot);
         let control = MixControl::Send(place);
+        let gain = ctx.now(phosphor_app::lfo::Target::Send(slot), ctx.track.send(slot), control);
         hit(hits, ctx, Rect::new(area.x, top, area.width, 1), control);
         // A closed send is its letter alone, faint: only an open one draws
         // a bar and an amount, so a desk of closed sends reads as quiet.
@@ -268,7 +284,11 @@ fn sends(buf: &mut Buffer, area: Rect, ctx: &Ctx, y: u16, shape: Shape, hits: &m
 
 /// The pan: a bipolar ring, or its words.
 fn pan(buf: &mut Buffer, area: Rect, ctx: &Ctx, y: u16, shape: Shape, hits: &mut HitMap) {
-    let pan = ctx.track.pan;
+    use phosphor_app::lfo::Target as Strip;
+    let pan = ctx.now(Strip::Pan, ctx.track.pan, MixControl::Pan);
+    if let Some((mark, style)) = ctx.lane_mark(Strip::Pan) {
+        put_char(buf, area.right().saturating_sub(1), y, mark, style);
+    }
     if shape.tall {
         let words = phosphor_app::format::pan_label(pan);
         ring(buf, ctx, (area.x, y), MixControl::Pan, (pan + 1.0) / 2.0, true, &words, hits);
@@ -340,7 +360,8 @@ fn meter_block(buf: &mut Buffer, area: Rect, ctx: &Ctx, rows: &Rows, shape: Shap
     }
     // The fader, on the same ruler: a solid cap in ink — the strip's colour
     // under the cursor, inverse while held — over a rail tinted with it.
-    let pos = phosphor_dsp::meter::db_of(ctx.track.volume).map_or(0.0, ruler_pos);
+    let volume = ctx.now(phosphor_app::lfo::Target::Volume, ctx.track.volume, MixControl::Fader);
+    let pos = phosphor_dsp::meter::db_of(volume).map_or(0.0, ruler_pos);
     let here = ctx.cursor == Some(MixControl::Fader);
     let cap = if here && ctx.held {
         theme::amber_bright_val()
@@ -391,9 +412,13 @@ fn meter_block(buf: &mut Buffer, area: Rect, ctx: &Ctx, rows: &Rows, shape: Shap
     // The level under the fader, and the loudest since play beside it,
     // marked ▴ and in the colour the meter lit it — two numbers that can
     // never be taken for each other.
-    let words = phosphor_app::format::fader_db(ctx.track.volume);
+    let words = phosphor_app::format::fader_db(volume);
     put_str(buf, area.x, rows.readout, &words, ctx.style(MixControl::Fader, theme::normal().add_modifier(Modifier::BOLD)));
     hit(hits, ctx, Rect::new(area.x, rows.readout, words.chars().count() as u16, 1), MixControl::Fader);
+    // An automated fader says so beside its level.
+    if let Some((mark, style)) = ctx.lane_mark(phosphor_app::lfo::Target::Volume) {
+        put_char(buf, area.x + words.chars().count() as u16, rows.readout, mark, style);
+    }
     if shape.wide() && dbfs(held.max) > super::super::kit::meter::FLOOR_DB {
         let db = dbfs(held.max);
         let style = if db >= 0.0 { clip } else { Style::default().fg(tall_color(db)).bg(bg) };

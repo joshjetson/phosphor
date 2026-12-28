@@ -27,7 +27,19 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         }
         None => {}
     }
-    if nav.element_locked && on_mix {
+    if nav.lane_has_keys() && nav.automation.held.is_some() {
+        // A point held on a lane.
+        vec![("hl", "move"), ("jk", "value"), ("JK", "big"), (",.", "bend"), ("d", "delete"), ("esc", "let go")]
+    } else if nav.lane_has_keys() {
+        // A lane with the keys.
+        vec![
+            ("hl", "walk"), ("jk", "draw"), ("a", "point"), ("enter", "hold"), ("H/L", "next pt"), (",.", "bend"),
+            ("|", "step"), ("d", "delete"), ("y/p", "copy"), ("c", "pick"), ("[]", "lane"), ("\u{232b}", "re-enable"), ("esc", "back"),
+        ]
+    } else if nav.cursor_on_lane() {
+        // On a lane row.
+        vec![("enter", "draw"), ("jk", "rows"), ("c", "pick"), ("[]", "lane"), ("\u{232b}", "re-enable"), ("A", "hide"), ("esc", "track")]
+    } else if nav.element_locked && on_mix {
         // A held fader, pan or send: a press and a stride.
         vec![("hl", "turn"), ("H/L", "stride"), ("esc", "release")]
     } else if on(TrackElement::PrePost) {
@@ -90,8 +102,8 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         vec![("esc", "close scope"), ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("?", "menu")]
     } else {
         vec![
-            ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("g", "group"), ("f", "fold"),
-            ("F", "freeze"), ("z/Z", "zoom"), ("[]", "scroll"), ("t", "razor"), ("?", "menu"), ("#", "snap"),
+            ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("A", "automation"), ("g", "group"),
+            ("f", "fold"), ("F", "freeze"), ("z/Z", "zoom"), ("[]", "scroll"), ("t", "razor"), ("?", "menu"), ("#", "snap"),
         ]
     }
 }

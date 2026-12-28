@@ -50,6 +50,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
     topics::mixer::TOPIC,
     topics::tonnetz::TOPIC,
     topics::lfo::TOPIC,
+    topics::automation::TOPIC,
     topics::instruments::TOPIC,
     topics::plugins::TOPIC,
     topics::controllers::TOPIC,

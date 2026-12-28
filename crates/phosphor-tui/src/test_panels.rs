@@ -595,6 +595,7 @@ mod help {
                 "mixer",
                 "tonnetz",
                 "lfo",
+                "automation",
                 "instruments",
                 "plugins",
                 "controllers",

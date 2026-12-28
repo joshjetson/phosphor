@@ -47,6 +47,30 @@ struct Resolved {
     overridden: bool,
 }
 
+/// A control a lane draws, as the screen marks it: overridden or playing,
+/// and where the lane has it at the playhead while it plays.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Automated {
+    pub overridden: bool,
+    pub position: Option<f32>,
+}
+
+impl crate::state::NavState {
+    /// What the screen shows of `param` on `track` with the playhead where
+    /// the transport last said: `None` when no lane with points draws it;
+    /// else whether it is overridden and, while it plays, its place on the
+    /// travel there. A walk of the track's lanes per control drawn.
+    #[must_use]
+    pub fn automated(&self, track: &TrackState, param: Param) -> Option<Automated> {
+        let index = (0..track.automation.len()).find(|&i| {
+            track.automation.get(i).is_some_and(|l| !l.points.is_empty()) && resolved(track, i) == Some(param)
+        })?;
+        let overridden = track.mixer_id.is_some_and(|id| self.automation.follow.is_overridden(id, param));
+        let position = (!overridden).then(|| track.automation.get(index)?.position_at(self.playhead_ticks)).flatten();
+        Some(Automated { overridden, position })
+    }
+}
+
 /// The follow's memory, kept with the screen's state.
 #[derive(Debug, Default)]
 pub struct Follow {

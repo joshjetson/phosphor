@@ -203,6 +203,30 @@ fn turning_an_automated_fader_overrides_its_lane_and_backspace_plays_it_again() 
     assert!(flash(&app).contains("plays its automation again"));
 }
 
+/// An override puts the orange `auto` on the transport and Space R plays
+/// every lane again; the mixer marks an automated fader and reads where
+/// its lane has it.
+#[test]
+fn the_transport_says_auto_and_space_r_and_the_mixer_mark_follow() {
+    let mut app = on_lane();
+    press(&mut app, KeyCode::Enter);
+    press_shift(&mut app, 'J');
+    app.follow_automation();
+    app.nav.tracks[app.nav.track_cursor].volume = 0.9;
+    app.follow_automation();
+    assert!(screen(&app, 120, 40).lines().next().unwrap().contains("auto"), "no auto cell");
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char(' '));
+    press_shift(&mut app, 'R');
+    assert!(!app.nav.automation.follow.any_overridden(), "{}", flash(&app));
+    assert!(!screen(&app, 120, 40).lines().next().unwrap().contains("auto"));
+    // The mixer reads the lane's level, not the fader's 0.9, with its mark.
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('4'));
+    let text = screen(&app, 120, 40);
+    assert!(text.contains('\u{2022}'), "the mixer does not mark the automated fader:\n{text}");
+}
+
 /// A click on every column of the lane at both sizes lands a point on
 /// that column's tick, and a press on it then drags it; a right-click
 /// takes it away.
