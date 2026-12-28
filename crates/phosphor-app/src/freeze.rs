@@ -223,11 +223,16 @@ pub fn stem(tracks: &[TrackState], index: usize, (map, chords): (&TempoMap, &Cho
     alone.soloed = false;
     alone.group = None;
     alone.frozen = None;
+    // The instrument's and the effects' lanes are frozen into the audio;
+    // the strip's — fader, pan, sends, mute — go on playing live.
+    alone.automation.retain(|lane| !lane.param.is_strip());
     let mut stem = vec![alone];
     let plays_live = |t: &TrackState| t.frozen.as_ref().is_none_or(|f| f.audio_for(map, chords).is_err());
     if let Some(key) = track.key_source.and_then(|id| tracks.iter().find(|t| t.mixer_id == Some(id))).filter(|t| plays_live(t)) {
         let mut key = key.clone();
         key.muted = true;
+        // Muted it stays: no mute lane of its own unmutes it.
+        key.automation.retain(|lane| !lane.param.is_strip());
         key.soloed = false;
         key.group = None;
         key.frozen = None;

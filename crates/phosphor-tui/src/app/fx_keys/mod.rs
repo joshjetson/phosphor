@@ -309,7 +309,7 @@ impl App {
         let Some(target) = track.fx_target() else { return false };
         let slot = track.fx_chain.remove(from);
         track.fx_chain.insert(to, slot);
-        track.lfos.follow(phosphor_app::lfo::ChainEdit::Move { from, to });
+        track.follow_chain(phosphor_app::lfo::ChainEdit::Move { from, to });
         let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::MoveFx { target, from, to });
         self.nav.commit_undo(undo_before, "move effect");
         true
@@ -386,7 +386,7 @@ impl App {
         }
         let target = track.fx_target()?;
         let label = track.fx_chain.remove(slot).fx_type.label();
-        track.lfos.follow(phosphor_app::lfo::ChainEdit::Remove(slot));
+        track.follow_chain(phosphor_app::lfo::ChainEdit::Remove(slot));
         let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveFx { target, slot });
         self.nav.commit_undo(undo_before, "remove effect");
         Some(label)

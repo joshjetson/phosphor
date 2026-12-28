@@ -484,6 +484,8 @@ impl App {
             engine_build::params(track_id, params, out);
             phosphor_app::lfo::after_instrument(track, instrument, out);
         });
+        // The engine let go of the lanes on the old instrument's controls.
+        self.resend_automation(track_index);
     }
 
     /// The panic key: every sound off, the playground's decks included. The
@@ -546,6 +548,9 @@ impl App {
         // than sending them again.
         self.note_kit_in_engine(track_index);
         self.note_tables_in_engine(track_index);
+        // The build sent the lanes as drawn; anything overridden is sent
+        // again as the follow has it.
+        self.resend_automation(track_index);
     }
 
     // ── Inserts: see `app::inserts` ──

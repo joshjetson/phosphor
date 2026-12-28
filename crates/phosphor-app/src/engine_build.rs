@@ -317,6 +317,7 @@ pub fn group(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     routing(track_id, track, out);
     fresh_eq(track, out);
     crate::lfo::commands(track, out);
+    crate::envelope::commands(track, out);
     built
 }
 
@@ -419,8 +420,9 @@ pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     if let Some(state) = track.engine_sampler() {
         sampler(track_id, state, out);
     }
-    // Last, once every control an LFO can be on exists.
+    // Last, once every control an LFO or a lane can be on exists.
     crate::lfo::commands(track, out);
+    crate::envelope::commands(track, out);
     built
 }
 

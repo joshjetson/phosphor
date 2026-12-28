@@ -81,6 +81,7 @@ impl App {
         let before = self.nav.return_slice(slot);
         self.apply_return_slice(slot, 0, None, &[]);
         self.follow_return_lfos(slot, false, &[]);
+        self.follow_return_lanes(slot, false, &[]);
         let after = self.nav.return_slice(slot);
         self.nav.push_undo_step(before, after, "delete return");
         self.flash(format!("return {letter} deleted (u to undo)"));
@@ -104,6 +105,22 @@ impl App {
                 kept.remove(place);
             }
             self.apply_lfo_slice(row, &kept);
+        }
+    }
+
+    /// The automation lanes on sends into `slot`, as [`Self::follow_return_lfos`]
+    /// keeps the LFOs: gone with a deleted return, back with it.
+    pub(crate) fn follow_return_lanes(&mut self, slot: ReturnSlot, present: bool, lanes: &[(usize, phosphor_app::envelope::Lanes)]) {
+        if present {
+            for (row, kept) in lanes {
+                self.apply_lanes_slice(*row, kept);
+            }
+            return;
+        }
+        let param = phosphor_app::envelope::Param::Control(phosphor_app::lfo::Target::Send(slot));
+        for (row, mut kept) in self.nav.send_lanes(slot) {
+            kept.retain(|lane| lane.param != param);
+            self.apply_lanes_slice(row, &kept);
         }
     }
 

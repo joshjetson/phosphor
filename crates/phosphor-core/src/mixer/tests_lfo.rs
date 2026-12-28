@@ -11,23 +11,23 @@ use super::*;
 use crate::fx::Gain;
 use crate::modulation::{Division, Lfo, LfoSpec, Shape, Taper, Target};
 
-const RATE: u32 = 48_000;
-const BLOCK: usize = 512;
+pub(super) const RATE: u32 = 48_000;
+pub(super) const BLOCK: usize = 512;
 
 /// What a [`Probe`] has been told: each control's setting, what it is
 /// playing at now (the setting, or an LFO's swing), and how many times it
 /// was told anything.
 #[derive(Default)]
-struct Probed {
-    set: [f32; 8],
-    heard: [f32; 8],
-    writes: usize,
+pub(super) struct Probed {
+    pub(super) set: [f32; 8],
+    pub(super) heard: [f32; 8],
+    pub(super) writes: usize,
 }
 
 /// An instrument that keeps its setting apart from what an LFO does to it,
 /// the way a hosted plugin does, so a test can see both.
 #[derive(Clone, Default)]
-struct Probe(Arc<Mutex<Probed>>);
+pub(super) struct Probe(pub(super) Arc<Mutex<Probed>>);
 
 impl Plugin for Probe {
     fn info(&self) -> phosphor_plugin::PluginInfo {
@@ -64,7 +64,7 @@ impl Plugin for Probe {
 }
 
 /// An offline mixer with one track, the transport rolling from the top.
-fn rig(instrument: Box<dyn Plugin + Send>) -> (Mixer, Sender<MixerCommand>, Transport, Arc<TrackHandle>) {
+pub(super) fn rig(instrument: Box<dyn Plugin + Send>) -> (Mixer, Sender<MixerCommand>, Transport, Arc<TrackHandle>) {
     let (tx, rx) = mixer_command_channel();
     let (clip_tx, _clips) = clip_snapshot_channel();
     let mixer = Mixer::offline(rx, Arc::new(VuLevels::new()), clip_tx, RATE, BLOCK, 1);
@@ -78,7 +78,7 @@ fn rig(instrument: Box<dyn Plugin + Send>) -> (Mixer, Sender<MixerCommand>, Tran
 }
 
 /// One block, and the transport moved past it.
-fn block(mixer: &mut Mixer, transport: &Transport, out: &mut [f32]) {
+pub(super) fn block(mixer: &mut Mixer, transport: &Transport, out: &mut [f32]) {
     mixer.apply_pending();
     mixer.process(out, &[], transport);
     transport.advance((out.len() / 2) as u32, RATE);

@@ -138,8 +138,14 @@ pub struct AudioTrack {
     /// How far the track is held back, after its inserts, to meet the
     /// latest track. See [`compensation`].
     pub(super) pdc: Option<compensation::DelayLine>,
-    /// The LFOs on the track's controls. See [`lfo`].
-    pub(super) lfos: lfo::TrackLfos,
+    /// The LFOs on the track's controls. See [`lfo`]. Boxed, with the
+    /// lanes below, so a track still fits the command that installs it —
+    /// as wide as a pattern block — without widening every command.
+    pub(super) lfos: Box<lfo::TrackLfos>,
+    /// The automation lanes on the track's controls. See [`envelopes`].
+    /// Boxed for the same reason: their cursors are a few kilobytes, made
+    /// with the track off the audio thread and freed with it.
+    pub(super) env: Box<envelopes::TrackEnvelopes>,
 }
 
 impl AudioTrack {
@@ -153,7 +159,6 @@ impl AudioTrack {
         self.send[slot.index()] = gain;
         self.rebase_lfos(crate::modulation::Target::Send(slot), gain);
     }
-
     /// Pass one's expensive half: this track's sound — its audio clips on
     /// an audio track, its instrument playing the events assembled for it
     /// on any other — into its own buffers. Touches nothing but this track,
@@ -169,7 +174,7 @@ impl AudioTrack {
             self.playhead.render(&self.clips, audio, None, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
             self.take_input(input, frames, crate::engine::vu_release(frames, context.sample_rate));
         }
-        if self.lfos.steps_instrument() {
+        if self.lfos.steps_instrument(&self.env) {
             self.play_stepped(frames, context);
         } else if let Some(ref mut instrument) = self.instrument {
             let out_l = &mut self.buf_l[..frames];
@@ -191,7 +196,7 @@ impl AudioTrack {
     pub(super) fn render_unkeyed_strip(&mut self, frames: usize, key_listen: Option<usize>, context: &FxContext<'_>) {
         debug_assert!(self.key_from.is_none());
         inserts::run_strip(
-            (&mut self.chain, &mut self.channel, &self.lfos),
+            (&mut self.chain, &mut self.channel, &self.lfos, &mut self.env),
             (&self.buf_l[..frames], &self.buf_r[..frames]),
             None,
             (&mut self.work_l[..frames], &mut self.work_r[..frames]),
@@ -256,7 +261,8 @@ impl AudioTrack {
             midi_fx_owed: Vec::with_capacity(128),
             follower: crate::midi_fx::Follower::new(),
             pdc: None,
-            lfos: lfo::TrackLfos::default(),
+            lfos: Box::default(),
+            env: Box::default(),
         }
     }
 }

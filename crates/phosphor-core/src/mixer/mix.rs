@@ -132,8 +132,11 @@ fn mix_strip(
     // user muted. A fader at the bottom is silent too, but for the sends
     // taken before it: those still play, and nothing else of the strip.
     let pre_open = (0..MAX_RETURNS).any(|slot| pre_sends & (1 << slot) != 0 && track.send[slot] > 0.0);
+    // A fader a lane rides is heard wherever the player left it — and so
+    // is a send a lane rides — so neither counts as a silent strip.
+    let ridden = track.env.moves_volume() || track.env.moves_sends();
     let volume = match volume {
-        Some(volume) if volume != 0.0 || pre_open => volume,
+        Some(volume) if volume != 0.0 || pre_open || ridden => volume,
         _ => {
             track.handle.vu.publish(0.0, 0.0, vu_release);
             // The strip was silent, so a ramp after a jump starts from
@@ -142,22 +145,23 @@ fn mix_strip(
             return;
         }
     };
-    let direct = volume != 0.0;
+    let direct = volume != 0.0 || track.env.moves_volume();
 
     // The fader, the pan and the sends as gains, at the ends of each piece
     // of the block and ramped between them. A strip nothing moves is one
     // piece with the same gains at both ends, and a ramp of no height
-    // multiplies out to exactly the gain it always had; one an LFO moves is
-    // ramped on the LFO's step grid (see [`lfo`]).
+    // multiplies out to exactly the gain it always had; one an LFO or a
+    // lane moves is ramped on the LFO's step grid (see [`lfo`]).
     let lfos = &track.lfos;
+    let env = &mut track.env;
     let settings = (volume, track.pan, track.send);
-    let gains_at = |at: usize| lfos.strip_gains(settings, at, frames);
-    let piece = if lfos.ramps_strip() { lfo::LFO_STEP } else { frames };
-    let mut from = lfos.ramp_from(gains_at(0));
+    let piece = if lfos.ramps_strip(env) { lfo::LFO_STEP } else { frames };
+    let first = lfos.strip_gains(env, settings, 0, frames);
+    let mut from = lfos.ramp_from(env, first);
     let mut peak_l = 0.0f32;
     let mut peak_r = 0.0f32;
     for (at, end) in lfo::pieces(frames, piece) {
-        let to = gains_at(end);
+        let to = lfos.strip_gains(env, settings, end, frames);
         // One multiply per sample for the ramp's place, not a divide per
         // gain: every strip runs this, and most have nothing moving them.
         let per_frame = 1.0 / (end - at) as f32;

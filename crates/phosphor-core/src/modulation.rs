@@ -38,7 +38,7 @@ pub const MAX_HZ: f32 = 20.0;
 // ── What an LFO moves ──
 
 /// The control an LFO turns, on the track that carries it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Target {
     /// Control `n` of the track's instrument panel — a built-in's or a
     /// plugin's, by its place on the panel.
@@ -93,6 +93,18 @@ impl Target {
     #[must_use]
     pub fn is_strip(self) -> bool {
         matches!(self, Self::Volume | Self::Pan | Self::Send(_))
+    }
+
+    /// Whether this is a control of the track's instrument.
+    #[must_use]
+    pub fn is_instrument(self) -> bool {
+        matches!(self, Self::Instrument(_))
+    }
+
+    /// Whether this is a control of one of the track's inserts.
+    #[must_use]
+    pub fn is_effect(self) -> bool {
+        matches!(self, Self::Effect { .. })
     }
 }
 

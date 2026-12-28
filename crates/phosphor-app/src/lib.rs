@@ -17,6 +17,7 @@ pub mod config;
 pub mod device;
 pub mod discrete;
 pub mod engine_build;
+pub mod envelope;
 pub mod export;
 pub mod factory;
 pub mod format;

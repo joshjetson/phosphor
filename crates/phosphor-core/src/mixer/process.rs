@@ -252,6 +252,10 @@ impl Mixer {
         if !playing {
             self.lfo_free_frames = self.lfo_free_frames.wrapping_add(num_frames as u64);
         }
+        // Where the automation lanes read the song: the block's ticks, to
+        // the fraction, as the LFOs read them; stopped, the playhead.
+        let lane_start = transport.position_exact(self.sample_rate);
+        let lane_ticks = (lane_start, lane_start + num_frames as f64 * ticks_per_sample);
 
         let live_events = std::mem::take(&mut self.live_events);
         // Spare lists in and waiting passes out, before any pass can end.
@@ -281,6 +285,11 @@ impl Mixer {
             track.buf_r[..num_frames].fill(0.0);
             track.plugin_events.clear();
             track.run_lfos(&lfo_clock);
+            let mut jumped = false;
+            track.run_envelopes(playing, lane_ticks, &mut jumped);
+            if jumped {
+                track.lfos.mark_jumped();
+            }
 
             // An audio track records here, before anything is heard: the
             // input raw, the edges as marks. See `track_record`.

@@ -25,6 +25,7 @@
 //! Bounded and allocation free: eight slots made with the track, and a
 //! sine or two per LFO per step.
 
+use super::envelopes::{Door, TrackEnvelopes};
 use super::*;
 use crate::fx::{FxChain, FxScratch};
 use crate::modulation::{ChainEdit, LfoSpec, Target, When, MAX_LFOS};
@@ -170,6 +171,12 @@ impl AudioTrack {
             let shown = spec.map_or(f32::NAN, |s| s.taper.position(s.base));
             handle_slot.store(shown.to_bits(), std::sync::atomic::Ordering::Relaxed);
         }
+        // A lane on the control the LFO left or arrived on sets it again:
+        // the base just written is the player's, and the lane is the song's.
+        for target in [old, spec].into_iter().flatten().map(|s| s.lfo.target) {
+            self.touch_envelope(target);
+        }
+        self.relink_envelopes();
     }
 
     /// The instrument was replaced: an LFO on one of the old instrument's
@@ -184,6 +191,8 @@ impl AudioTrack {
             }
         }
         self.lfos.any = self.lfos.slots.iter().any(Option::is_some);
+        self.forget_instrument_envelopes();
+        self.relink_envelopes();
     }
 
     /// The control an LFO is on, put back where the player set it.
@@ -214,6 +223,7 @@ impl AudioTrack {
     /// The inserts changed order: an LFO on one of them follows its effect,
     /// and one whose effect has gone goes with it.
     pub(super) fn follow_chain(&mut self, edit: ChainEdit) {
+        self.follow_chain_envelopes(edit);
         if !self.lfos.any {
             return;
         }
@@ -224,6 +234,7 @@ impl AudioTrack {
             });
         }
         self.lfos.any = self.lfos.slots.iter().any(Option::is_some);
+        self.relink_envelopes();
     }
 
     /// This block's LFOs: what each one moves, and where it has its control
@@ -280,28 +291,50 @@ impl AudioTrack {
 }
 
 impl TrackLfos {
-    /// Every LFO that is not muted.
-    fn playing(&self) -> impl Iterator<Item = &LfoSpec> {
-        self.slots.iter().flatten().filter(|spec| !spec.lfo.muted)
+    /// The eight places, held or not: what the automation stage links its
+    /// lanes with.
+    pub(super) fn slots(&self) -> &[Option<LfoSpec>; MAX_LFOS] {
+        &self.slots
     }
 
-    /// The insert chain over `work`, a step at a time with the LFOs on its
-    /// effects moved before each step, while one is; else the whole block.
+    /// The strip ramps from where it was this block: the automation stage
+    /// saw its lanes come or go, or the song land somewhere new under them.
+    pub(super) fn mark_jumped(&mut self) {
+        self.jumped = true;
+    }
+
+    /// Every LFO that is not muted and swings around its own base — not
+    /// one on a control a lane carries, which the lane swings (see
+    /// [`super::envelopes`]).
+    fn playing<'a>(&'a self, env: &'a TrackEnvelopes) -> impl Iterator<Item = &'a LfoSpec> {
+        self.slots
+            .iter()
+            .enumerate()
+            .filter(|(slot, _)| !env.carries_lfo(*slot))
+            .filter_map(|(_, spec)| spec.as_ref())
+            .filter(|spec| !spec.lfo.muted)
+    }
+
+    /// The insert chain over `work`, a step at a time with the lanes and
+    /// the LFOs on its effects moved before each step, while one moves
+    /// them; else the whole block.
     pub(super) fn run_chain(
         &self,
-        chain: &mut FxChain,
+        (chain, env): (&mut FxChain, &mut TrackEnvelopes),
         (work_l, work_r): (&mut [f32], &mut [f32]),
         scratch: &mut FxScratch,
         context: &FxContext<'_>,
     ) {
-        let Some(clock) = self.clock.filter(|_| self.effects) else {
+        let Some(clock) = self.clock.filter(|_| self.effects || env.steps_effects()) else {
             return chain.process(work_l, work_r, context, scratch);
         };
         let frames = work_l.len();
         let seconds_per_frame = 1.0 / f64::from(context.sample_rate.max(1.0));
         for (at, end) in steps(frames) {
-            let when = clock.at(at as f64 / frames as f64);
-            for spec in self.playing() {
+            let fraction = at as f64 / frames as f64;
+            let when = clock.at(fraction);
+            env.set_lanes(Door::Chain(chain), &self.slots, fraction, Some(when));
+            for spec in self.playing(env) {
                 if let Target::Effect { slot, param } = spec.lfo.target {
                     chain.modulate_parameter(slot, param, spec.value_at(spec.base, when));
                 }
@@ -316,24 +349,38 @@ impl TrackLfos {
     }
 
     /// Whether the mix ramps this strip on the step grid this block: an
-    /// LFO moves it, or moved it last block and has let go.
-    pub(super) fn ramps_strip(&self) -> bool {
-        self.strip || self.strip_was
+    /// LFO or a lane moves it, or moved it last block and has let go.
+    pub(super) fn ramps_strip(&self, env: &TrackEnvelopes) -> bool {
+        self.strip || self.strip_was || env.ramps_strip()
     }
 
-    /// Whether the instrument is played a step at a time this block.
-    pub(super) fn steps_instrument(&self) -> bool {
-        self.instrument
+    /// Whether the instrument is played a step at a time this block: an
+    /// LFO moves one of its controls, or the song moves a lane on one.
+    pub(super) fn steps_instrument(&self, env: &TrackEnvelopes) -> bool {
+        self.instrument || env.steps_instrument()
     }
 
     /// The strip's gains at frame `at` of `frames`, from its settings —
-    /// `volume` already silenced by mute or solo when it is — and the LFOs
-    /// on them.
-    pub(super) fn strip_gains(&self, (volume, pan, send): (f32, f32, [f32; MAX_RETURNS]), at: usize, frames: usize) -> StripGains {
+    /// `volume` the fader, its strip heard — the lanes on them, and the
+    /// LFOs swinging around those. A mute lane that has the track muted
+    /// silences the fader and every send.
+    pub(super) fn strip_gains(
+        &self,
+        env: &mut TrackEnvelopes,
+        (volume, pan, send): (f32, f32, [f32; MAX_RETURNS]),
+        at: usize,
+        frames: usize,
+    ) -> StripGains {
+        let lanes = env.strip_at(at, frames);
+        let volume = lanes.volume.unwrap_or(volume);
+        let pan = lanes.pan.unwrap_or(pan);
+        let send = std::array::from_fn(|slot| lanes.send[slot].unwrap_or(send[slot]));
         let mut now = (volume, pan, send);
         if let Some(clock) = self.clock.filter(|_| self.strip) {
             let when = clock.at(at as f64 / frames.max(1) as f64);
-            for spec in self.playing() {
+            // Around the setting, or the lane's value where a lane carries
+            // the control: either is already in `volume`, `pan`, `send`.
+            for spec in self.slots.iter().flatten().filter(|spec| !spec.lfo.muted) {
                 match spec.lfo.target {
                     // A silenced strip stays silent whatever its LFO says.
                     Target::Volume if volume != 0.0 => now.0 = spec.value_at(volume, when),
@@ -343,15 +390,19 @@ impl TrackLfos {
                 }
             }
         }
+        if lanes.muted {
+            now.0 = 0.0;
+            now.2 = [0.0; MAX_RETURNS];
+        }
         let (left, right) = pan_gains(now.1);
         StripGains { left: now.0 * left, right: now.0 * right, send: now.2 }
     }
 
     /// Where the first step ramps from: `start`, unless the block starts
     /// somewhere the last one did not end, and then where the gains were.
-    pub(super) fn ramp_from(&self, start: StripGains) -> StripGains {
+    pub(super) fn ramp_from(&self, env: &TrackEnvelopes, start: StripGains) -> StripGains {
         match self.last {
-            Some(last) if self.jumped && self.ramps_strip() => last,
+            Some(last) if self.jumped && self.ramps_strip(env) => last,
             _ => start,
         }
     }
@@ -383,8 +434,10 @@ impl AudioTrack {
         // arrive begun (`pad_keys`).
         let mut taps = self.pad_taps.as_deref_mut().filter(|taps| !taps.is_empty());
         for (at, end) in steps(frames) {
-            let when = clock.at(at as f64 / frames as f64);
-            for spec in self.lfos.playing() {
+            let fraction = at as f64 / frames as f64;
+            let when = clock.at(fraction);
+            self.env.set_lanes(Door::Instrument(&mut **instrument), self.lfos.slots(), fraction, Some(when));
+            for spec in self.lfos.playing(&self.env) {
                 if let Target::Instrument(param) = spec.lfo.target {
                     instrument.modulate_parameter(param, spec.value_at(spec.base, when));
                 }

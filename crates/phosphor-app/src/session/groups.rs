@@ -44,6 +44,9 @@ pub struct SessionGroup {
     /// The LFOs on the group's strip, as a track's are kept.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lfos: Vec<crate::lfo::session::SessionLfo>,
+    /// The automation lanes on the group's strip, as a track's are kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub automation: Vec<crate::envelope::session::SessionLane>,
     /// The group's channel EQ, absent while flat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eq: Option<super::SessionEq>,
@@ -75,6 +78,7 @@ impl SessionGroup {
                 sends: super::returns::sends_to_session(group),
                 fx: chain_to_session(&group.fx_chain),
                 lfos: crate::lfo::session::to_session(group),
+                automation: crate::envelope::session::to_session(group),
                 eq: super::channel_eq::to_session(group.eq),
             });
         }
@@ -101,6 +105,10 @@ impl SessionGroup {
         let dropped = crate::lfo::session::from_session(&mut strip, &self.lfos);
         if dropped > 0 {
             tracing::warn!("group '{}': {dropped} LFO(s) this build does not know, left out", self.name);
+        }
+        let dropped = crate::envelope::session::from_session(&mut strip, &self.automation);
+        if dropped > 0 {
+            tracing::warn!("group '{}': {dropped} automation lane(s) this build does not know, left out", self.name);
         }
         strip
     }

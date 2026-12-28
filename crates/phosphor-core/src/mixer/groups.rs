@@ -56,9 +56,14 @@ pub(super) fn mark_solo_kin(tracks: &mut [AudioTrack]) {
 /// the ones taken before the fader too. A fader at the bottom is `Some`
 /// of nothing: heard, at no level, its pre-fader sends still open. One
 /// look at the group, by position.
+///
+/// A mute lane takes the place of the player's mute, and mutes in the
+/// strip's own gains, ramped over a step (see [`super::envelopes`]) — so
+/// a group's mute lane silences the group's sum, its tracks' sends playing
+/// on: cutting their whole strips at a block's edge would click.
 pub(super) fn strip_volume(tracks: &[AudioTrack], index: usize, any_solo: bool) -> Option<f32> {
     let heard = |track: &AudioTrack| {
-        let muted = track.handle.config.is_muted();
+        let muted = !track.env.has_mute_lane() && track.handle.config.is_muted();
         let soloed = track.handle.config.is_soloed() || track.solo_kin;
         is_audible(track.kind, muted, soloed, any_solo)
     };

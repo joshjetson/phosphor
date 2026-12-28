@@ -123,7 +123,21 @@ impl NavState {
             strip: row.map(|row| Box::new(self.tracks[row].with_plugins_read())),
             sends: self.send_column(slot),
             lfos: self.send_lfos(slot),
+            lanes: self.send_lanes(slot),
         }
+    }
+
+    /// Every track with an automation lane on its send into `slot`, and
+    /// all its lanes.
+    #[must_use]
+    pub fn send_lanes(&self, slot: ReturnSlot) -> Vec<(usize, crate::envelope::Lanes)> {
+        let param = crate::envelope::Param::Control(phosphor_core::modulation::Target::Send(slot));
+        self.tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.automation.find(param).is_some())
+            .map(|(row, t)| (row, t.automation.clone()))
+            .collect()
     }
 
     /// Every track with an LFO on its send into `slot`, and all its LFOs.

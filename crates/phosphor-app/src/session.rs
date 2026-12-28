@@ -307,6 +307,11 @@ pub struct SessionTrack {
     /// [`crate::lfo::session`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lfos: Vec<crate::lfo::session::SessionLfo>,
+    /// The automation lanes on the track's controls. Absent when it has
+    /// none, which is every track written before they existed. See
+    /// [`crate::envelope::session`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub automation: Vec<crate::envelope::session::SessionLane>,
     /// The channel EQ. Absent while flat, which is every track written
     /// before it existed. See [`channel_eq`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -786,6 +791,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             monitor: track.monitor,
             follow: track.follow.to_u8(),
             lfos: crate::lfo::session::to_session(track),
+            automation: crate::envelope::session::to_session(track),
             eq: channel_eq::to_session(track.eq),
         });
     }
@@ -1151,6 +1157,7 @@ mod tests {
                     monitor: true,
                     follow: 2,
                     lfos: Vec::new(),
+                    automation: Vec::new(),
                     eq: None,
                     clips: vec![
                         SessionClip {
@@ -1275,6 +1282,7 @@ mod tests {
                 monitor: true,
                 follow: 0,
                 lfos: Vec::new(),
+                automation: Vec::new(),
                 eq: None,
             }],
         };

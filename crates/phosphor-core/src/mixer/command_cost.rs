@@ -144,6 +144,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // An LFO is a copy into a slot the track already has, and a store
         // into the control it lets go of.
         | MixerCommand::SetLfo { .. }
+        // A track's lanes arrive built: a pointer moved in, a cursor array
+        // reset, a link of eight LFOs; the list replaced goes home.
+        | MixerCommand::SetEnvelopes { .. }
         // Clearing a record buffer keeps its capacity: a store and a length
         // reset, nothing for the allocator.
         | MixerCommand::DiscardRecording

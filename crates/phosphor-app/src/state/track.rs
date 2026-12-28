@@ -352,6 +352,9 @@ pub struct TrackState {
     pub follow: phosphor_core::midi_fx::Follow,
     /// The LFOs on this track's controls. See [`crate::lfo`].
     pub lfos: crate::lfo::Lfos,
+    /// The automation lanes on this track's controls. See
+    /// [`crate::envelope`].
+    pub automation: crate::envelope::Lanes,
     /// The strip's channel EQ — HIGH, MID, LOW, the low cut and EQ IN —
     /// on a track, a group or a return. Flat until the player turns it.
     /// See [`super::channel_eq`].
@@ -457,8 +460,17 @@ impl TrackState {
             monitor: true,
             follow: phosphor_core::midi_fx::Follow::Off,
             lfos: crate::lfo::Lfos::default(),
+            automation: crate::envelope::Lanes::default(),
             eq: phosphor_dsp::fx::channel_eq::EqSettings::FLAT,
         }
+    }
+
+    /// The inserts changed order: the LFOs and the automation lanes on
+    /// them follow their effects, and go with one that went — the rule the
+    /// engine applies to the same edit.
+    pub fn follow_chain(&mut self, edit: crate::lfo::ChainEdit) {
+        self.lfos.follow(edit);
+        self.automation.follow(edit);
     }
 
     /// Whether this track can play one of the player's own drum kits: a
@@ -598,6 +610,7 @@ impl TrackState {
         self.monitor = saved.monitor;
         self.follow = saved.follow;
         self.lfos = saved.lfos;
+        self.automation = saved.automation.clone();
         self.sync_to_audio();
     }
 

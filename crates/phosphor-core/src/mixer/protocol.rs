@@ -515,6 +515,13 @@ pub enum MixerCommand {
         slot: usize,
         spec: Option<crate::modulation::LfoSpec>,
     },
+    /// A track's automation lanes, whole, or none. Built off the audio
+    /// thread; the list it replaces goes home down the retire channel. See
+    /// [`crate::envelope`].
+    SetEnvelopes {
+        track_id: usize,
+        envelopes: Option<Arc<crate::envelope::Envelopes>>,
+    },
     /// The playground's decks, crossfader and cue — see [`playground`].
     /// A sound travels by value, an `Arc` onto a buffer the screen keeps.
     Playground(playground::PlaygroundCommand),

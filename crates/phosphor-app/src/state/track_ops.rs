@@ -381,7 +381,7 @@ impl NavState {
             // New: nothing has told it a panel, so its panel is what it holds.
             crate::plugins::build::attach_effect(&mut instance, key, false);
             track.fx_chain.insert(slot, instance);
-            track.lfos.follow(crate::lfo::ChainEdit::Insert(slot));
+            track.follow_chain(crate::lfo::ChainEdit::Insert(slot));
         }
         FxAdd::Added { target, slot, fx_type, effect }
     }

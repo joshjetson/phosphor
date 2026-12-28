@@ -218,14 +218,16 @@ impl App {
                 Some(saved) => self.restore_track_from_slice(*track_idx, saved),
                 None => self.remove_track(*track_idx),
             },
-            StateSlice::TrackFx { track_idx, chain, lfos, key } => {
+            StateSlice::TrackFx { track_idx, chain, lfos, lanes, key } => {
                 self.apply_fx_slice(*track_idx, chain);
                 self.apply_lfo_slice(*track_idx, lfos);
+                self.apply_lanes_slice(*track_idx, lanes);
                 let live = self.nav.tracks.get(*track_idx).map(|t| (t.key_source, t.key_pad));
                 if live.is_some_and(|live| live != *key) {
                     self.write_key_source(*track_idx, key.0, key.1);
                 }
             }
+            StateSlice::TrackAutomation { track_idx, lanes } => self.apply_lanes_slice(*track_idx, lanes),
             StateSlice::TrackMidiFx { track_idx, chain, follow } => {
                 let chain = chain.clone();
                 self.apply_midi_fx_slice(*track_idx, &chain);
@@ -349,10 +351,11 @@ impl App {
                 let strip = strip.as_deref().cloned();
                 self.apply_group_slice(*at, strip.as_ref(), *held);
             }
-            StateSlice::Return { slot, at, strip, sends, lfos } => {
+            StateSlice::Return { slot, at, strip, sends, lfos, lanes } => {
                 let strip = strip.as_deref().cloned();
                 self.apply_return_slice(*slot, *at, strip.as_ref(), &sends.clone());
                 self.follow_return_lfos(*slot, strip.is_some(), &lfos.clone());
+                self.follow_return_lanes(*slot, strip.is_some(), &lanes.clone());
             }
             StateSlice::LoopRange { start, end } => {
                 self.nav.loop_editor.set_region(*start, *end);

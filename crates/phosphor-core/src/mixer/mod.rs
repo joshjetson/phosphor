@@ -227,6 +227,9 @@ pub enum Retired {
     ModTap(Arc<phosphor_plugin::modtap::ModTap>),
     /// LFO curves an instrument let go of, or never took.
     Curves(Arc<[phosphor_plugin::curve::Curve]>),
+    /// A track's automation lanes a newer list replaced: the last reference
+    /// on a lane's points is the free of them.
+    Envelopes(Arc<crate::envelope::Envelopes>),
     /// The tempo map or chord track a newer one replaced.
     TempoMap(Arc<TempoMap>),
     ChordMap(Arc<crate::chord_map::ChordMap>),
@@ -436,6 +439,7 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
         | Retired::ModTap(_)
         | Retired::Curves(_)
         | Retired::TempoMap(_)
+        | Retired::Envelopes(_)
         | Retired::ChordMap(_)
         | Retired::Tap(_)
         | Retired::Handle(_) => {}
@@ -578,6 +582,7 @@ mod bus;
 mod command_cost;
 mod commands;
 mod count_in;
+mod envelopes;
 mod frozen;
 mod groups;
 mod limiter;
@@ -650,6 +655,8 @@ mod tests_chance;
 mod tests_sounding;
 #[cfg(test)]
 mod tests_lfo;
+#[cfg(test)]
+mod tests_envelopes;
 #[cfg(test)]
 mod tests_retire_clips;
 #[cfg(test)]

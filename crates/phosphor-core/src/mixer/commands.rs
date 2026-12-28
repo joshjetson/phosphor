@@ -153,6 +153,7 @@ impl Mixer {
                         inst.set_parameter(param_index, value);
                     }
                     track.rebase_lfos(Target::Instrument(param_index), value);
+                    track.touch_envelope(Target::Instrument(param_index));
                 }
             }
             MixerCommand::CreateClip { track_id, start_tick, length_ticks } => {
@@ -434,6 +435,7 @@ impl Mixer {
                 if let FxTarget::Track(id) = target {
                     if let Some(track) = self.tracks.iter_mut().find(|t| t.id == id) {
                         track.rebase_lfos(Target::Effect { slot, param }, value);
+                        track.touch_envelope(Target::Effect { slot, param });
                     }
                 }
             }
@@ -487,6 +489,16 @@ impl Mixer {
             MixerCommand::SetLfo { track_id, slot, spec } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     track.set_lfo(slot, spec);
+                }
+            }
+            MixerCommand::SetEnvelopes { track_id, envelopes } => {
+                let old = match self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    Some(track) => track.set_envelopes(envelopes),
+                    // A track removed while this was on its way.
+                    None => envelopes,
+                };
+                if let Some(old) = old {
+                    self.retire(Retired::Envelopes(old));
                 }
             }
             // Setting one clears the other by construction — see the field.

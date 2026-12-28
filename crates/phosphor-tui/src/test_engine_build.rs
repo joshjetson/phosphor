@@ -291,6 +291,10 @@ mod tests {
                 format!("SetSends t{track_id} {}", if open.is_empty() { "none".to_string() } else { open.join(" ") })
             }
             MixerCommand::SetPan { track_id, pan } => format!("SetPan t{track_id} {pan}"),
+            MixerCommand::SetEnvelopes { track_id, envelopes } => {
+                let lanes = envelopes.as_ref().map_or(0, |e| e.lanes.len());
+                format!("SetEnvelopes t{track_id} {lanes}")
+            }
             MixerCommand::SetKeySource { track_id, source } => {
                 format!("SetKeySource t{track_id} {source:?}")
             }
@@ -482,6 +486,44 @@ mod tests {
             source.do_load_sample(&wav.display().to_string());
             let layer = &source.nav.tracks[source.nav.track_cursor].sampler.as_deref().unwrap().current().layers[0];
             assert_eq!(layer.sync, phosphor_app::stretch::SyncMode::Beats, "the loop did not load synced");
+        });
+    }
+
+    /// The same, for a song with automation: a fader ramp and a cutoff
+    /// sweep on the synth, a bent pan lane and an effect's lane on the
+    /// recording, a mute lane switching a track off and on, and a fader
+    /// lane under an LFO. Saved and opened first, so the lanes cross the
+    /// file on their way to both engines.
+    #[test]
+    fn an_export_with_automation_is_what_playback_plays() {
+        use phosphor_app::envelope::{Lane, Param};
+        use phosphor_app::lfo::{Lfo, Place, Target};
+        export_matches_playback("playback-automation", |source| {
+            let bar = 4 * phosphor_core::transport::Transport::PPQ;
+            let draw = |track: &mut phosphor_app::state::TrackState, param: Param, points: &[(i64, f32)]| {
+                let mut lane = Lane::on(track, param);
+                for &(t, p) in points {
+                    lane.write(t, p);
+                }
+                track.automation.add(lane).unwrap();
+            };
+            let synth = index_of(source, InstrumentType::Synth);
+            let track = &mut source.nav.tracks[synth];
+            draw(track, Param::Control(Target::Volume), &[(0, 0.3), (bar, 0.9), (2 * bar, 0.5)]);
+            draw(track, Param::Control(Target::Instrument(phosphor_dsp::synth::P_CUTOFF)), &[(0, 0.1), (2 * bar, 1.0)]);
+            let lfo = Lfo { depth: 40, ..Lfo::new(Target::Volume, 9) };
+            let place = Place::on(track, lfo);
+            track.lfos.add_place(place);
+            let voice = source.nav.tracks.iter().position(|t| t.kind == phosphor_core::project::TrackKind::Audio).unwrap();
+            let track = &mut source.nav.tracks[voice];
+            draw(track, Param::Control(Target::Pan), &[(0, 0.0), (bar, 1.0)]);
+            track.automation.get_mut(0).unwrap().bend(0, 6);
+            draw(track, Param::Control(Target::Effect { slot: 0, param: 2 }), &[(0, 0.2), (bar + bar / 2, 0.8)]);
+            let drums = index_of(source, InstrumentType::DrumRack);
+            let track = &mut source.nav.tracks[drums];
+            draw(track, Param::Mute, &[(bar / 2, 1.0), (bar, 0.0)]);
+            let lane = track.automation.get_mut(0).unwrap();
+            lane.toggle_hold(0);
         });
     }
 

@@ -46,9 +46,15 @@ impl Place {
     /// `lfo`, made on `track` as it is now.
     #[must_use]
     pub fn on(track: &TrackState, lfo: Lfo) -> Self {
-        let made_on = matches!(lfo.target, Target::Instrument(_)).then_some(track.instrument_type).flatten();
-        Self { lfo, made_on, param_id: plugin_param_id(track, lfo.target) }
+        Self { lfo, made_on: made_on(track, lfo.target), param_id: plugin_param_id(track, lfo.target) }
     }
+}
+
+/// The instrument a control of `target` on `track` belongs to: the
+/// track's, for an instrument's control; nothing for any other.
+#[must_use]
+pub fn made_on(track: &TrackState, target: Target) -> Option<InstrumentType> {
+    target.is_instrument().then_some(track.instrument_type).flatten()
 }
 
 impl Lfos {
@@ -154,11 +160,19 @@ fn plugin_of(track: &TrackState, target: Target) -> Option<(crate::plugins::Plug
 #[must_use]
 pub fn resolved(track: &TrackState, slot: usize) -> Option<Target> {
     let place = track.lfos.place(slot)?;
-    let target = place.lfo.target;
-    if place.made_on.is_some_and(|made_on| track.instrument_type != Some(made_on)) {
+    resolve(track, place.lfo.target, place.made_on, place.param_id)
+}
+
+/// Where a control saved as `target` — made on `made_on`, a plugin's
+/// control known by `param_id` — is on `track` now; `None` while it is
+/// nowhere. The one rule an LFO's place and an automation lane's both
+/// follow (see [`crate::envelope`]).
+#[must_use]
+pub fn resolve(track: &TrackState, target: Target, made_on: Option<InstrumentType>, param_id: Option<u32>) -> Option<Target> {
+    if made_on.is_some_and(|made_on| track.instrument_type != Some(made_on)) {
         return None;
     }
-    let Some(id) = place.param_id else { return Some(target) };
+    let Some(id) = param_id else { return Some(target) };
     let Some((plugin, _)) = plugin_of(track, target) else { return Some(target) };
     // A plugin whose panel is not known yet — not built this run, or not
     // installed — keeps the place it was saved at.

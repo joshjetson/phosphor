@@ -45,9 +45,10 @@ impl App {
         let label = copied.fx_type.label();
         let mut chain = track.fx_chain.clone();
         chain.insert(at, copied);
-        let mut lfos = track.lfos;
-        lfos.follow(ChainEdit::Insert(at));
-        self.put_chain(index, &chain, &lfos, "paste effect");
+        let mut follows = (track.lfos, track.automation.clone());
+        follows.0.follow(ChainEdit::Insert(at));
+        follows.1.follow(ChainEdit::Insert(at));
+        self.put_chain(index, &chain, follows, "paste effect");
         self.nav.clip_view.fx_cursor = self.nav.tracks[index].midi_fx.len() + at;
         self.flash(format!("{label} pasted \u{00b7} u undoes"));
     }
@@ -75,22 +76,30 @@ impl App {
         let Some(chain) = self.nav.rack_copied.chain.clone() else { return };
         let index = self.nav.track_cursor;
         let Some(track) = self.nav.tracks.get(index) else { return };
-        let mut lfos = track.lfos;
+        let mut follows = (track.lfos, track.automation.clone());
         for _ in 0..track.fx_chain.len() {
-            lfos.follow(ChainEdit::Remove(0));
+            follows.0.follow(ChainEdit::Remove(0));
+            follows.1.follow(ChainEdit::Remove(0));
         }
         let n = chain.len();
-        self.put_chain(index, &chain, &lfos, "paste chain");
+        self.put_chain(index, &chain, follows, "paste chain");
         self.nav.clip_view.fx_cursor = self.nav.tracks[index].midi_fx.len();
         self.flash(format!("{n} effect{} pasted \u{00b7} u undoes", if n == 1 { "" } else { "s" }));
     }
 
-    /// Strip `index`'s chain and LFOs set to these, on both sides, as one
-    /// undo step: the road an undo of the chain takes.
-    fn put_chain(&mut self, index: usize, chain: &[crate::state::FxInstance], lfos: &phosphor_app::lfo::Lfos, what: &'static str) {
+    /// Strip `index`'s chain, and the LFOs and lanes on it, set to these on
+    /// both sides as one undo step: the road an undo of the chain takes.
+    fn put_chain(
+        &mut self,
+        index: usize,
+        chain: &[crate::state::FxInstance],
+        (lfos, lanes): (phosphor_app::lfo::Lfos, phosphor_app::envelope::Lanes),
+        what: &'static str,
+    ) {
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: index });
         self.apply_fx_slice(index, chain);
-        self.apply_lfo_slice(index, lfos);
+        self.apply_lfo_slice(index, &lfos);
+        self.apply_lanes_slice(index, &lanes);
         self.nav.commit_undo(before, what);
     }
 }

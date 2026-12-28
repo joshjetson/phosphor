@@ -59,6 +59,10 @@ pub enum UndoScope {
     /// A track's name — the one field of a track that renames without
     /// touching anything the audio thread holds.
     TrackName { track_idx: usize },
+    /// A track's automation lanes, whole: every point on every lane. The
+    /// lanes are a few numbers a point, so a step copies them all, and an
+    /// edit to one lane never has to know what the others hold.
+    TrackAutomation { track_idx: usize },
     /// The song's tempo and signature map, whole — the tempo the `+`/`-`
     /// keys ride and every point on the ruler. Captured as the `Arc` the
     /// screen holds, so a step costs a reference, not a copy.
@@ -96,7 +100,16 @@ pub enum StateSlice {
     /// type captures delete (before: some, after: none) and create
     /// (before: none, after: some) without either being a special case.
     Track { track_idx: usize, track: Option<Box<TrackState>> },
-    TrackFx { track_idx: usize, chain: Vec<FxInstance>, lfos: Box<crate::lfo::Lfos>, key: SideKey },
+    /// The chain with what follows its effects about: the LFOs and the
+    /// automation lanes on them, which move and go with their effects.
+    TrackFx {
+        track_idx: usize,
+        chain: Vec<FxInstance>,
+        lfos: Box<crate::lfo::Lfos>,
+        lanes: Box<crate::envelope::Lanes>,
+        key: SideKey,
+    },
+    TrackAutomation { track_idx: usize, lanes: Box<crate::envelope::Lanes> },
     TrackMidiFx {
         track_idx: usize,
         chain: Vec<crate::state::MidiFxInstance>,
@@ -188,6 +201,9 @@ pub enum StateSlice {
         /// were: deleting a return takes those LFOs with it, and an undo
         /// brings them back.
         lfos: Vec<(usize, crate::lfo::Lfos)>,
+        /// The automation lanes of every track with one on a send into
+        /// it, as they were, for the same reason.
+        lanes: Vec<(usize, crate::envelope::Lanes)>,
     },
     /// A track's frozen audio, and its arm: freezing disarms a track (a
     /// frozen track records nothing), so undoing the freeze arms it again.
@@ -279,7 +295,12 @@ impl StateSlice {
                     })
                     .unwrap_or_default(),
                 lfos: Box::new(nav.tracks.get(track_idx).map(|t| t.lfos).unwrap_or_default()),
+                lanes: Box::new(nav.tracks.get(track_idx).map(|t| t.automation.clone()).unwrap_or_default()),
                 key: nav.tracks.get(track_idx).map_or((None, None), |t| (t.key_source, t.key_pad)),
+            },
+            UndoScope::TrackAutomation { track_idx } => Self::TrackAutomation {
+                track_idx,
+                lanes: Box::new(nav.tracks.get(track_idx).map(|t| t.automation.clone()).unwrap_or_default()),
             },
             UndoScope::TrackMidiFx { track_idx } => Self::TrackMidiFx {
                 track_idx,
@@ -373,6 +394,7 @@ impl StateSlice {
             Self::TrackClips { track_idx, .. } => UndoScope::TrackClips { track_idx: *track_idx },
             Self::Track { track_idx, .. } => UndoScope::Track { track_idx: *track_idx },
             Self::TrackFx { track_idx, .. } => UndoScope::TrackFx { track_idx: *track_idx },
+            Self::TrackAutomation { track_idx, .. } => UndoScope::TrackAutomation { track_idx: *track_idx },
             Self::TrackMidiFx { track_idx, .. } => {
                 UndoScope::TrackMidiFx { track_idx: *track_idx }
             }
@@ -421,9 +443,13 @@ impl StateSlice {
                 Self::TrackClips { track_idx: b, clips: cb },
             ) => a == b && ca == cb,
             (
-                Self::TrackFx { track_idx: a, chain: ca, lfos: la, key: ka },
-                Self::TrackFx { track_idx: b, chain: cb, lfos: lb, key: kb },
-            ) => a == b && ca == cb && la == lb && ka == kb,
+                Self::TrackFx { track_idx: a, chain: ca, lfos: la, lanes: na, key: ka },
+                Self::TrackFx { track_idx: b, chain: cb, lfos: lb, lanes: nb, key: kb },
+            ) => a == b && ca == cb && la == lb && na == nb && ka == kb,
+            (
+                Self::TrackAutomation { track_idx: a, lanes: la },
+                Self::TrackAutomation { track_idx: b, lanes: lb },
+            ) => a == b && la == lb,
             (
                 Self::TrackMidiFx { track_idx: a, chain: ca, follow: fa },
                 Self::TrackMidiFx { track_idx: b, chain: cb, follow: fb },

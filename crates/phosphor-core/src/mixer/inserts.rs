@@ -22,6 +22,7 @@
 use std::marker::PhantomData;
 use std::ptr::{addr_of, addr_of_mut};
 
+use super::envelopes::TrackEnvelopes;
 use super::lfo::TrackLfos;
 use super::{AudioTrack, BusStrip};
 use crate::fx::{Effect, FxChain, FxContext, FxScratch};
@@ -41,7 +42,7 @@ pub(super) struct Strips<'a> {
 
 // SAFETY: a `Strips` hands out, for each track, a mutable borrow of fields
 // pass one does not touch afterwards (`chain`, `channel`, `work_l`, `work_r`,
-// `fx_scratch`) to exactly one job, and shared borrows of fields nothing
+// `fx_scratch`, `env`) to exactly one job, and shared borrows of fields nothing
 // writes while it is alive (`buf_l`, `buf_r`, `pad_taps`, `id`, `key_from`,
 // `key_tap`, `lfos`) to any job.
 // Those sets are disjoint, so no two threads ever reach the same memory with
@@ -107,8 +108,9 @@ impl<'a> Strips<'a> {
         let work_r: &mut Vec<f32> = &mut *addr_of_mut!((*track).work_r);
         let scratch = &mut *addr_of_mut!((*track).fx_scratch);
         let lfos = &*addr_of!((*track).lfos);
+        let env = &mut *addr_of_mut!((*track).env);
         run_strip(
-            (chain, channel, lfos),
+            (chain, channel, lfos, env),
             own,
             key,
             (&mut work_l[..frames], &mut work_r[..frames]),
@@ -134,7 +136,7 @@ impl<'a> Strips<'a> {
 /// when nothing keys it, or once every instrument is done when something
 /// does — so the two cannot drift apart.
 pub(super) fn run_strip(
-    (chain, channel, lfos): (&mut FxChain, &mut Channel, &TrackLfos),
+    (chain, channel, lfos, env): (&mut FxChain, &mut Channel, &TrackLfos, &mut TrackEnvelopes),
     own: (&[f32], &[f32]),
     key: Option<(&[f32], &[f32])>,
     work: (&mut [f32], &mut [f32]),
@@ -151,7 +153,7 @@ pub(super) fn run_strip(
     work_r.copy_from_slice(own_r);
     if !chain.is_empty() {
         let ctx = FxContext { key, ..*context };
-        lfos.run_chain(chain, (work_l, work_r), scratch, &ctx);
+        lfos.run_chain((chain, env), (work_l, work_r), scratch, &ctx);
     }
     // The console's order: the insert point, then the channel's EQ — the
     // last word on the tone before the fader and every send. A strip with

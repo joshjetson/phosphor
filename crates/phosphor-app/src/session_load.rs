@@ -181,6 +181,10 @@ fn restore_track(
     if lfos_dropped > 0 {
         tracing::warn!("track '{}': {lfos_dropped} LFO(s) this build does not know, left out", st.name);
     }
+    let lanes_dropped = crate::envelope::session::from_session(&mut track, &st.automation);
+    if lanes_dropped > 0 {
+        tracing::warn!("track '{}': {lanes_dropped} automation lane(s) this build does not know, left out", st.name);
+    }
     track
 }
 

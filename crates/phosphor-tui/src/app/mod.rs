@@ -49,6 +49,7 @@ mod wavetable_mod_keys;
 pub(crate) mod wavetable_tables;
 mod drain;
 mod edit_mode;
+mod envelopes;
 mod export;
 mod file_picker;
 mod freeze;
@@ -1219,6 +1220,8 @@ impl App {
             self.nav.meters.update(&self.nav.tracks, snapshot.playing, phosphor_midi::clock::now_micros() / 1_000);
             // ...and motion's sparks, readouts and scope, the same way.
             self.follow_motion(&snapshot, frame_ms);
+            // ...and the automation lanes: overrides seen, the engine told.
+            self.follow_automation();
             // ...and the song's name, for the transport — copied only when
             // it changes, so a frame that is the same song allocates nothing.
             let name = self.session_path.as_deref().and_then(|p| p.file_stem()).and_then(|s| s.to_str())

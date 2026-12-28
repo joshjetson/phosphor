@@ -438,6 +438,9 @@ pub struct NavState {
     pub master: crate::master_meter::MasterWatch,
     /// The mixer, Space 4: every strip side by side. See [`mixer_view`].
     pub mixer: mixer_view::MixerView,
+    /// The automation lanes' view on the tracks pane, and the follow that
+    /// tells the engine the lanes. See [`crate::envelope`].
+    pub automation: crate::envelope::view::View,
 }
 
 impl NavState {
@@ -530,6 +533,7 @@ impl NavState {
             motion: crate::motion::Motion::default(),
             master: crate::master_meter::MasterWatch::default(),
             mixer: mixer_view::MixerView::default(),
+            automation: crate::envelope::view::View::default(),
         }
     }
 
