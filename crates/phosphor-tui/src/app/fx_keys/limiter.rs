@@ -22,6 +22,9 @@ impl App {
     /// One key, in the limiter's panel: the list panels' grammar, with
     /// `enter` the switch on the listen row rather than the hold.
     pub(super) fn handle_limiter_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
+        if key.code == KeyCode::Char('A') {
+            return self.request_aim();
+        }
         if key.code == KeyCode::Enter && self.nav.clip_view.fx.band.min(LIMITER_ROWS - 1) == LIMITER_ROW_LISTEN {
             let next = match self.listening_here() {
                 Some(Listen::Off) => Listen::Matched,

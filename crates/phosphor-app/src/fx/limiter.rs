@@ -302,6 +302,62 @@ mod tests {
         assert_eq!(export(true), plain, "listening reached the export");
     }
 
+    /// **On the master at −1 dB, the safety limiter never acts.** A loud
+    /// part pushed 12 dB into a master limiter at its default renders the
+    /// same, to the bit, with the safety limiter behind it and without: it
+    /// never had a sample to touch. At −0.3 dB the two differ — the mix is
+    /// limited twice, which is what the panel warns of.
+    #[test]
+    fn the_safety_limiter_stays_idle_behind_a_master_limiter() {
+        use crate::render::{render, render_unlimited, Progress, Song, Span};
+        use crate::state::{initial_tracks, Clip, FxInstance, InstrumentType, TrackState};
+        use phosphor_core::clip::NoteSnapshot;
+        use phosphor_core::project::TrackKind;
+        use phosphor_core::tempo_map::TempoMap;
+        use phosphor_dsp::fx::limiter::{PARAM_CEILING, PARAM_GAIN};
+
+        const BAR: i64 = 4 * phosphor_core::transport::Transport::PPQ;
+        let both = |ceiling: f32| {
+            let mut track = TrackState::new("loud", 0, false, TrackKind::Instrument, Vec::new());
+            track.mixer_id = Some(0);
+            track.instrument_type = Some(InstrumentType::Synth);
+            track.synth_params = crate::preset::defaults(InstrumentType::Synth);
+            track.volume = 1.0;
+            let notes = [36u8, 48, 55, 64, 67].iter().map(|&n| NoteSnapshot::new(n, 127, 0, 1_900)).collect();
+            track.clips = vec![Clip::of_notes(0, BAR, notes)];
+            let mut tracks = vec![track];
+            tracks.extend(initial_tracks());
+            let mut params = super::super::default_params(FxType::Limiter);
+            params[PARAM_GAIN] = 12.0;
+            params[PARAM_CEILING] = ceiling;
+            let master = tracks.iter_mut().find(|t| t.is_master()).expect("a master");
+            master.volume = 1.0;
+            master.fx_chain = vec![FxInstance::new(FxType::Limiter, params)];
+            let song = Song { tracks, tempo: Arc::new(TempoMap::constant(12_000)), chords: Arc::default() };
+            let run = |limited: bool| {
+                let mut out = Vec::new();
+                let sink = |b: &[f32]| {
+                    out.extend_from_slice(b);
+                    Ok(())
+                };
+                let span = Span { start: 0, end: BAR, tail: false };
+                if limited {
+                    render(&song, span, 48_000, 1, &Progress::default(), sink).expect("the render finishes");
+                } else {
+                    render_unlimited(&song, span, 48_000, 1, &Progress::default(), sink).expect("the render finishes");
+                }
+                out
+            };
+            (run(true), run(false))
+        };
+        let (safe, bare) = both(-1.0);
+        let peak = bare.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak > 0.85, "the master limiter is not working hard enough to tell: peak {peak}");
+        assert_eq!(safe, bare, "the safety limiter touched a master limited at -1 dB");
+        let (safe, bare) = both(-0.3);
+        assert_ne!(safe, bare, "above -1 dB the safety limiter should act too");
+    }
+
     /// Every style written back in index order restores the instance, which
     /// is the session load path.
     #[test]

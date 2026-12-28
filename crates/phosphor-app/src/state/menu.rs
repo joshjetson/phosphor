@@ -620,6 +620,12 @@ pub enum ConfirmKind {
     /// into it. Undoable — one `u` brings back all three — and asked about,
     /// because the question says how many tracks lose their reverb.
     DeleteReturn,
+    /// Aiming the master's limiter at a loudness: a job that renders the
+    /// song, so it asks before it starts. Its result undoes.
+    AimLimiter,
+    /// An aim that would take more limiting than sounds good: applied only
+    /// on a yes.
+    AimSquashed,
 }
 
 #[derive(Debug)]

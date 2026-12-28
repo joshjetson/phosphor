@@ -16,6 +16,9 @@ pub mod compressor;
 pub mod delay;
 pub mod eq;
 pub mod limiter;
+pub mod limiter_aim;
+#[cfg(test)]
+mod limiter_aim_tests;
 pub mod pitch;
 #[cfg(test)]
 mod pitch_retime_tests;

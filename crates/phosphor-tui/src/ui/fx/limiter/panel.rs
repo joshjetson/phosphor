@@ -26,7 +26,6 @@ use phosphor_app::fx::trail::GrTrail;
 
 use crate::ui::kit::pictures::fx::gr_history;
 use crate::ui::kit::put_str;
-use crate::ui::meters::GR_SPAN_DB;
 
 /// The boxes, left to right: the knobs, then the listen switch, last as
 /// on the list.
@@ -37,7 +36,10 @@ pub(super) const SECTIONS: [Section; 3] = [
 ];
 
 /// Rows the reduction's history is drawn in.
-const HISTORY_H: u16 = 3;
+const HISTORY_H: u16 = 4;
+/// The deepest reduction the history draws, in dB: a limiter's working
+/// range, so 3 dB of it fills a quarter of the picture rather than a sliver.
+const HISTORY_SPAN_DB: f32 = 12.0;
 /// How often the history takes a reading: a hundred columns of braille
 /// are about ten seconds of it.
 const HISTORY_STEP: Duration = Duration::from_millis(50);
@@ -77,13 +79,13 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index
     }
 
     // The reduction now, and the last seconds of it under.
-    frame.render_widget(Paragraph::new(meter_line(slot)), Rect { y, height: 1, ..area });
+    frame.render_widget(Paragraph::new(meter_line(slot, area.width)), Rect { y, height: 1, ..area });
     let history = Rect::new(area.x + 2, y + 1, area.width.saturating_sub(4), HISTORY_H);
     if let Some(meter) = slot.gr.as_ref() {
         HISTORY.with(|h| {
             let mut h = h.borrow_mut();
             h.read(meter, Instant::now());
-            gr_history(frame.buffer_mut(), history, h.iter(), GR_SPAN_DB);
+            gr_history(frame.buffer_mut(), history, h.iter(), HISTORY_SPAN_DB);
             let shown = usize::from(history.width) * 2;
             let seconds = shown as f64 * h.step().as_secs_f64();
             let tag = format!("last {seconds:.0} s ");

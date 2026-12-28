@@ -34,7 +34,7 @@ const PARAMS: [NaturalParam; PARAM_COUNT] = [
     NaturalParam { name: "style", unit: "", min: 0.0, max: (STYLES.len() - 1) as f32, default: 0.0 },
     NaturalParam { name: "gain", unit: "dB", min: 0.0, max: GAIN_MAX_DB, default: 0.0 },
     NaturalParam { name: "ceil", unit: "dBTP", min: CEILING_MIN_DB, max: 0.0, default: CEILING_DEFAULT_DB },
-    NaturalParam { name: "release", unit: "ms", min: 10.0, max: 1000.0, default: STYLES[0].release_ms },
+    NaturalParam { name: "releas", unit: "ms", min: 10.0, max: 1000.0, default: STYLES[0].release_ms },
     NaturalParam { name: "clip", unit: "dB", min: 0.0, max: CLIP_MAX_DB, default: 0.0 },
 ];
 

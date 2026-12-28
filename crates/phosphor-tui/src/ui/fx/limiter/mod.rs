@@ -89,7 +89,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             live: &|_| true,
             alarm: &|row| alarming(nav, params, row) || (row == LIMITER_ROW_LISTEN && listening(slot) != Listen::Off),
             picture: None,
-            meter: Some(meter_line(slot)),
+            meter: Some(meter_line(slot, area.width)),
             order: ListOrder::PLAIN,
         },
         hits,
@@ -141,11 +141,18 @@ pub(super) fn loudness_line(nav: &NavState, width: usize) -> Option<Line<'static
 }
 
 /// The line that survives at any size: the reduction now, as the house's
-/// meter bar, and the most it took lately.
-pub(super) fn meter_line(slot: &FxInstance) -> Line<'static> {
+/// meter bar, and the most it took lately — the bar as wide as `width`
+/// leaves room for, so the numbers are never cut off.
+pub(super) fn meter_line(slot: &FxInstance, width: u16) -> Line<'static> {
+    // The label, the bar's ends, the reading and "· max -00.0".
+    const AROUND: usize = 2 + 3 + 2 + 9 + 12;
     let (current, peak) = slot.gr.as_ref().map_or((0.0, 0.0), |m| m.get());
+    // As wide as the room allows up to a big meter, never so narrow it
+    // cannot say anything.
+    const WIDEST: usize = 64;
+    let bar = usize::from(width).saturating_sub(AROUND).clamp(4, WIDEST.max(GR_PANEL_WIDTH));
     let mut spans = vec![Span::styled("  ", theme::bg())];
-    spans.extend(gr_meter_spans("GR", current, peak, GR_PANEL_WIDTH));
+    spans.extend(gr_meter_spans("GR", current, peak, bar));
     if peak <= -0.05 {
         spans.push(Span::styled(format!(" \u{00b7} max {peak:.1}"), theme::muted()));
     }

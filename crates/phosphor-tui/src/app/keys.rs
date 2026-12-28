@@ -476,6 +476,12 @@ impl App {
             self.cancel_table_import();
             return;
         }
+        // Esc while the master's limiter is aiming stops the aim, wherever
+        // the keys are: the gain stays as it was, so nothing is lost.
+        if key.code == KeyCode::Esc && self.esc_reaches_aim() {
+            self.cancel_aim();
+            return;
+        }
         if key.code == KeyCode::Esc && self.esc_reaches_freeze() {
             self.nav.confirm_modal.show(ConfirmKind::CancelFreeze, "Cancel the freeze?  y/n");
             return;

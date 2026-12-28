@@ -501,6 +501,21 @@ pub(super) fn render_bottom_bar(
                 && nav.open_fx_type() == Some(FxType::Compressor) =>
                 vec![("jk","knob"),("hl","adjust"),("H/L","stride"),
                      ("enter","hold"),("v","face"),("~","lfo"),("b","byp"),("esc","back")],
+            // The limiter: on its listen row Enter is the switch, as on the
+            // compressor's key-listen row; on the master, A aims the song.
+            Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
+                && nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.open_fx_type() == Some(FxType::Limiter)
+                && nav.clip_view.fx.band == crate::ui::fx::LIMITER_ROW_LISTEN =>
+                vec![("enter","listen"),("hl","off/matched/delta"),("jk","knob"),("b","byp"),("esc","back")],
+            Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
+                && nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.open_fx_type() == Some(FxType::Limiter) =>
+                if nav.current_track().is_some_and(crate::state::TrackState::is_master) {
+                    vec![("jk","knob"),("hl","turn"),("H/L","stride"),("A","aim -14"),("~","lfo"),("b","byp"),("esc","back")]
+                } else {
+                    vec![("jk","knob"),("hl","turn"),("H/L","stride"),("enter","hold"),("~","lfo"),("b","byp"),("esc","back")]
+                },
             // The EQ: the same keys at every width.
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll

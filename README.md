@@ -166,6 +166,7 @@ Tell us what you think, and what you're making, on
 [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
 [Time Processor 1](#time-processor-1--chorus-flanger-doubler) ·
 [Pitch Shifter 1](#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down) ·
+[Limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
 [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
 [Motion and the scope](#motion--the-screen-moves-with-the-music-space)
@@ -1623,6 +1624,9 @@ and every send still goes to the return it was turned up on.
 **Put an EQ or a limiter on the master.** `Enter` on the master's `fx`
 cell opens its rack, empty, with the add menu on it. What you put there
 works on the whole mix, before the safety limiter, and is in every export.
+To make the whole song loud, add the
+[limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over)
+last on the master: its `A` aims the song at −14 LUFS.
 
 **The master strip.** Beside the master's rack is its page (`Tab` or `l`
 to it): big left and right meters with the loudest peak, the safety
@@ -3362,6 +3366,77 @@ exactly as you hear them. The harmonizer is the lightest mode on the CPU.
 
 ---
 
+## Limiter — make a track or the whole song loud without going over
+
+A limiter that never lets the sound past its ceiling — not between the
+samples either, where a converter or an MP3 encoder would find a peak the
+samples hide. Push the `gain` up and the song gets louder while its loudest
+moments are held under the line.
+
+**Add it**: select the track (or the master), `h`/`l` to its `fx` cell,
+`Enter`, then `j`/`k` to **limiter** and `Enter` (or `a` inside `[trk fx]`).
+It lands last in the chain, after any plugin: it holds the line for
+everything before it. `Enter` on its slot opens the panel with the cursor
+on `gain`: `h`/`l` turns it a tenth of a decibel, `H`/`L` a whole one,
+`j`/`k` picks another knob, `Esc` goes back. Every turn undoes with `u`.
+
+**The knobs**:
+
+- **gain** — how hard the sound is pushed into the limiter, 0 to +24 dB.
+  Watch the `GR` meter: that is how much it is taking off.
+- **ceil** — the ceiling, in true peak, −1.0 dBTP to start (what streaming
+  services ask for). Nothing comes out above it.
+- **release** — how quickly it lets go after a peak.
+- **clip** — 0 to 6 dB of soft clipping before the limiter. The clipper
+  shaves up to that much off the top of each peak and the limiter does the
+  rest: louder, with a little grit instead of a little pump. Off by default.
+
+**Four styles**, on the switch at the top (`k` up to it, `h`/`l`):
+
+- **clean** — for the master and anything that must stay itself: a bass is
+  never ridden, so it does not distort.
+- **punch** — a little louder, the front of each drum hit kept sharp.
+- **loud** — the most level, with some grit in the bass as its price.
+- **glue** — slow and pumping, the sound of a bus compressor pushed hard.
+
+A style sets the `release`; turn `release` yourself and the title says
+`·edited`.
+
+**Listen** (the last row): `Enter` switches between **off**, **matched** —
+the limiter at the same loudness as what went in, so you hear what it does
+to the sound rather than just "louder" — and **delta**, only what it takes
+away (distortion and pumping are easy to hear on their own). The mode tag
+says `-- LISTEN: MATCHED --` or `-- LISTEN: DELTA --`. Listening is only
+ever for your ears: it is never saved and never exported, and it switches
+itself off when you leave the panel.
+
+**On the master** the panel also shows the song's loudness as streaming
+services measure it — short-term and integrated LUFS and the true peak —
+and what Spotify, Apple Music and YouTube will turn it down by. Being
+louder than −14 LUFS buys nothing there: they turn it down to match.
+`A` aims the whole song at −14 LUFS: it asks first, works out the exact
+`gain` from the whole song (with a progress line; `Esc` stops it and
+changes nothing), and sets it as one step `u` takes back. If that would
+take more than 12 dB of limiting it asks again, since that will sound
+squashed. Aim needs the limiter to be the last effect on the master.
+
+The master keeps its own always-on safety limiter at −1 dB. With the
+limiter's ceiling at −1.0 or lower the safety limiter never has anything to
+do; above −1.0 the panel warns that the mix is limited twice. It warns too
+if the master fader is turned up after the limiter.
+
+**The delay.** To catch every peak the limiter listens a little ahead:
+about 6.4 ms, the same at every setting. Phosphor holds the rest of the mix
+back to match, bypassed or not, so everything stays in time; a track you
+play live through a limiter is heard that much later. A loop circle in the
+playground can't hold one, for the same reason.
+
+Settings save with the song, copy with the chain, and freeze and export
+exactly as you hear them. Measured on an M1 Max while limiting: under 1% of
+a core (about 2% with the clipper on), and nearly nothing on a quiet track.
+
+---
+
 ## Sampler — a sound on every key
 
 An instrument like the others, except the sound is yours. **`Space+A`**,
@@ -4782,7 +4857,8 @@ from there. See
 **Master effects (an EQ, a limiter on the whole mix)** — `Space+2`, `j`
 down to the master (row **M**), `Enter`, `l` to `fx`, `Enter`: its rack,
 with the add menu on it. See
-[Sends, returns and the master](#sends-returns-and-the-master).
+[Sends, returns and the master](#sends-returns-and-the-master) and the
+[Limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over).
 
 **Master loudness (LUFS, true peak)** — Open the master's rack as above,
 then `l` to its page: momentary, short-term and integrated LUFS and the
@@ -5133,6 +5209,13 @@ section: [Time Processor 1](#time-processor-1--chorus-flanger-doubler).
 `Enter`, `j`/`k` to *pitch shifter 1*, `Enter`. `Enter` on its slot opens
 the panel; `j`/`k` to `semi`, `h`/`l` a semitone at a time. Full section:
 [Pitch Shifter 1](#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down).
+
+**Make the song loud (limiter)** — `Space+2`, `j` down to the master,
+`Enter`, `l` to `fx`, `Enter`, `a`, `j`/`k` to *limiter*, `Enter`, then
+`Enter` on its slot. `h`/`l` pushes the `gain`; `A` aims the song at
+−14 LUFS; the last row, `listen`, hears it at matched loudness or only what
+it takes. Full section:
+[Limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over).
 
 **Wavetables of your own** — Select the Wavetable's track, `Space+3`, `Tab`
 until `[inst]`, `v` for the panel, `]` to an oscillator's page. `i` imports
@@ -5593,7 +5676,7 @@ every change reaches the audio thread at once.
 Six insert slots on every track, every bus and the master. The `[trk fx]` tab
 is the chain; `Enter` on a slot opens that effect's panel in the wide pane
 beside it. Adding an effect drops it at its canonical place in the chain
-(`EQ → comp → vintage sampler → tape → time processor → pitch shifter → delay → reverb`) and never moves what
+(`EQ → comp → vintage sampler → tape → time processor → pitch shifter → delay → reverb → plugins → limiter`) and never moves what
 is already there.
 
 | Key | Where | Action |
@@ -5630,7 +5713,7 @@ Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 a stride. A control the band type does not use — a bell has no slope, a matched
 shelf no Q — is greyed and will not move.
 
-**The compressor, reverb, delay, tape, vintage sampler, time processor and pitch shifter panels** are
+**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter and limiter panels** are
 columns of knobs rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
 holding is what stops `j`/`k` walking off the control being turned. Beside

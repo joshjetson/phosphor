@@ -403,7 +403,7 @@ pitch-shifter-1 mix linear
 limiter style switch
 limiter gain linear
 limiter ceil linear
-limiter release log
+limiter releas log
 limiter clip linear
 ";
 
