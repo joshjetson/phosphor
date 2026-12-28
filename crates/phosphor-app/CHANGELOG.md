@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.160 — The time processor
+
+A new effect, time processor 1, inspired by a classic 1970s stereo analogue time processor: two bucket-brigade delay lines of 0.5 to 50 ms with a sweep, for flanging (through-zero too), chorus, doubling, vibrato, a rotary speaker and short echoes. It models the hardware's clocked delay chips, so long delays darken and the pitch glides as the clock moves, with the compander's breathing and gentle hiss; feedback is bounded and can sing without ever getting louder than it should. Its face is laid out like the front panel: line A, line B, sweep, routing and output, with live sweep dots and an input headroom meter. Fourteen sounds come with it, and it renders exactly as it plays.
+
 ## 0.3.159 — The mixer
 
 Space 4 opens a mixer with every track side by side, then the returns, with the master on the right. Each strip has HIGH, MID and LOW knobs (the mid sweeps from 100 Hz to 8 kHz) and a low cut, its sends in percent, a pan knob, mute, solo and arm, and a tall fader with a stereo meter that holds its peaks. Move with h, l, j and k, press Enter to hold a knob or fader and turn it, Backspace puts it back; or drag anything with the mouse and double-click to reset. A song whose EQs are flat sounds exactly as it did.
