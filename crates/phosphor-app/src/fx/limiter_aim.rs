@@ -251,8 +251,10 @@ struct Measured {
 /// found and bisecting it whenever a secant would leave it.
 fn solve(start: f32, mut measure: impl FnMut(f32) -> Result<Measured, Stopped>) -> Result<Aimed, Stopped> {
     let aimed = |gain_db: f32, m: Measured, reached: bool| Aimed { gain_db, lufs: m.lufs, true_peak_db: m.true_peak_db, most_reduction_db: m.most_reduction_db, reached };
-    let (mut lo, mut hi): (Option<(f32, f64)>, Option<(f32, f64)>) = (None, None);
-    let mut prev: Option<(f32, f64)> = None;
+    // Each a gain and the loudness it gave: the loudest trial still under
+    // the aim, the quietest over it, and the one before this.
+    type Trial = Option<(f32, f64)>;
+    let (mut lo, mut hi, mut prev): (Trial, Trial, Trial) = (None, None, None);
     let mut gain = start.clamp(0.0, GAIN_MAX_DB);
     for _ in 0..=PASSES {
         let m = measure(gain)?;
