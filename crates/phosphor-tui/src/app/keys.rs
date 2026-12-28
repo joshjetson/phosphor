@@ -17,7 +17,11 @@ impl App {
         // over the export panel — unless that key said something new.
         let mode = crate::ui::mode_tag(&self.nav).0;
         let said = self.status_message.as_ref().map(|(_, at)| *at);
+        // A key or a click is a hand on a knob: what it turns may be
+        // recorded, at the moment it arrived.
+        self.open_input(phosphor_midi::clock::now_micros());
         self.take_event(event);
+        self.close_input();
         if crate::ui::mode_tag(&self.nav).0 != mode && self.status_message.as_ref().map(|(_, at)| *at) == said {
             self.status_message = None;
         }

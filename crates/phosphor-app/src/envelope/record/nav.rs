@@ -10,7 +10,7 @@ use crate::state::undo::StateSlice;
 use crate::state::{elide_right, NavState, TrackState};
 
 /// What a frozen track's knobs say to a recording.
-pub const FROZEN: &str = "Frozen: unfreeze the track to record its knobs";
+pub const FROZEN: &str = "frozen \u{00b7} unfreeze to record its knobs";
 
 /// Where a turn lands: the tick it was heard at, and when it came.
 #[derive(Clone, Copy)]
@@ -34,9 +34,10 @@ impl NavState {
         self.automation.record.clock.as_deref().map(phosphor_core::transport::Transport::position_ticks)
     }
 
-    /// Once a frame, before the follow: a run begun or ended, the turns
-    /// since the last look written, and each write under way held, let go
-    /// or ended at the loop's wrap.
+    /// Once a frame, before the follow: a run begun or ended, and each
+    /// write under way held, let go or ended at the loop's wrap. What the
+    /// settings are now is taken as seen: a change between inputs — a
+    /// plugin reading back a rounded value — is no hand on a knob.
     pub fn record_frame(&mut self, now: Instant) {
         let wanted = self.run_wanted();
         match (self.automation.record.run.is_some(), wanted) {
@@ -45,7 +46,11 @@ impl NavState {
                 self.end_run(false);
             }
             (true, true) => {
-                self.record_turns(now);
+                // Not in the middle of an input (an undo or a rebuild runs
+                // a frame's follow): its own turns are still to be written.
+                if self.automation.record.depth == 0 {
+                    self.take_settings();
+                }
                 self.tend_touches(now);
             }
             (false, false) => {}
@@ -59,6 +64,11 @@ impl NavState {
         let last_tick = self.clock_tick().unwrap_or(self.playhead_ticks);
         self.automation.record.run = Some(Run { last_tick, ..Run::default() });
         self.automation.record.absolute.clear();
+        self.take_settings();
+    }
+
+    /// Every control's setting taken as seen.
+    fn take_settings(&mut self) {
         let record = &mut self.automation.record;
         for track in &self.tracks {
             if let Some(id) = track.mixer_id.filter(|_| takes_lanes(track)) {
@@ -67,14 +77,47 @@ impl NavState {
         }
     }
 
-    /// Every turn since the last look, written. Run where the follow lands
-    /// turns — once a frame, and before every undo step — so a knob's own
-    /// step finds its setting put back and holds nothing.
+    /// A player's input about to be handled, played at `tick` — `None`
+    /// while the song is stopped. A run the song asks for begins first, so
+    /// the input's own turn is its first.
+    pub fn open_record_input(&mut self, tick: Option<i64>) {
+        self.automation.record.depth += 1;
+        if self.automation.record.depth > 1 {
+            return;
+        }
+        if self.automation.record.run.is_none() && self.run_wanted() {
+            self.begin_run();
+        } else if self.automation.record.run.is_some() {
+            // Only what the input itself turns is a turn: a plugin's read
+            // back since the last frame is taken as it is.
+            self.take_settings();
+        }
+        self.automation.record.input = tick;
+    }
+
+    /// The input handled: the turns it made written, at its tick.
+    pub fn close_record_input(&mut self, now: Instant) {
+        let record = &mut self.automation.record;
+        if record.depth == 0 {
+            return;
+        }
+        record.depth -= 1;
+        if record.depth > 0 {
+            return;
+        }
+        self.record_turns(now);
+        self.automation.record.input = None;
+        self.automation.record.written_tracks.clear();
+    }
+
+    /// Every turn since the last look, written at the open input's tick.
+    /// Run where the follow lands turns — before every undo step — and as
+    /// the input closes, so a knob's own step finds its setting put back.
     pub(crate) fn record_turns(&mut self, now: Instant) {
+        let Some(tick) = self.automation.record.input else { return };
         if self.automation.record.run.is_none() || !self.run_wanted() {
             return;
         }
-        let Some(tick) = self.clock_tick() else { return };
         let when = When { tick, now };
         let mut changes = Vec::new();
         for index in 0..self.tracks.len() {
@@ -110,6 +153,9 @@ impl NavState {
             if !run.before.iter().any(|(i, _)| *i == id) {
                 run.before.push((id, track.automation.clone()));
             }
+        }
+        if !self.automation.record.written_tracks.contains(&index) {
+            self.automation.record.written_tracks.push(index);
         }
         let lane_at = match find_live(track, param) {
             Some(at) => at,
@@ -172,8 +218,8 @@ impl NavState {
         }
         if !run.written.contains(&(id, param)) {
             if run.written.is_empty() {
-                let label = elide_right(&name(&self.tracks[index], param), 14);
-                record.words = Some(format!("writing {label} ({}) \u{00b7} stop to finish \u{00b7} u scraps", record.mode.word()));
+                let label = elide_right(&name(&self.tracks[index], param), 12);
+                record.words = Some(format!("writing {label} ({}) \u{00b7} u scraps", record.mode.word()));
             }
             run.written.push((id, param));
         }
@@ -321,8 +367,8 @@ impl NavState {
         let words = match run.written.as_slice() {
             [(id, param)] => {
                 let Some(track) = self.tracks.iter().find(|t| t.mixer_id == Some(*id)) else { return };
-                let control = elide_right(&name(track, *param), 14);
-                format!("recorded {control} on {} \u{00b7} u undoes", elide_right(&track.name, 16))
+                let control = elide_right(&name(track, *param), 12);
+                format!("recorded {control} on {} \u{00b7} u undoes", elide_right(&track.name, 8))
             }
             many => format!("recorded {} lanes \u{00b7} u undoes", many.len()),
         };
@@ -335,10 +381,10 @@ impl NavState {
         let record = &mut self.automation.record;
         record.armed = !record.armed;
         if record.armed {
-            return format!("write automation on ({}) \u{00b7} knob moves record in play", record.mode.word());
+            return format!("write on ({}) \u{00b7} play, then turn a knob", record.mode.word());
         }
         self.end_run(false);
-        "write automation off".into()
+        "write off".into()
     }
 
     /// Space W: touch, or latch. Answers what the status bar says; the
@@ -347,8 +393,8 @@ impl NavState {
         let record = &mut self.automation.record;
         record.mode = record.mode.other();
         match record.mode {
-            Mode::Touch => "write mode: touch \u{00b7} back to the lane when let go".into(),
-            Mode::Latch => "write mode: latch \u{00b7} holds the last value to stop".into(),
+            Mode::Touch => "write mode: touch \u{00b7} back when let go".into(),
+            Mode::Latch => "write mode: latch \u{00b7} holds to stop".into(),
         }
     }
 }

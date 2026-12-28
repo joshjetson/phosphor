@@ -123,10 +123,10 @@ impl App {
         if slot >= track.midi_fx.len() {
             return;
         }
+        let track_id = track.mixer_id;
         let before = self.nav.undo_checkpoint(
             crate::state::undo::UndoScope::TrackMidiFx { track_idx: track_index },
         );
-        let track_id = track.mixer_id;
         self.nav.tracks[track_index].midi_fx.remove(slot);
         if let Some(track_id) = track_id {
             let _ = self
@@ -314,6 +314,11 @@ impl App {
             self.flash("open a clip first");
             return;
         };
+        // Taken before the track is looked at, which the print borrows
+        // throughout; a refusal below simply leaves it unused.
+        let before = self.nav.undo_checkpoint(
+            crate::state::undo::UndoScope::ClipsAndMidiFx { track_idx: ti },
+        );
         let Some(track) = self.nav.tracks.get(ti) else { return };
         let follow = self.print_follow(track);
         let rack = track.midi_fx.iter().any(|s| !s.bypass);
@@ -326,9 +331,6 @@ impl App {
             self.flash("the clip is empty");
             return;
         }
-        let before = self.nav.undo_checkpoint(
-            crate::state::undo::UndoScope::ClipsAndMidiFx { track_idx: ti },
-        );
         let rolled = phosphor_app::chance::left_to_chance(&clip.notes);
         let events = crate::state::render_clip_through_rack(
             clip,

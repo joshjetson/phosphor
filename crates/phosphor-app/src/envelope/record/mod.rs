@@ -115,6 +115,18 @@ pub struct Recorder {
     /// Controls an absolute input is about to put somewhere, by track id:
     /// the next turn of each goes where it is put.
     absolute: Vec<(usize, Param)>,
+    /// A player's input is being handled — a key, the mouse, a learned
+    /// knob, the Deck — and the tick it was played at, walked back from its
+    /// arrival as a live note is. Only turns made while one is open are
+    /// written: a hosted plugin reading back a rounded value, or its panel
+    /// arriving, changes a setting with no hand on it.
+    input: Option<i64>,
+    /// How deep inputs are opened: a click that presses a key opens one
+    /// inside another, and only the outer one's close writes.
+    depth: u32,
+    /// The tracks, by index, a look wrote on since the last undo step took
+    /// them: that step keeps the writes out (they are the run's step).
+    written_tracks: Vec<usize>,
     /// What the status bar is to say.
     words: Option<String>,
 }
@@ -159,6 +171,9 @@ impl Recorder {
         self.seen.forget();
         self.absolute.clear();
         self.grab = false;
+        self.input = None;
+        self.depth = 0;
+        self.written_tracks.clear();
     }
 
     /// Whether a run is on: what a turn does now is written.
@@ -177,6 +192,11 @@ impl Recorder {
     /// What the status bar is to say, once.
     pub fn take_words(&mut self) -> Option<String> {
         self.words.take()
+    }
+
+    /// The tracks a look wrote on since the last call, by index.
+    pub fn take_written_tracks(&mut self) -> Vec<usize> {
+        std::mem::take(&mut self.written_tracks)
     }
 
     /// The next turn of `param` on track `id` goes where it is put.

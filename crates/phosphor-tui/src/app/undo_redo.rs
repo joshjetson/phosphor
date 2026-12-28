@@ -29,7 +29,7 @@ impl App {
         // the song plays on, still armed — as an undo scraps a pass.
         if self.nav.close_record_run() {
             self.step_back();
-            return self.flash("scrapped this run's automation \u{00b7} still armed");
+            return self.flash("scrapped this run \u{00b7} still writing");
         }
         if self.undo_while_recording() {
             return;
@@ -92,7 +92,7 @@ impl App {
     /// `None` when it is looking at nothing, which is also when the piano
     /// roll's edits have nothing to land on. Pair with
     /// [`App::commit_viewed_track`].
-    pub(crate) fn checkpoint_viewed_track(&self) -> Option<StateSlice> {
+    pub(crate) fn checkpoint_viewed_track(&mut self) -> Option<StateSlice> {
         let (track_idx, clip_idx) = self.nav.clip_view_target?;
         // The whole song's clips when a linked copy is on another track.
         Some(self.nav.undo_checkpoint(self.nav.clip_edit_scope(track_idx, clip_idx)))

@@ -36,6 +36,16 @@ impl App {
 
     /// One message off the wire: a deck control, or a performance.
     pub(crate) fn handle_tap(&mut self, tap: phosphor_app::surface::pads::Tap) {
+        // A learned knob or the Deck is a hand on a knob: what it turns may
+        // be recorded, at the moment the message arrived.
+        let stamp = tap.message.received_micros.unwrap_or_else(phosphor_midi::clock::now_micros);
+        self.open_input(stamp);
+        self.route_tap(tap);
+        self.close_input();
+    }
+
+    /// [`Self::handle_tap`]'s message, routed.
+    fn route_tap(&mut self, tap: phosphor_app::surface::pads::Tap) {
         // The Phosphor Deck's controls come from its own port and are the
         // deck's, never a performance.
         if tap.deck && self.handle_deck_message(tap.message.message_type) {

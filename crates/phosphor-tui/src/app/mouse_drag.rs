@@ -188,7 +188,10 @@ impl App {
         let wobble = grab.menu && !grab.travelled && grab.at.1 == grab.pressed.1 && grab.at.0.abs_diff(grab.pressed.0) <= 1;
         if !wobble && (grab.at != grab.settled || std::mem::take(&mut grab.stale)) {
             grab.settled = grab.at;
+            // The hand on the mouse: a knob the drag turns may be recorded.
+            self.open_input(phosphor_midi::clock::now_micros());
             self.drag(&mut grab);
+            self.close_input();
             grab.travelled = true;
             self.fold_grab(&mut grab);
         }

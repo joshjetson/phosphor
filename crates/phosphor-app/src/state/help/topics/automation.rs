@@ -43,6 +43,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Heading("recording knob moves"),
         Key("spc A", "write: knob moves record while playing"),
         Key("spc W", "touch, or latch"),
+        Note("Capitals: a small a adds a track, w is presets."),
         Note("Armed, the transport's write cell turns red and"),
         Note("says the mode. Play, and turn anything a lane can"),
         Note("draw, by any road: the lane is written, made if"),

@@ -219,15 +219,17 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
     // Armed it says the mode, in record's red — and is never the field a
     // narrow bar drops, so it can never be writing out of sight. Off it is
     // silent unless the cursor is on it, as the take mode is: a cell that
-    // always says "write" is noise.
+    // always says "write" is noise. On a bar too narrow for the word, a red
+    // W: armed is never out of sight, and play/stop keeps its place.
     let write_sel = tp && te == TransportElement::Write;
     let record = &nav.automation.record;
-    let write = (record.armed || write_sel).then(|| Span::styled(
-        if record.armed { record.mode.word() } else { "write" },
-        Style::default()
-            .fg(if record.armed { theme::rec_active_val() } else { theme::normal_val() })
-            .bg(bg(write_sel)),
-    ));
+    let write_style = Style::default()
+        .fg(if record.armed { theme::rec_active_val() } else { theme::normal_val() })
+        .bg(bg(write_sel));
+    let write = (record.armed || write_sel).then(|| {
+        let word = if record.armed { record.mode.word() } else { "write" };
+        (Span::styled(word, write_style), Span::styled("W", write_style))
+    });
 
     // Keep: lit in the colour of the track something is waiting to be
     // kept for — an instrument track, the only kind Space+K keeps onto.
@@ -380,8 +382,8 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
         fields.push(field(Keep::Here, padded(Span::styled(point.name(), theme::amber()), HERE_W), None));
     }
     fields.push(field(sel(rec_sel, if snap.recording { Keep::Live } else { Keep::Switch }), vec![rec], cell(TransportElement::Record)));
-    if let Some(write) = write {
-        fields.push(field(Keep::Always, vec![write], cell(TransportElement::Write)));
+    if let Some((write, short)) = write {
+        fields.push(field(Keep::Always, vec![write], cell(TransportElement::Write)).or_short(Some(short)));
     }
     fields.push(field(sel(keep_sel, Keep::Spare), vec![keep], cell(TransportElement::Keep)));
     let loop_keep = if loop_focused { Keep::Live } else { Keep::Switch };

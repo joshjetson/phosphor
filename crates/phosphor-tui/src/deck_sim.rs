@@ -33,8 +33,15 @@ impl DeckSim {
     }
 
     fn send(&mut self, input: DeckInput) {
+        self.send_at(input, None);
+    }
+
+    /// [`Self::send`], stamped as arriving at `stamp` on the MIDI clock, as
+    /// the receipt site stamps a real message.
+    fn send_at(&mut self, input: DeckInput, stamp: Option<u64>) {
         let bytes = phosphor_app::surface::layout::encode(input);
-        let message = phosphor_midi::MidiMessage::from_bytes(&bytes).expect("three bytes parse");
+        let mut message = phosphor_midi::MidiMessage::from_bytes(&bytes).expect("three bytes parse");
+        message.received_micros = stamp.or(message.received_micros);
         // The deck's port has no number for MIDI learn, as in the callback.
         let routed = phosphor_app::midi_learn::route::route_from_port(
             message,
@@ -53,6 +60,13 @@ impl DeckSim {
     pub(crate) fn press(&mut self, id: ControlId) -> &mut Self {
         self.send(DeckInput::Press(id));
         self.send(DeckInput::Release(id));
+        self
+    }
+
+    /// Press and let go, both arriving at `stamp`.
+    pub(crate) fn press_at(&mut self, id: ControlId, stamp: u64) -> &mut Self {
+        self.send_at(DeckInput::Press(id), Some(stamp));
+        self.send_at(DeckInput::Release(id), Some(stamp));
         self
     }
 

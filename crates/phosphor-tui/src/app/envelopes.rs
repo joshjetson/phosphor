@@ -22,6 +22,26 @@ impl App {
         }
     }
 
+    /// A player's input — a key, the mouse, a learned knob, the Deck —
+    /// arriving at `stamp` on the MIDI clock: knob moves it makes are
+    /// written at the tick it was played, walked back from its arrival as a
+    /// live note is (`capture::played_tick`). Pair with
+    /// [`Self::close_input`].
+    pub(crate) fn open_input(&mut self, stamp: u64) {
+        if !self.nav.automation.record.armed {
+            return;
+        }
+        let now = phosphor_midi::clock::now_micros();
+        let playing = self.engine.transport.is_playing();
+        let tick = playing.then(|| phosphor_app::capture::played_tick(&self.heard(now), stamp));
+        self.nav.open_record_input(tick);
+    }
+
+    /// The input handled: the knob moves it made written.
+    pub(crate) fn close_input(&mut self) {
+        self.nav.close_record_input(std::time::Instant::now());
+    }
+
     /// Space A, or Enter on the transport's `write` cell: knob moves
     /// written into the lanes while the song plays, or not.
     pub(crate) fn toggle_write_arm(&mut self) {
@@ -35,9 +55,8 @@ impl App {
     /// Space W: touch, or latch — kept as this computer's preference.
     pub(crate) fn flip_write_mode(&mut self) {
         let words = self.nav.flip_write_mode();
-        if !cfg!(test) {
-            self.nav.automation.record.mode.save();
-        }
+        // A test build's config.json is a scratch folder of its own run.
+        self.nav.automation.record.mode.save();
         self.flash(words);
     }
 
