@@ -74,19 +74,37 @@ pub struct Gather<'a> {
     /// plays its audio or, out of date, plays live.
     map: &'a TempoMap,
     chords: &'a ChordMap,
+    /// The rate the song plays at, which the built-ins' delays are worked
+    /// out at.
+    rate: u32,
     latencies: Latencies,
-    /// Each track's own latency and the group it plays into, until the
-    /// groups' are known.
-    tracks: Vec<(usize, usize, Option<usize>)>,
-    /// Each group's own inserts' latency, by its mixer id.
-    groups: Vec<(usize, usize)>,
+    /// Each track's own latency, the latest a control could make it, and
+    /// the group it plays into, until the groups' are known.
+    tracks: Vec<(usize, Late, Option<usize>)>,
+    /// Each group's own inserts' latency and reach, by its mixer id.
+    groups: Vec<(usize, Late)>,
+}
+
+/// One strip's own latency, and the latest a turn of a control could make
+/// it.
+#[derive(Clone, Copy, Default)]
+struct Late {
+    frames: usize,
+    reach: usize,
+}
+
+impl std::ops::Add for Late {
+    type Output = Self;
+    fn add(self, other: Self) -> Self {
+        Self { frames: self.frames + other.frames, reach: self.reach + other.reach }
+    }
 }
 
 impl<'a> Gather<'a> {
-    /// Nothing gathered yet, for a song of `map` and `chords`.
+    /// Nothing gathered yet, for a song of `map` and `chords` at `rate`.
     #[must_use]
-    pub fn new(map: &'a TempoMap, chords: &'a ChordMap) -> Self {
-        Self { map, chords, latencies: Latencies::default(), tracks: Vec::new(), groups: Vec::new() }
+    pub fn new(map: &'a TempoMap, chords: &'a ChordMap, rate: u32) -> Self {
+        Self { map, chords, rate, latencies: Latencies::default(), tracks: Vec::new(), groups: Vec::new() }
     }
 
     /// One strip — a track, a group, a bus or the master — and how late its
@@ -96,26 +114,38 @@ impl<'a> Gather<'a> {
         // time, rests its instrument and inserts: nothing on its path is
         // late. One whose audio is missing or out of date plays live.
         let plays_frozen = track.frozen.as_ref().is_some_and(|f| f.audio_for(self.map, self.chords).is_ok());
-        let frames = if plays_frozen { 0 } else { frames };
+        let late = if plays_frozen { Late::default() } else { Late { frames, reach: frames + self.headroom(&track.fx_chain) } };
         match track.kind {
-            TrackKind::Return(slot) => self.latencies.buses[slot.index()] = Some(frames),
-            TrackKind::Master => self.latencies.master = frames,
-            TrackKind::Group => self.groups.extend(track.mixer_id.map(|id| (id, frames))),
+            TrackKind::Return(slot) => self.latencies.buses[slot.index()] = Some(late.frames),
+            TrackKind::Master => self.latencies.master = late.frames,
+            TrackKind::Group => self.groups.extend(track.mixer_id.map(|id| (id, late))),
             TrackKind::Instrument | TrackKind::Audio => {
-                self.tracks.extend(track.mixer_id.map(|id| (id, frames, track.group)));
+                self.tracks.extend(track.mixer_id.map(|id| (id, late, track.group)));
             }
+        }
+        if let TrackKind::Return(_) = track.kind {
+            self.latencies.reach = self.latencies.reach.max(late.reach);
         }
     }
 
-    /// What was gathered: each track's whole path to the master.
+    /// How much later than now a chain's built-ins could make its path by
+    /// a turn of their controls.
+    fn headroom(&self, chain: &[FxInstance]) -> usize {
+        chain
+            .iter()
+            .filter(|slot| crate::fx::delays(slot.fx_type))
+            .map(|slot| crate::fx::reach_of(slot.fx_type, self.rate) - crate::fx::latency_of(slot.fx_type, &slot.params, self.rate))
+            .sum()
+    }
+
+    /// What was gathered: each track's whole path to the master, and the
+    /// latest any path could become.
     #[must_use]
     pub fn finish(mut self) -> Latencies {
-        let group_of = |id: Option<usize>| id.and_then(|id| self.groups.iter().find(|(g, _)| *g == id)).map_or(0, |(_, f)| *f);
-        self.latencies.tracks = self
-            .tracks
-            .iter()
-            .map(|&(track_id, own, group)| TrackLatency { track_id, frames: own + group_of(group) })
-            .collect();
+        let group_of = |id: Option<usize>| id.and_then(|id| self.groups.iter().find(|(g, _)| *g == id)).map_or(Late::default(), |(_, l)| *l);
+        let paths: Vec<(usize, Late)> = self.tracks.iter().map(|&(track_id, own, group)| (track_id, own + group_of(group))).collect();
+        self.latencies.reach = paths.iter().map(|(_, late)| late.reach).fold(self.latencies.reach, usize::max);
+        self.latencies.tracks = paths.into_iter().map(|(track_id, late)| TrackLatency { track_id, frames: late.frames }).collect();
         self.latencies
     }
 }
@@ -125,7 +155,7 @@ impl<'a> Gather<'a> {
 /// `chords` playing at `rate`.
 #[must_use]
 pub fn of_mirror(tracks: &[TrackState], map: &TempoMap, chords: &ChordMap, rate: u32) -> Latencies {
-    let mut gather = Gather::new(map, chords);
+    let mut gather = Gather::new(map, chords, rate);
     for track in tracks {
         let instrument = track.plugin.as_ref().and_then(|p| p.live);
         let keys = track.fx_chain.iter().map(|slot| slot.plugin.as_ref().and_then(|p| p.live));
@@ -151,7 +181,7 @@ mod tests {
     fn a_tracks_path_runs_through_its_group() {
         let map = TempoMap::constant(12_000);
         let chords = ChordMap::EMPTY;
-        let mut gather = Gather::new(&map, &chords);
+        let mut gather = Gather::new(&map, &chords, 48_000);
         gather.strip(&strip(TrackKind::Instrument, 1, Some(9)), 10);
         gather.strip(&strip(TrackKind::Group, 9, None), 30);
         gather.strip(&strip(TrackKind::Audio, 2, None), 5);
@@ -179,6 +209,29 @@ mod tests {
         assert_eq!(path(None, &plain, vec![None; plain.len()], 48_000), 0, "every other built-in is zero");
     }
 
+    /// A pitch shifter in tape mode makes its path late by tape's delay,
+    /// and could make it as late as clean's: the mix keeps room for that,
+    /// so a turn of the mode re-times the mix with sound already there. The
+    /// shifter crosses between its modes in the very time a line crosses
+    /// between its delays, so the two move as one.
+    #[test]
+    fn a_pitch_shifter_s_path_keeps_room_for_its_slowest_mode() {
+        use crate::state::FxType;
+        let map = TempoMap::constant(12_000);
+        let chords = ChordMap::EMPTY;
+        let mut track = strip(TrackKind::Instrument, 1, None);
+        track.fx_chain.push(FxInstance::new(FxType::PitchShifter, crate::fx::default_params(FxType::PitchShifter)));
+        let tape = crate::fx::latency_of(FxType::PitchShifter, &track.fx_chain[0].params, 48_000);
+        let mut gather = Gather::new(&map, &chords, 48_000);
+        gather.strip(&track, tape);
+        gather.strip(&strip(TrackKind::Audio, 2, None), 0);
+        let late = gather.finish();
+        assert_eq!(late.tracks[0].frames, tape);
+        assert_eq!(late.reach, phosphor_dsp::fx::pitch::most_latency(48_000.0));
+        assert!(late.reach > tape);
+        assert_eq!(phosphor_dsp::fx::pitch::MODE_SECONDS, phosphor_core::mixer::RETIME_SECONDS);
+    }
+
     /// A frozen track playing its audio has nothing late on its path; one
     /// whose audio is out of date plays live, plugins and all.
     #[test]
@@ -195,7 +248,7 @@ mod tests {
         ));
         let chords = ChordMap::EMPTY;
         let late = |map: &TempoMap| {
-            let mut gather = Gather::new(map, &chords);
+            let mut gather = Gather::new(map, &chords, 48_000);
             gather.strip(&track, 64);
             gather.finish().tracks[0].frames
         };

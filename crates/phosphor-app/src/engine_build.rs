@@ -467,7 +467,7 @@ pub fn song(
     // In the order the live engine made them — mixer ids are handed out
     // in turn — so the groups go into the master in the same order a song
     // played live sums them.
-    let mut late = latency::Gather::new(map, chords);
+    let mut late = latency::Gather::new(map, chords, rate);
     let mut groups: Vec<&TrackState> = tracks.iter().filter(|t| t.is_group()).collect();
     groups.sort_by_key(|t| t.mixer_id);
     for track in groups {

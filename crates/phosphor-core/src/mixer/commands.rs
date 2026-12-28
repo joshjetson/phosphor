@@ -188,6 +188,8 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // Swaps, and a walk of the tracks per track it names; its old lines
         // are freed here only when there is no channel to send them home by.
         | MixerCommand::SetCompensation(..)
+        // The same, after one parameter's store.
+        | MixerCommand::SetFxParamRetimed { .. }
         // Flushes the device's notes, and those of every device after it.
         | MixerCommand::RemoveMidiFx { .. }
         // The rest free nothing here any more — what each delivery came in,
@@ -724,6 +726,10 @@ impl Mixer {
             MixerCommand::SetCompensation(mut plan) => {
                 compensation::apply(self, &mut plan);
                 self.retire(Retired::Compensation(plan));
+            }
+            MixerCommand::SetFxParamRetimed { target, slot, param, value, plan } => {
+                self.apply_one(MixerCommand::SetFxParam { target, slot, param, value });
+                self.apply_one(MixerCommand::SetCompensation(plan));
             }
             MixerCommand::SetTestTone { on } => {
                 self.test_tone = on.then(test_tone::TestTone::default);

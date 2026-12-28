@@ -194,6 +194,7 @@ fn a_late_bus_returns_with_the_dry_signal_it_was_sent() {
         tracks: vec![TrackLatency { track_id: 0, frames: 0 }, TrackLatency { track_id: 1, frames: 0 }],
         buses: super::compensation::two_returns(16, 0),
         master: 0,
+        reach: 0,
     };
     assert_eq!(mix(Some(latencies), true), [16], "compensated, the dry clicks wait for the return");
 }

@@ -592,7 +592,7 @@ mod track;
 mod track_input;
 mod track_record;
 pub mod compensation;
-pub use compensation::{Compensation, Latencies, TrackLatency};
+pub use compensation::{Compensation, Latencies, TrackLatency, RETIME_SECONDS};
 pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};
 pub use protocol::{mixer_command_channel, MixerCommand, SamplerRange};
 pub use takes::{clip_snapshot_channel, RawTake, TakeSender, Takes};
@@ -623,6 +623,8 @@ mod tests_jump;
 mod tests_audio;
 #[cfg(test)]
 mod compensation_tests;
+#[cfg(test)]
+mod retime_tests;
 #[cfg(test)]
 mod tests_follow;
 #[cfg(test)]

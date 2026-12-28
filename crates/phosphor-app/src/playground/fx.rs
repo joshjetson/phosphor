@@ -30,7 +30,7 @@ pub const PLUGINS_REFUSED: &str = "plugins go on a track \u{b7} loops take the s
 /// What an effect that delays its sound, offered to a circle, is told: a
 /// circle plays to the beat with nothing to hold the rest back by, so the
 /// loop would land late. On a track the mix keeps it in time.
-pub const LATENT_REFUSED: &str = "the pitch shifter goes on a track \u{b7} there its delay is kept in time";
+pub const LATENT_REFUSED: &str = "pitch shifter goes on a track \u{b7} loops can't keep its delay";
 
 /// A chain for one player, from a circle's slots, made and started here at
 /// the rate and the block the engine runs at; and the meters of its

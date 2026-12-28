@@ -16,6 +16,8 @@ pub mod compressor;
 pub mod delay;
 pub mod eq;
 pub mod pitch;
+#[cfg(test)]
+mod pitch_retime_tests;
 pub mod reverb;
 pub mod tape;
 pub mod time_processor;
@@ -144,6 +146,16 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
 pub fn latency_of(fx_type: FxType, params: &[f32], sample_rate: u32) -> usize {
     match fx_type {
         FxType::PitchShifter => phosphor_dsp::fx::pitch::latency(params, f64::from(sample_rate)),
+        _ => 0,
+    }
+}
+
+/// The most delay a built-in effect can take on by turning its controls,
+/// at `sample_rate`: for the pitch shifter, its slowest mode's.
+#[must_use]
+pub fn reach_of(fx_type: FxType, sample_rate: u32) -> usize {
+    match fx_type {
+        FxType::PitchShifter => phosphor_dsp::fx::pitch::most_latency(f64::from(sample_rate)),
         _ => 0,
     }
 }

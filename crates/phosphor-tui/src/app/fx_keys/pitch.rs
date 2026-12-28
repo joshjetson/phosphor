@@ -78,15 +78,24 @@ impl App {
         }
     }
 
-    /// A mode change moves the track's delay, and the rest of the mix with
-    /// it: say so, in the panel's own words for it.
+    /// A mode change moves the track's delay, and the whole mix moves with
+    /// it — while playing, a moment heard again or skipped, crossed over in
+    /// 20 ms. Say the new delay in the panel's own words for it, and on an
+    /// armed track say plainly when it is too late to play through.
     fn say_pitch_mode(&mut self) {
         let Some(params) = self.fx_params() else { return };
         let mode = mode_of(params);
         let late = mode_latency(mode, f64::from(self.nav.sample_rate));
         let late = words(late as u32, self.nav.sample_rate).unwrap_or_default();
         let name = Mode::LABELS[Mode::ALL.iter().position(|&m| m == mode).unwrap_or(0)];
-        self.status_message = Some((format!("mode {name} \u{00b7} {late}, lined up"), std::time::Instant::now()));
+        // Short enough for the bottom bar of the smallest terminal.
+        let armed = self.nav.tracks.get(self.nav.track_cursor).is_some_and(|t| t.armed);
+        let said = if armed && mode == Mode::Clean {
+            "clean is too late to play live \u{00b7} use tape".to_string()
+        } else {
+            format!("mode {name} \u{00b7} {late} \u{00b7} mix moves too")
+        };
+        self.status_message = Some((said, std::time::Instant::now()));
     }
 }
 

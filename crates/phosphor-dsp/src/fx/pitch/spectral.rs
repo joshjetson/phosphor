@@ -109,7 +109,8 @@ struct Stretcher(Stretch);
 
 // SAFETY: see the type's notes — the only field that is not `Send` is the
 // frequency map, which is never set, so the stretcher owns nothing that is
-// tied to a thread.
+// tied to a thread. Read `Stretch`'s fields again on any upgrade of
+// `audio-stretch`: a new field that is not `Send` would make this unsound.
 unsafe impl Send for Stretcher {}
 
 /// Where one chunk's output sits in the stretched stream: the frame it

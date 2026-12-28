@@ -126,15 +126,24 @@ impl App {
     /// the dozen places a chain, an instrument or a bypass changes, where
     /// one missed would leave the mix out of time with nothing to show it.
     pub(crate) fn sync_compensation(&mut self) {
-        use phosphor_core::mixer::{Compensation, MixerCommand};
+        if let Some(plan) = self.fresh_compensation() {
+            let _ = self.engine.shared.mixer_command_tx.send(phosphor_core::mixer::MixerCommand::SetCompensation(plan));
+        }
+    }
+
+    /// The plan for the mix as the mirror has it, when that differs from
+    /// the last one sent — its total put on the screen and it remembered as
+    /// sent. The caller sends it: alone, or with the control that moved a
+    /// delay (see `write_fx_param`).
+    pub(crate) fn fresh_compensation(&mut self) -> Option<Box<phosphor_core::mixer::Compensation>> {
         let now = phosphor_app::plugins::latency::of_mirror(&self.nav.tracks, &self.nav.tempo, &self.nav.chord_map, self.nav.sample_rate);
         if now == self.compensated || !(now.is_late() || self.compensated.is_late()) {
-            return;
+            return None;
         }
-        let plan = Compensation::plan(&now);
+        let plan = phosphor_core::mixer::Compensation::plan(&now);
         self.nav.audio_setup.plugin_delay = plan.total;
-        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetCompensation(Box::new(plan)));
         self.compensated = now;
+        Some(Box::new(plan))
     }
 
     /// Called every frame: the plugins' home duties (see

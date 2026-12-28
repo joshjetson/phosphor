@@ -60,7 +60,8 @@ mod tests {
 
     /// **A tone an octave up comes out an octave up**, at its own level, and
     /// the mix is kept in time around it: the next frame plans the
-    /// compensation, bypassed or not, and a mode change re-plans it.
+    /// compensation, bypassed or not, and a mode change carries the new plan
+    /// with it.
     #[test]
     fn a_tone_an_octave_up_and_the_mix_kept_in_time() {
         let mut dry = Rig::with_tone();
@@ -89,8 +90,16 @@ mod tests {
         assert_eq!(rig.app.nav.audio_setup.plugin_delay, tape);
         rig.app.toggle_fx_bypass(slot);
         assert_eq!(total(&mut rig), None, "bypassed, it moved the mix in time");
+        // A mode change carries its own plan, in the one command, so the
+        // shifter and the lines held back for it move in the same block;
+        // the next frame then has nothing left to send.
         rig.app.set_fx_param(track, slot, PARAM_MODE, 2.0);
-        assert_eq!(total(&mut rig), Some(mode_latency(Mode::Clean, f64::from(rate))), "a mode change did not re-plan");
+        let carried = rig.app.drain_mixer_commands().iter().find_map(|c| match c {
+            MixerCommand::SetFxParamRetimed { param: PARAM_MODE, plan, .. } => Some(plan.total),
+            _ => None,
+        });
+        assert_eq!(carried, Some(mode_latency(Mode::Clean, f64::from(rate))), "a mode change did not carry its plan");
+        assert_eq!(total(&mut rig), None, "the plan was sent twice");
     }
 
     /// **A session brings it back, every control of it**, and two loads of

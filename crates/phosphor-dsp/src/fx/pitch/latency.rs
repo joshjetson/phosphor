@@ -212,3 +212,10 @@ pub fn latency(params: &[f32], sample_rate: f64) -> usize {
 pub fn mode_latency(mode: Mode, sample_rate: f64) -> usize {
     core_latency(mode, sample_rate) + PAIR_DELAY
 }
+
+/// The most delay any mode adds: how late a turn of the mode can make the
+/// path the shifter is on, which the mix keeps room for.
+#[must_use]
+pub fn most_latency(sample_rate: f64) -> usize {
+    Mode::ALL.iter().map(|&mode| mode_latency(mode, sample_rate)).max().unwrap_or(0)
+}

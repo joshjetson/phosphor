@@ -3347,12 +3347,16 @@ on it for whammy moves.
 ahead, so each mode adds a delay, shown at the top of the panel: about
 39 ms for tape, 15 ms for the harmonizer and a quarter of a second for
 clean. Phosphor holds the rest of the mix back to match, bypassed or not,
-so everything stays in time. If you play live through it, use tape or the
-harmonizer.
+so everything stays in time. Change the mode while the song plays and the
+whole mix moves to the new delay together, in a 20 ms crossfade: you hear
+a moment again (going to a slower mode) or skip one (going to a faster
+one) — to or from clean, about a fifth of a second. If you play live
+through it, use tape or the harmonizer; clean is too late to play along to.
+On a group, the tracks' sends reach the reverb and delay buses early by the
+shifter's delay, because they leave before the group's effects.
 
 Settings save with the song, copy with the chain, and freeze and export
-exactly as you hear them. On a Raspberry Pi the harmonizer is the lightest
-mode.
+exactly as you hear them. The harmonizer is the lightest mode on the CPU.
 
 ---
 

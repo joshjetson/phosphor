@@ -27,7 +27,10 @@
 //! loop's gain is the feedback alone — the heads' weights sum to one and
 //! the delay's read is the house's stable Lagrange tap — linear inside the
 //! loop, as the house rule for crossfades in feedback loops asks, and
-//! capped below one, so it always dies away. The delay is the effect, so
+//! capped below one, so it always dies away. What comes back is bent
+//! gently under half of full scale (see [`returned`]), as an analogue
+//! return path saturates: at no shift the loop is a comb, and without it a
+//! held note at 95% would build to twenty times its level. The delay is the effect, so
 //! it is never compensated; the declared latency is the heads' alone. The
 //! line's shortest read is one sample, which the declared latency counts.
 
@@ -45,6 +48,19 @@ pub(super) const LINE_MIN: usize = 1;
 const CENTRE: usize = 0;
 const LOWER: usize = 1;
 const UPPER: usize = 2;
+
+/// The most the loop gives back, half of full scale (−6 dBFS).
+const RETURN_CEILING: f64 = 0.5;
+
+/// What the loop gives back of `x`, the feedback already applied: `x`
+/// itself while it is quiet, bending smoothly towards the ceiling as it
+/// grows. At no shift the loop is a plain comb whose peaks would build to
+/// twenty times the input at 95%; bent like this, a full-scale input comes
+/// out at most half as loud again, and every echo still dies away.
+#[inline]
+fn returned(x: f64) -> f64 {
+    RETURN_CEILING * (x / RETURN_CEILING).tanh()
+}
 
 /// One reader: where head A sits in the window, 0 to 1 (head B half a
 /// window on), and how far it has faded over to a direct read at the
@@ -114,7 +130,8 @@ impl Harmonizer {
     /// added in, delayed `delay` session samples more.
     #[inline]
     pub(super) fn next(&mut self, input: [f64; 2], rate: f64, spread: f64, feedback: f64, delay: f64) -> [f64; 2] {
-        self.looped.push(feedback.mul_add(self.last[0], input[0]), feedback.mul_add(self.last[1], input[1]));
+        let [left, right] = self.last.map(|last| returned(feedback * last));
+        self.looped.push(input[0] + left, input[1] + right);
         let first = self.looped.written() - 2;
         let mut inner = [[0.0; 2]; 2];
         for (phase, out) in inner.iter_mut().enumerate() {

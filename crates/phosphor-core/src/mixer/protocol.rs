@@ -495,6 +495,17 @@ pub enum MixerCommand {
     /// to the latest, made off the audio thread. The mixer swaps them in and
     /// retires the plan with the lines it replaced. See [`compensation`].
     SetCompensation(Box<Compensation>),
+    /// A control that moves its effect's delay — a pitch shifter's mode —
+    /// and the plan for the new delay, applied together: the effect and
+    /// every line held back for it start crossing in the same block, which
+    /// two commands could not promise, the budget being free to split them.
+    SetFxParamRetimed {
+        target: FxTarget,
+        slot: usize,
+        param: usize,
+        value: f32,
+        plan: Box<Compensation>,
+    },
     /// Put an LFO in one of a track's eight LFO slots, or take it away with
     /// `None`. The spec travels by value — a few dozen bytes into a slot
     /// the track already has. See [`lfo`].

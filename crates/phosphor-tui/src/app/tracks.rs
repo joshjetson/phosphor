@@ -745,14 +745,21 @@ impl App {
         let Some(track) = self.nav.tracks.get_mut(track_index) else { return };
         let Some(target) = track.fx_target() else { return };
         let Some(instance) = track.fx_chain.get_mut(slot) else { return };
+        let rate = self.nav.sample_rate;
+        let late = |instance: &phosphor_app::state::FxInstance| phosphor_app::fx::latency_of(instance.fx_type, &instance.params, rate);
+        let before = late(instance);
         if let Some(stored) = instance.params.get_mut(param) {
             *stored = value;
         }
-        let _ = self
-            .engine
-            .shared
-            .mixer_command_tx
-            .send(MixerCommand::SetFxParam { target, slot, param, value });
+        // A control that moves the effect's delay goes with the plan for
+        // the new delay in one command, so the effect and every line held
+        // back for it move in the same block.
+        let retimed = (late(instance) != before).then(|| self.fresh_compensation()).flatten();
+        let command = match retimed {
+            Some(plan) => MixerCommand::SetFxParamRetimed { target, slot, param, value, plan },
+            None => MixerCommand::SetFxParam { target, slot, param, value },
+        };
+        let _ = self.engine.shared.mixer_command_tx.send(command);
     }
 
     /// Throw a slot's bypass switch, on both sides. The audio thread

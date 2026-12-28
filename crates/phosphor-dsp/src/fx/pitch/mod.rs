@@ -37,7 +37,7 @@ mod splice;
 #[cfg(test)]
 mod tests;
 
-pub use latency::{latency, mode_latency};
+pub use latency::{latency, mode_latency, most_latency};
 pub use params::*;
 pub use sounds::{matches_sound, recall, Sound, SOUNDS};
 
@@ -50,8 +50,11 @@ use ring::Ring;
 /// a pitch shifter switches as every other slot does.
 pub const BYPASS_SECONDS: f64 = 0.008;
 
-/// How long a change of mode takes to cross over.
-const MODE_SECONDS: f64 = 0.020;
+/// How long a change of mode takes to cross over: the mixer's own time for
+/// crossing from one delay to another (`RETIME_SECONDS` in the engine's
+/// delay compensation), so the tracks held back for this one move to its
+/// new delay alongside it. A test where both crates meet holds them equal.
+pub const MODE_SECONDS: f64 = 0.020;
 
 /// A shift this close to its target has arrived: the glide lands on it
 /// exactly, so a shift back to none is a ratio of exactly one.
