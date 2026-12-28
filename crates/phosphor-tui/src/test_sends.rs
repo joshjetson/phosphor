@@ -147,6 +147,14 @@ mod tests {
         assert_eq!(said, "tape on return B \u{b7} no sends to it yet");
         assert!(screen(&app, 60, 16).contains(&said), "the 60-column status bar cut the warning short");
 
+        // A send resting shut with a lane to open it feeds the return while
+        // the song plays, so the warning would be false.
+        let send_b = phosphor_app::envelope::Param::Control(phosphor_core::modulation::Target::Send(ReturnSlot::at(1)));
+        let lane = phosphor_app::envelope::Lane::on(&app.nav.tracks[track], send_b);
+        app.nav.tracks[track].automation.add(lane);
+        assert!(app.nav.return_is_fed(ReturnSlot::at(1)), "a send with a lane counted as nothing reaching B");
+        app.nav.tracks[track].automation = Default::default();
+
         // A send opened: the warning goes, and the add says its slot again.
         app.nav.tracks[track].sends[1] = phosphor_app::sends::gain(30.0);
         assert!(!screen(&app, 140, 40).contains("nothing sends to B"), "the warning outlived the send");
