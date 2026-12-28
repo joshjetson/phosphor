@@ -15,6 +15,7 @@
 //! audio, and an absolute count is what makes a render cut into any blocks
 //! the same render.
 
+use crate::clock_kernel::{read_pair, Kernel, REACH};
 use crate::oversample::Oversampler;
 
 /// One stereo ring at the inner rate.
@@ -57,6 +58,25 @@ impl Ring {
             self.data[1][at] = r;
             self.written += 1;
         }
+    }
+
+    /// The newest position a read can take whole: the kernel reaches
+    /// [`REACH`] samples past the instant it reads.
+    #[inline]
+    pub(super) fn newest(&self) -> f64 {
+        self.written as f64 - REACH as f64
+    }
+
+    /// Both channels at the absolute inner position `at`, between samples,
+    /// through the sinc kernel — the kernel's taps worked out once for the
+    /// pair. Never past what is written: a reader pushed that far by an
+    /// extreme sweep reads the newest instant it can rather than a stale lap
+    /// of the ring.
+    #[inline]
+    pub(super) fn read(&self, at: f64, kernel: &Kernel) -> [f64; 2] {
+        let at = at.min(self.newest()).max(0.0);
+        let whole = at.ceil();
+        read_pair([&self.data[0], &self.data[1]], self.mask, whole as usize + REACH, whole - at, kernel)
     }
 
     /// Channel `channel` at a whole inner position, silence before the

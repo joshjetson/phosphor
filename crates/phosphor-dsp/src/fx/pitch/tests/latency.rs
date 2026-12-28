@@ -1,6 +1,7 @@
 //! Test 6: the latency each mode declares is the latency it has.
 
 use super::super::latency::{spectral_window, stretcher_latency};
+use super::meter::onset;
 use super::*;
 
 /// The stretcher's own report agrees with the closed form the mixer plans
@@ -16,19 +17,22 @@ fn the_stretchers_latency_is_the_closed_form() {
 }
 
 /// **Declared = measured, at no shift**: a click comes out exactly the
-/// declared number of samples later in every mode, at every common rate.
+/// declared number of samples later in every mode, at every common rate —
+/// the very first sample an engine is given as much as any later one.
 #[test]
 fn a_click_lands_at_the_declared_latency() {
     for rate in [44_100.0, 48_000.0, 96_000.0] {
         for (index, &mode) in Mode::ALL.iter().enumerate() {
-            let mut p = shifter(rate, &[(PARAM_MODE, index as f32)]);
-            let late = p.latency();
-            let mut x = vec![0.0f32; late + 4096];
-            x[1000] = 1.0;
-            let y = mono(&mut p, &x, 256);
-            let at = onset(&y).expect("the click came out");
-            println!("{mode:?} at {rate}: declared {late}, click at +{}", at as i64 - 1000);
-            assert_eq!(at, 1000 + late, "{mode:?} at {rate}");
+            for click in [0, 1000] {
+                let mut p = shifter(rate, &[(PARAM_MODE, index as f32)]);
+                let late = p.latency();
+                let mut x = vec![0.0f32; late + 4096];
+                x[click] = 1.0;
+                let y = mono(&mut p, &x, 256);
+                let at = onset(&y).expect("the click came out");
+                println!("{mode:?} at {rate}: declared {late}, click at +{}", at as i64 - click as i64);
+                assert_eq!(at, click + late, "{mode:?} at {rate}, a click at {click}");
+            }
         }
     }
 }

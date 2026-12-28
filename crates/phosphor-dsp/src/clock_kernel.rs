@@ -172,6 +172,23 @@ pub(crate) fn read_split(ring: &[f64], mask: usize, before: usize, ago: f64, ker
     (sums[0] + sums[1]) + (sums[2] + sums[3])
 }
 
+/// [`read_split`] on a stereo pair of rings read at the same instant: the
+/// taps interpolated once for both, each side summed exactly as
+/// [`read_split`] sums it, so each comes out the same to the bit.
+#[inline]
+pub(crate) fn read_pair(rings: [&[f64]; 2], mask: usize, before: usize, ago: f64, kernel: &Kernel) -> [f64; 2] {
+    let (a, b, frac) = rows(&kernel.read, ago);
+    let mut sums = [[0.0f64; 4]; 2];
+    for k in 0..TAPS {
+        let tap = frac.mul_add(b[k] - a[k], a[k]);
+        let at = before.wrapping_sub(k + 1) & mask;
+        for (sum, ring) in sums.iter_mut().zip(rings) {
+            sum[k % 4] = tap.mul_add(ring[at], sum[k % 4]);
+        }
+    }
+    sums.map(|s| (s[0] + s[1]) + (s[2] + s[3]))
+}
+
 /// Put a step of `delta`, `ago` of a sample before the output at slot
 /// `first + REACH`, into a ring of corrections as a band-limited step: the
 /// correction spread over the [`TAPS`] outputs from slot `first` on. One

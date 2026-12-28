@@ -16,14 +16,22 @@ use crate::clock_kernel::REACH;
 
 use super::params::{mode_of, Mode, CENTS_RANGE, SEMI_RANGE};
 
-/// The tape mode's grain: long, so a splice comes round only 50 times a
-/// second, and every one of them is searched.
-pub(super) const TAPE_GRAIN_SECONDS: f64 = 0.040;
+/// Tape's grains: 40 ms, a new one every 10 ms, so four heads sound at
+/// once under raised cosines that sum to a constant. Four rather than two
+/// because shifting down reads the input slower than it arrives: with two
+/// heads an octave down, every instant is read by one grain only, at
+/// whatever weight that grain has there — measured, a click came out
+/// anywhere from 41 dB down to full level. With four, every instant is read
+/// at least twice even at the lowest shift.
+pub(super) const TAPE_HOP_SECONDS: f64 = 0.010;
+pub(super) const TAPE_HEADS: usize = 4;
 /// How far either side of its place a tape splice may move to find the
-/// point where the waveform already matches: a period of 125 Hz.
+/// point where the waveform already matches: a period of 62.5 Hz across.
 pub(super) const TAPE_SEARCH_SECONDS: f64 = 0.008;
-/// The harmonizer's grain: short and blind, as the first one's was.
-pub(super) const HARMONIZER_GRAIN_SECONDS: f64 = 0.020;
+/// The harmonizer's grains: 20 ms and blind, two heads crossfading all the
+/// time, as the first ones did.
+pub(super) const HARMONIZER_HOP_SECONDS: f64 = 0.010;
+pub(super) const HARMONIZER_HEADS: usize = 2;
 /// The widest the detuned pair spreads either way, in cents.
 pub const DETUNE_MAX_CENTS: f64 = 50.0;
 
@@ -43,35 +51,87 @@ pub(super) fn ratio_reach(extra_cents: f64) -> (f64, f64) {
     (octaves.exp2(), (-octaves).exp2())
 }
 
-/// A span of seconds in whole inner samples, even, so its half is whole
-/// too: the session samples it spans, doubled.
-pub(super) fn inner_even(seconds: f64, sample_rate: f64) -> usize {
-    2 * (seconds * sample_rate).round().max(1.0) as usize
-}
-
 /// A span of seconds in whole inner samples.
 pub(super) fn inner(seconds: f64, sample_rate: f64) -> usize {
     (seconds * 2.0 * sample_rate).round() as usize
 }
 
-/// The splice engine's reach behind the write head, in inner samples, for a
-/// grain of `grain` with a search of `search` either side and readers no
-/// faster than `fastest` and no slower than `slowest`.
-///
-/// A grain starts at inner time `t` reading from `s = t − L + H·(1 − r) + o`
-/// — centred, so at a ratio of one it reads exactly `L` behind — and moves
-/// `r` a sample for `G = 2H` samples. Two things must already be written
-/// when it starts:
-///
-/// * **What it will play**, `L ≥ H·max(r − 1, 1 − r) + |o| + REACH`.
-/// * **What the search compares**, when there is one: the old grain's
-///   continuation over the whole crossfade reaches `H·r` past the place the
-///   new grain starts, so `L ≥ H·r + S + REACH`.
-pub(super) fn splice_reach(grain: usize, search: usize, fastest: f64, slowest: f64) -> usize {
-    let half = (grain / 2) as f64;
-    let play = half * (fastest - 1.0).max(1.0 - slowest);
-    let compare = if search > 0 { half * fastest } else { 0.0 };
-    play.max(compare).ceil() as usize + search + REACH + 1
+/// The shape of a splice engine's grains, in inner samples: a new grain
+/// every `hop`, `heads` of them sounding at once, each `heads × hop` long.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Shape {
+    pub(super) hop: usize,
+    pub(super) heads: usize,
+    /// How far either side of its nominal place a join may move; zero for
+    /// blind splices.
+    pub(super) reach: usize,
+    /// The fastest and slowest any reader runs.
+    pub(super) fastest: f64,
+    pub(super) slowest: f64,
+}
+
+impl Shape {
+    /// Tape's grains at a session rate.
+    pub(super) fn tape(sample_rate: f64) -> Self {
+        let (fastest, slowest) = ratio_reach(0.0);
+        Self {
+            hop: inner(TAPE_HOP_SECONDS, sample_rate),
+            heads: TAPE_HEADS,
+            reach: inner(TAPE_SEARCH_SECONDS, sample_rate),
+            fastest,
+            slowest,
+        }
+    }
+
+    /// The harmonizer's grains at a session rate: blind.
+    pub(super) fn harmonizer(sample_rate: f64) -> Self {
+        let (fastest, slowest) = ratio_reach(DETUNE_MAX_CENTS);
+        Self { hop: inner(HARMONIZER_HOP_SECONDS, sample_rate), heads: HARMONIZER_HEADS, reach: 0, fastest, slowest }
+    }
+
+    /// Inner samples a grain lasts.
+    pub(super) fn grain(&self) -> usize {
+        self.heads * self.hop
+    }
+
+    /// Inner samples from a grain's start to its middle — the place it
+    /// reads exactly `L` behind, and the length of its rise.
+    pub(super) fn centre(&self) -> f64 {
+        self.grain() as f64 / 2.0
+    }
+
+    /// Inner samples behind the write head the grains must read at a ratio
+    /// of one, so that everything they need is written when they need it.
+    ///
+    /// A grain starts at inner time `t` reading from `s = t − L + c·(1 − r)
+    /// + o`, centred (`c` is [`Shape::centre`]) so at a ratio of one it reads
+    /// exactly `L` behind, and moves `r` a sample for `2c` samples:
+    ///
+    /// * **What it plays** must be written as it plays it:
+    ///   `L ≥ c·max(r − 1, 1 − r) + |o| + REACH`.
+    /// * **What a join compares**, when it searches: the input under the
+    ///   new grain's rise, `c·r` long, from the newest grain's continuation
+    ///   and from every candidate. The continuation's stretch ends
+    ///   `c − hop + r·hop` past `t − L`; a candidate's ends `c` past it.
+    ///   `L` must be at least each, plus `S + REACH`.
+    pub(super) fn behind(&self) -> usize {
+        let c = self.centre();
+        let play = c * (self.fastest - 1.0).max(1.0 - self.slowest);
+        let compare = if self.reach > 0 { (c + (self.fastest - 1.0) * self.hop as f64).max(c) } else { 0.0 };
+        play.max(compare).ceil() as usize + self.reach + REACH + 1
+    }
+
+    /// The longest stretch of input a join at `rate` can compare, reading
+    /// `behind` inner samples late: as far past the new grain's rise as
+    /// what is written allows, so a low note is compared over several
+    /// periods rather than one. Never less than the rise's own stretch.
+    pub(super) fn window(&self, behind: usize, rate: f64) -> usize {
+        let room = behind as f64 - (self.reach + REACH + 1) as f64;
+        let (c, hop) = (self.centre(), self.hop as f64);
+        let after_continuation = room - (c - hop) - rate * hop + c * rate;
+        let after_candidate = room - c * (1.0 - rate);
+        after_continuation.min(after_candidate).max(c * rate).floor() as usize
+    }
 }
 
 /// The spectral engine's reach in session samples, for a stretcher whose
@@ -110,14 +170,8 @@ pub(super) fn inner_latency(mode: Mode, sample_rate: f64) -> usize {
 fn core_latency(mode: Mode, sample_rate: f64) -> usize {
     let fs = if sample_rate.is_finite() && sample_rate > 0.0 { sample_rate } else { 48_000.0 };
     match mode {
-        Mode::Tape => {
-            let (fastest, slowest) = ratio_reach(0.0);
-            splice_reach(inner_even(TAPE_GRAIN_SECONDS, fs), inner(TAPE_SEARCH_SECONDS, fs), fastest, slowest).div_ceil(2)
-        }
-        Mode::Harmonizer => {
-            let (fastest, slowest) = ratio_reach(DETUNE_MAX_CENTS);
-            splice_reach(inner_even(HARMONIZER_GRAIN_SECONDS, fs), 0, fastest, slowest).div_ceil(2)
-        }
+        Mode::Tape => Shape::tape(fs).behind().div_ceil(2),
+        Mode::Harmonizer => Shape::harmonizer(fs).behind().div_ceil(2),
         Mode::Clean => {
             let (window, interval, split) = spectral_window(fs);
             let (input, output) = stretcher_latency(window, interval, split);

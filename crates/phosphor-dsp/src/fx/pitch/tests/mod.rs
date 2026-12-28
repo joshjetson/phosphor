@@ -1,9 +1,21 @@
 //! The pitch shifter measured: each file one concern, each test one of the
 //! plan's numbered measurements.
 
+use std::f64::consts::TAU;
+
 use super::*;
 
+mod accuracy;
+mod artefacts;
+mod clicks;
+mod cpu;
 mod latency;
+mod meter;
+mod render;
+mod stereo;
+
+/// The session rate most tests run at.
+const FS: f64 = 48_000.0;
 
 /// A shifter at `rate` with `settings` written and snapped, as a session
 /// load leaves one.
@@ -30,8 +42,6 @@ fn mono(p: &mut PitchShifter, x: &[f32], block: usize) -> Vec<f32> {
     run(p, x, x, block).0
 }
 
-/// Where a click lands: the first sample past half its peak.
-fn onset(y: &[f32]) -> Option<usize> {
-    let top = y.iter().map(|v| v.abs()).fold(0.0f32, f32::max);
-    (top > 0.0).then(|| y.iter().position(|v| v.abs() >= 0.5 * top)).flatten()
+fn sine(hz: f64, amplitude: f64, frames: usize, fs: f64) -> Vec<f32> {
+    (0..frames).map(|i| (amplitude * (TAU * hz * i as f64 / fs).sin()) as f32).collect()
 }
