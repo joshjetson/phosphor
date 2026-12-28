@@ -16,6 +16,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("n", "write or erase a note at the cursor"),
         Key("enter", "select the column under the cursor"),
         Key("f", "fold the rows to the song key \u{00b7} f unfolds"),
+        Key("#", "snap on / off: a dragged note edge lands free"),
         Note("Folded, j/k step by scale note. A row outside"),
         Note("the key that holds a note stays, named in red."),
         Note("A clip opens framed on its notes, so you start"),

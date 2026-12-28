@@ -40,5 +40,11 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("raw CC; the mod wheel, pedal and keys play as before."),
         Note("The map is kept for this computer, not in the song."),
         Note("The Phosphor Deck is never learned from."),
+        Gap,
+        Heading("a keyboard heard twice"),
+        Note("A keyboard on USB whose MIDI OUT is also cabled into"),
+        Note("an interface sends every note on two ports. The copy"),
+        Note("is dropped, and the bar names the port that repeats;"),
+        Note("unplug that cable to stop the doubling at its source."),
     ],
 };

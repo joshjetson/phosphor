@@ -648,14 +648,22 @@ pub(super) fn render_bottom_bar(
                     vec![("kj","draw"),("hl","col"),("esc","close"),("[]","lane"),("A","notes"),
                          ("K/J","stride"),("r","ramp"),("d","clear")]
                 },
-            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll =>
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll => {
                 // The fold early, so the smallest terminal still shows it —
-                // a folded roll must always say how to unfold.
+                // a folded roll must always say how to unfold — and the
+                // snap, when it is off, for the same reason.
                 // The zoom next: a long clip is the reason to look down here.
-                vec![("hl","col"),("z/Z","zoom"),("H/L","highlight"),
+                let mut keys = vec![("hl","col"),("z/Z","zoom"),("H/L","highlight"),
                      ("f", if nav.clip_view.piano_roll.folded { "unfold" } else { "fold" }),
                      ("w","whole"),("()","clip"),("G","bar"),
-                     ("d","del hl"),("A","lane"),(",.","vel"),("1-9","jump"),("enter","sel")],
+                     ("d","del hl"),("A","lane"),(",.","vel"),("1-9","jump"),("enter","sel")];
+                if nav.clip_view.piano_roll.snap_enabled {
+                    keys.push(("#", "snap off"));
+                } else {
+                    keys.insert(4, ("#", "snap on"));
+                }
+                keys
+            }
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::Synth =>
                 vec![("jk","nav"),("hl","panel"),("~","lfo"),("M","learn"),("tab","tabs"),("esc","back")],

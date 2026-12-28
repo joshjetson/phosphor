@@ -41,6 +41,7 @@ handle_clip_view_keys	Char('8')	jump shortcut: the arrows reach the same place
 handle_clip_view_keys	Char('9')	jump shortcut: the arrows reach the same place
 handle_clip_view_keys	Char('q')	alias of Esc: BACK does the same
 handle_clip_view_keys	Char('f')	piano roll fold to the song key: a view, the deck plays and edits without it
+handle_clip_view_keys	Char('#')	piano roll snap on or off: for edges dragged with the mouse, which needs the mouse anyway; also the snap row of [settings]
 only_moves_here	Char('(')	frozen-track check for the roll's previous clip: the deck steps clips on the lanes
 only_moves_here	Char('G')	frozen-track check for the roll's go-to-bar: typing a bar needs a keyboard
 only_moves_here	Char('Z')	frozen-track check for the roll's zoom out: z and w on the deck zoom in and show the whole clip

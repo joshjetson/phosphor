@@ -3,9 +3,14 @@
 //! A click on an empty cell draws a note there — the roll's cursor put on
 //! the cell and `n` pressed — and a drag straight on stretches it, the way
 //! a pencil works in FL Studio. A click on a note highlights it, as Shift
-//! with h, l, j and k highlights a column and a row; a drag carries the
-//! highlight as h, l, j and k carry it, and a drag from the note's last
-//! cell stretches it as the held highlight's `L` does. Ctrl and a drag
+//! with h, l, j and k highlights a column and a row; a drag from its
+//! middle carries the highlight as h, l, j and k carry it, a drag from its
+//! last cells stretches its end as the held highlight's `L` does, and one
+//! from its first cell trims its start as `h` does — the edges a quarter of
+//! the note, lit as the pointer rests on them (see
+//! `ui::piano_roll::note_handles`); a note too short for that is stretched
+//! from the cell after it. An edge moves as far as the pointer does, onto
+//! the nearest grid line, or freely with the snap off. Ctrl and a drag
 //! from empty space highlights the rectangle it spans, and a press on a
 //! note inside a highlight carries all of it. The right button deletes the
 //! note under it, as `d` deletes the highlight, and every note it is
@@ -43,23 +48,30 @@ impl App {
         let Some(cell) = self.roll_cell_at((event.column, event.row)) else { return };
         let right = matches!(event.kind, MouseEventKind::Down(MouseButton::Right));
         match target {
-            Target::Note(i) | Target::NoteEnd(i) if right => {
+            Target::Note(i) | Target::NoteStart(i) | Target::NoteEnd(i) if right => {
                 self.erase_note(i);
                 // On over every note the drag crosses.
                 if focused {
                     self.take_hold(Target::RollCell { col: cell.0 as u16, pitch: cell.1 as u8 }, event, cell);
                 }
             }
-            Target::Note(i) | Target::NoteEnd(i) => {
+            Target::Note(i) | Target::NoteStart(i) | Target::NoteEnd(i) => {
                 let Some((start, _, pitch)) = self.note_place(i) else { return };
                 // Inside a highlight, the press takes all of it.
                 if !self.note_highlighted(i) {
                     self.highlight_note(i);
                 }
                 self.point_roll(start as usize, pitch);
-                if focused || matches!(target, Target::NoteEnd(_)) {
+                // An edge is held from the tick under the pointer, so the
+                // drag resizes by how far the pointer goes, cell by cell.
+                let edge = matches!(target, Target::NoteStart(_) | Target::NoteEnd(_));
+                let origin = match self.roll_tick_at((event.column, event.row)) {
+                    Some(tick) if edge => (tick, cell.1),
+                    _ => cell,
+                };
+                if focused || edge {
                     let sounding = self.preview_note(pitch);
-                    self.take_hold(target, event, cell).sounding = sounding;
+                    self.take_hold(target, event, origin).sounding = sounding;
                 }
             }
             Target::RollCell { col, pitch } => {
@@ -82,6 +94,12 @@ impl App {
 
     /// The pointer moved with something on the roll held.
     pub(super) fn drag_roll(&mut self, grab: &mut Grab) {
+        // An edge follows the pointer even off the grid's end, held there.
+        match grab.target {
+            Target::NoteStart(i) => return self.stretch_note(grab, i, false),
+            Target::NoteEnd(i) => return self.stretch_note(grab, i, true),
+            _ => {}
+        }
         let Some(cell) = self.roll_cell_at(grab.at) else { return };
         match grab.target {
             _ if grab.button == MouseButton::Right => {
@@ -91,7 +109,6 @@ impl App {
             }
             Target::RollCell { .. } => self.band_roll(grab.origin, cell),
             Target::Note(i) => self.carry_note(grab, i, cell),
-            Target::NoteEnd(i) => self.stretch_note(grab, i, cell),
             _ => {}
         }
     }
@@ -201,7 +218,8 @@ impl App {
         };
         self.highlight_note(i);
         let sounding = self.preview_note(cell.1 as u8);
-        self.take_hold(Target::NoteEnd(i), event, cell).sounding = sounding;
+        let origin = self.roll_tick_at((event.column, event.row)).map_or(cell, |tick| (tick, cell.1));
+        self.take_hold(Target::NoteEnd(i), event, origin).sounding = sounding;
     }
 
     /// `d` on note `i` alone.
@@ -233,19 +251,54 @@ impl App {
         }
     }
 
-    /// Stretch the highlight with note `i`'s end to `cell`, a grid step at
-    /// a time as the held highlight's `L` and `H` stretch it.
-    fn stretch_note(&mut self, grab: &mut Grab, i: usize, (col, _): (i64, i64)) {
-        let Some((_, end, _)) = self.note_place(i) else { return };
-        let columns = col - grab.origin.0 - grab.moved.0;
-        if columns == 0 || self.clip_view_edit_refused() {
+    /// Resize the highlight by note `i`'s end (`right`) or start, as far as
+    /// the pointer has gone since the press: the edge as pressed, moved by
+    /// that many ticks and put on the nearest grid line — or left where it
+    /// lands with the snap off (`#`). Every highlighted note takes the same
+    /// change, as the held highlight's `H`/`L` and `h`/`l` give it, and the
+    /// whole drag is one undo step. How far the edge actually went is read
+    /// back, so a note held at the clip's edge or its shortest never
+    /// leaves the pointer behind.
+    fn stretch_note(&mut self, grab: &mut Grab, i: usize, right: bool) {
+        let Some(pointer) = self.roll_tick_at(grab.at) else { return };
+        let edge = |app: &Self| {
+            let note = app.nav.active_clip()?.notes.get(i)?;
+            Some(if right { note.end_tick() } else { note.start_tick })
+        };
+        let Some(note) = self.nav.active_clip().and_then(|c| c.notes.get(i)).cloned() else { return };
+        let now = if right { note.end_tick() } else { note.start_tick };
+        let roll = &self.nav.clip_view.piano_roll;
+        let aim = now - grab.moved.0 + pointer - grab.origin.0;
+        let aim = if roll.snap_enabled { roll.grid.snap_ticks(aim, Transport::PPQ) } else { aim };
+        // Never past the other edge: with the snap on the note keeps a grid
+        // step, or what it has if it is shorter already; off, the shortest
+        // note the keys leave (see `apply_edge_delta`).
+        let keep = if roll.snap_enabled { roll.grid.step_ticks(Transport::PPQ).min(note.duration_ticks) } else { 0 };
+        let aim = if right { aim.max(note.start_tick + keep) } else { aim.min(note.end_tick() - keep) };
+        if aim == now || self.clip_view_edit_refused() {
             return;
         }
-        let step = self.nav.clip_view.piano_roll.grid.step_ticks(Transport::PPQ);
-        self.stretch_highlighted_notes(columns * step, true);
-        if let Some((_, now, _)) = self.note_place(i) {
-            grab.moved.0 += now - end;
+        self.stretch_highlighted_notes(aim - now, right);
+        if let Some(after) = edge(self) {
+            grab.moved.0 += after - now;
         }
+    }
+
+    /// The tick of the clip under the pointer at `at` on the roll's grid —
+    /// the left edge of the cell it is in, by the window's own mapping, so
+    /// it agrees with where notes are drawn at every zoom. Held to the
+    /// grid's ends, and read on the nearest row, so a drag that strays off
+    /// the grid still has a place.
+    fn roll_tick_at(&self, (x, y): (u16, u16)) -> Option<i64> {
+        let (rect, Target::RollRow { first, cols, .. }) = self.mouse.hits.nearest_drawn(y, |t| matches!(t, Target::RollRow { .. }))? else {
+            return None;
+        };
+        let clip = self.nav.active_clip()?;
+        let count = self.nav.clip_view.piano_roll.column_count.max(1) as i128;
+        let cells = i128::from(rect.width.max(1));
+        let x = i128::from(x.clamp(rect.x, rect.right()) - rect.x);
+        let tick = i128::from(clip.content_ticks()) * (i128::from(first) * cells + x * i128::from(cols)) / (count * cells);
+        Some(tick as i64)
     }
 
     /// A note clicked is heard, as a note clicked in any roll is — not

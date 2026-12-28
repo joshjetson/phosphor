@@ -163,8 +163,10 @@ fn dragging_a_note_carries_it_as_the_keys_carry_a_highlight() {
 #[test]
 fn dragging_a_notes_end_stretches_it_as_a_held_highlights_l_does() {
     let mut dragged = roll_app(&[(60, 0, STEP)]);
+    // The end moves as far as the pointer does: three columns on from
+    // wherever on the end it was taken.
     let from = find(&dragged, |t| t == Target::NoteEnd(0));
-    let to = cell(&dragged, 3, 60);
+    let to = (from.0 + cell(&dragged, 4, 60).0 - cell(&dragged, 1, 60).0, from.1);
     drag(&mut dragged, MouseButton::Left, from, &[to], KeyModifiers::NONE);
 
     let mut keyed = roll_app(&[(60, 0, STEP)]);

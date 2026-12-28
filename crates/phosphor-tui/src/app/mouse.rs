@@ -167,7 +167,7 @@ impl App {
                 let right = button == MouseButton::Right;
                 let deletes = matches!(
                     target,
-                    Target::Note(_) | Target::NoteEnd(_) | Target::RollCell { .. } | Target::Step(..) | Target::CurvePlot
+                    Target::Note(_) | Target::NoteStart(_) | Target::NoteEnd(_) | Target::RollCell { .. } | Target::Step(..) | Target::CurvePlot
                 );
                 // A Ctrl+click on what a drag can carry — a clip, a box on
                 // the lanes — waits for the button: let go where it was
@@ -284,6 +284,7 @@ impl App {
             | Target::LaneRow { .. }
             | Target::LaneCell { .. }
             | Target::Note(_)
+            | Target::NoteStart(_)
             | Target::NoteEnd(_)
             | Target::PianoKey(..)
             | Target::Ribbon
@@ -326,6 +327,7 @@ impl App {
             Target::Tab(ViewTab::Main(ClipTab::PianoRoll))
             | Target::RollCell { .. }
             | Target::Note(_)
+            | Target::NoteStart(_)
             | Target::NoteEnd(_)
             | Target::PianoKey(KeyRoom::Roll, _)
             | Target::Overview => self.wheel_roll(wheel),

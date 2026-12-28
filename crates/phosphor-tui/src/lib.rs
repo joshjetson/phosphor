@@ -129,6 +129,10 @@ mod test_recording;
 #[cfg(test)]
 mod test_count_in;
 #[cfg(test)]
+mod test_record_ghosts;
+#[cfg(test)]
+mod test_note_resize;
+#[cfg(test)]
 mod test_capture;
 #[cfg(test)]
 mod test_computer_keys;

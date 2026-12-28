@@ -220,7 +220,7 @@ impl App {
         let anchor = match target {
             Target::RollCell { col, .. } => Some(usize::from(col)),
             Target::Overview => self.overview_column(x),
-            Target::Note(_) | Target::NoteEnd(_) | Target::PianoKey(KeyRoom::Roll, _) | Target::Tab(ViewTab::Main(ClipTab::PianoRoll)) => None,
+            Target::Note(_) | Target::NoteStart(_) | Target::NoteEnd(_) | Target::PianoKey(KeyRoom::Roll, _) | Target::Tab(ViewTab::Main(ClipTab::PianoRoll)) => None,
             _ => return false,
         };
         if self.nav.clip_view_is_audio() {

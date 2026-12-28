@@ -418,6 +418,14 @@ Phosphor is running: within a couple of seconds the bottom bar says
 `MIDI: <name> connected` (or `unplugged`), and it just works. Nothing to set
 up, no restart.
 
+**A keyboard heard twice.** If your keyboard is plugged in by USB and its
+MIDI OUT is also cabled into your audio interface, every note arrives
+twice, a millisecond apart. Phosphor keeps the first and drops the copy,
+so you hear and record each note once. The first time it happens the bar
+says which port repeats which, e.g. `MIDI: UMC404HD repeats Carbon49 ·
+copies ignored`. To stop the doubling at its source, unplug the extra MIDI
+cable or turn off the keyboard's MIDI out.
+
 ### Pressing a key harder — poly aftertouch
 
 Some keyboards send how hard you press *each* key while it is held (poly
@@ -612,9 +620,15 @@ off: everything it did is put back, as if it never happened. Any other key
 ends the drag and keeps it.
 
 - **Piano roll.** Click an empty cell to draw a note there (as `n`), and
-  keep dragging to set its length. Click a note to select it, drag it to
-  move it along the grid and up or down, or drag its last cell to stretch
-  it. `Ctrl`-drag on empty space selects a box of notes (`Shift`-drag too,
+  keep dragging to set its length. Click a note to select it and drag its
+  middle to move it along the grid and up or down. Drag its end — the last
+  quarter of the note, up to three cells — to make it longer or shorter,
+  or its first cell to move its start (on a note five cells wide or more).
+  The handle lights up when the pointer rests on it. A note only a cell or
+  two wide is stretched from the empty cell just after it, or zoom in
+  (`z`). The edge lands on the nearest grid line; press `#` in the roll to
+  turn the snap off and it lands right where you drop it. With several
+  notes selected, they all change together. `Ctrl`-drag on empty space selects a box of notes (`Shift`-drag too,
   where the terminal lets it through); drag one of them
   to move them all. Right-click a note to delete it (as `d`), or right-drag
   across several. Click the note names on the left to hear them.
@@ -4551,8 +4565,8 @@ bar number (the song's, as on the transport), `Enter`. See
 
 **Grid and snap** — Select the track, `Space+3`, `Tab` until `[settings]`:
 `j`/`k` between grid, snap, default velocity and record quantize; `h`/`l`
-change each. The loop brace's own grid is `g` inside the loop editor (see
-Loop).
+change each. In the piano roll itself, `#` turns its snap on or off. The
+loop brace's own grid is `g` inside the loop editor (see Loop).
 
 **Group tracks** — In the tracks pane, `Shift+J`/`Shift+K` select a run of
 tracks, `g` groups them under one fader, `f` folds the group, `G` ungroups.
@@ -4707,7 +4721,8 @@ transport switch, a knob, a list row or a hint on the bottom bar: it does
 what the key for it does, and the keys carry on from there. A click outside
 a mode leaves it as `Esc` would.
 Double-click is `Enter`, the wheel scrolls (and turns a knob you have
-picked). Drag notes, steps, clips, the loop brace and knobs; right-click
+picked). Drag notes, steps, clips, the loop brace and knobs — a note by its
+middle to move it, its end or its first cell to resize it; right-click
 deletes a note. `Space` then capital `M` turns it off or on; `Shift`
 while dragging selects text. See
 [Using the mouse](#using-the-mouse--click-what-youd-press).
@@ -5629,6 +5644,7 @@ for the bank: songs open on the program they were saved on.
 | `Enter` | Select column (enter edit mode) |
 | `n` | Toggle note at cursor (draw or remove) — on an empty track this makes the clip, and the status bar says so |
 | `f` | Fold the rows to the song key (rows holding a note stay, out-of-key ones in red) · `f` again unfolds |
+| `#` | The roll's snap on / off: off, a note edge dragged with the mouse lands where you drop it (the snap switch on the roll's settings tab) |
 | `,` / `.` | Velocity of the note under the cursor (or the highlight) down / up by 8 · `<` / `>` by 24 |
 | `A` | The lane under the notes: velocity first, `[` / `]` for the controllers · `A` again gives the keys back |
 | `Esc` | Clear highlights or exit piano roll |

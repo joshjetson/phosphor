@@ -29,6 +29,11 @@
 //! behind a mutex. That lock is held for one push and is only ever wanted by
 //! MIDI callbacks and the computer keyboard (`App::computer_keys_event`) —
 //! never by the audio thread, which owns the other end.
+//!
+//! A keyboard heard on two ports — on USB, and through its MIDI OUT cabled
+//! into an interface — is heard once: the copy is dropped before anything
+//! hears it ([`phosphor_midi::echo`]), and the player is told once which
+//! port repeats which, so the doubling can be fixed at the cable.
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -39,6 +44,7 @@ use phosphor_app::midi_learn::route::route_from_port;
 use phosphor_app::midi_learn::{LearnRoute, NO_PORT};
 use phosphor_app::surface::layout::is_deck_port;
 use phosphor_app::surface::pads::{PadRoute, Tap};
+use phosphor_midi::echo::{EchoFilter, Heard};
 use phosphor_midi::ring::MidiRingSender;
 
 use crate::app::MidiStatus;
@@ -57,6 +63,60 @@ struct Sinks {
     pads: Arc<PadRoute>,
     learned: Arc<LearnRoute>,
     status: Arc<MidiStatus>,
+    echo: Arc<Mutex<Echoes>>,
+}
+
+/// Which port a callback listens to, in the numbers the filters know it by.
+#[derive(Clone, Copy)]
+struct PortTag {
+    echo: u16,
+    learn: u8,
+    deck: bool,
+}
+
+impl Sinks {
+    /// One message from port `from`, received at `received`
+    /// ([`phosphor_midi::clock::now_micros`]): what every port's callback
+    /// does with what it is handed.
+    fn receive(&self, from: PortTag, data: &[u8], received: u64) {
+        // Another port's copy of what was just played is nobody's.
+        if let Ok(mut echo) = self.echo.lock() {
+            if let Heard::Echo { of } = echo.filter.hear(from.echo, data, received) {
+                echo.heard.get_or_insert((from.echo, of));
+                return;
+            }
+        }
+        let Some(mut message) = phosphor_midi::MidiMessage::from_bytes(data) else { return };
+        message.received_micros = Some(received);
+        if let phosphor_midi::MidiMessageType::NoteOn { note, .. } = message.message_type {
+            self.status.last_note.store(note, Ordering::Relaxed);
+        }
+        self.status.message_count.fetch_add(1, Ordering::Relaxed);
+        // A deck button is a command, not a note: it goes to the app
+        // only, or pressing PLAY would also play an instrument. A deck
+        // pad becomes a note here when the pads are notes.
+        // A learned knob or pad is the app's to act on; the raw CC
+        // or note would be a second, different effect.
+        let routed = route_from_port(message, from.learn, from.deck, &self.pads, &self.learned);
+        if let Some(performance) = routed.engine {
+            if let Ok(mut engine) = self.engine.lock() {
+                engine.push(performance);
+            }
+        }
+        // The app's copy. A send that fails means nothing is
+        // listening, which is not a reason to stop playing.
+        let _ = self.app.send(routed.app);
+    }
+}
+
+/// The copies told from new playing, across every port's callback, and
+/// the first pair of ports found repeating each other — the copy's port,
+/// then the one it copied — until the player has been told.
+#[derive(Default)]
+struct Echoes {
+    filter: EchoFilter,
+    heard: Option<(u16, u16)>,
+    told: bool,
 }
 
 /// The open connections, by port id.
@@ -66,6 +126,9 @@ pub(crate) struct MidiInputs {
     /// app so the system keeps it told about devices coming and going.
     lister: Option<midir::MidiInput>,
     open: HashMap<String, (String, midir::MidiInputConnection<()>)>,
+    /// Every port ever connected, by the number its callback tells the
+    /// echo filter: a port plugged in again gets a new one.
+    names: Vec<String>,
     last_scan: Instant,
 }
 
@@ -78,11 +141,11 @@ impl MidiInputs {
         learned: Arc<LearnRoute>,
         status: Arc<MidiStatus>,
     ) -> Self {
-        let sinks = Sinks { engine, app, pads, learned, status };
+        let sinks = Sinks { engine, app, pads, learned, status, echo: Arc::default() };
         let lister = midir::MidiInput::new(CLIENT)
             .map_err(|e| tracing::warn!("MIDI unavailable: {e}"))
             .ok();
-        let mut inputs = Self { sinks, lister, open: HashMap::new(), last_scan: Instant::now() };
+        let mut inputs = Self { sinks, lister, open: HashMap::new(), names: Vec::new(), last_scan: Instant::now() };
         inputs.scan();
         inputs
     }
@@ -93,14 +156,35 @@ impl MidiInputs {
     }
 
     /// Called every frame; reads the port list when it is due. Says what
-    /// was plugged in or pulled out, if anything was.
+    /// was plugged in or pulled out, if anything was — or, once a session,
+    /// that one port repeats another.
     pub(crate) fn poll(&mut self) -> Option<String> {
+        if let Some(words) = self.echo_news() {
+            return Some(words);
+        }
         if self.last_scan.elapsed() < RESCAN {
             return None;
         }
         self.last_scan = Instant::now();
         let changes = self.scan();
         (!changes.is_empty()).then(|| changes.join(" \u{00b7} "))
+    }
+
+    /// The first time a port was heard repeating another, in words — once
+    /// a session, so the bar says it without nagging. A lock the MIDI
+    /// callbacks hold for a few comparisons, taken once a frame.
+    fn echo_news(&mut self) -> Option<String> {
+        let mut echo = self.sinks.echo.lock().ok()?;
+        if echo.told {
+            return None;
+        }
+        let (copy, of) = echo.heard?;
+        echo.told = true;
+        let name = |port: u16| {
+            let name = self.names.get(usize::from(port)).map_or("a port", |n| n.trim());
+            phosphor_app::state::elide_right(name, 14)
+        };
+        Some(echo_words(&name(copy), &name(of)))
     }
 
     /// Open the ports that have appeared and close the ones that have gone,
@@ -140,39 +224,22 @@ impl MidiInputs {
         changes
     }
 
-    fn connect(&self, id: &str, name: &str) -> Option<midir::MidiInputConnection<()>> {
+    fn connect(&mut self, id: &str, name: &str) -> Option<midir::MidiInputConnection<()>> {
         let input = midir::MidiInput::new(CLIENT).ok()?;
         let port = input.find_port_by_id(id.to_string())?;
         let deck = is_deck_port(name);
         // Its number for MIDI learn, given out here on the UI thread so the
         // callback only ever reads it.
         let learn_port = if deck { NO_PORT } else { self.sinks.learned.port(name) };
+        // And its number for the echo filter, the same way.
+        let echo_port = u16::try_from(self.names.len()).unwrap_or(u16::MAX);
+        self.names.push(name.to_string());
         let sinks = self.sinks.clone();
+        let from = PortTag { echo: echo_port, learn: learn_port, deck };
         let result = input.connect(
             &port,
             "phosphor-in",
-            move |_timestamp, data, _| {
-                let Some(mut message) = phosphor_midi::MidiMessage::from_bytes(data) else { return };
-                message.received_micros = Some(phosphor_midi::clock::now_micros());
-                if let phosphor_midi::MidiMessageType::NoteOn { note, .. } = message.message_type {
-                    sinks.status.last_note.store(note, Ordering::Relaxed);
-                }
-                sinks.status.message_count.fetch_add(1, Ordering::Relaxed);
-                // A deck button is a command, not a note: it goes to the app
-                // only, or pressing PLAY would also play an instrument. A deck
-                // pad becomes a note here when the pads are notes.
-                // A learned knob or pad is the app's to act on; the raw CC
-                // or note would be a second, different effect.
-                let routed = route_from_port(message, learn_port, deck, &sinks.pads, &sinks.learned);
-                if let Some(performance) = routed.engine {
-                    if let Ok(mut engine) = sinks.engine.lock() {
-                        engine.push(performance);
-                    }
-                }
-                // The app's copy. A send that fails means nothing is
-                // listening, which is not a reason to stop playing.
-                let _ = sinks.app.send(routed.app);
-            },
+            move |_timestamp, data, _| sinks.receive(from, data, phosphor_midi::clock::now_micros()),
             (),
         );
         match result {
@@ -187,6 +254,14 @@ impl MidiInputs {
             }
         }
     }
+}
+
+/// What the bar says when port `copy` is found repeating port `of`: the
+/// cause, so the fix is plain (one cable or one port too many), and that
+/// the doubled notes are already gone. Under 60 columns with the `MIDI: `
+/// it is shown after, for names cut to 14.
+fn echo_words(copy: &str, of: &str) -> String {
+    format!("{copy} repeats {of} \u{00b7} copies ignored")
 }
 
 /// Let the system's pending MIDI notifications through, so the port list
@@ -211,3 +286,53 @@ fn pump_system_notifications() {
 /// Elsewhere the port list is always current.
 #[cfg(not(target_os = "macos"))]
 fn pump_system_notifications() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A keyboard on USB whose MIDI OUT also feeds an interface: every
+    /// message comes in on both ports, the second a millisecond on. The
+    /// engine and the app hear each one once, a fast repeat of the same
+    /// key on the keyboard still twice, and the bar names the cause once.
+    #[test]
+    fn a_keyboard_heard_on_two_ports_is_heard_once_and_named_once() {
+        let (engine, mut ring) = phosphor_midi::ring::midi_ring_buffer();
+        let (app, tap) = crossbeam_channel::unbounded();
+        let sinks = Sinks {
+            engine: Arc::new(Mutex::new(engine)),
+            app,
+            pads: Arc::default(),
+            learned: Arc::default(),
+            status: Arc::new(MidiStatus::new()),
+            echo: Arc::default(),
+        };
+        let usb = PortTag { echo: 0, learn: NO_PORT, deck: false };
+        let din = PortTag { echo: 1, learn: NO_PORT, deck: false };
+        let mut t = 1_000_000;
+        for _ in 0..2 {
+            for bytes in [[0x90, 60, 100], [0x80, 60, 0]] {
+                sinks.receive(usb, &bytes, t);
+                sinks.receive(din, &bytes, t + 960);
+                t += 40_000;
+            }
+        }
+        let mut drained = Vec::new();
+        ring.drain_into(&mut drained);
+        let heard: Vec<[u8; 3]> = drained.iter().map(|m| m.raw).collect();
+        assert_eq!(heard,[[0x90, 60, 100], [0x80, 60, 0], [0x90, 60, 100], [0x80, 60, 0]], "the engine heard the copies");
+        assert_eq!(tap.try_iter().count(), 4, "the app heard the copies");
+
+        let mut inputs = MidiInputs {
+            sinks,
+            lister: None,
+            open: HashMap::new(),
+            names: vec!["Samson Carbon49 ".into(), "UMC404HD 192k".into()],
+            last_scan: Instant::now(),
+        };
+        let words = inputs.poll().expect("the doubling was never named");
+        assert_eq!(words, "UMC404HD 192k repeats Samson Carbon\u{2026} \u{00b7} copies ignored");
+        assert!(format!("MIDI: {words}").chars().count() <= 60, "too long for the bar: {words}");
+        assert_eq!(inputs.poll(), None, "said twice");
+    }
+}

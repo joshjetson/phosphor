@@ -1496,6 +1496,7 @@ impl App {
                     KeyCode::Char('<') => self.velocity_grid_nudge(-24),
                     KeyCode::Char('>') => self.velocity_grid_nudge(24),
                     KeyCode::Char('f') => self.toggle_roll_fold(),
+                    KeyCode::Char('#') => self.toggle_roll_snap(),
                     KeyCode::Char('A') => {
                         self.toggle_automation_lane();
                     }

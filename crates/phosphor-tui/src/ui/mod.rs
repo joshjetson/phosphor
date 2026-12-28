@@ -35,7 +35,7 @@ mod hit_tips;
 mod clip_view;
 use clip_view::*;
 mod context_menu;
-mod piano_roll;
+pub(crate) mod piano_roll;
 use piano_roll::render_piano_roll;
 mod roll_lane;
 pub(crate) mod roll_overview;

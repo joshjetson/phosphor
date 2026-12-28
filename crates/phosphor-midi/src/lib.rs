@@ -4,6 +4,7 @@
 //! zero-allocation message parsing in the audio thread.
 
 pub mod clock;
+pub mod echo;
 pub mod message;
 pub mod note;
 pub mod ports;

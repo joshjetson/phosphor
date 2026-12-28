@@ -94,6 +94,70 @@ fn commit_keeps_one_of_a_doubled_note() {
     assert_eq!(ons[0].data2, 110, "the softer hit won");
 }
 
+/// One strike heard twice a few ticks apart — a keyboard on two ports —
+/// is one note, whether both releases reached the take or only the
+/// first: the copy never hangs on to the next release or the clip's end.
+#[test]
+fn a_strike_heard_twice_is_one_note_whatever_releases_arrive() {
+    for both_releases in [true, false] {
+        let mut buf = RecordBuffer::new();
+        buf.start(0);
+        buf.record(1857, 0x90, 25, 115);
+        buf.record(1860, 0x90, 25, 115);
+        buf.record(2579, 0x80, 25, 0);
+        if both_releases {
+            buf.record(2582, 0x80, 25, 0);
+        }
+        buf.record(5725, 0x90, 25, 110);
+        buf.record(5727, 0x90, 25, 110);
+        buf.record(6400, 0x80, 25, 0);
+        let clip = commit(&mut buf, 4 * BAR).unwrap();
+        let snap = ClipSnapshot::from_clip(0, 0, &clip);
+        let notes: Vec<_> = snap.notes.iter().map(|n| (n.start_tick, n.duration_ticks)).collect();
+        assert_eq!(notes, [(1857, 722), (5725, 675)], "both releases: {both_releases}");
+    }
+}
+
+/// A key struck again while still held — later than one strike heard
+/// twice could be — ends the held note at the new strike: one key, one
+/// note at a time, as every DAW records it. A release with nothing held
+/// is dropped.
+#[test]
+fn a_held_key_struck_again_ends_its_note_there() {
+    let mut buf = RecordBuffer::new();
+    buf.start(0);
+    buf.record(100, 0x80, 64, 0); // a release from before the take
+    buf.record(960, 0x90, 60, 90);
+    buf.record(1440, 0x90, 60, 100); // a quarter of a second later at 120
+    buf.record(1900, 0x80, 60, 0);
+    buf.record(1950, 0x80, 60, 0);
+    let clip = commit(&mut buf, BAR).unwrap();
+    let snap = ClipSnapshot::from_clip(0, 0, &clip);
+    let notes: Vec<_> = snap.notes.iter().map(|n| (n.note, n.start_tick, n.duration_ticks, n.velocity)).collect();
+    assert_eq!(notes, [(60, 960, 480, 90), (60, 1440, 460, 100)]);
+}
+
+/// A key still down when the player stops ends where they stopped, not
+/// at the bar line the clip is widened to — under the pedal too.
+#[test]
+fn a_key_held_through_the_stop_ends_at_the_stop() {
+    for pedal in [false, true] {
+        let mut buf = RecordBuffer::new();
+        buf.start(BAR);
+        if pedal {
+            buf.record(BAR, 0xB0, 64, 127);
+            buf.record(BAR + 100, 0x90, 60, 100);
+            buf.record(BAR + 300, 0x80, 60, 0);
+        } else {
+            buf.record(BAR + 100, 0x90, 60, 100);
+        }
+        let clip = commit(&mut buf, BAR + 1000).unwrap();
+        assert_eq!((clip.start_tick, clip.length_ticks), (BAR, BAR), "the clip is still whole bars");
+        let snap = ClipSnapshot::from_clip(0, 0, &clip);
+        assert_eq!(snap.notes[0].end_tick(), 1000, "pedal {pedal}: the held note ran on past the stop");
+    }
+}
+
 /// The performance controllers are captured with the notes; anything
 /// with no destination is refused at the door. A key's pressure is
 /// kept now — instruments and plugins press a voice with it — but only

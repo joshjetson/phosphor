@@ -113,6 +113,18 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     let first_row_y = area.y + lines.len() as u16;
     let mut row_of = [u16::MAX; 128];
     let cursor_cells = win.span(pr.column).filter(|_| focused);
+    // The cells a note is drawn in, mapped from the clip to the window —
+    // one rule for the notes, their handles and the ghosts behind them.
+    let note_cells = |n: &phosphor_core::clip::NoteSnapshot| {
+        let rel_start = (n.start_frac(clip_len) - scroll_frac) / visible_frac;
+        let rel_end = ((n.end_tick() as f64 / clip_len as f64) - scroll_frac) / visible_frac;
+        if rel_end <= 0.0 || rel_start >= 1.0 {
+            return None;
+        }
+        let sx = ((rel_start.max(0.0) * note_w as f64) as usize).min(note_w.saturating_sub(1));
+        let ex = ((rel_end * note_w as f64) as usize).max(sx + 1).min(note_w);
+        Some(NoteCells { sx, ex, start_shown: rel_start >= 0.0, end_shown: rel_end <= 1.0 })
+    };
     for row in 0..rows_for_notes {
         let Some(&note) = window.get(rows_for_notes - 1 - row) else {
             lines.push(Line::from(Span::styled(" ".repeat(w), theme::bg())));
@@ -217,14 +229,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         // rather than the full one, so a ghost can never be mistaken for a
         // note the cursor could land on.
         for g in nav.ghost_notes.iter().filter(|g| g.note == note) {
-            let rel_start = (g.start_frac(clip_len) - scroll_frac) / visible_frac;
-            let rel_end =
-                ((g.end_tick() as f64 / clip_len as f64) - scroll_frac) / visible_frac;
-            if rel_end <= 0.0 || rel_start >= 1.0 {
-                continue;
-            }
-            let sx = (rel_start.max(0.0) * note_w as f64) as usize;
-            let ex = ((rel_end * note_w as f64) as usize).max(sx + 1).min(note_w);
+            let Some(NoteCells { sx, ex, .. }) = note_cells(g) else { continue };
             // At 20%, fainter than a muted note's 30%, so the two never
             // share a colour.
             let ghost_style = base_note_style.fg(theme::dim_color(tc, 20));
@@ -232,6 +237,10 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                 *cell = ('\u{2592}', ghost_style);
             }
         }
+        // The row's cells a note is drawn in, and the short notes whose
+        // handle is the cell after them, for the handles laid after it.
+        let mut noted = vec![false; note_w];
+        let mut short_ends: Vec<(usize, usize)> = Vec::new();
         for &ni in in_view.iter().filter(|&&ni| notes[ni].note == note) {
             let n = &notes[ni];
             let note_style = if in_edit && ni == pr.edit_cursor {
@@ -258,20 +267,25 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                 let brightness = 45 + (n.velocity as u16 * 55) / 127;
                 base_note_style.fg(theme::dim_color(tc, brightness))
             };
-            let rel_start = (n.start_frac(clip_len) - scroll_frac) / visible_frac;
-            let rel_end =
-                ((n.end_tick() as f64 / clip_len as f64) - scroll_frac) / visible_frac;
-            if rel_end <= 0.0 || rel_start >= 1.0 { continue; } // off-screen
-            let sx = ((rel_start.max(0.0) * note_w as f64) as usize).min(note_w.saturating_sub(1));
-            let ex = (rel_end * note_w as f64) as usize;
-            let ex = ex.max(sx + 1).min(note_w);
+            let Some(NoteCells { sx, ex, start_shown, end_shown }) = note_cells(n) else { continue };
             let note_len = ex - sx;
             hits.add(Rect::new(grid_x + sx as u16, y, note_len as u16, 1), Target::Note(ni));
-            // Its end, when it is on screen and the note has a body
-            // to drag besides.
-            if note_len >= 2 && rel_end <= 1.0 {
-                hits.add(Rect::new(grid_x + (ex - 1) as u16, y, 1, 1), Target::NoteEnd(ni));
+            // Its edges, where they are on screen: the handles a drag
+            // resizes it by, over the middle that moves it.
+            let (start_cells, end_cells) = note_handles(note_len);
+            if start_cells > 0 && start_shown {
+                hits.add(Rect::new(grid_x + sx as u16, y, start_cells as u16, 1), Target::NoteStart(ni));
             }
+            if end_cells > 0 && end_shown {
+                hits.add(Rect::new(grid_x + (ex - end_cells) as u16, y, end_cells as u16, 1), Target::NoteEnd(ni));
+            }
+            // A note too short to spare a handle is stretched from the
+            // cell just after it — once the row is drawn, and only where
+            // no note was drawn in that cell.
+            if note_len <= SHORT_NOTE_CELLS && end_shown && ex < note_w {
+                short_ends.push((ni, ex));
+            }
+            noted[sx..ex].fill(true);
             // A note left to chance is drawn in a light shade, still at
             // its velocity's brightness: there, but not for certain. A
             // muted note keeps its solid, darkened, struck-through body.
@@ -283,6 +297,9 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                     *cell = (body, note_style);
                 }
             }
+        }
+        for &(ni, x) in short_ends.iter().filter(|&&(_, x)| !noted[x]) {
+            hits.add(Rect::new(grid_x + x as u16, y, 1, 1), Target::NoteEnd(ni));
         }
 
         // Playhead — vertical line showing current transport position
@@ -340,6 +357,34 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
 /// in the keys' column, then a number at every column while columns are
 /// wide enough to carry one — the digits jump to them — and the song's bar
 /// numbers once they are not.
+/// Where a note is drawn on its row: its first cell, one past its last,
+/// and whether its start and its end are inside the window (a note running
+/// off either side is drawn to the edge, where it has no handle).
+struct NoteCells {
+    sx: usize,
+    ex: usize,
+    start_shown: bool,
+    end_shown: bool,
+}
+
+/// A note this many cells wide or narrower has no cell of its own to
+/// spare for its end: the empty cell after it is its handle instead.
+const SHORT_NOTE_CELLS: usize = 2;
+
+/// How many of a note's `cells` resize it — from its start and from its
+/// end — the rest moving it, as in every DAW: the last quarter, one cell
+/// to three, stretches its end, and a note of five cells or more trims
+/// its start from its first, keeping two or more to carry it by. A note
+/// of one cell moves from it; its end is the cell after (see
+/// [`SHORT_NOTE_CELLS`]).
+pub(crate) fn note_handles(cells: usize) -> (usize, usize) {
+    match cells {
+        0 | 1 => (0, 0),
+        2..=4 => (0, 1),
+        _ => (1, cells.div_ceil(4).min(3)),
+    }
+}
+
 fn header_line(nav: &NavState, clip: Option<&Clip>, notes: &[phosphor_core::clip::NoteSnapshot], win: &RollWindow, key_w: usize, snap: &TransportSnapshot) -> Line<'static> {
     let pr = &nav.clip_view.piano_roll;
     let mut spans: Vec<Span> = Vec::new();

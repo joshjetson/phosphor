@@ -177,6 +177,13 @@ impl RecordBuffer {
         (status & 0xF0 == 0xB0 && data1 == 64).then_some(data2 >= 64)
     }
 
+    /// How close together two strikes of one held key are one strike
+    /// arriving twice, in seconds: a keyboard heard on two ports delivers
+    /// its copy a millisecond or so late, and no hand plays a key again
+    /// inside 25 ms. Seconds, not ticks: a 64th is 62 ms at 60 BPM, long
+    /// enough to swallow a real trill. See [`commit_take`].
+    pub const SAME_STRIKE_SECONDS: f64 = 0.025;
+
     /// How early a downbeat can be played and still belong to the pass it
     /// was aimed at: a 32nd. See [`Self::take_anticipated`].
     pub const ANTICIPATION: i64 = crate::transport::Transport::PPQ / 8;
@@ -320,15 +327,30 @@ pub fn playable(events: &mut Vec<ClipEvent>, start_tick: i64, end_tick: i64) -> 
         events.drain(..=mark);
     }
     let length = (end_tick - start).max(1);
-    let mut held = [0u16; 128];
-    let mut pedal: Option<(i64, bool)> = None;
-    for e in events.iter() {
+    // One key, one note at a time, as the commit lands it: a key struck
+    // again while it is held — the same strike heard on two ports, most
+    // often — keeps sounding the note it has rather than doubling it, and
+    // the release it brings finds nothing left to end. (A re-strike well
+    // after the first is split into two notes by the commit, which takes
+    // over a moment later.) In place: a walk, nothing allocated.
+    let mut held = [false; 128];
+    events.retain(|e| {
         let key = usize::from(e.data1 & 0x7F);
         match e.status & 0xF0 {
-            0x90 => held[key] += 1,
-            0x80 => held[key] = held[key].saturating_sub(1),
-            _ => {}
+            0x90 if held[key] => false,
+            0x90 => {
+                held[key] = true;
+                true
+            }
+            0x80 => {
+                held[key] = false;
+                true
+            }
+            _ => true,
         }
+    });
+    let mut pedal: Option<(i64, bool)> = None;
+    for e in events.iter() {
         if let Some(down) = RecordBuffer::sustain(e.status, e.data1, e.data2) {
             if pedal.is_none_or(|(t, _)| e.tick >= t) {
                 pedal = Some((e.tick, down));
@@ -339,8 +361,8 @@ pub fn playable(events: &mut Vec<ClipEvent>, start_tick: i64, end_tick: i64) -> 
     // every playback window. The wrap has already carried over the notes
     // struck in the last 32nd, so none starts after it.
     let off = (length - 1).max(0);
-    for (key, &count) in held.iter().enumerate() {
-        if count > 0 && events.len() < events.capacity() {
+    for (key, &down) in held.iter().enumerate() {
+        if down && events.len() < events.capacity() {
             events.push(ClipEvent::note_off(off, key as u8));
         }
     }
@@ -399,9 +421,16 @@ pub fn commit_passes(start_tick: i64, events: &mut Vec<ClipEvent>, end_tick: i64
 ///   the piano roll's grid and the quantize are both stretched against
 ///   a fractional length and land every note somewhere musically wrong.
 /// * **No held note is left open.** A note still down at the wrap or at
-///   stop gets its off written at the clip's end. The snapshot always
-///   drew it that way; the audio clip used to keep the raw dangling on
-///   and drone it on every playback until the next panic.
+///   stop gets its off written where the take ended — the wrap, or the
+///   moment of the stop, not the bar line the clip is widened to: a key
+///   held as the player stopped a beat into a bar was not held to the
+///   bar's end. The audio clip used to keep the raw dangling on and
+///   drone it on every playback until the next panic.
+/// * **One key, one note at a time.** A key struck again while it is
+///   still held ends its held note there, as every DAW records it; struck
+///   again within [`RecordBuffer::SAME_STRIKE_SECONDS`] it is the same
+///   strike arriving twice — a keyboard heard on two ports — and stays one
+///   note, the harder hit. A release with no note held is dropped.
 /// * **No note shorter than a 64th**, and no doubled note: two ons of
 ///   one pitch on one tick keep the harder hit.
 pub fn commit_take(start_tick: i64, events: &mut Vec<ClipEvent>, end_tick: i64, bars: &TempoMap) -> Option<MidiClip> {
@@ -413,36 +442,45 @@ pub fn commit_take(start_tick: i64, events: &mut Vec<ClipEvent>, end_tick: i64, 
     let shift = start_tick - snapped_start;
     let raw_end = shift + (end_tick - start_tick).max(1);
     let length = bars.bar_at_or_after(snapped_start + raw_end) - snapped_start;
+    let seconds = |tick: i64| bars.seconds_at(snapped_start + tick);
 
-    // Pair the raw stream into notes: FIFO per pitch, held notes closed
-    // at the clip's end. Controllers ride alongside, untouched but for
-    // the shift onto the bar-snapped timeline.
+    // Pair the raw stream into notes, one held note a key, held notes
+    // closed where the take ended. Controllers ride alongside, untouched
+    // but for the shift onto the bar-snapped timeline.
     let mut notes: Vec<(u8, u8, i64, i64)> = Vec::new(); // note, vel, on, off
     let mut pending: Vec<(u8, u8, i64)> = Vec::new();
     let mut controls: Vec<ClipEvent> = Vec::new();
     for e in events.drain(..) {
         let tick = e.tick + shift;
-        match e.status & 0xF0 {
-            0x90 => pending.push((e.data1, e.data2, tick)),
-            0x80 => {
-                if let Some(pos) = pending.iter().position(|(n, _, _)| *n == e.data1) {
-                    let (note, vel, on) = pending.remove(pos);
-                    notes.push((note, vel, on, tick));
-                }
+        let held = pending.iter().position(|(n, _, _)| *n == e.data1);
+        match (e.status & 0xF0, held) {
+            (0x90, Some(pos)) if seconds(tick) - seconds(pending[pos].2) <= RecordBuffer::SAME_STRIKE_SECONDS => {
+                pending[pos].1 = pending[pos].1.max(e.data2);
             }
+            (0x90, Some(pos)) => {
+                let (note, vel, on) = pending.remove(pos);
+                notes.push((note, vel, on, tick));
+                pending.push((e.data1, e.data2, tick));
+            }
+            (0x90, None) => pending.push((e.data1, e.data2, tick)),
+            (0x80, Some(pos)) => {
+                let (note, vel, on) = pending.remove(pos);
+                notes.push((note, vel, on, tick));
+            }
+            (0x80, None) => {}
             _ => controls.push(ClipEvent { tick, ..e }),
         }
     }
     for (note, vel, on) in pending {
-        notes.push((note, vel, on, length));
+        notes.push((note, vel, on, raw_end));
     }
 
     // The sustain pedal becomes note length. A pianist's take reads
     // staccato and sounds sustained if the pedal is left as data the
     // roll cannot show; resolving it at commit makes the notes say what
     // the performance meant. Every release that lands while the pedal
-    // is down slides to the next pedal-up — or to the clip's end — and
-    // the pedal events themselves are consumed.
+    // is down slides to the next pedal-up — or to where the take ended,
+    // the pedal still down — and the pedal events themselves are consumed.
     let mut pedal: Vec<(i64, bool)> = controls
         .iter()
         .filter_map(|e| Some((e.tick, RecordBuffer::sustain(e.status, e.data1, e.data2)?)))
@@ -457,7 +495,7 @@ pub fn commit_take(start_tick: i64, events: &mut Vec<ClipEvent>, end_tick: i64, 
                 .iter()
                 .find(|&&(pt, d)| pt > t && !d)
                 .map(|&(pt, _)| pt)
-                .unwrap_or(length)
+                .unwrap_or(raw_end)
         };
         for (_, _, _, off) in &mut notes {
             if *off < length && down_at(*off) {

@@ -95,7 +95,7 @@ impl App {
     /// with nothing more, the rest to do their job.
     fn click_in_edit_mode(&mut self, target: Target, right: bool) -> bool {
         let note = match target {
-            Target::Note(i) | Target::NoteEnd(i) => {
+            Target::Note(i) | Target::NoteStart(i) | Target::NoteEnd(i) => {
                 self.nav.active_clip().and_then(|clip| clip.notes.get(i)).map(|n| (i, n.note))
             }
             _ => None,

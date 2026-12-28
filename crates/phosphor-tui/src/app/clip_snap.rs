@@ -30,6 +30,21 @@ impl App {
         });
     }
 
+    /// `#` in the piano roll: the roll's own snap on or off — the switch
+    /// on its settings tab. On, a dragged note edge lands on the grid line
+    /// nearest the pointer; off, on the cell under it, as fine as the zoom
+    /// draws.
+    pub(crate) fn toggle_roll_snap(&mut self) {
+        let roll = &mut self.nav.clip_view.piano_roll;
+        roll.snap_enabled = !roll.snap_enabled;
+        let on = roll.snap_enabled;
+        self.flash(if on {
+            "snap on \u{b7} note edges land on the grid"
+        } else {
+            "snap off \u{b7} edges go where dropped \u{b7} # snaps"
+        });
+    }
+
     /// `` ` `` on the lanes: the next grid clips snap to, round auto, bar,
     /// 1/2, beat, 1/8, 1/16, 1/32 and the triplets.
     pub(crate) fn step_lane_grid(&mut self) {

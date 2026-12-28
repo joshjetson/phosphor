@@ -276,7 +276,7 @@ impl App {
     /// to.
     fn drag(&mut self, grab: &mut Grab) {
         match grab.target {
-            Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.drag_roll(grab),
+            Target::RollCell { .. } | Target::Note(_) | Target::NoteStart(_) | Target::NoteEnd(_) => self.drag_roll(grab),
             Target::LaneCell { .. } => self.drag_lane(grab),
             Target::Overview => self.drag_overview(grab),
             Target::Drawbar { .. } => self.drag_drawbar(grab),
@@ -366,7 +366,7 @@ impl App {
         // drag after it are one step.
         let mark = self.nav.begin_undo_gesture();
         match target {
-            Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.press_roll(target, event),
+            Target::RollCell { .. } | Target::Note(_) | Target::NoteStart(_) | Target::NoteEnd(_) => self.press_roll(target, event),
             Target::LaneCell { col, value } => self.press_lane(target, event, col, value),
             Target::Overview => self.press_overview(event),
             Target::Drawbar { param, level } => self.press_drawbar(target, event, param, level, double),

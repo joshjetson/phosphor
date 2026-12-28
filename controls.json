@@ -381,7 +381,8 @@
     "[ / ]": "snap the cursor to the nearest pitch below / above that has a note",
     "_framing": "opening a clip frames the view on its notes, so you start on the music",
     "g": "jump the cursor to the playhead's column, landing on a sounding note there when one exists",
-    "f": "fold the rows to the song key: only the key's notes, plus any row holding a note (named in red when outside the key) — j/k then step by scale degree and n draws on scale rows; f again unfolds; needs a key, refused on drum and pad tracks; view only, not saved or undone"
+    "f": "fold the rows to the song key: only the key's notes, plus any row holding a note (named in red when outside the key) — j/k then step by scale degree and n draws on scale rows; f again unfolds; needs a key, refused on drum and pad tracks; view only, not saved or undone",
+    "#": "the roll's snap on / off (the snap row of [settings]): on, a note edge dragged with the mouse lands on the nearest grid line and the keys move notes on the grid; off, an edge lands on the cell it is dropped on — z for finer"
   },
   "piano_roll_highlight_locked": {
     "description": "After highlighting notes and pressing Enter, h/l/H/L stretch the group.",
@@ -561,7 +562,7 @@
       "1/8T",
       "1/16T"
     ],
-    "snap": "on/off — notes snap to grid when moved in edit mode",
+    "snap": "on/off — notes snap to grid when moved in edit mode, and a note edge dragged with the mouse lands on the nearest grid line; # in the roll flips it",
     "default_velocity": "1-127 — velocity for newly drawn notes"
   },
   "clip_behavior": {
@@ -863,7 +864,8 @@
     "hover": "after the mouse moves, what a click acts on is underlined and the bottom bar says what a click does and its key; any key puts the hints back",
     "click the piano roll": "an empty cell draws a note there, as n with the cursor on it; dragging on sets its length",
     "drag a note": "clicking selects it (its columns and its row highlighted); dragging moves it along the grid and up or down, as h/l and j/k move a highlight; a note inside a highlight takes the whole highlight with it",
-    "drag a note's end": "its last cell stretches it a grid step at a time, as L and H on a held highlight",
+    "drag a note's end": "its last quarter — one cell to three, lit when the pointer rests there — makes it longer or shorter, as L and H on a held highlight; the end moves as far as the pointer does and lands on the nearest grid line, or where it is dropped with the roll's snap off (#); a note one or two cells wide is stretched from the empty cell after it; every highlighted note changes together, one undo step, Esc mid-drag puts it back",
+    "drag a note's start": "on a note five cells wide or more, its first cell (lit when the pointer rests there) moves its start and keeps its end, as l and h on a held highlight, on the grid or free as the end does",
     "ctrl+drag the piano roll": "highlights the box of columns and rows it spans; shift+drag too, where the terminal does not keep it for selecting text",
     "right-click a note": "deletes it, as d on a highlight; right-drag deletes every note it crosses",
     "click the lane under the notes": "sets the column clicked to the row's value — velocity or a controller — and gives the lane the keys, as A; dragging across draws a line through every column crossed; see automation_lane",

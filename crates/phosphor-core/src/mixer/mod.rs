@@ -534,6 +534,32 @@ impl Mixer {
         let track = self.tracks.iter().find(|t| t.id == track_id)?;
         Some(track.midi_fx.get(slot)?.fx.get_parameter(index))
     }
+
+    /// Test-only: the note-ons a track's clips hold as the audio thread
+    /// holds them — (song tick, key) for each — so a test can prove what
+    /// the engine will play rather than what the screen shows.
+    #[cfg(any(test, feature = "test-introspection"))]
+    pub fn clip_note_ons(&self, track_id: usize) -> Vec<(i64, u8)> {
+        let Some(track) = self.tracks.iter().find(|t| t.id == track_id) else { return Vec::new() };
+        let mut ons: Vec<(i64, u8)> = track
+            .clips
+            .iter()
+            .flat_map(|c| c.events.iter().filter(|e| e.status & 0xF0 == 0x90 && e.data2 > 0).map(move |e| (c.start_tick + e.tick, e.data1)))
+            .collect();
+        ons.sort_unstable();
+        ons
+    }
+
+    /// Test-only: the events a track's instrument was handed in the last
+    /// block, (status, key) for each.
+    #[cfg(any(test, feature = "test-introspection"))]
+    pub fn last_block_events(&self, track_id: usize) -> Vec<(u8, u8)> {
+        self.tracks
+            .iter()
+            .find(|t| t.id == track_id)
+            .map(|t| t.plugin_events.iter().map(|e| (e.status, e.data1)).collect())
+            .unwrap_or_default()
+    }
 }
 
 mod audio_clips;

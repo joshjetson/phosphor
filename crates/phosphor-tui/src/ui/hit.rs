@@ -79,9 +79,14 @@ pub(crate) enum Target {
     /// A cell of the piano roll's grid: the column and the pitch the roll's
     /// cursor walks to with h/l and j/k.
     RollCell { col: u16, pitch: u8 },
-    /// A note of the open clip, by its place in the clip's notes.
+    /// A note of the open clip, by its place in the clip's notes: its
+    /// middle, which a drag moves.
     Note(usize),
-    /// A note's last cell, the end a drag stretches.
+    /// A note's first cell, the start a drag trims — on a note wide enough
+    /// to keep a middle to move it by. See `ui::piano_roll::note_handles`.
+    NoteStart(usize),
+    /// A note's last cells, the end a drag stretches — or, on a note too
+    /// short to spare one, the empty cell just after it.
     NoteEnd(usize),
     /// A row of the lane under the notes as drawn: the column at its left
     /// edge, how many columns its width holds, and the value a click on
@@ -452,13 +457,14 @@ impl HitMap {
     /// point pulled inside it: a drag that strays above or below a strip,
     /// or off its end, still reads the strip at its edge.
     pub(crate) fn nearest(&self, x: u16, y: u16, wanted: impl Fn(Target) -> bool) -> Option<(Rect, Target)> {
+        self.nearest_drawn(y, wanted).map(|(r, t)| t.at_cell(r, x.clamp(r.x, r.right() - 1)))
+    }
+
+    /// The place `wanted` picks nearest row `y`, up or down, as it was
+    /// drawn — a whole roll row, not the cell under the pointer.
+    pub(crate) fn nearest_drawn(&self, y: u16, wanted: impl Fn(Target) -> bool) -> Option<(Rect, Target)> {
         let off = |r: &Rect| if y < r.y { r.y - y } else { y.saturating_sub(r.bottom() - 1) };
-        self.spots
-            .iter()
-            .rev()
-            .filter(|(_, t)| wanted(*t))
-            .min_by_key(|(r, _)| off(r))
-            .map(|&(r, t)| t.at_cell(r, x.clamp(r.x, r.right() - 1)))
+        self.spots.iter().rev().filter(|(_, t)| wanted(*t)).min_by_key(|(r, _)| off(r)).copied()
     }
 
     /// Where `target` was drawn last — the topmost place it took.
@@ -484,9 +490,11 @@ impl HitMap {
     pub(crate) fn settle(&mut self, buf: &mut Buffer, at: Option<(u16, u16)>) {
         self.hover = at.and_then(|(x, y)| self.at(x, y));
         if let Some((rect, target)) = self.hovered() {
-            // A clip's handle is one cell inside the clip's tint, where an
-            // underline is hard to see: it is lit whole instead.
-            let ring = if matches!(target, Target::ClipEdge(..)) { Modifier::REVERSED } else { Modifier::UNDERLINED };
+            // A clip's handle, and a note's, sits inside the clip's tint or
+            // the note's colour, where an underline is hard to see: it is
+            // lit whole instead, so the pointer shows which edge it holds.
+            let handle = matches!(target, Target::ClipEdge(..) | Target::NoteStart(_) | Target::NoteEnd(_));
+            let ring = if handle { Modifier::REVERSED } else { Modifier::UNDERLINED };
             let area = rect.intersection(buf.area);
             for x in area.left()..area.right() {
                 if let Some(cell) = buf.cell_mut((x, area.y)) {
@@ -619,6 +627,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             format!("{name} {d} drag moves {d} right-click deletes {d} d")
         }
         Target::NoteEnd(_) => format!("note end {d} drag stretches it {d} key H/L held"),
+        Target::NoteStart(_) => format!("note start {d} drag trims it {d} key h/l held"),
         Target::PianoKey(KeyRoom::Pads, note) => format!("pad {} {d} click plays and selects it", note_name(note)),
         Target::PianoKey(KeyRoom::Face, note) => format!("{} {d} click plays it {d} drag a key up for after touch", note_name(note)),
         Target::PianoKey(_, note) => format!("{} {d} click plays it", note_name(note)),
