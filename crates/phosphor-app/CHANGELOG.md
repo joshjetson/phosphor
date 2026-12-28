@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.166 — The harmonizer in tune, sub-bass that follows, and returns that say so
+
+The pitch shifter's harmonizer now lands on the note: it used to drift up to a semitone and a half off and lose a little level, and now every shift is within half a cent. Tape and the harmonizer also keep sub-bass in tune down to 30 Hz, so an 808 or a low bass note moves with the rest of the beat; tape's delay grows from 39 to 48 ms to do it, the mix still lines up, and on an armed track you play through it says which mode answers quicker. The harmonizer no longer roughens held chords — its character comes from feedback, delay and detune. Its search costs the same at any sample rate, so 96 and 192 kHz sessions stay smooth.
+
+A return now says what it is: the top line reads "return A · send bus" or "MASTER · whole mix", and a return nothing sends to says "nothing sends to A · turn up send A", so effects meant for the whole mix don't end up somewhere silent.
+
 ## 0.3.165 — Automation lanes
 
 Draw how any control moves across the song. Press A on the tracks pane and a lane opens under each track; c picks what it drives — the fader, pan, a send, mute, any synth knob, any effect knob or a plugin's knob. Click to add a point, drag to move it, drag across empty lane to draw a ramp, right-click to delete; with the keys, Enter takes the lane, h/l walk the grid, j/k set the value, a adds a point, , and . bend a segment and | makes it a step. Turn an automated knob yourself and its lane steps aside (it goes grey and an orange auto lights on the transport); Backspace plays one lane again, Space then capital R plays them all. Moving or copying a section takes its automation with it, and exports and freezes play every lane exactly as you hear it. What the clips have always had — mod wheel, bend and aftertouch inside a clip — is now called controller lanes.
