@@ -224,7 +224,15 @@ impl App {
     /// asked is played again, so the edit it was for happens — one undo
     /// step for each, the edit's first.
     pub(crate) fn unfreeze_and_replay(&mut self) {
-        self.unfreeze_current();
+        let asked = self.unfreeze_asked.take();
+        match asked.and_then(|id| self.nav.tracks.iter().position(|t| t.mixer_id == Some(id))) {
+            Some(index) => self.unfreeze_at(index),
+            // The track went while the question was up: nothing to do.
+            None => {
+                self.unfreeze_replay = None;
+                return;
+            }
+        }
         if let Some(key) = self.unfreeze_replay.take() {
             let answering = self.key_in_hand.replace(key);
             self.take_event(crossterm::event::Event::Key(key));
@@ -235,7 +243,11 @@ impl App {
     /// Unfreeze the track under the cursor: its instrument and inserts play
     /// again. One undo step, which freezes it again without rendering.
     pub(crate) fn unfreeze_current(&mut self) {
-        let index = self.nav.track_cursor;
+        self.unfreeze_at(self.nav.track_cursor);
+    }
+
+    /// Unfreeze the track at `index`, wherever the cursor is.
+    fn unfreeze_at(&mut self, index: usize) {
         if self.nav.tracks.get(index).is_none_or(|t| t.frozen.is_none()) {
             return;
         }
@@ -355,9 +367,11 @@ impl App {
     pub(crate) fn ask_unfreeze_to_edit(&mut self, index: usize) -> bool {
         let Some(track) = self.nav.tracks.get(index).filter(|t| t.frozen.is_some()) else { return false };
         let question = format!("{} is frozen \u{00b7} unfreeze it to edit?  y/n", track.name);
-        // A yes makes the edit the key asked for, after unfreezing.
+        // A yes unfreezes that track and then makes the edit the key asked
+        // for. The cursor stays where the player has it — the edit may
+        // start on another track (a paste, a carry) and replays from there.
         self.unfreeze_replay = self.key_in_hand;
-        self.nav.track_cursor = index;
+        self.unfreeze_asked = track.mixer_id;
         self.nav.confirm_modal.show(ConfirmKind::Unfreeze, &question);
         true
     }

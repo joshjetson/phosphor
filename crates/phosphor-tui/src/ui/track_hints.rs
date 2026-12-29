@@ -11,6 +11,8 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
     let on = |cell: TrackElement| nav.track_selected && nav.track_element == cell;
     let on_mix = matches!(nav.track_element, TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB);
     let held_clip = nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_));
+    // F toggles: on a frozen track it is the way back.
+    let freeze = if nav.current_track().is_some_and(|t| t.frozen.is_some()) { "unfreeze" } else { "freeze" };
     match send {
         // A held send: its amount, a press, a stride and a typed value.
         Some(named) if nav.element_locked => return vec![named, ("hl", "1%"), ("H/L", "10%"), ("0-9", "type"), ("esc", "release")],
@@ -105,12 +107,12 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
     } else if nav.track_selected && matches!(nav.track_element, TrackElement::Clip(_)) {
         vec![
             ("hl", "clip"), ("jk", "track"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"),
-            ("H/L", "widen"), ("J/K", "tracks"), ("F", "freeze"), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
+            ("H/L", "widen"), ("J/K", "tracks"), ("F", freeze), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
         ]
     } else if nav.track_selected {
         vec![
             ("hl", "clip"), ("jk", "track"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"),
-            ("p", "paste"), ("F", "freeze"),
+            ("p", "paste"), ("F", freeze),
             ("I", "import"), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
         ]
     } else if nav.track_anchor.is_some() {
@@ -122,7 +124,7 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         vec![
             // Bounce and freeze early: they are what a track row is for
             // once its part is done, and the bar keeps only what fits.
-            ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("b", "bounce"), ("F", "freeze"), ("R", "rec"),
+            ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("b", "bounce"), ("F", freeze), ("R", "rec"),
             ("I", "import"), ("A", "automation"), ("g", "group"), ("f", "fold"), ("z/Z", "zoom"), ("[]", "scroll"), ("t", "razor"),
             ("?", "menu"), ("#", "snap"),
         ]

@@ -27,6 +27,8 @@ mod test_small_ux;
 #[cfg(test)]
 mod test_hardware_strip;
 #[cfg(test)]
+mod test_unfreeze_replay;
+#[cfg(test)]
 mod test_bounce;
 #[cfg(test)]
 mod test_euclid;
