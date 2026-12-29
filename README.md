@@ -2683,7 +2683,8 @@ puts it back.
   never needs room for two copies of itself.
 - If the song's copy goes missing, the clip keeps its place, drawn red and
   silent, and the song says so when it opens.
-- Export and freeze play it exactly as you hear it.
+- An export plays it exactly as you hear it, and so does a bounce. (An
+  audio track has nothing to freeze: it already plays audio.)
 
 ## Fades and crossfades — smooth edges on audio clips (`f`)
 
@@ -3516,8 +3517,8 @@ followed too: its pattern lights while it plays.
 The wingman makes no sound and changes no notes. `m` turns its lights off
 and on, `y`/`p` copies it to another track, and `u` undoes any of it. Audio
 tracks and drum kits have no keys to light, so it skips them. If you delete
-the track it follows, its panel says `Chords (missing)` in red until you
-pick another, and undo brings the link back.
+the track it follows, its panel names it in red — `Keys (missing)` for a
+track called Keys — until you pick another, and undo brings the link back.
 
 ---
 
@@ -3879,14 +3880,24 @@ the right lights on `s` and `t` sounds.
 |-----|--------------|
 | `sound` | 15 ready-made settings: *plain*, *choir*, *classic 16*, *crisp*, *smooth*, *hi-def*, *radio*, *lo-fi*, *robot*, *singing robot*, *whisper*, *formant up*, *formant down*, *frozen pad*, *talk box* |
 | `carr` | What gets shaped: `track` (the synth), `noise` (a whisper), `robot` (one note, set by `note`), `follow` (your own pitch) or `tuned` (your pitch, in tune) |
+| `gate` | Below this level your voice counts as silence, so the room and your breathing don't talk. Raise it in a noisy room |
+| `attack`, `releas` | How fast each band follows your voice as it gets louder and as it fades. Short is crisp words; long is smooth and pad-like |
 | `hold` | `f` anywhere on the panel freezes your voice where it is, so a chord keeps talking after you stop; `f` again lets go |
 | `sings` | Whose sound is the voice: `the key` (another track, on a synth track) or `this track` (on a mic's own track) |
 | `voice` | The track that sings. `Enter` picks it from a list. On a mic's own track with `carr track`, this row is `source`, the track that is shaped |
 | `bands` | 4 to 40. 20 is clearest for words; 10 or 16 sound like the classic hardware |
+| `low`, `high` | The lowest and highest band, in Hz: the stretch of the voice the bands cover |
+| `width` | How wide each band is. Wider bands blend smoothly; narrow ones ring and sound more robotic |
 | `formnt` | Makes the voice smaller (up) or bigger (down) without changing the notes |
 | `even` | How much of your voice's tone comes through over the synth's |
+| `noise` | Mixes noise into the synth, so even a dull patch has something for the voice to shape |
 | `hiss`, `sibil` | Keep the consonants clear: `s`, `t`, `f` |
+| `sgate` | On: the consonants speak only while the synth is playing. Off: always |
+| `note` | The robot's note (`carr robot`), C1 to C5 |
+| `spread` | Spreads the bands left and right, for a wider sound |
+| `chorus` | Off, or one of two ensembles, for a lusher, older sound |
 | `voicdb` | Mixes in some of your plain voice |
+| `mix` | How much of the vocoder you hear against the synth on its own |
 | `out` | The level. The vocoder follows how loud you sing, so a quiet mic wants this turned up |
 
 A vocoder goes on a synth track or a mic's audio track. A group, a return
