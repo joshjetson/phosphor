@@ -5,6 +5,17 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.175 — Fixes from a second round of full songs
+
+- A frozen track keyed off another (a vocoder's voice, a ducking compressor's kick) goes out of date — red, playing live — when that key track changes, so it never plays stale words or ducking.
+- j and k move between tracks in select mode instead of doing nothing.
+- A bounce sounds exactly like playback, even for synths that drift and wander.
+- An external synth's fader and pan send its volume and pan (CC7 and CC10, gently paced), and its sends, EQ and audio effects say why they don't apply.
+- A crossfade never claims more length than it can play; fade lengths read in beats and seconds.
+- Saying yes to "unfreeze it to edit?" carries on with the key you pressed, where you pressed it.
+- Deleting a track another effect keys off asks first and says which effect loses its key.
+- Save As takes the song's recordings and imports along; a new song's first save starts in the songs folder; F freezes from any cell; stems skip external synths.
+
 ## 0.3.174 — Filter, saturator, gate and utility
 
 Four everyday effects, each built to sound right rather than just work:
