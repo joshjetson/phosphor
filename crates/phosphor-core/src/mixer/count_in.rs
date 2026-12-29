@@ -48,8 +48,17 @@ impl Mixer {
             .map_or(frames, |f| f.min(frames as u64) as usize);
         if lead >= frames {
             self.process_block(output, midi_messages, transport);
-            return;
+        } else {
+            self.process_split(output, midi_messages, transport, lead);
         }
+        // The callback's work is done: the worker threads sleep until the
+        // next one, rather than spin through the gap. See `crate::parallel`.
+        self.workers.rest(frames, self.sample_rate);
+    }
+
+    /// The block a count-in runs out in, as its two parts.
+    fn process_split(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport, lead: usize) {
+        let frames = output.len() / 2;
         let input = self.input_frames == frames;
         let channels = crate::audio_input::CHANNELS;
         if input {

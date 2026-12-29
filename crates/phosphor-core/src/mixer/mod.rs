@@ -475,6 +475,14 @@ impl Mixer {
         self.workers = Workers::new(threads, Some((self.max_buffer_size as u32, self.sample_rate)));
     }
 
+    /// How long a block's work runs on the audio thread alone before the
+    /// other threads are asked to help. See
+    /// [`crate::parallel::Workers::set_help_after`]: the engine tests move it
+    /// to prove the choice never changes the sound.
+    pub fn set_help_after(&mut self, after: std::time::Duration) {
+        self.workers.set_help_after(after);
+    }
+
     /// How many threads the audio is spread over, the audio thread included.
     #[must_use]
     pub fn threads(&self) -> usize {

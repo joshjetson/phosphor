@@ -61,3 +61,25 @@ fn every_thread_count_renders_the_same_song() {
         assert!(many == one, "{threads} threads rendered a different song from one");
     }
 }
+
+/// Whether a block's work is shared out to the other cores is decided as
+/// the block runs, from how long its jobs are taking, so it changes from
+/// block to block — a block begun alone, help called in part-way, help from
+/// the first job. That choice must never change a sample, meter or take
+/// either: every batch shared from its first job, none ever shared, and a
+/// line in between (the engine's own is the test above) all render what
+/// one thread renders.
+#[test]
+fn sharing_a_block_or_not_renders_the_same_song() {
+    use std::time::Duration;
+    let one = render(|mixer| mixer.set_threads(1));
+    for threads in [2, 4, 8] {
+        for after in [Duration::ZERO, Duration::from_micros(40), Duration::MAX] {
+            let many = render(|mixer| {
+                mixer.set_threads(threads);
+                mixer.set_help_after(after);
+            });
+            assert!(many == one, "{threads} threads asking for help after {after:?} rendered a different song from one");
+        }
+    }
+}
