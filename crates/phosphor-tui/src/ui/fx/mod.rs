@@ -95,6 +95,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
     let track = nav.current_track().filter(|_| nav.loop_fx().is_none());
     let midi: &[crate::state::MidiFxInstance] = track.map(|t| t.midi_fx.as_slice()).unwrap_or(&[]);
     let lfo_count = track.map_or(0, |t| t.lfos.len());
+    let hardware = track.is_some_and(|t| t.external_out().is_some());
     let sends_follow = track.is_some_and(|t| nav.sends_rows(t) > 0);
     let total = nav.rack_len().max(1);
     let cursor = nav.clip_view.fx_cursor.min(total - 1);
@@ -165,9 +166,11 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
                 if here { red.add_modifier(Modifier::BOLD) } else { red }
             } else if here {
                 theme::amber_bright().add_modifier(Modifier::BOLD)
-            } else if slot.is_active() {
+            } else if slot.is_active() && !hardware {
                 theme::normal()
             } else {
+                // Bypassed, or on a hardware synth's track, where no sound
+                // comes through it.
                 theme::dim()
             };
             slot_hit(&mut pending, lines.len(), index_all, true);

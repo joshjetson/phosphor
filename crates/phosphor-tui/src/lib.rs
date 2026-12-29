@@ -25,6 +25,8 @@ mod test_select_rows;
 #[cfg(test)]
 mod test_small_ux;
 #[cfg(test)]
+mod test_hardware_strip;
+#[cfg(test)]
 mod test_bounce;
 #[cfg(test)]
 mod test_euclid;

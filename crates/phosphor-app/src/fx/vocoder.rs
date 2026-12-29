@@ -38,8 +38,7 @@ pub fn roles_for(kind: TrackKind) -> Vec<(usize, f32)> {
 pub const REFUSED: &str = "vocoder goes on a synth or a mic track";
 
 /// Why `fx_type` cannot go on `track`, when it is a vocoder and the strip
-/// takes no key. Asked by every road an effect reaches a strip by: the
-/// menu, a paste of one, a paste of a chain.
+/// takes no key: the vocoder's part of [`super::refused_on`].
 #[must_use]
 pub fn refused_on(track: &crate::state::TrackState, fx_type: crate::state::FxType) -> Option<&'static str> {
     (fx_type == crate::state::FxType::Vocoder && !crate::sidechain::keys(track)).then_some(REFUSED)

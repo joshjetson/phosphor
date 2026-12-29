@@ -105,12 +105,12 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
     } else if nav.track_selected && matches!(nav.track_element, TrackElement::Clip(_)) {
         vec![
             ("hl", "clip"), ("jk", "track"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"),
-            ("H/L", "widen"), ("J/K", "tracks"), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
+            ("H/L", "widen"), ("J/K", "tracks"), ("F", "freeze"), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
         ]
     } else if nav.track_selected {
         vec![
             ("hl", "clip"), ("jk", "track"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"),
-            ("p", "paste"),
+            ("p", "paste"), ("F", "freeze"),
             ("I", "import"), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
         ]
     } else if nav.track_anchor.is_some() {

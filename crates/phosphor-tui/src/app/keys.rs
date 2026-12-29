@@ -985,7 +985,9 @@ impl App {
         if !self.nav.track_selected && !self.nav.fx_menu.open && self.handle_group_key(key) {
             return;
         }
-        if key.code == KeyCode::Char('F') && !self.nav.track_selected && !self.nav.fx_menu.open {
+        // F freezes the row's track from a selected cell as well as from
+        // the row, as b bounces it: a held clip's F is its fade, above.
+        if key.code == KeyCode::Char('F') && !self.nav.fx_menu.open {
             self.freeze_or_unfreeze();
             return;
         }

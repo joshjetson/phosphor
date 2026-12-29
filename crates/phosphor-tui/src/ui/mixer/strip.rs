@@ -107,7 +107,9 @@ impl Ctx<'_> {
     fn ring(&self, control: MixControl) -> Color {
         if self.cursor == Some(control) {
             theme::glow().knob_lit
-        } else if matches!(control, MixControl::Eq(_)) && !self.track.eq.on {
+        } else if matches!(control, MixControl::Eq(_)) && (!self.track.eq.on || self.track.external_out().is_some()) {
+            // Out, or on a hardware synth's strip, which has no sound here
+            // to shape.
             theme::dim_val()
         } else {
             self.tc
@@ -204,7 +206,7 @@ fn switches(buf: &mut Buffer, area: Rect, ctx: &Ctx, y: u16, hits: &mut HitMap) 
 fn eq(buf: &mut Buffer, area: Rect, ctx: &Ctx, y: u16, shape: Shape, hits: &mut HitMap) {
     let eq = ctx.track.eq;
     let value = |knob: EqKnob, base: Style| ctx.style(MixControl::Eq(knob), base);
-    let quiet = if eq.on { theme::normal() } else { theme::dim() };
+    let quiet = if eq.on && ctx.track.external_out().is_none() { theme::normal() } else { theme::dim() };
     if shape.tall {
         let info = [(EqKnob::High, "12k"), (EqKnob::Mid, ""), (EqKnob::Low, "80")];
         for (i, (knob, corner)) in info.into_iter().enumerate() {

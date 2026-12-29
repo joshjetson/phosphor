@@ -30,6 +30,11 @@ pub const UNNAMED: &str = "midi";
 /// `phosphor_core::mixer::volume_cc`.
 pub const NO_SENDS: &str = "sends need audio \u{00b7} this track plays a hardware synth";
 
+/// Why an external synth's channel EQ and audio effects do nothing, said
+/// when one is reached or added: no sound comes into the track to shape.
+/// Its MIDI effects still play.
+pub const NO_AUDIO: &str = "this track plays a hardware synth \u{00b7} no audio here";
+
 /// What a fader at `volume` reads on an external synth: the CC 7 it
 /// sends.
 #[must_use]

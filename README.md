@@ -461,8 +461,9 @@ port, on the track's channel.
 MIDI volume (CC 7) and the pan its MIDI pan (CC 10): the fader cell reads
 the CC 7 value (`127` at the top), and moving either, or a lane or LFO on
 it, sends the new value. Opening the song or pressing play sends nothing,
-so the volume you set on the synth stays until you move them. Sends need
-audio, so they are dimmed and say so.
+so the volume you set on the synth stays until you move them. Sends, the
+channel EQ and audio effects need audio, so they are dimmed, say so, and
+an audio effect can't be added; MIDI effects (arp, chords) work as ever.
 
 To hear the synth through Phosphor, plug its audio into input 1/2 and
 record it on an audio track. Stop, mute, a loop going round, a port or
