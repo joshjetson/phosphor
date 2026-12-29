@@ -174,14 +174,7 @@ pub(crate) fn move_file(from: &Path, to: &Path) -> Result<(), String> {
 /// Copy a finished file, whole or not at all — through a `.part` like every
 /// file written here.
 fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
-    let copy = || -> std::io::Result<()> {
-        let (part, mut file) = crate::audio_file::PartFile::create(to)?;
-        std::io::copy(&mut std::fs::File::open(from)?, &mut file)?;
-        file.sync_all()?;
-        drop(file);
-        part.commit().map(drop)
-    };
-    copy().map_err(|e| format!("{}: {e}", to.display()))
+    crate::audio_file::copy_whole(from, to, &mut |_| true).map(drop).map_err(|e| format!("{}: {e}", to.display()))
 }
 
 /// Write every take that has no file yet, and give each one its path.
@@ -419,14 +412,9 @@ pub(crate) fn free_file(dir: &Path, stem: &str) -> PathBuf {
 /// Write PCM as a WAV of `depth`, whole or not there. Shared with the
 /// frozen tracks' audio (`crate::freeze`).
 pub(crate) fn write_wav(path: &Path, pcm: &SamplePcm, depth: crate::audio_file::Depth) -> Result<(), String> {
-    use crate::audio_file::WavFile;
-    let shown = |e: std::io::Error| format!("{}: {e}", path.display());
-    let rate = pcm.sample_rate.max(1.0) as u32;
     // Whole or not there, so a save that fails half way leaves no truncated
     // take behind for the next open to trip on.
-    let mut file = WavFile::create(path, rate, pcm.channels.max(1), depth).map_err(shown)?;
-    file.write(&pcm.data).map_err(shown)?;
-    file.close().and_then(crate::audio_file::PartFile::commit).map(drop).map_err(shown)
+    crate::audio_file::write_pcm(path, pcm, depth, &mut |_| true).map(drop).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Where to look for a layer's audio when a session is opened.

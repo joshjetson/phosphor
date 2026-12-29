@@ -39,7 +39,7 @@ impl App {
     }
 
     /// An event as the terminal sent it, down to one pressed key.
-    fn take_event(&mut self, event: Event) {
+    pub(crate) fn take_event(&mut self, event: Event) {
         // The terminal losing the focus may never send the button coming
         // up: a drag is put down, and a key it is sounding ends.
         if matches!(event, Event::FocusLost) {
@@ -84,6 +84,8 @@ impl App {
             }
             // A click or the wheel, answered through these same doors.
             Event::Mouse(mouse) => return self.handle_mouse(mouse),
+            // A paste: a file dropped on the window, or text typed in one go.
+            Event::Paste(text) => return self.take_paste(&text),
             _ => return,
         };
 
@@ -344,7 +346,7 @@ impl App {
                             }
                             InputModalKind::SamplePath => self.do_load_sample(&path),
                             InputModalKind::ChopPath => self.do_chop_file(&path),
-                            InputModalKind::MidiPath => self.do_import_midi(&path),
+                            InputModalKind::ImportPath => self.do_import(&path),
                             InputModalKind::RulerValue => self.ruler_value_typed(&path),
                             InputModalKind::LoopTempo => self.loop_tempo_typed(&path),
                             InputModalKind::SectionName => self.section_name_typed(&path),
@@ -482,6 +484,11 @@ impl App {
         // oscillator keeps what it had, so there is nothing to ask.
         if key.code == KeyCode::Esc && self.table_importing() {
             self.cancel_table_import();
+            return;
+        }
+        // So does Esc while an audio file imports: nothing of it is kept.
+        if key.code == KeyCode::Esc && self.audio_importing() {
+            self.cancel_audio_import();
             return;
         }
         // Esc while the master's limiter is aiming stops the aim, wherever
@@ -1148,6 +1155,12 @@ impl App {
                 && self.nav.current_track().is_some_and(|t| t.is_audio()) =>
             {
                 self.toggle_monitoring();
+            }
+            // I brings a file in, as Space+I does: a WAV or an MP3 onto
+            // this audio track, or a new one; a MIDI file's tracks.
+            KeyCode::Char('I') if !self.nav.fx_menu.open => {
+                dbg::user("I → import");
+                self.open_import_picker();
             }
             KeyCode::Char('m') if !self.nav.fx_menu.open => {
                 dbg::user("m → toggle mute");

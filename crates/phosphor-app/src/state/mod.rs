@@ -11,6 +11,7 @@
 pub mod add_browser;
 pub mod arrange;
 mod audio_clip;
+pub mod audio_import;
 mod audio_landing;
 mod clip_loop;
 pub mod clip_link;

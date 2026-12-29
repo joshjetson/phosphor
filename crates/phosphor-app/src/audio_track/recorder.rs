@@ -218,7 +218,7 @@ impl OpenTake {
         rate: u32,
         latency: Option<u64>,
     ) -> (Self, Option<io::Error>) {
-        let path = free_name(folder);
+        let path = claim_name(folder).unwrap_or_else(|_| free_name(folder));
         let (file, error) = match WavFile::create(&path, rate, channels, Depth::Int24) {
             Ok(file) => (Some(file), None),
             Err(e) => (None, Some(e)),
@@ -313,6 +313,21 @@ pub(crate) fn free_name(folder: &Path) -> PathBuf {
             !p.exists() && !crate::audio_file::part_path(p).exists() && !super::files::in_use(p) && !versions.contains(p)
         })
         .unwrap_or_else(|| folder.join(format!("{NAME}.wav")))
+}
+
+/// [`free_name`], claimed: its `.part` made at once, so a take starting on
+/// this thread and an import copying on another never choose one name
+/// between them (see [`crate::audio_file::reserve`]). A name taken in the
+/// instant between the look and the claim is passed over for the next.
+pub(crate) fn claim_name(folder: &Path) -> io::Result<PathBuf> {
+    for _ in 0..64 {
+        let path = free_name(folder);
+        match crate::audio_file::reserve(&path) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            claimed => return claimed.map(|()| path),
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free name for a recording"))
 }
 
 /// One audio track's ring, read into takes.

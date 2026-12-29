@@ -211,7 +211,7 @@ impl App {
                 dbg::user("file picker: / \u{2192} type a path");
                 match purpose {
                     PickerPurpose::OpenSession => self.nav.input_modal.open_load_in(&folder),
-                    PickerPurpose::ImportMidi => self.nav.input_modal.open_midi_path_in(&folder),
+                    PickerPurpose::Import => self.nav.input_modal.open_import_path_in(&folder),
                     PickerPurpose::SaveSession => {
                         self.nav.input_modal.open_save_typed(&name, &folder);
                     }
@@ -291,7 +291,7 @@ impl App {
         crate::debug_log::user(&format!("file picker: chose {path}"));
         match purpose {
             PickerPurpose::OpenSession => self.request_open(&path),
-            PickerPurpose::ImportMidi => self.do_import_midi(&path),
+            PickerPurpose::Import => self.do_import(&path),
             PickerPurpose::LoadSample => self.do_load_sample(&path),
             PickerPurpose::ChopSample => self.do_chop_file(&path),
             PickerPurpose::Loop => self.add_loop_file(&path),

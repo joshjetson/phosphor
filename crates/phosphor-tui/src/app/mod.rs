@@ -28,6 +28,7 @@ mod add_browser_keys;
 mod add_track;
 mod arrows;
 mod audio_clip_ops;
+pub(crate) mod audio_import;
 mod audio_setup;
 mod capture;
 mod chords;
@@ -272,6 +273,9 @@ pub struct App {
     /// A wavetable import under way: which oscillator, and a file waiting
     /// for its frame size. See `wavetable_tables`.
     pub(crate) table_import: wavetable_tables::TableImport,
+    /// An audio file being imported, and where it was asked for. See
+    /// `audio_import`.
+    pub(crate) audio_import: audio_import::AudioImport,
     /// The file the save picker is waiting for a yes about.
     ///
     /// Held here rather than re-derived when the answer comes back: the
@@ -822,6 +826,7 @@ impl App {
             browse_sessions: None,
             browse_samples: None,
             table_import: wavetable_tables::TableImport::default(),
+            audio_import: audio_import::AudioImport::default(),
             pending_save: None,
             export_job: None,
             plugin_scan: None,
@@ -1065,6 +1070,7 @@ impl App {
         let backend = CrosstermBackend::new(screen);
         let mut terminal = Terminal::new(backend)?;
         crate::console::capture_mouse(self.mouse.on);
+        crate::console::mark_pastes(true);
 
         // Install panic hook that restores terminal before printing the panic
         let original_hook = std::panic::take_hook();
@@ -1082,6 +1088,7 @@ impl App {
         self.abandon_aim();
         self.abandon_freeze();
         self.abandon_table_import();
+        self.abandon_audio_import();
         // A set being recorded is kept, whole to the last frame heard: the
         // engine is told to stop first, so the writer ends at that mark
         // rather than waiting on a ring that keeps filling.
@@ -1106,6 +1113,7 @@ impl App {
         // Restore terminal — always runs even if main_loop errored
         crate::console::report_key_releases(false);
         crate::console::capture_mouse(false);
+        crate::console::mark_pastes(false);
         let _ = terminal::disable_raw_mode();
         let _ = execute!(
             terminal.backend_mut(),
@@ -1167,6 +1175,7 @@ impl App {
             self.poll_freeze();
             self.poll_aim();
             self.poll_table_import();
+            self.poll_audio_import();
             self.poll_recorder();
             self.tick_versions(std::time::Instant::now());
             self.poll_input_clips();

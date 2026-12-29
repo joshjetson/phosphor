@@ -78,6 +78,46 @@ impl Drop for PartFile {
     }
 }
 
+/// Copy the file at `from` to `to`, whole or not there, a megabyte at a
+/// time. `keep_going` hears the fraction copied after each; answering
+/// `false` abandons the copy and nothing is left of it. Answers whether it
+/// was copied.
+pub fn copy_whole(from: &Path, to: &Path, keep_going: &mut dyn FnMut(f32) -> bool) -> io::Result<bool> {
+    use std::io::{Read, Write};
+    let mut source = File::open(from)?;
+    let len = source.metadata()?.len().max(1);
+    let (part, mut file) = PartFile::create(to)?;
+    let mut piece = vec![0u8; 1 << 20];
+    let mut copied = 0u64;
+    loop {
+        let read = source.read(&mut piece)?;
+        if read == 0 {
+            break;
+        }
+        file.write_all(&piece[..read])?;
+        copied += read as u64;
+        if !keep_going(copied as f32 / len as f32) {
+            return Ok(false);
+        }
+    }
+    file.sync_all()?;
+    drop(file);
+    part.commit()?;
+    Ok(true)
+}
+
+/// Claim the name `target` will be written under before it is: its `.part`
+/// made, empty — refused when one is there already, so two writers that
+/// chose the same free name at once cannot both have it. The writer that
+/// follows ([`PartFile::create`]) takes the `.part` over, and its commit or
+/// its drop removes it. The folder is made if it is missing.
+pub fn reserve(target: &Path) -> io::Result<()> {
+    if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    File::options().write(true).create_new(true).open(part_path(target)).map(drop)
+}
+
 /// `song.wav` → `song.wav.part`.
 #[must_use]
 pub fn part_path(target: &Path) -> PathBuf {

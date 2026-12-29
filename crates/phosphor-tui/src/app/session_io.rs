@@ -260,8 +260,10 @@ impl App {
         // A freeze still rendering is of a track about to stop existing:
         // stopped, and its part file with it, before the song goes.
         self.abandon_freeze();
-        // So is a table being imported onto one of its tracks.
+        // So is a table being imported onto one of its tracks, and a file
+        // on its way into it.
         self.abandon_table_import();
+        self.abandon_audio_import();
 
         // Stop the transport before touching any session state. If playback
         // or recording was rolling, the audio thread keeps advancing the

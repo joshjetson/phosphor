@@ -4,6 +4,8 @@ use std::fs::File;
 use std::io::{self, BufWriter};
 use std::path::{Path, PathBuf};
 
+use phosphor_plugin::sample::SamplePcm;
+
 use super::part::PartFile;
 
 /// How a WAV stores each sample.
@@ -143,6 +145,25 @@ impl WavFile {
         let _ = self.part.sync();
         Ok((self.part.commit_or_keep()?, closed))
     }
+}
+
+/// Write `pcm` as a WAV of `depth` at `path`, whole or not there, a chunk
+/// at a time. `keep_going` hears the fraction written after each chunk;
+/// answering `false` abandons the file and nothing is left of it. Answers
+/// whether it was written.
+pub fn write_pcm(path: &Path, pcm: &SamplePcm, depth: Depth, keep_going: &mut dyn FnMut(f32) -> bool) -> io::Result<bool> {
+    const CHUNK: usize = 1 << 16;
+    let rate = pcm.sample_rate.max(1.0) as u32;
+    let mut file = WavFile::create(path, rate, pcm.channels.max(1), depth)?;
+    let chunks = pcm.data.len().div_ceil(CHUNK).max(1);
+    for (i, chunk) in pcm.data.chunks(CHUNK).enumerate() {
+        file.write(chunk)?;
+        if !keep_going((i + 1) as f32 / chunks as f32) {
+            return Ok(false);
+        }
+    }
+    file.close()?.commit()?;
+    Ok(true)
 }
 
 /// A sample in `bits` signed integer steps, with `noise` (in steps) added

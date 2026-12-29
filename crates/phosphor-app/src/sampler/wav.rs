@@ -32,15 +32,22 @@ pub fn load_wav(path: &Path) -> Result<Arc<SamplePcm>, String> {
 /// is a whole take of a song, where a pad is a sound. See
 /// [`crate::audio_track::MAX_FRAMES`].
 pub fn load_wav_up_to(path: &Path, max_frames: u32) -> Result<Arc<SamplePcm>, String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("{}: {}", path.display(), reason(e.into())))?;
+    read_wav(std::io::BufReader::new(file), path, max_frames)
+}
+
+/// [`load_wav_up_to`] from a reader already open on the file at `path` —
+/// the audio import reads through one that watches how far it has got.
+pub fn read_wav(source: impl std::io::Read, path: &Path, max_frames: u32) -> Result<Arc<SamplePcm>, String> {
     let shown = path.display();
-    let mut reader =
-        hound::WavReader::open(path).map_err(|e| format!("{shown}: {}", reason(e)))?;
+    let mut reader = hound::WavReader::new(source).map_err(|e| format!("{shown}: {}", reason(e)))?;
     let spec = reader.spec();
     if spec.channels == 0 {
         return Err(format!("{shown}: no channels"));
     }
     if reader.duration() > max_frames {
-        let minutes = max_frames / 48_000 / 60;
+        // The ceiling is frames, which is memory: at the file's own rate.
+        let minutes = max_frames / spec.sample_rate.max(1) / 60;
         return Err(format!("{shown}: over {minutes} minutes — too long to open"));
     }
 

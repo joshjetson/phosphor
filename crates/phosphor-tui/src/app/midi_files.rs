@@ -1,4 +1,5 @@
-//! Space+I: a MIDI file's tracks into the song. Space+O on a `.mid`: the
+//! Space+I on a `.mid` (see `audio_import`, which reads the answer and
+//! hands a MIDI file here): its tracks into the song. Space+O on one: the
 //! file as a new, untitled song.
 //!
 //! The reading and the planning are [`phosphor_app::midi_file`]'s; this is
@@ -13,20 +14,11 @@ use super::*;
 use std::path::Path;
 
 use phosphor_app::midi_file::{self, SongMidi};
-use phosphor_app::state::PickerPurpose;
 use phosphor_core::project::TrackKind;
 
 use crate::state::undo::StateSlice;
 
 impl App {
-    /// Space+I: the MIDI files in the projects folder — the same folder
-    /// Space+O lists them in.
-    pub(crate) fn open_midi_import_picker(&mut self) {
-        let dir = self.projects_dir();
-        crate::debug_log::user(&format!("file picker: midi files in {}", dir.display()));
-        self.nav.file_picker.show(PickerPurpose::ImportMidi, dir, None);
-    }
-
     /// Read a MIDI file, or say why it cannot be read and answer `None`.
     fn read_midi(&mut self, path: &Path) -> Option<SongMidi> {
         let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());

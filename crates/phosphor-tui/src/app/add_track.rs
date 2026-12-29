@@ -137,7 +137,7 @@ impl App {
     /// The track just made (at the cursor, before the buses) moved to its
     /// landing, and told to the engine's group when it joins one. Answers
     /// its row.
-    fn land(&mut self, landing: Landing) -> usize {
+    pub(crate) fn land(&mut self, landing: Landing) -> usize {
         let made = self.nav.track_cursor;
         let idx = self.nav.land_new_track(made, landing);
         if let (Some(group), Some(track_id)) = (landing.group, self.nav.tracks.get(idx).and_then(|t| t.mixer_id)) {

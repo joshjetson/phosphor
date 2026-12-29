@@ -93,6 +93,7 @@ pub(crate) fn restore() {
 pub(crate) fn leave() {
     report_key_releases(false);
     capture_mouse(false);
+    mark_pastes(false);
     restore();
     let _ = crossterm::terminal::disable_raw_mode();
     let _ = crossterm::execute!(io::stdout(), crossterm::terminal::LeaveAlternateScreen, crossterm::cursor::Show);
@@ -151,6 +152,23 @@ pub(crate) fn capture_mouse(on: bool) {
         return;
     }
     let _ = if on { crossterm::execute!(Out, EnableMouseCapture) } else { crossterm::execute!(Out, DisableMouseCapture) };
+}
+
+/// Whether the terminal has been asked to mark pastes, so the way out
+/// knows to take the request back.
+static PASTE_ON: AtomicBool = AtomicBool::new(false);
+
+/// Ask the terminal to hand a paste over whole rather than as typed keys,
+/// or stop — which is how a file dropped on the window arrives: as a paste
+/// of its path. One that is not a file is typed after all (see
+/// `App::take_paste`). A terminal that cannot mark pastes types them, as
+/// it always did. A test has no terminal.
+pub(crate) fn mark_pastes(on: bool) {
+    use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste};
+    if cfg!(test) || PASTE_ON.swap(on, Ordering::SeqCst) == on {
+        return;
+    }
+    let _ = if on { crossterm::execute!(Out, EnableBracketedPaste) } else { crossterm::execute!(Out, DisableBracketedPaste) };
 }
 
 /// The terminal has gone (a hangup): what the screen still draws on the

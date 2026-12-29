@@ -250,7 +250,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::ProgressionName => " name progression ",
         InputModalKind::SamplePath => " load sample ",
         InputModalKind::ChopPath => " chop a recording ",
-        InputModalKind::MidiPath => " import midi ",
+        InputModalKind::ImportPath => " import audio or midi ",
         InputModalKind::RulerValue => {
             ruler_title = crate::state::ruler::value_title(&nav.tempo, nav.ruler.row, nav.ruler.cursor);
             ruler_title.as_str()
@@ -282,7 +282,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::ProgressionName => "name: ",
         InputModalKind::SamplePath
         | InputModalKind::ChopPath
-        | InputModalKind::MidiPath
+        | InputModalKind::ImportPath
         | InputModalKind::LoopPath
         | InputModalKind::TablePath => "path: ",
         InputModalKind::FrameSize => "points: ",
