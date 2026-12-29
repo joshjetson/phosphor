@@ -176,7 +176,7 @@ mod tests {
         let text = screen(&rig.app, 140, 44);
         for expected in [
             "FILTER", "OPEN", "LFO", "ENVELOPE", "OUTPUT", "cutoff", "res", "drive", "amount", "rate", "phase", "attack",
-            "releas", "mix", "output", "type   lp 24", "wave   sine", "sync   off", "key    this track", "20k", "key: this track",
+            "releas", "mix", "output", "type   lp 24", "wave   sine", "sync   off", "key    own track", "20k", "key: this track",
         ] {
             assert!(text.contains(expected), "the panel is missing `{expected}`:\n{text}");
         }

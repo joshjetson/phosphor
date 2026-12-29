@@ -32,7 +32,6 @@
 mod clip;
 mod detect;
 mod lane;
-mod line;
 mod listen;
 mod params;
 mod reduction;
@@ -51,7 +50,7 @@ use crate::glide::{Smoother, SMOOTH_SECONDS};
 use crate::meter::level_of;
 use clip::Clip;
 use detect::Detector;
-use line::FrameDelay;
+use crate::frame_delay::FrameDelay;
 use listen::Listener;
 use reduction::Reduction;
 

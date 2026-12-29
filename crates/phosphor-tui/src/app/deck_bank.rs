@@ -136,6 +136,7 @@ impl App {
                 let params = self.fx_params().unwrap_or_default();
                 paged((0..VOC_ROWS).map(|at| VOC_LIST_ORDER.row(at)).map(|i| knob(voc_row_name(params, i), Ctl::FxRow(i))).collect())
             }
+            Some(FxType::Gate) => rows(crate::ui::fx::GATE_ROWS, &crate::ui::fx::gate_row_name),
             Some(FxType::Filter) => {
                 use crate::ui::fx::{filter_row_name, FILTER_LIST_ORDER, FILTER_ROWS};
                 paged((0..FILTER_ROWS).map(|at| FILTER_LIST_ORDER.row(at)).map(|i| knob(filter_row_name(i), Ctl::FxRow(i))).collect())

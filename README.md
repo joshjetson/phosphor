@@ -173,6 +173,7 @@ Tell us what you think, and what you're making, on
 [Vocoder](#vocoder--plug-in-a-mic-and-make-the-synth-talk) ·
 [Filter](#filter--sweep-it-wobble-it-let-the-kick-open-it) ·
 [Saturator](#saturator--warmth-grit-and-fuzz-at-the-same-loudness) ·
+[Gate](#gate--cut-the-spill-and-the-hum-or-key-a-snare-off-the-kick) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
 [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) ·
 [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
@@ -3972,6 +3973,42 @@ M1 Max one saturator takes 1.5 to 2.5% of a core.
 
 ---
 
+## Gate — cut the spill and the hum, or key a snare off the kick
+
+A gate lets sound through only while it is loud enough: the hi-hat
+leaking into the snare mic goes, so does the amp's hum between phrases.
+Flipped, it ducks instead. Key it to another track and that track opens
+it — a pad that only sounds on the kick.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
+   **gate** and `Enter`. It lands first in the chain.
+2. Play, and bring `thresh` up until the bar's lit part only crosses the
+   bright line on the notes you want. The light says `open` or `shut`.
+3. Or pick a job from `sound` (`h`/`l` on the title row).
+
+| Row | What it does |
+|-----|--------------|
+| `sound` | 8 ready-made jobs: *drums*, *kick*, *snare*, *toms long*, *big gate*, *vocal soft*, *guitar hum*, *duck* |
+| `thresh` | The level that opens it |
+| `return` | How far under `thresh` it shuts (the dotted line), so a fading note crosses once instead of rattling |
+| `range` | How far it closes: `shut` at the bottom, or a gentle dip (−15 dB) for vocals |
+| `flip` | `gate`, or `duck`: quieter while the key plays |
+| `attack`, `hold`, `releas` | How fast it opens, how long it stays open after the sound drops, how long it takes to close |
+| `ahead` | Looks ahead 1 to 10 ms so a drum's first click comes through whole; the rest of the mix waits for it, in time |
+| `hp`, `lp` | Filter what the gate *listens to* (not what you hear): `lp` 200 on a kick, `hp` 150 on a snare to ignore the kick |
+| `key` | What opens it: this track, or another — `Enter` picks one |
+| `listen` | `Enter` plays what the gate hears, filter and all, to set `hp` and `lp` by ear. Off when you leave the panel, never saved |
+
+**Snare keyed off the kick:** on the snare track add a gate, `Enter` on
+`key` and pick the kick track. Now the snare only sounds when the kick
+does — the classic tight, programmed feel.
+
+Opening and closing never click, and a slow note crossing the threshold
+opens and closes once. Settings save with the song and export exactly as
+you hear them.
+
+---
+
 ## Sampler — a sound on every key
 
 An instrument like the others, except the sound is yours. **`Space` then small `a`**,
@@ -6280,7 +6317,7 @@ every change reaches the audio thread at once.
 Six insert slots on every track, every bus and the master. The `[trk fx]` tab
 is the chain; `Enter` on a slot opens that effect's panel in the wide pane
 beside it. Adding an effect drops it at its canonical place in the chain
-(`vocoder → EQ → comp → saturator → vintage sampler → tape → filter → time processor → pitch shifter → delay → reverb → plugins → limiter`) and never moves what
+(`gate → vocoder → EQ → comp → saturator → vintage sampler → tape → filter → time processor → pitch shifter → delay → reverb → plugins → limiter`) and never moves what
 is already there.
 
 | Key | Where | Action |
@@ -6318,7 +6355,7 @@ Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 a stride. A control the band type does not use — a bell has no slope, a matched
 shelf no Q — is greyed and will not move.
 
-**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder, filter and saturator panels** are
+**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder, filter, saturator and gate panels** are
 columns of knobs rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
 holding is what stops `j`/`k` walking off the control being turned. Beside

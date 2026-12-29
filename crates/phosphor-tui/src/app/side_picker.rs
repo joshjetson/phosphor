@@ -137,6 +137,7 @@ impl App {
                 VOC_ROW_KEY
             }
             Some(crate::state::FxType::Filter) => crate::ui::fx::FILTER_ROW_KEY,
+            Some(crate::state::FxType::Gate) => crate::ui::fx::GATE_ROW_KEY,
             _ => return false,
         };
         target == Target::Control(Control::Fx(row)) && self.nav.loop_fx().is_none()

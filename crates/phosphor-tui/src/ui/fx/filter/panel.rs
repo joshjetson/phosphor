@@ -66,7 +66,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index
         name: &short_name,
         short: &|control| short(params, control),
         // The key row short in its box: the readout says how to pick one.
-        value: &|row| if row == FILTER_ROW_KEY && slot.key.source.is_none() { "this track".into() } else { value(nav, params, row) },
+        value: &|row| if row == FILTER_ROW_KEY && slot.key.source.is_none() { "own track".into() } else { value(nav, params, row) },
         live: &|row| filter_row_live(nav, params, row),
         alarm: &|control| alarming(params, control),
         bipolar: &|control| matches!(control, PARAM_ENV_AMOUNT | PARAM_OUTPUT),

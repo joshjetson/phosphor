@@ -16,6 +16,7 @@ pub mod compressor;
 pub mod delay;
 pub mod eq;
 pub mod filter;
+pub mod gate;
 pub mod limiter;
 pub mod limiter_aim;
 #[cfg(test)]
@@ -35,6 +36,7 @@ pub use compressor::Compressor;
 pub use delay::Delay;
 pub use eq::Eq;
 pub use filter::Filter;
+pub use gate::Gate;
 pub use limiter::Limiter;
 pub use pitch::PitchShifter;
 pub use reverb::Reverb;
@@ -78,6 +80,7 @@ pub fn build(fx_type: FxType) -> Option<Box<dyn Effect>> {
         FxType::Vocoder => Some(Box::new(Vocoder::new())),
         FxType::Filter => Some(Box::new(Filter::new())),
         FxType::Saturator => Some(Box::new(Saturator::new())),
+        FxType::Gate => Some(Box::new(Gate::new())),
         // Not one of this build's: a plugin is made from its saved state by
         // `crate::plugins::build`, never from its type alone.
         FxType::Plugin(_) => None,
@@ -151,6 +154,7 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
         FxType::Vocoder => info!(phosphor_dsp::fx::vocoder::natural_param),
         FxType::Filter => info!(phosphor_dsp::fx::filter::natural_param),
         FxType::Saturator => info!(phosphor_dsp::fx::saturator::natural_param),
+        FxType::Gate => info!(phosphor_dsp::fx::gate::natural_param),
         FxType::Plugin(_) => None,
     }
 }
@@ -159,26 +163,29 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
 /// worked out from its settings without building one — so the mixer's
 /// delay compensation can be planned on the screen's thread, from the
 /// mirror, as a plugin's is from its own report. Zero for every built-in
-/// but the pitch shifter and the limiter, and for a plugin, whose delay is
-/// its own report (see [`crate::plugins::latency`]). Each of the two pins
-/// this to what the effect reports in its own test.
+/// but the pitch shifter, the limiter and a gate looking ahead, and for a
+/// plugin, whose delay is its own report (see [`crate::plugins::latency`]).
+/// Each of the three pins this to what the effect reports in its own test.
 #[must_use]
 pub fn latency_of(fx_type: FxType, params: &[f32], sample_rate: u32) -> usize {
     match fx_type {
         FxType::PitchShifter => phosphor_dsp::fx::pitch::latency(params, f64::from(sample_rate)),
         FxType::Limiter => phosphor_dsp::fx::limiter::latency(f64::from(sample_rate)),
+        FxType::Gate => phosphor_dsp::fx::gate::latency(params, f64::from(sample_rate)),
         _ => 0,
     }
 }
 
 /// The most delay a built-in effect can take on by turning its controls,
 /// at `sample_rate`: for the pitch shifter, its slowest mode's; for the
-/// limiter, the one delay it always has.
+/// limiter, the one delay it always has; for the gate, its longest
+/// lookahead.
 #[must_use]
 pub fn reach_of(fx_type: FxType, sample_rate: u32) -> usize {
     match fx_type {
         FxType::PitchShifter => phosphor_dsp::fx::pitch::most_latency(f64::from(sample_rate)),
         FxType::Limiter => phosphor_dsp::fx::limiter::latency(f64::from(sample_rate)),
+        FxType::Gate => phosphor_dsp::fx::gate::most_latency(f64::from(sample_rate)),
         _ => 0,
     }
 }
@@ -198,7 +205,7 @@ pub fn change_wait(fx_type: FxType, params: &[f32], sample_rate: u32) -> usize {
 /// [`latency_of`] can answer more than zero for.
 #[must_use]
 pub fn delays(fx_type: FxType) -> bool {
-    matches!(fx_type, FxType::PitchShifter | FxType::Limiter)
+    matches!(fx_type, FxType::PitchShifter | FxType::Limiter | FxType::Gate)
 }
 
 /// Whether this build can actually make one of these.
@@ -312,7 +319,7 @@ pub fn wet_dry_index(fx_type: FxType) -> Option<usize> {
         FxType::Vocoder => Some(phosphor_dsp::fx::vocoder::PARAM_MIX),
         FxType::Filter => Some(phosphor_dsp::fx::filter::PARAM_MIX),
         FxType::Saturator => Some(phosphor_dsp::fx::saturator::PARAM_MIX),
-        FxType::Eq | FxType::Compressor | FxType::Limiter | FxType::Plugin(_) => None,
+        FxType::Eq | FxType::Compressor | FxType::Limiter | FxType::Gate | FxType::Plugin(_) => None,
     }
 }
 
@@ -346,10 +353,10 @@ mod tests {
         }
     }
 
-    /// The menu offers the real effects and no more. The gate that used to
-    /// be in it was never built, and the limiter that sat beside it is now a
-    /// real one. The newest are last, so the ones a hand already knows stay
-    /// where they were.
+    /// The menu offers the real effects and no more: the gate and the
+    /// limiter that once sat in it unbuilt are both real ones now. The
+    /// newest are last, so the ones a hand already knows stay where they
+    /// were.
     #[test]
     fn the_menu_is_the_real_effects() {
         let labels: Vec<String> = FxType::ALL.iter().map(|f| f.label().into_owned()).collect();
@@ -368,9 +375,9 @@ mod tests {
                 "vocoder",
                 "filter",
                 "saturator",
+                "gate",
             ]
         );
-        assert!(!labels.iter().any(|l| l == "gate"), "the gate is not built");
         // The trim is real, and deliberately not in the menu.
         assert!(build_by_name(Gain::NAME).is_some());
         assert!(!labels.iter().any(|l| l == Gain::NAME));
@@ -385,7 +392,7 @@ mod tests {
             assert_eq!(FxType::from_key(&key), Some(fx_type), "key {key}");
             assert!(!fx_type.short().is_empty());
         }
-        assert_eq!(FxType::from_key("gate"), None);
+        assert_eq!(FxType::from_key("noise-gate-9"), None);
     }
 
     /// An effect this build cannot make answers `None` rather than a slot
@@ -438,14 +445,16 @@ mod tests {
         assert_eq!(insert_position(&[FxInstance::new(FxType::Limiter, vec![])], FxType::Reverb), 0, "before a limiter");
     }
 
-    /// Only the pitch shifter and the limiter delay their sound; every other
-    /// built-in plans as zero, whatever its settings.
+    /// Only the pitch shifter, the limiter and the gate can delay their
+    /// sound; every other built-in plans as zero, whatever its settings.
+    /// The gate's lookahead starts off, so a new gate plans none.
     #[test]
-    fn only_the_pitch_shifter_and_the_limiter_have_a_latency() {
+    fn only_the_pitch_shifter_the_limiter_and_the_gate_have_a_latency() {
         for &fx_type in FxType::ALL {
             let late = latency_of(fx_type, &default_params(fx_type), 48_000);
-            assert_eq!(late > 0, delays(fx_type), "{fx_type:?} plans {late}");
-            assert_eq!(delays(fx_type), matches!(fx_type, FxType::PitchShifter | FxType::Limiter));
+            assert_eq!(late > 0, delays(fx_type) && fx_type != FxType::Gate, "{fx_type:?} plans {late}");
+            assert_eq!(delays(fx_type), matches!(fx_type, FxType::PitchShifter | FxType::Limiter | FxType::Gate));
+            assert_eq!(reach_of(fx_type, 48_000) > 0, delays(fx_type));
             if !delays(fx_type) {
                 assert_eq!(build(fx_type).unwrap().latency(), 0, "{fx_type:?} reports a delay");
             }

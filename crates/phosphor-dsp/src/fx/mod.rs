@@ -4,15 +4,18 @@
 //! as distinct from the instruments in the crate root. They share three
 //! properties that the instruments do not need:
 //!
-//! * **Zero latency, with two exceptions.** Nothing else here reports a
+//! * **Zero latency, with three exceptions.** Nothing else here reports a
 //!   delay, so the mixer never has to compensate for one. That rules out
 //!   linear-phase filtering and lookahead, and both were given up
 //!   deliberately. The pitch shifter is one exception: moving a pitch while
 //!   keeping time cannot be done without looking ahead, so it declares its
 //!   delay — a constant per mode, worked out from its settings alone — and
-//!   the mixer holds every other path back to match. The limiter is the
-//!   other: a ceiling that holds cannot be kept without seeing the peak
-//!   coming, so it declares one fixed delay at every setting.
+//!   the mixer holds every other path back to match. The limiter is
+//!   another: a ceiling that holds cannot be kept without seeing the peak
+//!   coming, so it declares one fixed delay at every setting. The gate is
+//!   the third, and only when asked: its lookahead switch, off to start,
+//!   opens it before a drum's front arrives, and the delay it declares is
+//!   the switch's.
 //! * **Bit-exact bypass.** An effect that is bypassed, or whose wet/dry sits
 //!   at zero, must return the input untouched — not "run with neutral
 //!   settings", which is only neutral to within a rounding error. The dry
@@ -29,6 +32,7 @@ pub mod compressor;
 pub mod delay;
 pub mod eq;
 pub mod filter;
+pub mod gate;
 pub mod limiter;
 pub mod pitch;
 pub mod reverb;

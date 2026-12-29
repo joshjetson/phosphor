@@ -28,6 +28,7 @@ mod comp;
 mod delay;
 mod eq;
 mod filter;
+mod gate;
 mod limiter;
 mod pitch;
 mod rack;
@@ -42,6 +43,7 @@ mod vocoder;
 pub(crate) use filter::{
     filter_hints, filter_row_live, filter_row_name, filter_why_not, FILTER_LIST_ORDER, FILTER_ROWS, FILTER_ROW_KEY,
 };
+pub(crate) use gate::{gate_hints, gate_listening, gate_row_live, gate_row_name, gate_why_not, GATE_ROWS, GATE_ROW_KEY, GATE_ROW_LISTEN};
 pub(crate) use pitch::pitch_why_not;
 pub(crate) use vocoder::{vocoder_hints, voc_row_live, voc_row_name, voc_why_not, VOC_LIST_ORDER, VOC_ROWS, VOC_ROW_KEY};
 pub(crate) use time::time_why_not;
@@ -279,6 +281,7 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
         FxType::Vocoder => vocoder::picture(buf, area, fx, ink),
         FxType::Filter => filter::picture(buf, area, fx, nav.sample_rate, ink),
         FxType::Saturator => saturator::picture(buf, area, params, ink),
+        FxType::Gate => gate::picture(buf, area, fx, ink),
         FxType::Plugin(_) => {}
     }
 }
@@ -303,6 +306,7 @@ pub(crate) fn row_reading(nav: &NavState, fx: &FxInstance, row: usize, value: f3
         FxType::Vocoder => vocoder::value(nav, &params, row),
         FxType::Filter => filter::value(nav, &params, row),
         FxType::Saturator => saturator::value(&params, row),
+        FxType::Gate => gate::value(nav, fx, &params, row),
         FxType::Eq | FxType::Plugin(_) => return None,
     })
 }
@@ -328,6 +332,7 @@ pub(crate) fn open_row_name(nav: &NavState, row: usize) -> Option<String> {
         FxType::Vocoder => Some(voc_row_name(&fx.params, row)).filter(|name| !name.is_empty())?,
         FxType::Filter => Some(filter_row_name(row)).filter(|name| !name.is_empty())?,
         FxType::Saturator => phosphor_dsp::fx::saturator::natural_param(row)?.name,
+        FxType::Gate => Some(gate_row_name(row)).filter(|name| !name.is_empty())?,
         FxType::Plugin(id) => return Some(phosphor_app::plugins::layout(id)?.params.get(row)?.name.clone()),
         FxType::Eq => return None,
     };
@@ -386,6 +391,7 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
         FxType::Vocoder => vocoder::render(frame, area, nav, slot, index, ink, hits),
         FxType::Filter => filter::render(frame, area, nav, slot, index, ink, hits),
         FxType::Saturator => saturator::render(frame, area, nav, slot, index, ink, hits),
+        FxType::Gate => gate::render(frame, area, nav, slot, index, ink, hits),
         // A plugin is a track's: one a hand-edited song put on a loop
         // passes the loop through.
         FxType::Plugin(_) if nav.loop_fx().is_some() => frame.render_widget(

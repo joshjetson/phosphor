@@ -83,22 +83,23 @@ impl App {
         self.flash(format!("style: {} \u{00b7} release {:.0} ms", style.name, style.release_ms));
     }
 
-    /// The open limiter's slot, while its panel is the one showing.
-    fn limiter_here(&self) -> Option<&phosphor_app::state::FxInstance> {
+    /// The open slot whose effect can be listened to — the limiter or the
+    /// gate — while its panel is the one showing.
+    pub(super) fn listener_here(&self) -> Option<&phosphor_app::state::FxInstance> {
         let slot = self.nav.fx_chain_here().get(self.nav.clip_view.fx.slot?)?;
         let showing = self.nav.clip_view_visible && self.nav.clip_view.clip_tab == ClipTab::Fx && self.nav.clip_view.fx.midi_slot.is_none();
-        (showing && slot.fx_type == FxType::Limiter).then_some(slot)
+        (showing && matches!(slot.fx_type, FxType::Limiter | FxType::Gate)).then_some(slot)
     }
 
     /// What the open limiter has the speakers listening to.
     fn listening_here(&self) -> Option<Listen> {
-        self.limiter_here().map(limiter_listening)
+        self.listener_here().filter(|slot| slot.fx_type == FxType::Limiter).map(limiter_listening)
     }
 
     /// Have the speakers play `listen` from the open limiter. Refused,
     /// saying why, while it is bypassed: there is nothing to compare.
     fn listen_here(&mut self, listen: Listen) {
-        let Some(slot) = self.limiter_here() else { return };
+        let Some(slot) = self.listener_here().filter(|slot| slot.fx_type == FxType::Limiter) else { return };
         if slot.bypass && listen != Listen::Off {
             return self.flash("bypassed \u{00b7} nothing to compare");
         }
@@ -114,7 +115,7 @@ impl App {
             Listen::Delta => LISTEN_DELTA,
         };
         meter.set_monitor(mode | LISTEN_WATCHED);
-        self.limiter_watch = Some(meter);
+        self.listen_watch = Some(meter);
         self.flash(match listen {
             Listen::Off => "listen off \u{00b7} the limiter as it renders",
             Listen::Matched => "listen: matched loudness \u{00b7} leaving the panel puts it back",
@@ -122,25 +123,25 @@ impl App {
         });
     }
 
-    /// **The limiter's listening never outlives its panel.** Called every
-    /// frame, so every way out — Esc, another slot, another track, the slot
-    /// deleted, a song loaded — is covered by one rule, as the compressor's
-    /// key listen is. While its panel shows, the limiter measures loudness
-    /// (so matching starts at once); when it goes, the speakers get the
-    /// limiter back and the measuring stops. Nor is it listened to while a
-    /// set records, whose file takes what the speakers play. A bypassed limiter cannot be
-    /// listened to.
-    pub(crate) fn enforce_limiter_listen(&mut self) {
-        let here = self.limiter_here().and_then(|slot| Some((slot.gr.clone()?, slot.bypass)));
+    /// **Listening — the limiter's or the gate's — never outlives its
+    /// panel.** Called every frame, so every way out — Esc, another slot,
+    /// another track, the slot deleted, a song loaded — is covered by one
+    /// rule, as the compressor's key listen is. While a limiter's panel
+    /// shows it measures loudness (so matching starts at once); when the
+    /// panel goes, the speakers get the effect back. Nor is either listened
+    /// to while a set records, whose file takes what the speakers play, or
+    /// while it is bypassed.
+    pub(crate) fn enforce_fx_listen(&mut self) {
+        let here = self.listener_here().and_then(|slot| Some((slot.gr.clone()?, slot.bypass)));
         let same = |a: &std::sync::Arc<GrMeter>| here.as_ref().is_some_and(|(b, _)| std::sync::Arc::ptr_eq(a, b));
-        if let Some(old) = self.limiter_watch.take_if(|old| !same(old)) {
+        if let Some(old) = self.listen_watch.take_if(|old| !same(old)) {
             old.set_monitor(LISTEN_OFF);
         }
         let recording = self.set_recorder.recording().is_some();
         if let Some((meter, bypassed)) = here {
             let mode = if bypassed || recording { LISTEN_OFF } else { meter.monitor() & 3 };
             meter.set_monitor(mode | LISTEN_WATCHED);
-            self.limiter_watch = Some(meter);
+            self.listen_watch = Some(meter);
         }
     }
 }

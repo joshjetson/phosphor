@@ -20,7 +20,7 @@
 use crate::glide::Smoother;
 use crate::meter::kweight::{lufs_of, Quarters};
 
-use super::line::FrameDelay;
+use crate::frame_delay::FrameDelay;
 
 /// The monitor's settings, as the panel writes them: a mode in the low two
 /// bits, and whether the panel is watching.

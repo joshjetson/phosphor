@@ -49,6 +49,7 @@ pub(super) mod comp;
 mod delay;
 mod eq;
 mod filter;
+mod gate;
 mod limiter;
 mod pitch;
 mod reverb;
@@ -255,6 +256,7 @@ impl App {
                 FxType::Limiter => "h/l pushes the gain \u{00b7} j/k picks a knob".into(),
                 FxType::Vocoder => "j/k picks, h/l turns \u{00b7} f holds the voice".into(),
                 FxType::Filter | FxType::Saturator => "j/k picks, h/l turns \u{00b7} sound row recalls".into(),
+                FxType::Gate => "j/k picks, h/l turns \u{00b7} key row picks a track".into(),
                 FxType::Plugin(id) => {
                     let live = self.nav.fx_chain_here().get(slot).and_then(|i| i.plugin.as_ref()?.live);
                     crate::ui::plugin_fx_hint(id, live)
@@ -431,6 +433,7 @@ impl App {
             Some(FxType::Vocoder) => self.handle_vocoder_panel_keys(key),
             Some(FxType::Filter) => self.handle_filter_panel_keys(key),
             Some(FxType::Saturator) => self.handle_knob_panel_keys(key, SATURATOR_PARAMS, Self::adjust_saturator_control),
+            Some(FxType::Gate) => self.handle_gate_panel_keys(key),
             Some(FxType::Plugin(id)) => self.handle_plugin_fx_keys(key, id),
             Some(FxType::Eq) => self.handle_eq_panel_keys(key),
             None => {}
@@ -472,6 +475,8 @@ impl App {
             FxType::Vocoder => Some(view.band).filter(|&row| row < phosphor_dsp::fx::vocoder::PARAM_COUNT)?,
             FxType::Filter => Some(view.band).filter(|&row| row < phosphor_dsp::fx::filter::PARAM_COUNT)?,
             FxType::Saturator => view.band.min(SATURATOR_PARAMS - 1),
+            // Nor are the gate's key and listen rows.
+            FxType::Gate => Some(view.band).filter(|&row| row < phosphor_dsp::fx::gate::PARAM_COUNT)?,
             FxType::Plugin(_) => view.band,
         })
     }
@@ -497,6 +502,7 @@ impl App {
             Some(FxType::Vocoder) => crate::ui::fx::VOC_ROWS,
             Some(FxType::Filter) => crate::ui::fx::FILTER_ROWS,
             Some(FxType::Saturator) => SATURATOR_PARAMS,
+            Some(FxType::Gate) => crate::ui::fx::GATE_ROWS,
             _ => 0,
         }
     }
@@ -515,6 +521,7 @@ impl App {
             Some(FxType::Vocoder) => self.adjust_vocoder_control(delta, coarse),
             Some(FxType::Filter) => self.adjust_filter_control(delta, coarse),
             Some(FxType::Saturator) => self.adjust_saturator_control(delta, coarse),
+            Some(FxType::Gate) => self.adjust_gate_control(delta, coarse),
             _ => {}
         }
     }

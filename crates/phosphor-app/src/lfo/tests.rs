@@ -454,6 +454,17 @@ saturator bits linear
 saturator rate log
 saturator mix linear
 saturator output linear
+gate sound switch
+gate thresh linear
+gate return linear
+gate range linear
+gate flip switch
+gate attack log
+gate hold linear
+gate releas log
+gate ahead switch
+gate hp log
+gate lp log
 ";
 
 #[test]
