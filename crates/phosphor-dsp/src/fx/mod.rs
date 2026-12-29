@@ -4,7 +4,7 @@
 //! as distinct from the instruments in the crate root. They share three
 //! properties that the instruments do not need:
 //!
-//! * **Zero latency, with three exceptions.** Nothing else here reports a
+//! * **Zero latency, with five exceptions.** Nothing else here reports a
 //!   delay, so the mixer never has to compensate for one. That rules out
 //!   linear-phase filtering and lookahead, and both were given up
 //!   deliberately. The pitch shifter is one exception: moving a pitch while
@@ -15,7 +15,10 @@
 //!   coming, so it declares one fixed delay at every setting. The gate is
 //!   the third, and only when asked: its lookahead switch, off to start,
 //!   opens it before a drum's front arrives, and the delay it declares is
-//!   the switch's.
+//!   the switch's. The saturator and the vintage sampler are the last two:
+//!   their oversampling and converter kernels hold the sound back a fixed
+//!   fraction of a millisecond, which each declares, so a dry copy beside
+//!   them lines up rather than combing.
 //! * **Bit-exact bypass.** An effect that is bypassed, or whose wet/dry sits
 //!   at zero, must return the input untouched — not "run with neutral
 //!   settings", which is only neutral to within a rounding error. The dry
@@ -32,6 +35,8 @@ pub mod compressor;
 pub mod delay;
 pub mod eq;
 pub mod filter;
+#[cfg(test)]
+mod finite_tests;
 pub mod gate;
 pub mod limiter;
 pub mod pitch;

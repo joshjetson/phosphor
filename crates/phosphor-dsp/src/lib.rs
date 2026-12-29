@@ -17,6 +17,7 @@ pub mod filter;
 mod frame_delay;
 pub mod fx;
 mod glide;
+mod held_bypass;
 pub mod juno;
 pub mod jupiter;
 mod knob;

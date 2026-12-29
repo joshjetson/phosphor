@@ -114,7 +114,7 @@ impl PlaygroundState {
         if instance.fx_type.plugin().is_some() {
             return Err(PLUGINS_REFUSED.into());
         }
-        if crate::fx::delays(instance.fx_type) {
+        if crate::fx::too_late_for_a_loop(instance.fx_type) {
             return Err(latent_refused(instance.fx_type));
         }
         if slot.fx.len() >= MAX_FX_SLOTS {
@@ -132,7 +132,7 @@ impl PlaygroundState {
         if fx_type.plugin().is_some() {
             return Err(PLUGINS_REFUSED.into());
         }
-        if crate::fx::delays(fx_type) {
+        if crate::fx::too_late_for_a_loop(fx_type) {
             return Err(latent_refused(fx_type));
         }
         if !crate::fx::is_built(fx_type) {

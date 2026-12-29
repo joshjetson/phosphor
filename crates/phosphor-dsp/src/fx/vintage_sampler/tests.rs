@@ -16,7 +16,7 @@ const BLOCK: usize = 512;
 /// Made at 48 kHz and moved to `fs`, the way the mixer does it — built at a
 /// design rate, then `init` at the device's — so every measurement here is
 /// of that path.
-fn quiet(fs: f64, settings: &[(usize, f32)]) -> VintageSampler {
+pub(super) fn quiet(fs: f64, settings: &[(usize, f32)]) -> VintageSampler {
     let mut s = VintageSampler::new(48_000.0);
     s.set_sample_rate(fs);
     s.set_param_natural(PARAM_HISS_DBFS, HISS_OFF_DBFS);
@@ -37,7 +37,7 @@ fn render_with(s: &mut VintageSampler, input: &[f32], block: usize) -> Vec<f32> 
     left
 }
 
-fn render(s: &mut VintageSampler, input: &[f32]) -> Vec<f32> {
+pub(super) fn render(s: &mut VintageSampler, input: &[f32]) -> Vec<f32> {
     render_with(s, input, BLOCK)
 }
 

@@ -167,31 +167,48 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
 /// worked out from its settings without building one — so the mixer's
 /// delay compensation can be planned on the screen's thread, from the
 /// mirror, as a plugin's is from its own report. Zero for every built-in
-/// but the pitch shifter, the limiter and a gate looking ahead, and for a
-/// plugin, whose delay is its own report (see [`crate::plugins::latency`]).
-/// Each of the three pins this to what the effect reports in its own test.
+/// but the pitch shifter, the limiter, a gate looking ahead and the two
+/// whose oversampling holds the sound back a fraction of a millisecond —
+/// the saturator and the vintage sampler — and for a plugin, whose delay is
+/// its own report (see [`crate::plugins::latency`]). Each pins this to
+/// what the effect reports in its own test.
 #[must_use]
 pub fn latency_of(fx_type: FxType, params: &[f32], sample_rate: u32) -> usize {
     match fx_type {
         FxType::PitchShifter => phosphor_dsp::fx::pitch::latency(params, f64::from(sample_rate)),
-        FxType::Limiter => phosphor_dsp::fx::limiter::latency(f64::from(sample_rate)),
         FxType::Gate => phosphor_dsp::fx::gate::latency(params, f64::from(sample_rate)),
-        _ => 0,
+        fixed => reach_of(fixed, sample_rate),
     }
 }
 
 /// The most delay a built-in effect can take on by turning its controls,
 /// at `sample_rate`: for the pitch shifter, its slowest mode's; for the
-/// limiter, the one delay it always has; for the gate, its longest
-/// lookahead.
+/// gate, its longest lookahead; for the rest, the one delay each always
+/// has, which is none for most.
 #[must_use]
 pub fn reach_of(fx_type: FxType, sample_rate: u32) -> usize {
     match fx_type {
         FxType::PitchShifter => phosphor_dsp::fx::pitch::most_latency(f64::from(sample_rate)),
         FxType::Limiter => phosphor_dsp::fx::limiter::latency(f64::from(sample_rate)),
         FxType::Gate => phosphor_dsp::fx::gate::most_latency(f64::from(sample_rate)),
+        FxType::Saturator => phosphor_dsp::fx::saturator::LATENCY,
+        FxType::VintageSampler => phosphor_dsp::fx::vintage_sampler::LATENCY,
         _ => 0,
     }
+}
+
+/// The most delay a loop takes an effect with: a circle has nothing to
+/// hold the rest back by, and under a millisecond is closer than any ear
+/// places a sound against the beat.
+const LOOP_SLACK_SECONDS: f64 = 0.001;
+
+/// Whether a loop refuses `fx_type` for its delay: one that can hold the
+/// sound back past [`LOOP_SLACK_SECONDS`] would make the loop land late.
+#[must_use]
+pub fn too_late_for_a_loop(fx_type: FxType) -> bool {
+    // At the lowest rate a song plays at, where a sample is longest.
+    const RATE: u32 = 44_100;
+    reach_of(fx_type, RATE) as f64 > LOOP_SLACK_SECONDS * f64::from(RATE)
 }
 
 /// Frames a built-in effect, its controls just turned to `params`, waits
@@ -209,7 +226,7 @@ pub fn change_wait(fx_type: FxType, params: &[f32], sample_rate: u32) -> usize {
 /// [`latency_of`] can answer more than zero for.
 #[must_use]
 pub fn delays(fx_type: FxType) -> bool {
-    matches!(fx_type, FxType::PitchShifter | FxType::Limiter | FxType::Gate)
+    matches!(fx_type, FxType::PitchShifter | FxType::Limiter | FxType::Gate | FxType::Saturator | FxType::VintageSampler)
 }
 
 /// Whether this build can actually make one of these.
@@ -450,16 +467,20 @@ mod tests {
         assert_eq!(insert_position(&[FxInstance::new(FxType::Limiter, vec![])], FxType::Reverb), 0, "before a limiter");
     }
 
-    /// Only the pitch shifter, the limiter and the gate can delay their
-    /// sound; every other built-in plans as zero, whatever its settings.
-    /// The gate's lookahead starts off, so a new gate plans none.
+    /// Only the pitch shifter, the limiter, the gate, the saturator and the
+    /// vintage sampler can delay their sound; every other built-in plans as
+    /// zero, whatever its settings. The gate's lookahead starts off, so a
+    /// new gate plans none. A loop refuses the three that can be late by
+    /// more than a millisecond and takes the two that never are.
     #[test]
-    fn only_the_pitch_shifter_the_limiter_and_the_gate_have_a_latency() {
+    fn only_the_effects_that_delay_have_a_latency() {
+        let delaying = |t: FxType| matches!(t, FxType::PitchShifter | FxType::Limiter | FxType::Gate | FxType::Saturator | FxType::VintageSampler);
         for &fx_type in FxType::ALL {
             let late = latency_of(fx_type, &default_params(fx_type), 48_000);
             assert_eq!(late > 0, delays(fx_type) && fx_type != FxType::Gate, "{fx_type:?} plans {late}");
-            assert_eq!(delays(fx_type), matches!(fx_type, FxType::PitchShifter | FxType::Limiter | FxType::Gate));
+            assert_eq!(delays(fx_type), delaying(fx_type));
             assert_eq!(reach_of(fx_type, 48_000) > 0, delays(fx_type));
+            assert_eq!(too_late_for_a_loop(fx_type), matches!(fx_type, FxType::PitchShifter | FxType::Limiter | FxType::Gate), "{fx_type:?}");
             if !delays(fx_type) {
                 assert_eq!(build(fx_type).unwrap().latency(), 0, "{fx_type:?} reports a delay");
             }

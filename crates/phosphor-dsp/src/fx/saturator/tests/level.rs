@@ -24,6 +24,44 @@ fn the_automatic_gain_keeps_the_loudness() {
     }
 }
 
+/// A drum loop at 120 BPM: a kick on every beat (a 55 Hz body falling
+/// off over 120 ms, a click on its front) and a hat between them.
+fn drums(seconds: f64) -> Vec<f32> {
+    let beat = (FS * 0.5) as usize;
+    (0..(seconds * FS) as usize)
+        .map(|i| {
+            let t = (i % beat) as f64 / FS;
+            let kick = 0.9 * (-t / 0.12).exp() * (TAU * 55.0 * t).sin() + 0.3 * (-t / 0.003).exp();
+            let h = ((i + beat / 2) % beat) as f64 / FS;
+            let hat = 0.15 * (-h / 0.02).exp() * crate::noise::white_noise(i as u64 * 5 + 2);
+            (kick + hat) as f32
+        })
+        .collect()
+}
+
+/// **The automatic gain does not pump a drum loop.** Driven 24 dB, the
+/// music's matching moves less than a decibel from the second second on,
+/// in every mode; followed straight, the two mean squares' ratio swung it
+/// 3.4 dB with every kick.
+#[test]
+fn the_automatic_gain_does_not_pump_drums() {
+    let input = drums(4.0);
+    for mode in Mode::ALL {
+        let mut s = saturator(&[(PARAM_MODE, mode_index(mode)), (PARAM_DRIVE, 24.0)]);
+        let (mut low, mut high) = (f64::MAX, f64::MIN);
+        for (b, chunk) in input.chunks(32).enumerate() {
+            let (mut l, mut r) = (chunk.to_vec(), chunk.to_vec());
+            s.process(&mut l, &mut r);
+            if b * 32 >= 2 * FS as usize {
+                let g = db(s.matching.gain);
+                (low, high) = (low.min(g), high.max(g));
+            }
+        }
+        println!("{mode:?}: the matching swings {:.2} dB across a beat ({low:+.2} to {high:+.2})", high - low);
+        assert!(high - low < 1.0,"{mode:?} pumps {:.2} dB", high - low);
+    }
+}
+
 /// Off, the drive is louder: what the switch is there to show.
 #[test]
 fn without_it_the_drive_is_louder() {

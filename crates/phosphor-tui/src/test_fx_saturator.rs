@@ -72,7 +72,8 @@ mod tests {
         assert!(third > -30.0, "no harmonics: {third:.1} dBc");
     }
 
-    /// **Bypassed, it is the dry track to the bit.**
+    /// **Bypassed, it is the dry track to the bit**, held back by the
+    /// delay it declares: a bypass never moves the track in time.
     #[test]
     fn a_bypassed_saturator_is_the_dry_track() {
         let mut dry = Rig::with_tone();
@@ -81,7 +82,10 @@ mod tests {
         let track = rig.app.nav.track_cursor;
         let slot = rig.add_fx(track, FxType::Saturator);
         rig.app.toggle_fx_bypass(slot);
-        assert_bit_identical(&rig.full_render(), &bare, "a bypassed saturator");
+        // Interleaved: two samples a frame.
+        let late = phosphor_dsp::fx::saturator::LATENCY * 2;
+        let held = rig.full_render();
+        assert_bit_identical(&held[late..], &bare[..bare.len() - late], "a bypassed saturator");
     }
 
     /// **A session brings it back, every control**, and two loads render

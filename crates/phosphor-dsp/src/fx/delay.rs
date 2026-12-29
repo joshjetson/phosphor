@@ -87,7 +87,7 @@
 use std::f64::consts::{PI, TAU};
 
 use crate::delay_line::Line;
-use crate::level::tanh_bounded;
+use crate::level::{finite_or_silent, tanh_bounded};
 use crate::noise::mix32;
 
 // ---------------------------------------------------------------------------
@@ -1477,6 +1477,9 @@ impl Delay {
     /// `+0.0`, which is why the difference matters.
     #[inline]
     pub fn process_sample(&mut self, left: f32, right: f32) -> (f32, f32) {
+        // A bad sample is silence at the door, never a NaN in the lines and
+        // the filters that every repeat after it would carry.
+        let (left, right) = (finite_or_silent(left), finite_or_silent(right));
         let a = self.smooth_a;
         let mix = self.mix.advance(a);
         let width = self.width.advance(a);

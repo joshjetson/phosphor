@@ -91,6 +91,17 @@ impl Effect for Saturator {
     fn set_parameter(&mut self, index: usize, value: f32) {
         self.core.set_param_natural(index, value);
     }
+
+    /// The same at every setting and rate, and the same number
+    /// [`super::latency_of`] gives the mixer without asking this thread.
+    fn latency(&self) -> usize {
+        phosphor_dsp::fx::saturator::LATENCY
+    }
+
+    fn bypass_inside(&mut self, bypassed: bool) -> bool {
+        self.core.set_bypassed(bypassed);
+        true
+    }
 }
 
 #[cfg(test)]
@@ -104,10 +115,30 @@ mod tests {
         assert_eq!(Saturator::NAME, FxType::Saturator.key());
         let fx = Saturator::new();
         assert!(!fx.wants_key());
-        assert_eq!(fx.latency(), 0);
         for (index, &default) in default_natural_params().iter().enumerate() {
             let info = fx.parameter_info(index).expect("a control at every index");
             assert_eq!((fx.get_parameter(index), info.default), (default, default), "index {index}");
+        }
+    }
+
+    /// **The latency the mixer plans from is the latency the effect
+    /// reports**, at every rate and every sound, crush and all: nothing a
+    /// control does moves it, so the mix never re-plans.
+    #[test]
+    fn the_planned_latency_is_the_reported_one() {
+        for rate in [44_100u32, 48_000, 96_000] {
+            for index in 0..SOUNDS.len() {
+                let mut fx = Saturator::new();
+                let mut params = default_natural_params().to_vec();
+                recall(index, &mut params);
+                for (control, &value) in params.iter().enumerate() {
+                    fx.set_parameter(control, value);
+                }
+                fx.init(f64::from(rate), 512);
+                let planned = super::super::latency_of(FxType::Saturator, &super::super::params_of(&fx), rate);
+                assert_eq!((planned, super::super::reach_of(FxType::Saturator, rate)), (fx.latency(), fx.latency()), "sound {index} at {rate}");
+                assert!(planned > 0);
+            }
         }
     }
 

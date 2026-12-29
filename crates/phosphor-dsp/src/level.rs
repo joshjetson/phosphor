@@ -171,6 +171,25 @@ pub(crate) fn tanh_bounded(x: f64) -> f64 {
     tanh_approx(x.clamp(-3.0, 3.0))
 }
 
+/// A sample, or silence if it is not a number or infinite.
+///
+/// What an effect with memory takes in: one NaN let into a filter's state
+/// stays there for good, every sample after it NaN too, and the master's
+/// safety limiter turns a NaN into silence for the whole mix. Taken at the
+/// door, a bad sample is one sample of silence and the effect plays on.
+#[inline]
+#[must_use]
+pub(crate) fn finite_or_silent(x: f32) -> f32 {
+    if x.is_finite() { x } else { 0.0 }
+}
+
+/// [`finite_or_silent`] for a stage that works in double precision.
+#[inline]
+#[must_use]
+pub(crate) fn finite_or_silent_f64(x: f64) -> f64 {
+    if x.is_finite() { x } else { 0.0 }
+}
+
 /// Decibels to an amplitude ratio. One copy, so every stage that turns a dB
 /// knob into a gain turns it the same way, to the bit.
 #[inline]

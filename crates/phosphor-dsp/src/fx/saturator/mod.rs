@@ -27,10 +27,10 @@
 //!   with itself.
 //!
 //! A change of mode crosses over in 20 ms. Every knob glides per sample.
-//! Zero latency is reported: the halfbands and the crush's kernel hold the
-//! sound back about a quarter of a millisecond at 48 kHz, as the vintage
-//! sampler's do, too little to shift a mix by, and the dry is held back
-//! with it.
+//! The halfbands and the crush's kernel hold the sound back [`LATENCY`]
+//! samples, which it declares, so the mix keeps everything else in time
+//! with it; it takes its own bypass, so a bypassed saturator keeps that
+//! delay and nothing re-plans.
 
 mod channel;
 mod crush;
@@ -41,6 +41,7 @@ mod sounds;
 #[cfg(test)]
 mod tests;
 
+pub use matching::{curve_gain, matched_db, transfer};
 pub use params::*;
 pub use shapes::Mode;
 pub use sounds::{matches_sound, recall, Sound, SOUNDS};
@@ -50,11 +51,12 @@ use std::sync::LazyLock;
 use crate::clock_kernel::{Kernel, KERNEL};
 use crate::dc_block::{DcBlock, OUTPUT_HZ};
 use crate::glide::{Smoother, SMOOTH_SECONDS};
-use crate::level::db_to_gain;
+use crate::held_bypass::HeldBypass;
+use crate::level::{db_to_gain, finite_or_silent};
 use crate::memo::Memo;
 use channel::{Channel, Frame};
 use crush::CLOCK_FADE_SECONDS;
-use matching::Matching;
+use matching::{shaping, Matching};
 
 /// How long a change of mode takes to cross over.
 const CROSS_SECONDS: f64 = 0.020;
@@ -62,52 +64,18 @@ const CROSS_SECONDS: f64 = 0.020;
 const OVERSAMPLE: f64 = 4.0;
 /// Where the tone tilts about.
 const TILT_HZ: f64 = 1_000.0;
-/// The shaper's offset at the top of the bias travel.
-const BIAS_MAX: f64 = 0.6;
-/// The level the automatic gain is matched at: a sine peaking at −12 dBFS.
-const MATCH_PEAK: f64 = 0.251_188_643_150_958;
-/// Points a cycle the matching sine is sampled at: past the curves'
-/// harmonics that matter, and a moment's work.
-const MATCH_POINTS: usize = 64;
 
-/// The level a sine at [`MATCH_PEAK`] comes out of `mode` at, driven by
-/// `drive` and offset by `bias`, against its level going in — what the
-/// automatic gain divides by.
-#[must_use]
-pub fn curve_gain(mode: Mode, drive: f64, bias: f64) -> f64 {
-    let rest = mode.curve(bias);
-    let (mut out, mut inp) = (0.0, 0.0);
-    for k in 0..MATCH_POINTS {
-        let x = MATCH_PEAK * (std::f64::consts::TAU * k as f64 / MATCH_POINTS as f64).sin();
-        // The offset the curve leaves is the DC blocker's, not the ear's.
-        let y = mode.curve(drive * x + bias) - rest;
-        out += y * y;
-        inp += x * x;
-    }
-    (out / inp).sqrt()
-}
-
-/// The curve, the drive's gain and the bias's offset `params` set.
-fn shaping(params: &[f32]) -> (Mode, f64, f64) {
-    let at = |i: usize| f64::from(params.get(i).copied().or_else(|| natural_param(i).map(|p| p.default)).unwrap_or(0.0));
-    (mode_of(params), db_to_gain(at(PARAM_DRIVE)), at(PARAM_BIAS) / 100.0 * BIAS_MAX)
-}
-
-/// The curve as `params` set it at the input `t` (full scale ±1), its
-/// rest taken off: what a picture of the saturator draws.
-#[must_use]
-pub fn transfer(params: &[f32], t: f64) -> f64 {
-    let (mode, drive, bias) = shaping(params);
-    mode.curve(drive.mul_add(t, bias)) - mode.curve(bias)
-}
-
-/// What the automatic gain takes off for the curve `params` set, in dB,
-/// at the sine it is matched on — before the music's own matching.
-#[must_use]
-pub fn matched_db(params: &[f32]) -> f64 {
-    let (mode, drive, bias) = shaping(params);
-    -20.0 * curve_gain(mode, drive, bias).max(1.0e-6).log10()
-}
+/// Samples the saturator holds its sound back, at every rate and every
+/// setting: the house halfband's pair from the session's rate to twice it,
+/// the short linear pair from twice to four times, the crush's kernels
+/// (at four times the rate, in the path with the crush off too, so the
+/// delay never changes) and the curve's half-sample average. A
+/// cross-correlation puts them at 10.97 samples at 44.1, 48 and 96 kHz
+/// (`tests::latency`). Declared, so the mix
+/// holds every other path back by it and a dry copy beside a saturated one
+/// lines up rather than combing; the clocked crush's hold adds half its own
+/// period on top, which is the sound of a sample-and-hold, not a delay.
+pub const LATENCY: usize = 11;
 
 /// The stereo saturator.
 pub struct Saturator {
@@ -147,6 +115,8 @@ pub struct Saturator {
     /// How far into the curve the loudest sample since the last ask went:
     /// the panel's heat lights.
     heat: f64,
+    /// The input held back by [`LATENCY`]: what a bypassed saturator plays.
+    bypass: HeldBypass,
 }
 
 impl Saturator {
@@ -183,6 +153,7 @@ impl Saturator {
             dry_running: false,
             match_gain: Memo::new(),
             heat: 0.0,
+            bypass: HeldBypass::new(LATENCY),
         };
         saturator.set_sample_rate(sample_rate);
         saturator
@@ -203,6 +174,7 @@ impl Saturator {
         let g = (std::f64::consts::PI * TILT_HZ / fs).tan();
         self.tilt_gain = g / (1.0 + g);
         self.matching.set_rate(fs);
+        self.bypass.set_rate(fs);
         self.snap();
         self.reset();
     }
@@ -211,6 +183,7 @@ impl Saturator {
     pub fn reset(&mut self) {
         self.channels.iter_mut().for_each(Channel::clear);
         self.matching.clear();
+        self.bypass.clear();
         self.dry_running = false;
     }
 
@@ -236,6 +209,7 @@ impl Saturator {
         for s in all {
             s.snap(s.target);
         }
+        self.bypass.snap();
     }
 
     /// One control, in its own unit. Real-time safe.
@@ -296,11 +270,26 @@ impl Saturator {
             self.channels.iter_mut().for_each(Channel::clear_dry);
         }
         self.dry_running = dry_wanted;
+        // A bad sample is silence at the door; anything that still goes
+        // wrong inside is found at the block's end and the saturator starts
+        // again from silence, rather than every sample after it being lost.
+        let mut sound = true;
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            let frame = self.tick([f64::from(*l), f64::from(*r)]);
+            let input = [finite_or_silent(*l), finite_or_silent(*r)];
+            let frame = self.tick(input);
+            sound &= frame[0].is_finite() && frame[1].is_finite();
             *l = frame[0] as f32;
             *r = frame[1] as f32;
         }
+        if !sound {
+            self.reset();
+        }
+    }
+
+    /// Bypassed, the saturator passes its input held back by [`LATENCY`],
+    /// crossing over in the mixer's own fade, so the mix never moves.
+    pub fn set_bypassed(&mut self, bypassed: bool) {
+        self.bypass.set_bypassed(bypassed);
     }
 
     /// The numbers this frame runs on, every glide moved on a sample.
@@ -336,7 +325,8 @@ impl Saturator {
 
     /// One frame of both channels.
     #[inline]
-    fn tick(&mut self, input: [f64; 2]) -> [f64; 2] {
+    fn tick(&mut self, frame: [f32; 2]) -> [f64; 2] {
+        let input = frame.map(f64::from);
         let f = self.frame();
         self.heat = self.heat.max(f.drive * input[0].abs().max(input[1].abs()));
         let a = self.host_a;
@@ -360,6 +350,6 @@ impl Saturator {
             };
             *slot = mixed * output;
         }
-        out
+        self.bypass.tick(frame, out)
     }
 }

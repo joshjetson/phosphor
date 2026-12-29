@@ -26,7 +26,7 @@ pub use params::*;
 use crate::dc_block::{DcBlock, OUTPUT_HZ};
 use crate::filter::SvfCoeffs;
 use crate::glide::{Ramp, SMOOTH_SECONDS};
-use crate::level::db_to_gain;
+use crate::level::{db_to_gain, finite_or_silent_f64 as finite};
 use crate::memo::Memo;
 use stages::{Cross, SideHighPass};
 
@@ -187,7 +187,9 @@ impl Utility {
         if !self.dc.rests_at(false) {
             let across = self.dc.tick(step);
             for (v, blocker) in x.iter_mut().zip(&mut self.blockers) {
-                let blocked = blocker.tick(*v, self.dc_pole);
+                // A filter with memory never takes in a NaN, which it would
+                // keep: the stateless stages pass whatever comes.
+                let blocked = blocker.tick(finite(*v), self.dc_pole);
                 let raw = *v;
                 *v = self.dc.blend(across, |on| if on { blocked } else { raw });
             }
@@ -238,7 +240,7 @@ impl Utility {
             let hz = self.bass_hz.next();
             let rate = self.sample_rate;
             let c = self.side_coeffs.get((hz.to_bits(), rate.to_bits()), || SideHighPass::coeffs(hz, rate));
-            let high = self.side.tick(side, c);
+            let high = self.side.tick(finite(side), c);
             let raw = side;
             side = self.mono.blend(across, |on| if on { high } else { raw });
         }

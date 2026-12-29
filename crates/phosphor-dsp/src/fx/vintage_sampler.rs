@@ -72,13 +72,16 @@
 //! the knob being a tone control rather than a fault in the timing.
 
 #[cfg(test)]
+mod latency;
+#[cfg(test)]
 mod tests;
 
 use std::sync::LazyLock;
 
 use crate::filter::{Svf, SvfCoeffs};
 use crate::glide::{Smoother, SMOOTH_SECONDS};
-use crate::level::db_to_gain;
+use crate::held_bypass::HeldBypass;
+use crate::level::{db_to_gain, finite_or_silent};
 use crate::noise::white_noise;
 use crate::oversample::Oversampler;
 
@@ -89,6 +92,16 @@ use crate::sample_clock::{Converter, Line};
 
 /// The machine stores twelve bits: a word of 2¹¹ levels either side.
 const WORD_STEPS: f64 = 2048.0;
+
+/// Samples the sampler holds its sound back at every setting and rate,
+/// which it declares so the mix keeps the other paths in time with it: the
+/// house halfband's pair (2.4 samples where the band's energy is) and the
+/// converter's two kernel reaches at twice the rate (6). The two 6-pole
+/// filters' phase and the hold's half period come on top and move with
+/// the bandwidth, as any low-pass's phase moves with its corner: that is
+/// the tone, and the dry side of `mix` takes it too. Measured at three
+/// rates and three bandwidths in `latency`.
+pub const LATENCY: usize = 8;
 
 // ---------------------------------------------------------------------------
 // The controls
@@ -460,6 +473,8 @@ pub struct VintageSampler {
     output: Smoother,
     mono: Smoother,
     mix: Smoother,
+    /// The input held back by [`LATENCY`]: what a bypassed sampler plays.
+    bypass: HeldBypass,
 }
 
 impl VintageSampler {
@@ -500,6 +515,7 @@ impl VintageSampler {
             output: Smoother::default(),
             mono: Smoother::default(),
             mix: Smoother::default(),
+            bypass: HeldBypass::new(LATENCY),
         };
         sampler.build(sample_rate);
         sampler
@@ -522,6 +538,7 @@ impl VintageSampler {
         self.hiss_fade_step = 1.0 / (HISS_FADE_SECONDS * fs);
         self.hiss_hold = (HISS_HOLD_SECONDS * fs) as usize;
         self.low_cut = SvfCoeffs::new(LOW_CUT_HZ, LOW_CUT_Q, fs);
+        self.bypass.set_rate(fs);
         // Every cached design was made for the old rate. Redesign only
         // recomputes what moved, and a control that has not moved would
         // keep the old rate's corners and clock for good.
@@ -540,6 +557,13 @@ impl VintageSampler {
         self.hiss_quiet_for = self.hiss_hold;
         self.hiss_gate.snap(0.0);
         self.until_flush = FLUSH_EVERY;
+        self.bypass.clear();
+    }
+
+    /// Bypassed, the sampler passes its input held back by [`LATENCY`],
+    /// crossing over in the mixer's own fade, so the mix never moves.
+    pub fn set_bypassed(&mut self, bypassed: bool) {
+        self.bypass.set_bypassed(bypassed);
     }
 
     /// Take every glide straight to its target: a session load sets the
@@ -560,6 +584,7 @@ impl VintageSampler {
         ] {
             s.snap(s.target);
         }
+        self.bypass.snap();
         self.redesign();
     }
 
@@ -630,9 +655,13 @@ impl VintageSampler {
         self.resolve();
         let frames = left.len().min(right.len());
         for i in 0..frames {
-            let (l, r) = self.process_sample(left[i], right[i]);
-            left[i] = l;
-            right[i] = r;
+            // A bad sample is silence at the door: a NaN in the converter's
+            // filters would stay there for good.
+            let input = [finite_or_silent(left[i]), finite_or_silent(right[i])];
+            let (l, r) = self.process_sample(input[0], input[1]);
+            let [l, r] = self.bypass.tick(input, [f64::from(l), f64::from(r)]);
+            left[i] = l as f32;
+            right[i] = r as f32;
         }
     }
 

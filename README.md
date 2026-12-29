@@ -3633,8 +3633,10 @@ Tips: turn `bw` down to 7.5k for a dusty, old-record top; turn `input` up
 for crunch; put it on a drum bus at a 50% `mix` for parallel grit. The word
 is always 12 bits — that is the sound, so there is no bit-depth knob.
 
-Settings save with the song, copy with the chain, and freeze and export
-exactly as you hear them.
+The converter holds the sound back a sixth of a millisecond; the rest of
+the mix is held back to match, bypassed or not, so a dry copy of the
+track beside it stays in step. Settings save with the song, copy with the
+chain, and freeze and export exactly as you hear them.
 
 ---
 
@@ -3968,9 +3970,11 @@ The curves run at four times the rate with a method that keeps the harsh
 "folded back" tones out, so even a fuzz stays clean at the top: on a
 5 kHz tone everything folded back stays more than 75 dB down up to
 24 dB of drive. The crush's grit is on purpose, and it is in tune: it
-samples on an exact clock, as a real old sampler does. It adds no delay
-you can hear (a quarter of a millisecond, the dry kept with it). On an
-M1 Max one saturator takes 1.5 to 2.5% of a core.
+samples on an exact clock, as a real old sampler does. Its four-times
+rate holds the sound back a quarter of a millisecond; the rest of the
+mix is held back to match, bypassed or not, so a dry copy of the track
+beside it stays in step. Loops take it too. On an M1 Max one saturator
+takes 1.5 to 2.5% of a core.
 
 ---
 

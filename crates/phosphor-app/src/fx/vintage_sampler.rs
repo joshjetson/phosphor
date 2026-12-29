@@ -81,15 +81,19 @@ impl Effect for VintageSampler {
         self.0.set_param_natural(index, value);
     }
 
-    /// **Zero**, as the tape's is. The wet path runs about eight samples
-    /// behind — the converter's kernels and the oversampler, 167 µs at
-    /// 48 kHz — plus the group delay its filters and hold have at the
-    /// bandwidth, and the dry side of `mix` is timed the same way, so the
-    /// slot as a whole is that much late: a few centimetres of air at the
-    /// factory setting, and nothing a mixer should shift every other track
-    /// by.
+    /// The converter's kernels and the oversampler: eight samples at every
+    /// setting and rate, the same number [`super::latency_of`] gives the
+    /// mixer, so a dry copy of the track beside it lines up rather than
+    /// combing. The group delay its filters and hold add at the bandwidth
+    /// is the tone's, as any low-pass's is, and is not declared: it moves
+    /// with a knob, and the mix would re-plan on every turn.
     fn latency(&self) -> usize {
-        0
+        phosphor_dsp::fx::vintage_sampler::LATENCY
+    }
+
+    fn bypass_inside(&mut self, bypassed: bool) -> bool {
+        self.0.set_bypassed(bypassed);
+        true
     }
 }
 
@@ -124,7 +128,10 @@ mod tests {
         assert_eq!(fx.parameter_count(), PARAM_COUNT);
         assert!(fx.parameter_info(PARAM_COUNT).is_none());
         assert!(!fx.wants_key());
-        assert_eq!(fx.latency(), 0);
+        for rate in [44_100u32, 48_000, 96_000] {
+            let planned = super::super::latency_of(crate::state::FxType::VintageSampler, &default_natural_params(), rate);
+            assert_eq!((planned, super::super::reach_of(crate::state::FxType::VintageSampler, rate)), (fx.latency(), fx.latency()));
+        }
         for (index, &default) in default_natural_params().iter().enumerate() {
             let info = fx.parameter_info(index).expect("a control at every index");
             assert_eq!((fx.get_parameter(index), info.default), (default, default), "index {index}");

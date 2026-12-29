@@ -51,7 +51,7 @@ use phosphor_plugin::TransportInfo;
 
 use crate::glide::{Smoother, SMOOTH_SECONDS};
 use crate::ladder::{gain_for, ringing_at};
-use crate::level::{db_to_gain, tanh_bounded};
+use crate::level::{db_to_gain, finite_or_silent, tanh_bounded};
 use crate::memo::Memo;
 use crate::oversample::Oversampler;
 use crate::wavetable::filter::Kind;
@@ -292,14 +292,28 @@ impl Filter {
             self.channels.iter_mut().for_each(|c| c.dry.clear());
         }
         self.dry_running = dry_wanted;
+        // A bad sample is silence at the door; and should anything still go
+        // wrong inside — a state run off to infinity — the block's end finds
+        // it and the filter starts again from silence, rather than every
+        // sample after it being lost.
+        let mut sound = true;
         for n in 0..frames {
+            let input = [finite_or_silent(left[n]), finite_or_silent(right[n])];
             let heard = match key {
-                Some((kl, kr)) => kl.get(n).copied().unwrap_or(0.0).abs().max(kr.get(n).copied().unwrap_or(0.0).abs()),
-                None => left[n].abs().max(right[n].abs()),
+                Some((kl, kr)) => {
+                    let at = |k: &[f32]| finite_or_silent(k.get(n).copied().unwrap_or(0.0)).abs();
+                    at(kl).max(at(kr))
+                }
+                None => input[0].abs().max(input[1].abs()),
             };
-            let frame = self.tick([f64::from(left[n]), f64::from(right[n])], wave, f64::from(heard));
+            let frame = self.tick(input.map(f64::from), wave, f64::from(heard));
+            sound &= frame[0].is_finite() && frame[1].is_finite();
             left[n] = frame[0] as f32;
             right[n] = frame[1] as f32;
+        }
+        if !sound {
+            self.channels.iter_mut().for_each(Channel::clear);
+            self.follower.reset();
         }
     }
 

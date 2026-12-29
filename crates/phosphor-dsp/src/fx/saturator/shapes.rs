@@ -113,7 +113,10 @@ impl Adaa {
     #[inline]
     pub(super) fn average(&self, mode: Mode, u: f64) -> f64 {
         let step = u - self.last;
-        if step.abs() < FLAT {
+        // Relative to the signal's size: the integrals grow with it, and so
+        // does the rounding in their difference — absolute, a drive pushed
+        // to ±17 lost three digits where two samples nearly met.
+        if step.abs() < FLAT * (1.0 + u.abs()) {
             return mode.curve(0.5 * (u + self.last));
         }
         (mode.integral(u) - mode.integral(self.last)) / step
@@ -147,6 +150,36 @@ mod tests {
             assert_eq!(mode.integral(0.0), 0.0);
             let small = mode.curve(1.0e-4) / 1.0e-4;
             assert!((small - 1.0).abs() < 1.0e-3, "{mode:?} has slope {small} at rest");
+        }
+    }
+
+    /// **The average is right when two samples nearly meet**: against the
+    /// curve's average worked by Simpson's rule on a thousand points, every
+    /// curve within a billionth, for steps from a thousandth down to a
+    /// trillionth — either side of the switch to the midpoint — and for
+    /// signals from rest up to the top of the drive.
+    #[test]
+    fn the_average_holds_as_two_samples_meet() {
+        let simpson = |mode: Mode, a: f64, b: f64| {
+            let n = 1000;
+            let h = (b - a) / n as f64;
+            let sum: f64 = (0..=n).map(|i| {
+                let w = if i == 0 || i == n { 1.0 } else if i % 2 == 1 { 4.0 } else { 2.0 };
+                w * mode.curve(a + h * i as f64)
+            }).sum();
+            sum * h / 3.0 / (b - a)
+        };
+        for mode in Mode::ALL {
+            for centre in [0.0, 0.3, -0.9, 1.49, 2.7, -17.0, 63.0] {
+                let edge = FLAT * (1.0 + f64::abs(centre));
+                for step in [1.0e-3, 1.0e-5, 1.1e-6, 0.9e-6, 1.1 * edge, 0.9 * edge, 1.0e-8, 1.0e-12] {
+                    let mut a = Adaa::default();
+                    a.advance(centre);
+                    let got = a.average(mode, centre + step);
+                    let want = if step < 1.0e-7 { mode.curve(centre + 0.5 * step) } else { simpson(mode, centre, centre + step) };
+                    assert!((got - want).abs() < 1.0e-9, "{mode:?} at {centre} by {step}: {got} against {want}");
+                }
+            }
         }
     }
 

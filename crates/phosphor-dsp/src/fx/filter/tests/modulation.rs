@@ -20,6 +20,49 @@ fn a_synced_lfo_lands_on_the_beat() {
     assert!(phase < 1.0e-6 || phase > 1.0 - 1.0e-6, "the cycle is at {phase} on the beat");
 }
 
+/// **The LFO is the song's across a loop and a jump.** A two-bar loop
+/// (beats 4 to 8 at 120 BPM) played three times round: every pass after
+/// the first sounds as the second does, and as a render started cold at
+/// the loop's start does once its filters have filled. A jump into the
+/// middle of the song lands the LFO where playing through got it. Synced
+/// and free, smooth and stepped, since a free 0.7 Hz cycle does not fit
+/// the loop and must be put back on the song at the wrap.
+#[test]
+fn the_lfo_keeps_the_song_across_loops_and_jumps() {
+    let quarter = crate::wavetable::lfo::DIVISIONS.iter().position(|d| d.0 == "1/4").unwrap() as f32;
+    let (start, length) = (4 * 24_000, 4 * 24_000);
+    let tone = sine(330.0, 0.3, length);
+    for wave in 0..WAVES.len() as u8 {
+        for synced in [true, false] {
+            let settings = [
+                (PARAM_CUTOFF, 800.0),
+                (PARAM_LFO_AMOUNT, 3.0),
+                (PARAM_WAVE, f32::from(wave)),
+                (PARAM_SYNC, if synced { 1.0 } else { 0.0 }),
+                (PARAM_DIVISION, quarter),
+                (PARAM_RATE, 0.7),
+            ];
+            let mut looped = filter(&settings);
+            let passes: Vec<Vec<f32>> = (0..3).map(|_| render_at(&mut looped, &tone, 500, |at| playing(120.0, start + at), None)).collect();
+            let cold = render_at(&mut filter(&settings), &tone, 500, |at| playing(120.0, start + at), None);
+            // Once the LFO's slew and the filter's ring have settled from
+            // the wrap: 50 ms.
+            let settled = 2_400;
+            let apart = |a: &[f32], b: &[f32]| a[settled..].iter().zip(&b[settled..]).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+            assert!(apart(&passes[1], &passes[2]) < 1.0e-6, "wave {wave}, synced {synced}: pass three is not pass two");
+            assert!(apart(&passes[2], &cold) < 1.0e-4, "wave {wave}, synced {synced}: a pass is not the cold render, {}", apart(&passes[2], &cold));
+
+            let mut through = filter(&settings);
+            render_at(&mut through, &vec![0.0; 7 * 24_000], 500, |at| playing(120.0, at), None);
+            let mut jumped = filter(&settings);
+            render_at(&mut jumped, &vec![0.0; 500], 500, |at| playing(120.0, at), None);
+            render_at(&mut jumped, &vec![0.0; 24_000], 500, |at| playing(120.0, 6 * 24_000 + at), None);
+            let (a, b) = (through.reading().lfo_phase, jumped.reading().lfo_phase);
+            assert!((a - b).abs() < 1.0e-9, "wave {wave}, synced {synced}: jumped to {b}, played through to {a}");
+        }
+    }
+}
+
 /// The right channel lags the left by the phase knob: at 180° a sine LFO
 /// opens one side as it closes the other.
 #[test]

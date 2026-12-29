@@ -2,10 +2,12 @@
 
 use std::f64::consts::TAU;
 
+use super::matching::MATCH_PEAK;
 use super::*;
 
 mod alias;
 mod cost;
+mod latency;
 mod level;
 mod sounds;
 

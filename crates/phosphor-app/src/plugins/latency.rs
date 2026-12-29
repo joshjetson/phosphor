@@ -5,8 +5,9 @@
 //! instrument, and every plugin insert that is not bypassed (a bypassed
 //! plugin is not run, so its delay is not on the path), read from the
 //! plugins' homes by their keys, the same lookup the panel draws from —
-//! and of the built-ins that delay their sound: the pitch shifter and the
-//! limiter. Their delay is worked out from their settings
+//! and of the built-ins that delay their sound (`crate::fx::delays`): the
+//! pitch shifter, the limiter, the gate looking ahead, the saturator and
+//! the vintage sampler. Their delay is worked out from their settings
 //! (`crate::fx::latency_of`) and counted bypassed or not, because each takes
 //! its own bypass and keeps its delay while off, so a bypass never moves a
 //! track in time.
