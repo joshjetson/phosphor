@@ -129,6 +129,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A bounce in place whose name is taken says the name it got: the
+    /// message and the row agree.
+    #[test]
+    fn a_bounce_in_place_names_the_track_it_made() {
+        let dir = scratch("place-name");
+        let mut app = song(&dir);
+        press(&mut app, KeyCode::Char('b'));
+        wait(&mut app);
+        assert_eq!(app.nav.tracks[1].name, "synth-au");
+        app.nav.track_selected = false;
+        app.nav.track_cursor = 0;
+        press_shift(&mut app, 'B');
+        press(&mut app, KeyCode::Char('y'));
+        wait(&mut app);
+        assert_eq!(app.nav.tracks[0].name, "synt-au2");
+        assert_eq!(status(&app), "'synth' bounced to audio track 'synt-au2' \u{00b7} u undoes");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// B asks, then the track is its audio; u brings the instrument back.
     #[test]
     fn capital_b_bounces_in_place() {
@@ -143,7 +162,7 @@ mod tests {
         assert_eq!(app.nav.tracks.len(), before);
         assert_eq!(app.nav.tracks[0].kind, TrackKind::Audio);
         assert_eq!(app.nav.tracks[0].name, "synth-au");
-        assert!(status(&app).starts_with("'synth' is audio now"), "{}", status(&app));
+        assert!(status(&app).starts_with("'synth' bounced to audio track 'synth-au'"), "{}", status(&app));
         press(&mut app, KeyCode::Char('u'));
         assert_eq!(app.nav.tracks.len(), before);
         assert_eq!(app.nav.tracks[0].instrument_type, Some(InstrumentType::Synth), "u did not bring the synth back");
