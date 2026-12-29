@@ -47,6 +47,8 @@ pub struct SendStats {
     pub sent: AtomicU64,
     /// The latest a message has left after its moment, in microseconds.
     pub latest_us: AtomicU64,
+    /// Times the thread has woken: what idle costs.
+    pub wakes: AtomicU64,
 }
 
 /// The sender, running. Dropping it ends every note it has down and
@@ -58,10 +60,26 @@ pub struct MidiSender {
     stats: Arc<SendStats>,
 }
 
-/// The longest the thread sleeps while a port is open.
+/// The longest the thread sleeps while the engine may push at any moment.
 const AWAKE: Duration = Duration::from_millis(1);
-/// The longest it sleeps with nothing open: it only drains the ring.
-const IDLE: Duration = Duration::from_millis(5);
+/// The longest it sleeps idle before looking anyway.
+const PARKED: Duration = Duration::from_millis(250);
+/// How long a woken sender stays up before it may sleep again, in
+/// microseconds: long enough for the engine's next few blocks.
+const GRACE_US: u64 = 100_000;
+
+/// The process's sender, for whatever has just handed the engine a live
+/// key (a MIDI input's callback, the computer keyboard) to wake it.
+static WAKER: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+
+/// Wake the process's sender, if there is one: something may be on its
+/// way to it. Never blocks; not for the audio thread, which only marks
+/// itself busy.
+pub fn wake() {
+    if let Some(thread) = WAKER.get() {
+        thread.unpark();
+    }
+}
 
 impl MidiSender {
     /// Start the thread over the sender's end of the ring.
@@ -78,9 +96,24 @@ impl MidiSender {
         Self { control, stop, thread, stats }
     }
 
-    /// Tell the sender something. Never blocks.
+    /// Make this the sender [`wake`] wakes: the application's one.
+    pub fn register(&self) {
+        if let Some(thread) = self.thread.as_ref() {
+            let _ = WAKER.set(thread.thread().clone());
+        }
+    }
+
+    /// Tell the sender something, and wake it to hear it. Never blocks.
     pub fn tell(&self, order: Control) {
         let _ = self.control.send(order);
+        self.wake();
+    }
+
+    /// Wake this sender.
+    pub fn wake(&self) {
+        if let Some(thread) = self.thread.as_ref() {
+            thread.thread().unpark();
+        }
     }
 
     #[must_use]
@@ -92,6 +125,7 @@ impl MidiSender {
 impl Drop for MidiSender {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
+        self.wake();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -115,7 +149,9 @@ fn run(
     }
     let mut ports = Ports { sinks: std::array::from_fn(|_| None), stats };
     let mut schedule = Scheduler::new();
+    let mut awake_until = 0u64;
     loop {
+        stats.wakes.fetch_add(1, Ordering::Relaxed);
         let quitting = stop.load(Ordering::Acquire);
         // Orders after what the audio thread pushed before them: a port is
         // never closed under notes already on their way to it without
@@ -148,8 +184,20 @@ fn run(
         let now = crate::clock::now_micros();
         let late = schedule.send_due(now, &mut |slot, message| ports.send(slot, message));
         stats.latest_us.fetch_max(late, Ordering::Relaxed);
-        let open = ports.sinks.iter().any(Option::is_some);
-        let nap = if open { AWAKE } else { IDLE };
+        // Nothing waiting and nothing coming: asleep until woken — by an
+        // order, a live key, the song starting — or, as a safety net, a
+        // quarter of a second on. Idle, the thread costs four wake-ups a
+        // second rather than a thousand.
+        // Woken, it stays up a moment: whoever woke it (a route changed,
+        // the panic key) has told the engine, which pushes on its next block.
+        if schedule.next_due().is_none() && !rx.busy() && crate::clock::now_micros() >= awake_until {
+            let parked = std::time::Instant::now();
+            std::thread::park_timeout(PARKED);
+            if parked.elapsed() < PARKED {
+                awake_until = crate::clock::now_micros() + GRACE_US;
+            }
+            continue;
+        }
         match schedule.next_due().map(|due| due.saturating_sub(crate::clock::now_micros())) {
             // Due within the last stretch: a sleep can overshoot by a
             // millisecond or more, so the last millisecond of the wait is
@@ -158,8 +206,8 @@ fn run(
             // Measured through a real port: tens of microseconds late
             // where sleeping alone was up to two milliseconds.
             Some(wait) if wait <= SPIN_US => spin_until(crate::clock::now_micros() + wait),
-            Some(wait) => std::thread::sleep(Duration::from_micros(wait - SPIN_US).min(nap)),
-            None => std::thread::sleep(nap),
+            Some(wait) => std::thread::sleep(Duration::from_micros(wait - SPIN_US).min(AWAKE)),
+            None => std::thread::sleep(AWAKE),
         }
     }
 }
@@ -242,12 +290,36 @@ mod tests {
         assert_eq!(heard.lock().unwrap().first().map(|(_, b)| b.clone()), Some(vec![0xC3, 7]));
     }
 
+    /// Idle — nothing waiting, the engine not busy, a port open — the
+    /// thread sleeps: a handful of wake-ups a second, not hundreds. Busy,
+    /// it is awake for what comes.
+    #[test]
+    fn idle_the_sender_sleeps() {
+        crate::clock::init();
+        let (tx, rx) = super::super::ring();
+        let sender = MidiSender::spawn(rx);
+        sender.tell(Control::Open { slot: 0, sink: Box::new(Probe(Arc::default())) });
+        std::thread::sleep(Duration::from_millis(100));
+        let stats = sender.stats();
+        let before = stats.wakes.load(Ordering::Relaxed);
+        std::thread::sleep(Duration::from_millis(1000));
+        let idle = stats.wakes.load(Ordering::Relaxed) - before;
+        assert!(idle <= 6, "{idle} wake-ups in an idle second");
+        tx.set_busy(true);
+        sender.wake();
+        std::thread::sleep(Duration::from_millis(200));
+        let busy = stats.wakes.load(Ordering::Relaxed) - before - idle;
+        assert!(busy > 50, "only {busy} wake-ups in a busy fifth of a second");
+    }
+
     /// Messages pushed ahead leave at their moments, within a couple of
     /// milliseconds, and a closed port is left with nothing down.
     #[test]
     fn messages_leave_on_time_and_a_closed_port_is_left_silent() {
         crate::clock::init();
         let (mut tx, rx) = super::super::ring();
+        // The song is playing: the engine may push at any moment.
+        tx.set_busy(true);
         let sender = MidiSender::spawn(rx);
         let heard = Arc::new(Mutex::new(Vec::new()));
         sender.tell(Control::Open { slot: 2, sink: Box::new(Probe(heard.clone())) });

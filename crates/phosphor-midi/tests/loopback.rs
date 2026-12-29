@@ -46,6 +46,8 @@ fn notes_and_clock_arrive_back_on_time() {
         return;
     };
     let (mut ports, mut tx) = OutPorts::start();
+    // As the engine says while the song plays.
+    tx.set_busy(true);
     ports.want([name.as_str()]);
     let end = Instant::now() + Duration::from_secs(5);
     while !ports.is_open(&name) && Instant::now() < end {

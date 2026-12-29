@@ -21,7 +21,7 @@
 //! what it had sounding is ended the block it goes quiet. A stop ends what
 //! is sounding too, after the offs the stop already sends.
 
-use phosphor_midi::out::{data_len, is_channel_message, OutEvent, OutKind, OutTx, CLOCK};
+use phosphor_midi::out::{data_len, is_channel_message, OutEvent, OutKind, OutTx, ALL_CHANNELS, CLOCK};
 
 use super::clock_out::ClockBlock;
 use super::{groups::strip_volume, AudioTrack};
@@ -64,7 +64,7 @@ impl super::Mixer {
     /// This part of the callback's MIDI out: the routed tracks' events and
     /// the clock, stamped for when it is heard and pushed to the sender.
     /// Nothing without the ring — on a render, always.
-    pub(super) fn send_midi_out(&mut self, clock: ClockBlock<'static>, any_solo: bool, stopped: bool) {
+    pub(super) fn send_midi_out(&mut self, clock: ClockBlock<'static>, any_solo: bool, (stopped, counting): (bool, bool)) {
         let Some(out) = self.midi_out.as_mut() else { return };
         let rate = f64::from(self.sample_rate.max(1));
         let block = OutBlock {
@@ -74,12 +74,45 @@ impl super::Mixer {
             any_solo,
             stopped,
         };
+        // The safety net under a full ring: an event it had no room for
+        // may have been a note's off, so every routed track's port lets go
+        // of everything — at the next chance, retried until it fits.
+        let dropped = out.dropped();
+        if dropped != self.out_state.dropped_seen {
+            for route in self.tracks.iter().filter_map(|t| t.midi_route) {
+                out.push(OutEvent { at: block.at(0.0, 0), dest: route.port, kind: OutKind::Release { channel: ALL_CHANNELS } });
+            }
+            // Answered only once every release fitted.
+            if out.dropped() == dropped {
+                self.out_state.dropped_seen = dropped;
+            }
+        }
         send_tracks(&mut self.tracks, out, &block);
         let clock = ClockBlock { map: (!self.tempo_map.is_constant()).then_some(&*self.tempo_map), ..clock };
         self.midi_clock.block(&clock, &mut |frame, message| {
             out.push(OutEvent::bytes(block.at(frame, 0), CLOCK, message));
         });
+        // Busy while the song plays or counts in, while the clock runs
+        // stopped, and for a second after anything was pushed: the sender
+        // stays awake through all of it, and sleeps once it is over.
+        let state = &mut self.out_state;
+        let active = clock.playing || counting || (self.midi_clock.on && self.midi_clock.always) || out.pushes() != state.pushes;
+        state.pushes = out.pushes();
+        let frames = clock.frames as u64;
+        state.hold = if active { u64::from(self.sample_rate) } else { state.hold.saturating_sub(frames) };
+        out.set_busy(state.hold > 0);
     }
+}
+
+/// What the MIDI out keeps between blocks, beside the ring.
+#[derive(Debug, Default)]
+pub(super) struct OutState {
+    /// The ring's dropped count when the safety net last answered it.
+    pub(super) dropped_seen: u64,
+    /// The ring's push count at the end of the last block.
+    pub(super) pushes: u64,
+    /// Frames the sender is still to stay awake for.
+    pub(super) hold: u64,
 }
 
 /// Send every routed track's events for this block. One look per track;

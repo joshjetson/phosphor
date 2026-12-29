@@ -187,6 +187,9 @@ pub struct Mixer {
     midi_out: Option<phosphor_midi::out::OutTx>,
     /// The MIDI clock's state. See [`clock_out`].
     midi_clock: clock_out::MidiClock,
+    /// The MIDI out's own book-keeping: the safety net and whether the
+    /// sender should stay awake. See [`midi_out::OutState`].
+    out_state: midi_out::OutState,
     /// The blocks' true starts, the scheduler's jitter filtered out, for
     /// stamping what goes out. See [`phosphor_midi::out::dll`].
     out_clock: phosphor_midi::out::dll::BlockClock,
@@ -378,6 +381,7 @@ impl Mixer {
             callback: count_in::Callback::default(),
             midi_out: None,
             midi_clock: clock_out::MidiClock::default(),
+            out_state: midi_out::OutState::default(),
             out_clock: phosphor_midi::out::dll::BlockClock::default(),
             heard_in: std::time::Duration::ZERO,
         }

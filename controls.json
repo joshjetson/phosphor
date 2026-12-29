@@ -516,7 +516,7 @@
     "MIDI tab j/k": "pick a port",
     "MIDI tab Enter": "its clock: off / while playing (Start, Stop, Continue and song position too) / always (ticking while stopped, for tempo-synced LFOs and delays) — kept for this machine in config.json",
     "MIDI tab h/l": "its clock offset by 0.1 ms (positive sends it earlier, for a device that follows late) — H/L by 1 ms, up to 50 ms either way",
-    "MIDI tab clock": "24 ticks a beat, following the tempo map; Start from bar 1, else song position then Continue; nothing extra at a loop's wrap; none during a count-in; a port not plugged in keeps its setting, red"
+    "MIDI tab clock": "24 ticks a beat, following the tempo map; Start from bar 1, else song position then Continue; at a loop's wrap or a jump while playing, Stop, the new song position (the next sixteenth) and Continue on that sixteenth's tick, so a follower stays on the song's bar; none during a count-in; a port not plugged in keeps its setting, red"
   },
   "external_synth": {
     "description": "Space+a, Tracks, External synth (MIDI out): a track that plays a hardware synth on a MIDI port — its clips, live keys, MIDI effects' output and controller lanes, on its own channel. Its [inst] tab is the panel below (EXTERNAL · port).",
@@ -526,7 +526,8 @@
     "program": "bank and program go out when picked, when the song opens and when the synth is plugged in — never on play",
     "latency": "how late the synth sounds: positive sends its notes earlier and holds the rest of the mix back to match; negative sends them later",
     "stuck notes": "stop, mute, another's solo, a loop's wrap, a port or channel change and deleting the track end every note sent (with the pedal up and the bend centred); Space+! also sends all notes off and all sound off on every channel of every port",
-    "missing port": "kept by name in the song; the track's ext tag and its port show red and it sends nothing until the port is back",
+    "missing port": "kept by name in the song; the track's ext tag and its port show red and it sends nothing until the port is back, when the synth is sent all notes off, all sound off, the pedal up and the bend centred, then its program",
+    "same names": "two interfaces of one model are told apart as Name and Name (2), saved so; with only one plugged in, Name (2) falls back to it",
     "offline": "freeze and bounce refuse it, and an audio export asks first: the synth is in the room, not in the file — record it on an audio track; a MIDI file export has its notes"
   },
   "export_panel": {

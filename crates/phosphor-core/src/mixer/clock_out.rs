@@ -5,8 +5,10 @@
 //! transport's 960 ticks a beat — so they follow the tempo map block by
 //! block, and a tick in a block that goes round the loop is placed on the
 //! far side of the wrap where it falls, not at the block's edge. The loop's
-//! wrap and a section jump send nothing else: the clock runs on, as a
-//! drum machine counting its own pattern expects. A synth that only reads
+//! wrap and a jump while playing tell the follower where the song went —
+//! Stop, the song position, Continue, on the first tick there — so a drum
+//! machine following a three-bar loop, or a loop from bar 5, stays on the
+//! song's bar rather than counting its own pattern on. A synth that only reads
 //! the clock for its tempo keeps it while stopped, when asked to, from a
 //! free-running clock at the song's tempo.
 //!
@@ -71,6 +73,10 @@ pub(super) struct MidiClock {
 enum Opening {
     Start,
     Continue { sixteenth: u16 },
+    /// The song went somewhere else while playing — the loop's wrap, a
+    /// jump: Stop, the new position, Continue, all on the first tick
+    /// there.
+    Relocate { sixteenth: u16 },
 }
 
 /// A song position message for `sixteenth`.
@@ -109,9 +115,8 @@ impl MidiClock {
                 Opening::Continue { sixteenth: (first / TICKS_PER_SIXTEENTH).min(0x3FFF) as u16 }
             });
         } else if (p - self.expect).abs() > 2.0 {
-            // The playhead was moved under a running clock: the clock runs
-            // on from where it landed.
-            self.next = ceil_to(p.ceil() as i64, TICKS_PER_CLOCK);
+            // The playhead was moved under a running clock.
+            self.relocate(p.ceil() as i64);
         }
         let tpf = b.ticks_per_frame.max(f64::MIN_POSITIVE);
         let end = p + b.frames as f64 * tpf;
@@ -121,7 +126,7 @@ impl MidiClock {
                 self.ticks(p, loop_end as f64, 0.0, &span, emit);
                 let at = span.frames(p, loop_end);
                 let after = start as f64 + (end - loop_end as f64);
-                self.next = ceil_to(start, TICKS_PER_CLOCK);
+                self.relocate(start);
                 self.ticks(start as f64, after, at, &span, emit);
                 self.expect = after;
             }
@@ -132,6 +137,18 @@ impl MidiClock {
         }
     }
 
+    /// The song is now at `tick`, not where the clock was counting: the
+    /// follower is stopped, told the next sixteenth and continued, on that
+    /// sixteenth's tick — the ticks before it are held back, so it is
+    /// never told a place the song has passed. A song position is only
+    /// honoured while stopped, which is why the Stop: a follower told one
+    /// while running mostly ignores it and drifts.
+    fn relocate(&mut self, tick: i64) {
+        let first = ceil_to(tick, TICKS_PER_SIXTEENTH);
+        self.next = first;
+        self.pending = Some(Opening::Relocate { sixteenth: (first / TICKS_PER_SIXTEENTH).min(0x3FFF) as u16 });
+    }
+
     /// Every tick from `from` up to `to`, the span starting `at` frames
     /// into the block.
     fn ticks(&mut self, from: f64, to: f64, at: f64, span: &Span<'_>, emit: &mut impl FnMut(f64, &[u8])) {
@@ -140,6 +157,11 @@ impl MidiClock {
             match self.pending.take() {
                 Some(Opening::Start) => emit(frame, &[0xFA]),
                 Some(Opening::Continue { sixteenth }) => {
+                    emit(frame, &song_position(sixteenth));
+                    emit(frame, &[0xFB]);
+                }
+                Some(Opening::Relocate { sixteenth }) => {
+                    emit(frame, &[0xFC]);
                     emit(frame, &song_position(sixteenth));
                     emit(frame, &[0xFB]);
                 }
@@ -267,11 +289,76 @@ mod tests {
     fn a_loop_wrap_inside_a_block_keeps_the_ticks_on_the_beat() {
         let mut clock = MidiClock { on: true, ..MidiClock::default() };
         // One bar looped, blocks that do not divide it.
-        let out = run(&mut clock, 0.0, 120.0, 441, 100, Some((0, 3840)));
+        let out = run(&mut clock, 0.0, 120.0, 441, 1000, Some((0, 3840)));
         let t = ticks(&out);
         let worst = t.windows(2).map(|w| (w[1] - w[0] - 1000.0).abs()).fold(0.0, f64::max);
         assert!(worst < 1e-6, "tick spacing across the wrap off by {worst} frames");
-        assert_eq!(out.iter().filter(|(_, m)| m[0] != 0xF8).count(), 1, "the wrap sent more than ticks");
+        // Start, then Stop, the position and Continue at each wrap: a bar
+        // at 120 is 96,000 frames, so 1,000 blocks of 441 go round four times.
+        let wraps = out.iter().filter(|(_, m)| m[0] == 0xFC).count();
+        assert_eq!(wraps, 4);
+        assert_eq!(out.iter().filter(|(_, m)| m[0] != 0xF8).count(), 1 + 3 * wraps);
+    }
+
+    /// A follower as the MIDI spec has one: Start puts it at 0, a song
+    /// position (taken while stopped) at that sixteenth, Continue runs it,
+    /// and each tick moves it on a 24th of a beat. Answers, for each tick,
+    /// where the follower stood and the frame the tick came on.
+    fn follow(out: &[(f64, Vec<u8>)]) -> Vec<(i64, f64)> {
+        let (mut at, mut running, mut heard) = (0i64, false, Vec::new());
+        for (frame, m) in out {
+            match m[0] {
+                0xFA => (at, running) = (0, true),
+                0xFB => running = true,
+                0xFC => running = false,
+                0xF2 if !running => at = (i64::from(m[1]) | (i64::from(m[2]) << 7)) * TICKS_PER_SIXTEENTH,
+                0xF8 if running => {
+                    heard.push((at, *frame));
+                    at += TICKS_PER_CLOCK;
+                }
+                _ => {}
+            }
+        }
+        heard
+    }
+
+    /// A three-bar loop from bar 2 against a follower: at every tick, three
+    /// times round, the follower is where the song is.
+    #[test]
+    fn a_follower_stays_on_the_song_across_a_loop_wrap() {
+        let mut clock = MidiClock { on: true, ..MidiClock::default() };
+        let (start, end) = (3840, 15360);
+        // Three bars are 288,000 frames: 2,200 blocks of 441 go round three
+        // times.
+        let out = run(&mut clock, start as f64, 120.0, 441, 2200, Some((start, end)));
+        assert_eq!(out.iter().filter(|(_, m)| m[0] == 0xFC).count(), 3);
+        let heard = follow(&out);
+        assert!(heard.len() > 900);
+        for (at, frame) in heard {
+            let raw = start as f64 + frame * tpf(120.0);
+            let song = if raw >= end as f64 { start as f64 + (raw - start as f64) % (end - start) as f64 } else { raw };
+            assert!((at as f64 - song).abs() < 1e-6, "the follower at {at}, the song at {song:.3}");
+        }
+    }
+
+    /// A jump while playing, to a place between sixteenths: the follower
+    /// lands on the next sixteenth with the song, not on the clock's count.
+    #[test]
+    fn a_follower_stays_on_the_song_across_a_jump() {
+        let mut clock = MidiClock { on: true, ..MidiClock::default() };
+        let mut out = run(&mut clock, 0.0, 120.0, 512, 50, None);
+        let from = 50.0 * 512.0;
+        for i in 0..50 {
+            let p = 7700.0 + (i * 512) as f64 * tpf(120.0);
+            clock.block(&block(true, p, 120.0, 512, None), &mut |f, m| out.push((from + (i * 512) as f64 + f, m.to_vec())));
+        }
+        let heard = follow(&out);
+        for (at, frame) in heard {
+            let song = if frame < from { frame * tpf(120.0) } else { 7700.0 + (frame - from) * tpf(120.0) };
+            assert!((at as f64 - song).abs() < 1e-6, "the follower at {at}, the song at {song:.3}");
+        }
+        let relocate: Vec<_> = out.iter().filter(|(_, m)| m[0] != 0xF8).map(|(_, m)| m.clone()).collect();
+        assert_eq!(relocate[1..], [vec![0xFC], song_position(33).to_vec(), vec![0xFB]]);
     }
 
     #[test]

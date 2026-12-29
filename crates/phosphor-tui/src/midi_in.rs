@@ -107,6 +107,9 @@ impl Sinks {
             if let Ok(mut engine) = self.engine.lock() {
                 engine.push(performance);
             }
+            // It may go straight out to an external synth: the MIDI out's
+            // sender, asleep while nothing plays, is woken to send it.
+            phosphor_midi::out::sender::wake();
         }
         // The app's copy. A send that fails means nothing is
         // listening, which is not a reason to stop playing.

@@ -25,8 +25,9 @@ use crate::state::TrackState;
 pub enum Order {
     /// Tell the engine track `track_id`'s route.
     Route { track_id: usize, route: Option<MidiRoute> },
-    /// Send the synth on `port` these bank and program messages now.
-    Program { port: String, messages: Vec<[u8; 3]> },
+    /// Send the synth on `port` these messages now: on a port that has
+    /// just opened, the channel's reset, then the bank and program.
+    Send { port: String, messages: Vec<[u8; 3]> },
 }
 
 /// What was last sent.
@@ -71,11 +72,19 @@ impl Sent {
                 self.programs.remove(&track_id);
                 continue;
             }
-            let messages = ext.program_messages();
-            let program = (ext.port.clone(), messages);
+            let program = (ext.port.clone(), ext.program_messages());
+            // A port that has just come up may be a synth left holding
+            // notes when its port vanished mid-phrase: freed first.
             let fresh = opened.contains(&ext.port);
-            if (fresh || self.programs.get(&track_id) != Some(&program)) && !program.1.is_empty() {
-                out.push(Order::Program { port: program.0.clone(), messages: program.1.clone() });
+            let mut messages = Vec::new();
+            if fresh {
+                messages.extend(phosphor_midi::out::channel_reset(ext.channel));
+            }
+            if fresh || self.programs.get(&track_id) != Some(&program) {
+                messages.extend(program.1.iter().copied());
+            }
+            if !messages.is_empty() {
+                out.push(Order::Send { port: program.0.clone(), messages });
             }
             self.programs.insert(track_id, program);
         }
@@ -113,6 +122,14 @@ mod tests {
         track
     }
 
+    /// All notes off, all sound off, pedal up, bend centred, then the
+    /// track's program, on `channel`.
+    fn reset_then_program(channel: u8) -> Vec<[u8; 3]> {
+        let mut all = phosphor_midi::out::channel_reset(channel).to_vec();
+        all.push([0xC0 | channel, 4, 0]);
+        all
+    }
+
     fn slots(name: &str) -> Option<u8> {
         (name == "Juno").then_some(2)
     }
@@ -127,7 +144,7 @@ mod tests {
             out,
             vec![
                 Order::Route { track_id: 7, route: Some(MidiRoute { port: 2, channel: 0, latency_us: 0 }) },
-                Order::Program { port: "Juno".into(), messages: vec![[0xC0, 4, 0]] },
+                Order::Send { port: "Juno".into(), messages: vec![[0xC0, 4, 0]] },
             ]
         );
         out.clear();
@@ -146,7 +163,7 @@ mod tests {
         // The port comes up.
         sent.sync(&tracks, |n| (n == "Prophet").then_some(0), &["Prophet".into()], &mut out);
         assert!(matches!(out[0], Order::Route { route: Some(_), .. }));
-        assert_eq!(out[1], Order::Program { port: "Prophet".into(), messages: vec![[0xC0, 4, 0]] });
+        assert_eq!(out[1], Order::Send { port: "Prophet".into(), messages: reset_then_program(0) });
     }
 
     #[test]
@@ -157,7 +174,8 @@ mod tests {
         sent.sync(&tracks, slots, &[], &mut out);
         out.clear();
         sent.sync(&tracks, slots, &["Juno".into()], &mut out);
-        assert_eq!(out, vec![Order::Program { port: "Juno".into(), messages: vec![[0xC0, 4, 0]] }]);
+        // Freed first: a synth whose port vanished mid-note still holds it.
+        assert_eq!(out, vec![Order::Send { port: "Juno".into(), messages: reset_then_program(0) }]);
     }
 
     #[test]

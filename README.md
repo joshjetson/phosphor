@@ -461,7 +461,9 @@ record it on an audio track. Stop, mute, a loop going round, a port or
 channel change and deleting the track end every note it sent, so nothing
 hangs; `Space+!` also sends all notes off on every channel. The port is
 saved by name: open the song with the synth unplugged and its `ext` tag
-shows red, and it plays again the moment you plug it in. An audio export
+shows red, and it plays again the moment you plug it in (first freeing any
+note the synth was left holding). Two interfaces of the same model show as
+`Name` and `Name (2)`. An audio export
 or a freeze can't include a synth in the room — record it to audio first;
 a MIDI file export has its notes. Everything you change undoes with `u`.
 
@@ -473,9 +475,10 @@ playing**, or **always** (also while stopped, so a synth's tempo-synced
 LFO and delay keep time). `h`/`l` move its offset by 0.1 ms (`H`/`L` by
 1 ms) for a box that follows a little late. Playing from bar 1 sends Start;
 from anywhere else, the song position and Continue. The clock follows tempo
-changes and runs straight on through loops, so a pattern on the drum
-machine stays locked. These settings are kept for this computer, not in
-the song.
+changes, and each time a loop goes round or you jump while playing it tells
+the drum machine where the song went (Stop, the position, Continue), so a
+three-bar loop or one from bar 5 keeps the machine on the right bar. These
+settings are kept for this computer, not in the song.
 
 ### Pressing a key harder — poly aftertouch
 

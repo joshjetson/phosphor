@@ -40,24 +40,41 @@ pub struct OutPorts {
     last_scan: Instant,
     /// Ports opened since [`OutPorts::take_opened`] was last asked.
     opened: Vec<String>,
+    /// The ring's counters.
+    shared: std::sync::Arc<super::OutShared>,
 }
 
 impl OutPorts {
-    /// Start the sender, and hand back the ring's other end for the engine.
+    /// Start the sender — the one [`super::sender::wake`] wakes — and hand
+    /// back the ring's other end for the engine.
     #[must_use]
     pub fn start() -> (Self, OutTx) {
         let (tx, rx) = super::ring();
         let lister = midir::MidiOutput::new(CLIENT).map_err(|e| tracing::warn!("MIDI output unavailable: {e}")).ok();
+        let sender = MidiSender::spawn(rx);
+        sender.register();
         let mut ports = Self {
             lister,
-            sender: MidiSender::spawn(rx),
+            sender,
             slots: std::array::from_fn(|_| None),
             available: Vec::new(),
             last_scan: Instant::now(),
             opened: Vec::new(),
+            shared: tx.shared(),
         };
         ports.rescan();
         (ports, tx)
+    }
+
+    /// Wake the sender: something may be on its way to it.
+    pub fn wake(&self) {
+        self.sender.wake();
+    }
+
+    /// How many events the engine's ring has had no room for.
+    #[must_use]
+    pub fn dropped(&self) -> u64 {
+        self.shared.dropped()
     }
 
     /// The output ports there are, by name, as last read.
@@ -71,10 +88,10 @@ impl OutPorts {
     pub fn rescan(&mut self) {
         self.last_scan = Instant::now();
         let Some(lister) = self.lister.as_ref() else { return };
-        self.available = lister.ports().iter().filter_map(|p| lister.port_name(p).ok()).collect();
+        self.available = labels(lister.ports().iter().map(|p| lister.port_name(p).unwrap_or_default()));
         for slot in 0..MAX_PORTS {
             let Some(want) = self.slots[slot].clone() else { continue };
-            let there = self.available.contains(&want.name);
+            let there = resolve(&want.name, &self.available).is_some();
             if there && !want.open {
                 self.open(slot);
             } else if !there && want.open {
@@ -97,10 +114,10 @@ impl OutPorts {
     fn open(&mut self, slot: usize) {
         let Some(want) = self.slots[slot].as_mut() else { return };
         let Ok(output) = midir::MidiOutput::new(CLIENT) else { return };
-        let Some(port) = output.ports().into_iter().find(|p| output.port_name(p).ok().as_deref() == Some(&want.name)) else {
-            return;
-        };
-        match output.connect(&port, "phosphor-out") {
+        let ports = output.ports();
+        let names = labels(ports.iter().map(|p| output.port_name(p).unwrap_or_default()));
+        let Some(port) = resolve(&want.name, &names).and_then(|at| ports.get(at)) else { return };
+        match output.connect(port, "phosphor-out") {
             Ok(connection) => {
                 tracing::info!("midi out: opened {}", want.name);
                 want.open = true;
@@ -134,7 +151,7 @@ impl OutPorts {
                 continue;
             };
             self.slots[free] = Some(Slot { name: name.to_string(), open: false, clock: ClockOut::default() });
-            if self.available.iter().any(|a| a == name) {
+            if resolve(name, &self.available).is_some() {
                 self.open(free);
             }
         }
@@ -179,5 +196,65 @@ impl OutPorts {
     #[must_use]
     pub fn stats(&self) -> std::sync::Arc<SendStats> {
         self.sender.stats()
+    }
+}
+
+/// The ports' names as the player sees and a song saves them: two
+/// interfaces of the same model share a name, so the second is
+/// "Name (2)", the third "Name (3)", in the system's own order.
+pub fn labels(names: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut seen: Vec<(String, usize)> = Vec::new();
+    for name in names {
+        let count = match seen.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, count)) => {
+                *count += 1;
+                *count
+            }
+            None => {
+                seen.push((name.clone(), 1));
+                1
+            }
+        };
+        out.push(if count == 1 { name } else { format!("{name} ({count})") });
+    }
+    out
+}
+
+/// Where the port a song names is among `labels`: that very one, or —
+/// when it was "Name (2)" and only one of that name is plugged in now —
+/// the first of that name. `None` when nothing of the name is there.
+pub fn resolve(wanted: &str, labels: &[String]) -> Option<usize> {
+    if let Some(at) = labels.iter().position(|l| l == wanted) {
+        return Some(at);
+    }
+    let base = wanted.rsplit_once(" (").filter(|(_, n)| n.strip_suffix(')').is_some_and(|n| n.parse::<usize>().is_ok()))?.0;
+    labels.iter().position(|l| l == base)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| (*x).to_string()).collect()
+    }
+
+    #[test]
+    fn two_interfaces_of_one_name_are_told_apart() {
+        let names = labels(s(&["MIO", "Juno", "MIO", "MIO"]));
+        assert_eq!(names, s(&["MIO", "Juno", "MIO (2)", "MIO (3)"]));
+        assert_eq!(resolve("MIO (2)", &names), Some(2));
+        assert_eq!(resolve("MIO", &names), Some(0));
+    }
+
+    #[test]
+    fn a_second_interface_that_is_alone_now_falls_back_to_the_name() {
+        let names = labels(s(&["Juno", "MIO"]));
+        assert_eq!(resolve("MIO (2)", &names), Some(1));
+        assert_eq!(resolve("Prophet (2)", &names), None);
+        assert_eq!(resolve("Prophet", &names), None);
+        // A port whose own name ends in a bracket is not taken apart.
+        assert_eq!(resolve("Bus (main)", &s(&["Bus"])), None);
     }
 }

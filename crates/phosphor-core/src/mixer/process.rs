@@ -736,7 +736,7 @@ impl Mixer {
             bpm,
             sample_rate: self.sample_rate,
         };
-        self.send_midi_out(clock, any_solo, stopped);
+        self.send_midi_out(clock, any_solo, (stopped, counting));
 
         // Mix metronome click into output (after tracks, so it's always
         // audible) — the count-in's own while one runs, see `count_in`.

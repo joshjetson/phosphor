@@ -12,9 +12,11 @@ use phosphor_app::surface::screen::{screen, Screen};
 
 impl App {
     pub(crate) fn refresh_deck_lights(&mut self) {
-        let Some(out) = self.deck_out.as_mut() else { return };
-        out.poll();
-        if !out.connected() {
+        let connected = match (&self.deck_out, &self.midi_out) {
+            (Some(deck), Some(out)) => deck.connected(out.ports()),
+            _ => false,
+        };
+        if !connected {
             return;
         }
         let choices = DeckChoices {
@@ -34,8 +36,8 @@ impl App {
             playhead: self.nav.sequencer_playhead(track_idx),
         });
         let lit = levels(&self.nav, &transport, &choices, steps.as_ref());
-        if let Some(out) = self.deck_out.as_mut() {
-            out.show(&lit);
+        if let (Some(deck), Some(out)) = (self.deck_out.as_mut(), self.midi_out.as_ref()) {
+            deck.show(&lit, out.ports());
         }
     }
 }

@@ -24,6 +24,8 @@ pub mod sender;
 
 use ringbuf::traits::{Producer, Split};
 use ringbuf::{HeapCons, HeapProd, HeapRb};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 
 /// How many output ports can be open at once.
 pub const MAX_PORTS: usize = 16;
@@ -76,32 +78,76 @@ impl OutEvent {
     }
 }
 
+/// What both ends of the ring, and the screen, can read: two atomics.
+#[derive(Debug, Default)]
+pub struct OutShared {
+    /// Pushes the ring had no room for, counted rather than waited on.
+    dropped: AtomicU64,
+    /// Whether the audio thread may push at any moment — the song plays,
+    /// a count-in runs, the clock runs while stopped, or it pushed in the
+    /// last second. While it is not, the sender sleeps until it is woken.
+    busy: AtomicBool,
+}
+
+impl OutShared {
+    /// How many events a full ring has dropped.
+    #[must_use]
+    pub fn dropped(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed)
+    }
+
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.busy.load(Ordering::Acquire)
+    }
+}
+
 /// The audio thread's end of the ring.
 pub struct OutTx {
     producer: HeapProd<OutEvent>,
-    /// Pushes the ring had no room for, counted rather than waited on.
-    dropped: u64,
+    shared: Arc<OutShared>,
+    /// Pushes made, full or not: what tells the engine it is still busy.
+    pushes: u64,
 }
 
 impl OutTx {
     /// Hand `event` to the sender. Never blocks and never allocates; a
     /// full ring drops the event and counts it.
     pub fn push(&mut self, event: OutEvent) {
+        self.pushes = self.pushes.wrapping_add(1);
         if self.producer.try_push(event).is_err() {
-            self.dropped = self.dropped.wrapping_add(1);
+            self.shared.dropped.fetch_add(1, Ordering::Relaxed);
         }
     }
 
     /// How many events a full ring has dropped.
     #[must_use]
     pub fn dropped(&self) -> u64 {
-        self.dropped
+        self.shared.dropped()
+    }
+
+    /// How many pushes have been made.
+    #[must_use]
+    pub fn pushes(&self) -> u64 {
+        self.pushes
+    }
+
+    /// Say whether more may come at any moment. One atomic store.
+    pub fn set_busy(&self, busy: bool) {
+        self.shared.busy.store(busy, Ordering::Release);
+    }
+
+    /// The counters, for the screen to read.
+    #[must_use]
+    pub fn shared(&self) -> Arc<OutShared> {
+        self.shared.clone()
     }
 }
 
 /// The sender's end of the ring.
 pub struct OutRx {
     consumer: HeapCons<OutEvent>,
+    shared: Arc<OutShared>,
 }
 
 impl OutRx {
@@ -110,13 +156,20 @@ impl OutRx {
         use ringbuf::traits::Consumer;
         self.consumer.try_pop()
     }
+
+    /// Whether the audio thread may push at any moment.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.shared.busy()
+    }
 }
 
 /// A linked pair: the audio thread's end and the sender's.
 #[must_use]
 pub fn ring() -> (OutTx, OutRx) {
     let (producer, consumer) = HeapRb::<OutEvent>::new(RING).split();
-    (OutTx { producer, dropped: 0 }, OutRx { consumer })
+    let shared = Arc::new(OutShared::default());
+    (OutTx { producer, shared: shared.clone(), pushes: 0 }, OutRx { consumer, shared })
 }
 
 /// Whether a status byte is a channel message — one with a channel in its
@@ -152,6 +205,16 @@ pub fn program_messages(channel: u8, msb: Option<u8>, lsb: Option<u8>, program: 
         out.push([0xC0 | ch, program & 0x7F, 0]);
     }
     out
+}
+
+/// What a synth on `channel` is told when its port opens or comes back:
+/// all notes off, all sound off, the pedal up and the bend centred. A port
+/// that vanished took the offs for its sounding notes with it, so these
+/// are the only way to free what it was left holding.
+#[must_use]
+pub fn channel_reset(channel: u8) -> [[u8; 3]; 4] {
+    let ch = channel & 0x0F;
+    [[0xB0 | ch, 123, 0], [0xB0 | ch, 120, 0], [0xB0 | ch, 64, 0], [0xE0 | ch, 0, 0x40]]
 }
 
 #[cfg(test)]

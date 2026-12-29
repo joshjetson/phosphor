@@ -167,6 +167,53 @@ fn a_mixer_without_the_ring_sends_nothing_and_sounds_the_same() {
     assert_eq!(render(false), render(true));
 }
 
+/// A ring that filled lost events — maybe a note's off — so every routed
+/// port lets go of everything at the next chance, once.
+#[test]
+fn a_full_ring_lets_every_routed_note_go_once_there_is_room() {
+    let (mut mixer, tx, _takes, transport) = setup_mixer();
+    let (mut out, mut rx) = ring();
+    while out.dropped() == 0 {
+        out.push(OutEvent::bytes(0, 0, &[0xF8]));
+    }
+    tx.send(MixerCommand::SetMidiOut(out)).unwrap();
+    let handle = Arc::new(TrackHandle::new(0, TrackKind::Instrument));
+    tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle }).unwrap();
+    tx.send(MixerCommand::SetMidiRoute { track_id: 0, route: Some(MidiRoute { port: 3, channel: 5, latency_us: 0 }) }).unwrap();
+    apply_all(&mut mixer);
+    let release = |got: &[OutEvent]| got.iter().filter(|e| e.dest == 3 && e.kind == OutKind::Release { channel: phosphor_midi::out::ALL_CHANNELS }).count();
+    // Still full: the release cannot fit, and is tried again once the
+    // sender (here, the test) has drained the ring.
+    let first = run(&mut mixer, &transport, &mut rx, 0, 1);
+    assert_eq!(release(&first), 0);
+    let got = run(&mut mixer, &transport, &mut rx, 1, 1);
+    assert_eq!(release(&got), 1, "no release once the ring had room");
+    let got = run(&mut mixer, &transport, &mut rx, 2, 10);
+    assert_eq!(release(&got), 0, "the release went out again with nothing new dropped");
+}
+
+/// The sender may sleep only while nothing can come: stopped, no clock
+/// running, nothing pushed for a second.
+#[test]
+fn the_engine_says_when_the_sender_may_sleep() {
+    let (mut mixer, tx, _takes, transport) = setup_mixer();
+    let (out, mut rx) = ring();
+    let shared = out.shared();
+    tx.send(MixerCommand::SetMidiOut(out)).unwrap();
+    apply_all(&mut mixer);
+    run(&mut mixer, &transport, &mut rx, 0, 1);
+    assert!(!shared.busy(), "busy with nothing to send");
+    transport.play();
+    run(&mut mixer, &transport, &mut rx, 1, 1);
+    assert!(shared.busy(), "asleep while the song plays");
+    transport.pause();
+    // A second at 256 frames is 173 blocks: busy through it, then not.
+    run(&mut mixer, &transport, &mut rx, 2, 100);
+    assert!(shared.busy(), "asleep straight after the stop, its offs maybe still to come");
+    run(&mut mixer, &transport, &mut rx, 102, 100);
+    assert!(!shared.busy(), "still busy a second after the stop");
+}
+
 /// What went out on the clock, as (stamp, bytes).
 fn clock(got: &[OutEvent]) -> Vec<(u64, Vec<u8>)> {
     got.iter().filter(|e| e.dest == CLOCK).filter_map(|e| bytes(e).map(|b| (e.at, b))).collect()

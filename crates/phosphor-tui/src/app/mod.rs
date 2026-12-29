@@ -835,7 +835,7 @@ impl App {
             midi_keyboard_stand_in: false,
             #[cfg(test)]
             live_sent: Vec::new(),
-            deck_out: enable_midi.then(crate::deck_out::DeckOut::start),
+            deck_out: enable_midi.then(crate::deck_out::DeckOut::new),
             midi_out,
             next_track_id: 0,
             clip_rx,
