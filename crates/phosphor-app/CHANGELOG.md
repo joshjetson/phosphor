@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.177 — Choose your input and output
+
+The audio card (Space+G) now lets you pick your sound card. Move to input or output with j and k and press Enter: a list of your devices opens — the Mac's own default first, then each device with its inputs and rate — and Enter picks one. A new input takes over at once, with armed tracks and monitoring carrying on; an output switches at once when it runs at the same rate, or from the next start when it doesn't. If an input runs at another rate from the output, it says so and offers to use one device for both. Your choice is kept for this computer, and if that device is unplugged or busy at the next start, the Mac's default stands in and the card says so in red. An interface with four inputs offers all of them on a track: in1, in2, 1+2, in3, in4 and 3+4. phosphor --list-devices prints them all.
+
 ## 0.3.176 — Comping and punch-in
 
 Punch: the loop brace is the punch range. Turn on the punch cell beside rec (or Space then |), pick 0, 1 or 2 bars of pre-roll, and R starts the song before the brace and records only inside it. Audio punches cross smoothly into the take underneath at both edges, which is kept, and you hear the old take right up to the brace; MIDI punches merge or replace only the notes inside.
