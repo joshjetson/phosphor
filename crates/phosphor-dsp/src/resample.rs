@@ -166,7 +166,7 @@ impl Plan {
             let mut acc = [0.0f32; C];
             if lo < hi {
                 let start = (first + lo as i64) as usize * C;
-                let taps = input[start..start + (hi - lo) * C].chunks_exact(C);
+                let (taps, _) = input[start..start + (hi - lo) * C].as_chunks::<C>();
                 for (&w, frame) in weights[lo..hi].iter().zip(taps) {
                     for (sum, &s) in acc.iter_mut().zip(frame) {
                         *sum += w * s;
