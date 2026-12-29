@@ -29,6 +29,7 @@
 
 use std::f32::consts::{FRAC_PI_2, PI};
 
+use crate::clip::ClipAudio;
 use crate::envelope::shaped;
 
 /// How a fade rises.
@@ -111,12 +112,16 @@ impl FadeShape {
         Self::ALL.into_iter().find(|s| s.name() == name)
     }
 
-    /// What it is for, in a few words: the law it keeps when it crosses.
+    /// What it is for, in a few words: on a crossfade the material its law
+    /// suits, on a fade how it rises.
     #[must_use]
-    pub fn crossing_words(self) -> &'static str {
+    pub fn use_words(self, crossing: bool) -> &'static str {
         match self {
-            Self::EqualPower => "equal power \u{b7} for different sounds",
-            Self::Linear | Self::SCurve => "equal gain \u{b7} for the same take",
+            Self::EqualPower if crossing => "for different sounds",
+            Self::Linear | Self::SCurve if crossing => "for the same take",
+            Self::EqualPower => "smooth, holds level",
+            Self::Linear => "straight",
+            Self::SCurve => "slow at both ends",
             Self::Log => "rises early",
             Self::Exp => "rises late",
         }
@@ -199,6 +204,147 @@ pub fn cross_split(want_before: f64, want_after: f64, room_before: f64, room_aft
     after = (after + short_before).min(room_after);
     before = (before + short_after).min(room_before);
     (before, after)
+}
+
+/// One clip as its fades see it: where it is, and what it plays.
+#[derive(Clone, Copy)]
+pub struct Placed<'a> {
+    pub start: i64,
+    pub length: i64,
+    pub audio: &'a ClipAudio,
+}
+
+impl Placed<'_> {
+    fn end(&self) -> i64 {
+        self.start + self.length
+    }
+}
+
+/// One fade over the frames `from..to` of a clip, counted from its first
+/// tick: a rise on a fade-in, a fall on a fade-out. Frames at whatever
+/// rate the asker counts in — the engine's device rate, or the screen's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ramp {
+    pub from: f64,
+    pub to: f64,
+    pub shape: FadeShape,
+}
+
+impl Ramp {
+    /// A ramp over `from..to`, or none when it has no length to ramp over.
+    fn over(from: f64, to: f64, shape: FadeShape) -> Option<Self> {
+        (to - from > 1e-9).then_some(Self { from, to, shape })
+    }
+
+    fn through(&self, offset: f64) -> f32 {
+        ((offset - self.from) / (self.to - self.from)) as f32
+    }
+
+    /// The fade-in's gain at `offset`: whole once past it.
+    #[inline]
+    #[must_use]
+    pub fn rise_at(&self, offset: f64) -> f32 {
+        if offset >= self.to { 1.0 } else { self.shape.rise(self.through(offset)) }
+    }
+
+    /// The fade-out's gain at `offset`: whole until it begins.
+    #[inline]
+    #[must_use]
+    pub fn fall_at(&self, offset: f64) -> f32 {
+        if offset <= self.from { 1.0 } else { self.shape.fall(self.through(offset)) }
+    }
+}
+
+/// A clip's two ramps, where it has them.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Ramps {
+    pub rise: Option<Ramp>,
+    pub fall: Option<Ramp>,
+}
+
+impl Ramps {
+    /// The ramps of `clip`, which ends `clip_frames` frames after its first
+    /// tick; `before` is the clip ending on its first tick and `after` the
+    /// one starting on its last, where there are such. `frames` answers the
+    /// frames between two ticks at `rate`. A crossfade with the clip before
+    /// replaces the fade-in, one with the clip after the fade-out; the rest
+    /// are the clip's own fades, scaled to meet when it has been shrunk
+    /// under them. The engine and the screen both ask here, so the fade
+    /// drawn is the fade heard.
+    #[must_use]
+    pub fn of(
+        clip: Placed,
+        before: Option<Placed>,
+        after: Option<Placed>,
+        frames: impl Fn(i64, i64) -> f64 + Copy,
+        rate: u32,
+        clip_frames: f64,
+    ) -> Self {
+        let fades = clip.audio.fades;
+        let (fit_in, fit_out) = fades.fitted(clip.length);
+        let crossed = before.filter(|_| fades.crosses()).and_then(|left| crossing(left, clip, frames, rate));
+        let rise = match crossed {
+            Some((ahead, behind, shape)) => Ramp::over(-ahead, behind, shape),
+            None if fit_in > 0 => Ramp::over(0.0, frames(clip.start, clip.start + fit_in), fades.fade_in.shape),
+            None => None,
+        };
+        let fall = match after.and_then(|right| crossing(clip, right, frames, rate)) {
+            Some((ahead, behind, shape)) => Ramp::over(clip_frames - ahead, clip_frames + behind, shape),
+            None if fit_out > 0 => Ramp::over(clip_frames - frames(clip.end() - fit_out, clip.end()), clip_frames, fades.fade_out.shape),
+            None => None,
+        };
+        Self { rise, fall }
+    }
+
+    /// The gain of both ramps at `offset`: exactly one outside them.
+    #[inline]
+    #[must_use]
+    pub fn gain_at(&self, offset: f64) -> f32 {
+        let rise = self.rise.map_or(1.0, |r| r.rise_at(offset));
+        let fall = self.fall.map_or(1.0, |f| f.fall_at(offset));
+        rise * fall
+    }
+
+    /// Where the clip is heard from and to, once its crossfades reach past
+    /// its own ends: `0..clip_frames` without them.
+    #[must_use]
+    pub fn reach(&self, clip_frames: f64) -> (f64, f64) {
+        let from = self.rise.map_or(0.0, |r| r.from.min(0.0));
+        let to = self.fall.map_or(clip_frames, |f| f.to.max(clip_frames));
+        (from, to)
+    }
+}
+
+/// The crossfade on the seam where `left` ends and `right` begins, when
+/// `right`'s fade-in crosses: how many frames of it lie before the seam,
+/// how many after, and its shape. Centred on the seam while both sides
+/// have audio hidden past it — before the right clip's first frame, after
+/// the left clip's last — and slid towards the side that has it when one
+/// is short; `None` when neither has any.
+#[must_use]
+pub fn crossing(left: Placed, right: Placed, frames: impl Fn(i64, i64) -> f64, rate: u32) -> Option<(f64, f64, FadeShape)> {
+    let (l, r) = (left.audio, right.audio);
+    let seam = right.start;
+    if !r.fades.crosses() || left.end() != seam {
+        return None;
+    }
+    let ratio = |pcm: &phosphor_plugin::sample::SamplePcm| f64::from(pcm.sample_rate) / f64::from(rate.max(1));
+    let (left_ratio, right_ratio) = (ratio(&l.pcm), ratio(&r.pcm));
+    if left_ratio <= 0.0 || right_ratio <= 0.0 {
+        return None;
+    }
+    let ticks = r.fades.fade_in.ticks.min(MAX_CROSS_TICKS);
+    let half = ticks / 2;
+    let want_before = frames(seam - half, seam);
+    let want_after = frames(seam, seam + ticks - half);
+    let left_frames = frames(left.start, seam);
+    let right_frames = frames(seam, right.end());
+    // No further into either clip than the clip itself goes.
+    let room_before = (r.source_start.max(0) as f64 / right_ratio).min(left_frames);
+    let reached = l.source_start as f64 + left_frames * left_ratio;
+    let room_after = ((l.pcm.frames() as f64 - reached) / left_ratio).clamp(0.0, right_frames);
+    let (ahead, behind) = cross_split(want_before, want_after, room_before, room_after);
+    (ahead + behind >= 1.0).then_some((ahead, behind, r.fades.fade_in.shape))
 }
 
 #[cfg(test)]

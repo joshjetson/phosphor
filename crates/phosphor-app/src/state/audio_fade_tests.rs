@@ -1,0 +1,117 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use phosphor_core::fade::{Fade, FadeShape};
+use phosphor_core::project::TrackKind;
+use phosphor_core::transport::Transport;
+use phosphor_plugin::sample::SamplePcm;
+
+use super::*;
+use crate::state::{AudioClip, AudioTake};
+
+const BEAT: i64 = Transport::PPQ;
+/// A beat at 120 bpm, in frames at 48 kHz.
+const BEAT_FRAMES: i64 = 24_000;
+
+fn steady() -> TempoMap {
+    TempoMap::constant(12_000)
+}
+
+fn pcm(beats: i64) -> Arc<SamplePcm> {
+    Arc::new(SamplePcm { data: vec![0.5; (beats * BEAT_FRAMES) as usize], channels: 1, sample_rate: 48_000.0 })
+}
+
+/// A clip of `pcm` from beat `at` for `beats`, heard from `skip` frames in.
+fn clip(pcm: &Arc<SamplePcm>, at: i64, beats: i64, skip: i64) -> Clip {
+    let take = AudioTake { path: PathBuf::from("t.wav"), pcm: Some(Arc::clone(pcm)), skip };
+    Clip::of_audio(at * BEAT, beats * BEAT, AudioClip::of_take(take))
+}
+
+fn crossed(mut c: Clip, ticks: i64) -> Clip {
+    let a = c.audio.as_mut().unwrap();
+    a.fades.cross = true;
+    a.fades.fade_in = Fade { ticks, shape: FadeShape::EqualPower };
+    c
+}
+
+#[test]
+fn a_fade_out_a_neighbour_crosses_into_is_that_crossfade() {
+    let take = pcm(8);
+    let clips = vec![clip(&take, 0, 2, 0), crossed(clip(&take, 2, 2, 3 * BEAT_FRAMES), BEAT)];
+    assert_eq!(slot(&clips, 0, FadeEnd::Out), FadeSlot { clip: 1, end: FadeEnd::In, cross: true });
+    assert_eq!(slot(&clips, 1, FadeEnd::In), FadeSlot { clip: 1, end: FadeEnd::In, cross: true });
+    assert_eq!(slot(&clips, 1, FadeEnd::Out), FadeSlot { clip: 1, end: FadeEnd::Out, cross: false });
+    assert_eq!(fade_of(&clips, slot(&clips, 0, FadeEnd::Out)).ticks, BEAT);
+    assert_eq!(longest(&clips, slot(&clips, 1, FadeEnd::In)), MAX_CROSS_TICKS);
+}
+
+#[test]
+fn a_plain_fade_has_the_room_the_other_end_leaves() {
+    let take = pcm(8);
+    let mut c = clip(&take, 0, 4, 0);
+    c.audio.as_mut().unwrap().fades.fade_out = Fade { ticks: BEAT, ..Fade::default() };
+    let clips = vec![c];
+    assert_eq!(longest(&clips, slot(&clips, 0, FadeEnd::In)), 3 * BEAT);
+    assert_eq!(longest(&clips, slot(&clips, 0, FadeEnd::Out)), 4 * BEAT);
+}
+
+/// Both clips hide two beats past the seam: a beat's crossfade sits
+/// centred. The right one hiding nothing: it slides after the seam.
+#[test]
+fn a_crossfade_is_centred_with_room_and_slides_without() {
+    let take = pcm(12);
+    let clips = vec![clip(&take, 0, 2, 0), crossed(clip(&take, 2, 2, 4 * BEAT_FRAMES), BEAT)];
+    assert_eq!(crossing_ticks(&clips, 1, &steady()), Some((BEAT / 2, BEAT / 2)));
+    let clips = vec![clip(&take, 0, 2, 0), crossed(clip(&take, 2, 2, 0), BEAT)];
+    assert_eq!(crossing_ticks(&clips, 1, &steady()), Some((0, BEAT)));
+    // The screen draws it where the engine plays it.
+    let (rise, _) = drawn(&clips, 1, &steady());
+    assert_eq!(rise.map(|r| (r.from, r.to)), Some((2 * BEAT, 3 * BEAT)));
+    let (_, fall) = drawn(&clips, 0, &steady());
+    assert_eq!(fall.map(|r| (r.from, r.to, r.shape)), Some((2 * BEAT, 3 * BEAT, FadeShape::EqualPower)));
+}
+
+#[test]
+fn a_crossfade_says_why_it_cannot_be() {
+    let take = pcm(4);
+    let map = steady();
+    // Nothing before it.
+    let clips = vec![clip(&take, 2, 2, 0)];
+    assert_eq!(cross_refusal(&clips, 0, &map), Some("no clip ends where this one starts"));
+    // The razor's two pieces of one take, untouched: already seamless.
+    let clips = vec![clip(&take, 0, 2, 0), clip(&take, 2, 2, 2 * BEAT_FRAMES)];
+    assert_eq!(cross_refusal(&clips, 1, &map), Some("these pieces already join seamlessly"));
+    // Two whole files laid end to end: nothing hidden to cross with.
+    let (a, b) = (pcm(2), pcm(2));
+    let clips = vec![clip(&a, 0, 2, 0), clip(&b, 2, 2, 0)];
+    assert_eq!(cross_refusal(&clips, 1, &map), Some("no audio past the edges \u{b7} trim a clip first"));
+    // A file trimmed at its start crosses.
+    let clips = vec![clip(&a, 0, 2, 0), clip(&pcm(4), 2, 2, BEAT_FRAMES)];
+    assert_eq!(cross_refusal(&clips, 1, &map), None);
+}
+
+/// Pulled apart, a crossfade is the clip's own fade-in again, its length
+/// kept, so a clip laid there later does not cross unasked.
+#[test]
+fn a_broken_join_settles_to_a_plain_fade_in() {
+    let take = pcm(8);
+    let mut track = TrackState::new("vox", 0, false, TrackKind::Audio, vec![clip(&take, 0, 2, 0), crossed(clip(&take, 2, 2, 3 * BEAT_FRAMES), BEAT)]);
+    assert!(settle(&mut track).is_empty(), "an unbroken crossfade was settled");
+    track.clips[1].start_tick += BEAT;
+    assert_eq!(settle(&mut track), vec![1]);
+    let fades = track.clips[1].audio.as_ref().unwrap().fades;
+    assert!(!fades.cross);
+    assert_eq!(fades.fade_in.ticks, BEAT);
+}
+
+#[test]
+fn the_words_fit_the_smallest_screen() {
+    let map = steady();
+    let fade = Fade { ticks: 15 * BEAT / 8 + 7, shape: FadeShape::EqualPower };
+    for (end, cross) in [(FadeEnd::In, false), (FadeEnd::Out, false), (FadeEnd::In, true)] {
+        let w = words(end, cross, fade, 4 * BEAT, &map);
+        assert!(w.chars().count() <= 60, "{w}");
+    }
+    assert_eq!(words(FadeEnd::In, false, Fade { ticks: BEAT, shape: FadeShape::Linear }, 0, &map), "fade in 1 beat \u{b7} 500 ms \u{b7} linear");
+    assert_eq!(words(FadeEnd::Out, false, Fade::default(), 0, &map), "fade out off");
+}

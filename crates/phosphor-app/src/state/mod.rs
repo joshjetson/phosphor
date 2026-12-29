@@ -11,6 +11,7 @@
 pub mod add_browser;
 pub mod arrange;
 mod audio_clip;
+pub mod audio_fade;
 pub mod audio_import;
 mod audio_landing;
 mod clip_loop;
@@ -199,6 +200,9 @@ pub struct NavState {
     pub timeline: TimelineView,
     /// Razor mode on the lanes (`t`) and where its cut line stands.
     pub razor: razor::Razor,
+    /// The fades mode on a held audio clip (`f`), when it is on — see
+    /// [`audio_fade`].
+    pub fade_mode: Option<audio_fade::FadeMode>,
     /// Whether clips on the lanes snap — to the grid and, by the magnet,
     /// to the edges near them (see [`magnet`]). `#` switches it; saved
     /// with the song, on unless the song says otherwise.
@@ -472,6 +476,7 @@ impl NavState {
             loop_editor: LoopEditor::new(),
             timeline: TimelineView::default(),
             razor: razor::Razor::default(),
+            fade_mode: None,
             clip_snap: true,
             lane_grid: None,
             context_menu: None,

@@ -1,0 +1,270 @@
+//! The player's fades on a track's audio clips, as the front end edits and
+//! draws them: which stored fade an end of a clip is, how long it may be,
+//! where a crossfade sits, and the words for each.
+//!
+//! The fades themselves live on [`super::AudioClip::fades`] — the shapes
+//! and the crossfade law are `phosphor_core::fade`'s — and the engine plays
+//! them from the clips alone. What this adds is the editing: an end of a
+//! clip whose neighbour crosses into it *is* that crossfade, so its length
+//! and shape are the neighbour's fade-in; and a crossfade whose join has
+//! broken is that clip's plain fade-in again.
+
+use phosphor_core::clip::ClipAudio;
+use phosphor_core::fade::{crossing, ClipFades, Fade, FadeShape, Placed, Ramp, Ramps, MAX_CROSS_TICKS};
+use phosphor_core::tempo_map::TempoMap;
+
+use super::{tick_after_frames, Clip, TrackState};
+
+/// One end of a clip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FadeEnd {
+    In,
+    Out,
+}
+
+impl FadeEnd {
+    #[must_use]
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::In => "fade in",
+            Self::Out => "fade out",
+        }
+    }
+}
+
+/// The fades mode, `-- FADES --` (`f` on a held audio clip): which end of
+/// the clip the keys are on, and the undo step the run of keys folds back
+/// to, so the whole visit is one press of `u`. Where the player is, not
+/// part of the song: never saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FadeMode {
+    pub end: FadeEnd,
+    pub mark: u64,
+}
+
+/// The stored fade an end of clip `idx` is: its own, or — on an end a
+/// neighbour crosses into — that neighbour's fade-in, as a crossfade.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FadeSlot {
+    /// The clip that holds it.
+    pub clip: usize,
+    pub end: FadeEnd,
+    /// It is a crossfade with the clip before `clip`.
+    pub cross: bool,
+}
+
+/// The audio clip ending exactly where clip `idx` starts.
+#[must_use]
+pub fn butting_before(clips: &[Clip], idx: usize) -> Option<usize> {
+    let clip = clips.get(idx)?;
+    clips.iter().position(|c| c.audio.is_some() && c.start_tick + c.length_ticks == clip.start_tick && c.length_ticks > 0)
+}
+
+/// The audio clip starting exactly where clip `idx` ends.
+#[must_use]
+pub fn butting_after(clips: &[Clip], idx: usize) -> Option<usize> {
+    let clip = clips.get(idx)?;
+    let end = clip.start_tick + clip.length_ticks;
+    clips.iter().enumerate().position(|(i, c)| i != idx && c.audio.is_some() && c.start_tick == end && c.length_ticks > 0)
+}
+
+fn fades(clips: &[Clip], idx: usize) -> Option<ClipFades> {
+    Some(clips.get(idx)?.audio.as_ref()?.fades)
+}
+
+/// Whether clip `idx`'s fade-in is crossing now: marked so, with a clip
+/// ending on its first tick.
+#[must_use]
+pub fn crossing_in(clips: &[Clip], idx: usize) -> bool {
+    fades(clips, idx).is_some_and(ClipFades::crosses) && butting_before(clips, idx).is_some()
+}
+
+/// The fade the `end` of clip `idx` is.
+#[must_use]
+pub fn slot(clips: &[Clip], idx: usize, end: FadeEnd) -> FadeSlot {
+    match end {
+        FadeEnd::In => FadeSlot { clip: idx, end, cross: crossing_in(clips, idx) },
+        FadeEnd::Out => match butting_after(clips, idx).filter(|&next| crossing_in(clips, next)) {
+            Some(next) => FadeSlot { clip: next, end: FadeEnd::In, cross: true },
+            None => FadeSlot { clip: idx, end, cross: false },
+        },
+    }
+}
+
+/// The fade in a slot, as stored.
+#[must_use]
+pub fn fade_of(clips: &[Clip], slot: FadeSlot) -> Fade {
+    fades(clips, slot.clip).map_or_else(Fade::default, |f| match slot.end {
+        FadeEnd::In => f.fade_in,
+        FadeEnd::Out => f.fade_out,
+    })
+}
+
+/// The longest a slot's fade may be: a plain fade as far as the clip's
+/// other fade leaves room for, a crossfade as long as the longest.
+#[must_use]
+pub fn longest(clips: &[Clip], slot: FadeSlot) -> i64 {
+    if slot.cross {
+        return MAX_CROSS_TICKS;
+    }
+    let Some(clip) = clips.get(slot.clip) else { return 0 };
+    let f = fades(clips, slot.clip).unwrap_or_default();
+    let other = match slot.end {
+        FadeEnd::In => slot_ticks_out(clips, slot.clip),
+        FadeEnd::Out => if crossing_in(clips, slot.clip) { 0 } else { f.fade_in.ticks },
+    };
+    (clip.length_ticks - other).max(0)
+}
+
+/// What the clip's own fade-out takes of it, or a crossfade out of it
+/// takes of the far side — none, for the room a fade-in may have: a
+/// crossfade lives mostly in hidden audio.
+fn slot_ticks_out(clips: &[Clip], idx: usize) -> i64 {
+    match slot(clips, idx, FadeEnd::Out) {
+        FadeSlot { cross: true, .. } => 0,
+        s => fade_of(clips, s).ticks,
+    }
+}
+
+/// Write `fade` into a slot. Nothing for a clip that is not a recording.
+pub fn set(clips: &mut [Clip], slot: FadeSlot, fade: Fade) {
+    let Some(audio) = clips.get_mut(slot.clip).and_then(|c| c.audio.as_mut()) else { return };
+    match slot.end {
+        FadeEnd::In => audio.fades.fade_in = fade,
+        FadeEnd::Out => audio.fades.fade_out = fade,
+    }
+}
+
+/// A fade as the screen draws it: from and to, in song ticks — a
+/// crossfade's reach past the clip's ends included — and its shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DrawnFade {
+    pub from: i64,
+    pub to: i64,
+    pub shape: FadeShape,
+}
+
+impl DrawnFade {
+    /// How far through it `tick` is, 0 to 1.
+    #[must_use]
+    pub fn through(&self, tick: i64) -> f32 {
+        ((tick - self.from) as f64 / (self.to - self.from).max(1) as f64).clamp(0.0, 1.0) as f32
+    }
+}
+
+/// What the engine plays for clip `idx`, placed where it is.
+fn heard(clips: &[Clip], idx: usize) -> Option<(i64, i64, ClipAudio)> {
+    let clip = clips.get(idx)?;
+    Some((clip.start_tick, clip.length_ticks, clip.audio.as_ref()?.engine()?))
+}
+
+fn placed(h: &(i64, i64, ClipAudio)) -> Placed<'_> {
+    Placed { start: h.0, length: h.1, audio: &h.2 }
+}
+
+/// The fade-in and fade-out of clip `idx` as heard — worked out by the
+/// engine's own [`Ramps::of`], in the recording's frames, and laid back on
+/// the song's ticks for the screen — so the curve drawn is the one heard.
+#[must_use]
+pub fn drawn(clips: &[Clip], idx: usize, map: &TempoMap) -> (Option<DrawnFade>, Option<DrawnFade>) {
+    let Some(this) = heard(clips, idx) else { return (None, None) };
+    let left = butting_before(clips, idx).filter(|_| this.2.fades.crosses()).and_then(|i| heard(clips, i));
+    let right = butting_after(clips, idx).and_then(|i| heard(clips, i));
+    let rate = this.2.pcm.sample_rate;
+    let frames = frames_at(map, rate);
+    let ramps = Ramps::of(placed(&this), left.as_ref().map(placed), right.as_ref().map(placed), frames, rate as u32, frames(this.0, this.0 + this.1));
+    let tick = |frame: f64| tick_after_frames(map, this.0, frame.round() as i64, rate);
+    let lay = |r: Ramp| DrawnFade { from: tick(r.from), to: tick(r.to), shape: r.shape };
+    (ramps.rise.map(lay), ramps.fall.map(lay))
+}
+
+/// Where the crossfade on clip `idx`'s first tick sits, in ticks before
+/// the seam and after it, or `None` when it has none or no hidden audio to
+/// make one of.
+#[must_use]
+pub fn crossing_ticks(clips: &[Clip], idx: usize, map: &TempoMap) -> Option<(i64, i64)> {
+    if !crossing_in(clips, idx) {
+        return None;
+    }
+    let (left, right) = (heard(clips, butting_before(clips, idx)?)?, heard(clips, idx)?);
+    let rate = right.2.pcm.sample_rate;
+    let (ahead, behind, _) = crossing(placed(&left), placed(&right), frames_at(map, rate), rate as u32)?;
+    let seam = right.0;
+    let tick = |frames: f64| tick_after_frames(map, seam, frames.round() as i64, rate);
+    Some((seam - tick(-ahead), tick(behind) - seam))
+}
+
+/// Frames at `rate` between two song ticks, through the tempo map.
+fn frames_at(map: &TempoMap, rate: f32) -> impl Fn(i64, i64) -> f64 + Copy + '_ {
+    move |a, b| (map.seconds_at(b) - map.seconds_at(a)) * f64::from(rate)
+}
+
+/// Why clip `idx`'s fade-in cannot cross with the clip before it, in
+/// words — or `None` when it can.
+#[must_use]
+pub fn cross_refusal(clips: &[Clip], idx: usize, map: &TempoMap) -> Option<&'static str> {
+    let Some(left_idx) = butting_before(clips, idx) else {
+        return Some("no clip ends where this one starts");
+    };
+    let (Some(left), Some(mut right)) = (heard(clips, left_idx), heard(clips, idx)) else {
+        return Some("a recording here is missing");
+    };
+    // The engine's own test, at the recording's rate so a frame is a
+    // frame, on the two as cut — the fades being set here aside.
+    let rate = left.2.pcm.sample_rate;
+    let frames = frames_at(map, rate);
+    let bare = |a: &ClipAudio| ClipAudio::plain(a.pcm.clone(), a.source_start, a.gain);
+    if bare(&left.2).plays_on(frames(left.0, right.0), &bare(&right.2), rate as u32) {
+        return Some("these pieces already join seamlessly");
+    }
+    right.2.fades.cross = true;
+    right.2.fades.fade_in.ticks = right.2.fades.fade_in.ticks.max(FIRST_TICKS);
+    crossing(placed(&left), placed(&right), frames, rate as u32)
+        .is_none()
+        .then_some("no audio past the edges \u{b7} trim a clip first")
+}
+
+/// Clear the crossfade mark on every clip of `track` whose join has
+/// broken — moved, trimmed or deleted away from the clip before — so it is
+/// its own plain fade-in again, and a clip laid there later does not cross
+/// unasked. Answers the clips changed.
+pub fn settle(track: &mut TrackState) -> Vec<usize> {
+    let broken: Vec<usize> = (0..track.clips.len())
+        .filter(|&i| fades(&track.clips, i).is_some_and(|f| f.cross) && butting_before(&track.clips, i).is_none())
+        .collect();
+    for &i in &broken {
+        if let Some(a) = track.clips[i].audio.as_mut() {
+            a.fades.cross = false;
+        }
+    }
+    broken
+}
+
+/// What a fade is, in words for the bottom bar: "fade in 1 beat · 500 ms ·
+/// linear", "crossfade 1/8 · 62 ms · equal power". `edge` is the end of the
+/// clip it is on — its first tick for a fade-in or a crossfade, its last
+/// for a fade-out. Within the sixty columns of the smallest screen.
+#[must_use]
+pub fn words(end: FadeEnd, cross: bool, fade: Fade, edge: i64, map: &TempoMap) -> String {
+    let what = if cross { "crossfade" } else { end.words() };
+    if !fade.is_on() {
+        return format!("{what} off");
+    }
+    let (from, to) = match end {
+        FadeEnd::In => (edge, edge + fade.ticks),
+        FadeEnd::Out => (edge - fade.ticks, edge),
+    };
+    let ms = (map.seconds_at(to) - map.seconds_at(from)) * 1000.0;
+    format!("{what} {} \u{b7} {ms:.0} ms \u{b7} {}", super::span_words(map, from, to), fade.shape.name())
+}
+
+/// The shape a new crossfade takes: equal power — the right law for two
+/// different sounds, which is what a crossfade usually joins.
+pub const CROSS_SHAPE: FadeShape = FadeShape::EqualPower;
+
+/// The length a fade or crossfade starts at when it had none: a beat.
+pub const FIRST_TICKS: i64 = phosphor_core::transport::Transport::PPQ;
+
+#[cfg(test)]
+#[path = "audio_fade_tests.rs"]
+mod tests;

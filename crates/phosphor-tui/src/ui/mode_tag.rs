@@ -150,6 +150,8 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         }
     } else if nav.loop_editor.active {
         ("-- LOOP --", Style::default().fg(theme::glow().brace).bg(theme::bg_val()))
+    } else if nav.fade_mode.is_some() && nav.element_locked {
+        ("-- FADES --", theme::amber_bright())
     } else if nav.razor.on {
         ("-- RAZOR --", theme::amber_bright())
     } else if nav.lane_has_keys() {

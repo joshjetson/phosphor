@@ -144,6 +144,9 @@ handle_tracks_keys	Ctrl+Right	alias of Ctrl+l: a held clip's TRIM ▶ action sen
 handle_tracks_keys	Char('F')	freeze: needs a keyboard; a frozen track plays and mixes the same from the deck
 handle_tracks_keys	Char('S')	split a clip at the playhead: needs a keyboard for now, as the razor's t does on the tracks screen
 handle_tracks_keys	Char('I')	import a file: the list it opens is walked and chosen with the keyboard (Space+I is the same)
+handle_tracks_keys	Char('f')	the fades mode on a held audio clip: needs a keyboard, or the mouse on a clip's fade handles
+fade_mode_key	Backspace	clearing a fade: the fades mode needs a keyboard; the mouse drags a fade back to nothing
+fade_mode_key	Delete	clearing a fade, as Backspace: the fades mode needs a keyboard
 handle_transport_keys	Char('q')	alias of Esc: BACK does the same
 handle_trim_keys	Char('q')	alias of Esc: BACK does the same
 sequencer_enter_key	Char('0')	jump shortcut: the arrows reach the same place

@@ -880,6 +880,10 @@ impl App {
                 return;
             }
             if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
+                // The fades mode has the clip's keys while it is on.
+                if self.fade_mode_key(key) {
+                    return;
+                }
                 let shift = key.modifiers.contains(KeyModifiers::SHIFT);
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                 match key.code {
@@ -928,6 +932,9 @@ impl App {
                     // The razor: cut it at the playhead, or the mode.
                     KeyCode::Char('S') => self.split_at_playhead(idx),
                     KeyCode::Char('t') => self.toggle_razor(),
+                    // Its fades: the mode, or one straight to the playhead.
+                    KeyCode::Char('f') => self.enter_fades(idx),
+                    KeyCode::Char('F') => self.fade_to_playhead(idx),
                     // An audio clip's own: the take it plays, its gain, and
                     // how it follows the tempo.
                     code if self.audio_clip_tempo_key(idx, code) => {}
