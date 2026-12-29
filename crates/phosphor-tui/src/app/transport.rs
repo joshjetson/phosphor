@@ -169,7 +169,7 @@ impl App {
             return;
         }
         if !was_recording {
-            self.input_to_armed_cursor();
+            self.aim_input_for_recording();
         }
         self.engine.transport.toggle_record();
         let now_recording = self.engine.transport.is_recording();
@@ -180,6 +180,13 @@ impl App {
         // not after a take that came back empty.
         if now_recording && !was_recording && !self.something_records() {
             self.flash("rec on \u{00b7} no track will record \u{00b7} r arms the one here");
+        } else if now_recording && !was_recording {
+            // The selected track records, not the one the cursor is on: said,
+            // so a cursor moved to look at another row is not a surprise.
+            if let Some(index) = self.selected_recorder().filter(|&i| i != self.nav.track_cursor) {
+                let name = phosphor_app::state::elide_right(&self.nav.tracks[index].name, 27);
+                self.flash(format!("rec on \u{00b7} records {name}"));
+            }
         }
         crate::debug_log::system(&format!("toggle record → recording={now_recording}"));
         self.log_transport_state();

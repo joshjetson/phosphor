@@ -466,9 +466,11 @@ a s d f g h j k l ; '     the white keys, a is middle C (C4)
 - `z` / `x` move an octave down / up, `c` / `v` step the velocity
   (1, 20, 40, 60, 80, 100, 127 — it starts at 100).
 - Record, keep (`Space+K`) and step-record work just as with a MIDI
-  keyboard. `u` is a note here, so `Backspace` undoes. An armed track
-  (`r`) under the cursor is where the keys play and record, selected with
-  `Enter` or not; with nothing armed, the record switch says so.
+  keyboard. `u` is a note here, so `Backspace` undoes. The track you
+  picked with `Enter` records, wherever the cursor is looking (the bar
+  says `rec on · records bass`); if it isn't armed, the armed track
+  under the cursor records instead. With nothing armed, the record
+  switch says so.
 - `↑` / `↓` pick the previous / next track, and the keys play that one.
   `Space`, `Tab`, `+` / `-`, `Ctrl+S` still do what they always do; every
   other letter is a note or nothing.
