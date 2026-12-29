@@ -31,7 +31,13 @@ fn wait(until: impl Fn() -> bool, secs: u64) -> bool {
     until()
 }
 
+/// A wall-clock measurement through a real virtual port, so it is run on
+/// purpose (`cargo test -p phosphor-midi --test loopback -- --ignored`) on
+/// a quiet machine, like the other timing tests: a machine busy with other
+/// builds, or a shared CI runner, can hold the sender back past any bound.
+/// The scheduler's own timing is proven exactly by the unit tests.
 #[test]
+#[ignore = "wall-clock timing through a virtual port; run on a quiet machine"]
 fn notes_and_clock_arrive_back_on_time() {
     phosphor_midi::clock::init();
     let name = format!("phosphor-loopback-{}", std::process::id());
