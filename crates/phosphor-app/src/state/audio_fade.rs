@@ -152,6 +152,10 @@ pub struct DrawnFade {
     pub from: i64,
     pub to: i64,
     pub shape: FadeShape,
+    /// The stretch of it drawn on this clip: all of it, or cut short where
+    /// the clip ends inside it — the next piece draws the rest.
+    pub lo: i64,
+    pub hi: i64,
 }
 
 impl DrawnFade {
@@ -172,20 +176,64 @@ fn placed(h: &(i64, i64, ClipAudio)) -> Placed<'_> {
     Placed { start: h.0, length: h.1, audio: &h.2 }
 }
 
-/// The fade-in and fade-out of clip `idx` as heard — worked out by the
-/// engine's own [`Ramps::of`], in the recording's frames, and laid back on
-/// the song's ticks for the screen — so the curve drawn is the one heard.
+/// Whether clip `right` plays on from clip `left` — the razor's two pieces
+/// of one recording, untouched — by the engine's own test
+/// ([`ClipAudio::plays_on`]), at the recording's rate.
+fn joined(clips: &[Clip], left: usize, right: usize, map: &TempoMap) -> bool {
+    let (Some(l), Some(r)) = (heard(clips, left), heard(clips, right)) else { return false };
+    let rate = l.2.pcm.sample_rate;
+    l.0 + l.1 == r.0 && l.2.plays_on(frames_at(map, rate)(l.0, r.0), &r.2, rate as u32)
+}
+
+/// The first and last clips of the run clip `idx` plays in — the pieces
+/// the razor cut from one recording, which share their fades as the
+/// engine plays them: the fade-in is the first piece's, the fade-out the
+/// last's. Both `idx` for a clip alone.
+#[must_use]
+pub fn run_ends(clips: &[Clip], idx: usize, map: &TempoMap) -> (usize, usize) {
+    let (mut head, mut tail) = (idx, idx);
+    for _ in 0..clips.len() {
+        match butting_before(clips, head).filter(|&b| joined(clips, b, head, map)) {
+            Some(b) => head = b,
+            None => break,
+        }
+    }
+    for _ in 0..clips.len() {
+        match butting_after(clips, tail).filter(|&a| joined(clips, tail, a, map)) {
+            Some(a) => tail = a,
+            None => break,
+        }
+    }
+    (head, tail)
+}
+
+/// The fade-in and fade-out clip `idx` plays — its run's, see
+/// [`run_ends`] — worked out by the engine's own [`Ramps::of`] in the
+/// recording's frames and laid back on the song's ticks for the screen, so
+/// the curve drawn is the one heard. A fade reaching past the clip's ends
+/// is drawn cut short there.
 #[must_use]
 pub fn drawn(clips: &[Clip], idx: usize, map: &TempoMap) -> (Option<DrawnFade>, Option<DrawnFade>) {
-    let Some(this) = heard(clips, idx) else { return (None, None) };
-    let left = butting_before(clips, idx).filter(|_| this.2.fades.crosses()).and_then(|i| heard(clips, i));
-    let right = butting_after(clips, idx).and_then(|i| heard(clips, i));
-    let rate = this.2.pcm.sample_rate;
-    let frames = frames_at(map, rate);
-    let ramps = Ramps::of(placed(&this), left.as_ref().map(placed), right.as_ref().map(placed), frames, rate as u32, frames(this.0, this.0 + this.1));
-    let tick = |frame: f64| tick_after_frames(map, this.0, frame.round() as i64, rate);
-    let lay = |r: Ramp| DrawnFade { from: tick(r.from), to: tick(r.to), shape: r.shape };
-    (ramps.rise.map(lay), ramps.fall.map(lay))
+    let (head_idx, tail_idx) = run_ends(clips, idx, map);
+    let (Some(head), Some(tail)) = (heard(clips, head_idx), heard(clips, tail_idx)) else { return (None, None) };
+    let left = butting_before(clips, head_idx).filter(|_| head.2.fades.crosses()).and_then(|i| heard(clips, i));
+    let right = butting_after(clips, tail_idx).and_then(|i| heard(clips, i));
+    let rate = head.2.pcm.sample_rate;
+    let ramps = Ramps::of(placed(&head), left.as_ref().map(placed), placed(&tail), right.as_ref().map(placed), frames_at(map, rate), rate as u32);
+    let tick = |frame: f64| tick_after_frames(map, head.0, frame.round() as i64, rate);
+    // Shown on this clip only — but past its ends where it is heard there:
+    // a crossfade into the run before the first piece, out of it after the
+    // last.
+    let (start, end) = clips.get(idx).map_or((0, 0), |c| (c.start_tick, c.start_tick + c.length_ticks));
+    let lay = |r: Ramp, early: bool, late: bool| {
+        let (from, to) = (tick(r.from), tick(r.to));
+        let lo = if early { from } else { from.max(start) };
+        let hi = if late { to } else { to.min(end) };
+        DrawnFade { from, to, shape: r.shape, lo, hi }
+    };
+    let rise = ramps.rise.map(|r| lay(r, idx == head_idx, false));
+    let fall = ramps.fall.map(|f| lay(f, false, idx == tail_idx));
+    (rise, fall)
 }
 
 /// Where the crossfade on clip `idx`'s first tick sits, in ticks before

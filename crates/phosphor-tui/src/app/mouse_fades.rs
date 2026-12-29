@@ -25,11 +25,19 @@ impl App {
         // Selecting a clip longer than the lanes show would turn them to
         // show it, moving the handle out from under the pointer mid-drag.
         self.mouse.hold_view = true;
-        let selection = self.nav.selected_clips();
-        let in_selection = selection.len() > 1 && selection.contains(&(track, clip));
-        self.click_track(track, TrackElement::Clip(clip), false);
-        if in_selection {
-            self.nav.mark_clips(&selection);
+        // A clip held for editing stays held: its other handle is still to
+        // be reached.
+        let held = self.nav.element_locked
+            && self.nav.track_selected
+            && self.nav.track_cursor == track
+            && self.nav.track_element == TrackElement::Clip(clip);
+        if !held {
+            let selection = self.nav.selected_clips();
+            let in_selection = selection.len() > 1 && selection.contains(&(track, clip));
+            self.click_track(track, TrackElement::Clip(clip), false);
+            if in_selection {
+                self.nav.mark_clips(&selection);
+            }
         }
         let Some(tick) = self.lane_tick(event.column) else { return };
         // Where the press landed and how long the fade was then: a

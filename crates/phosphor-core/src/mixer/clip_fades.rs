@@ -17,15 +17,16 @@ fn placed(clip: &MidiClip) -> Option<Placed<'_>> {
     Some(Placed { start: clip.start_tick, length: clip.length_ticks, audio: clip.audio.as_ref()? })
 }
 
-/// The ramps of `clip`, one of the track's `clips`, whose end is
-/// `clip_frames` frames from its first tick.
-pub(super) fn ramps(clip: &MidiClip, clips: &[MidiClip], clock: Clock, rate: u32, clip_frames: f64) -> Ramps {
-    let Some(this) = placed(clip) else { return Ramps::default() };
+/// The ramps of the run of the track's `clips` from `head` to `tail` —
+/// the razor's pieces of one recording, or one clip alone — in frames
+/// from the head's first tick.
+pub(super) fn ramps(head: &MidiClip, tail: &MidiClip, clips: &[MidiClip], clock: Clock, rate: u32) -> Ramps {
+    let (Some(first), Some(last)) = (placed(head), placed(tail)) else { return Ramps::default() };
     // The clip before matters only to a fade-in that crosses: no lookup
     // for the rest.
-    let left = if this.audio.fades.crosses() { before(clips, clip).and_then(placed) } else { None };
-    let right = after(clips, clip).and_then(placed);
-    Ramps::of(this, left, right, |a, b| clock.frames(a, b, rate), rate, clip_frames)
+    let left = if first.audio.fades.crosses() { before(clips, head).and_then(placed) } else { None };
+    let right = after(clips, tail).and_then(placed);
+    Ramps::of(first, left, last, right, |a, b| clock.frames(a, b, rate), rate)
 }
 
 /// Whether `clip` could reach a run of frames lying wholly outside it,

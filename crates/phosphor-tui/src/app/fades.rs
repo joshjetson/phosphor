@@ -259,6 +259,12 @@ impl App {
         if self.nav.fade_mode.is_some() && self.fade_mode_clip().is_none() {
             self.leave_fades();
         }
+        // Not mid-gesture: a clip dragged, or ridden by the keys, away from
+        // its crossfade and back again keeps it. Settled when the gesture
+        // is over, on where it ended.
+        if self.mouse.grab.is_some() || (self.clip_ride.is_some() && self.nav.element_locked) {
+            return;
+        }
         for track_idx in 0..self.nav.tracks.len() {
             let Some(track) = self.nav.tracks.get_mut(track_idx) else { continue };
             if !track.is_audio() {

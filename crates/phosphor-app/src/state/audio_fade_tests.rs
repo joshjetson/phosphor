@@ -71,6 +71,21 @@ fn a_crossfade_is_centred_with_room_and_slides_without() {
     assert_eq!(fall.map(|r| (r.from, r.to, r.shape)), Some((2 * BEAT, 3 * BEAT, FadeShape::EqualPower)));
 }
 
+/// Cut inside its fade-in, the clip's one curve is drawn across both
+/// pieces, each its own part: the left up to the cut, the right from it —
+/// as the engine plays them.
+#[test]
+fn a_cut_fade_is_one_curve_drawn_in_two_parts() {
+    let take = pcm(8);
+    let mut whole = clip(&take, 0, 4, 0);
+    whole.audio.as_mut().unwrap().fades.fade_in = Fade { ticks: 2 * BEAT, shape: FadeShape::Linear };
+    let (left, right) = whole.cut_at(BEAT, &steady()).unwrap();
+    let clips = vec![left, right];
+    assert_eq!(run_ends(&clips, 1, &steady()), (0, 1), "the razor's pieces are not one run");
+    let parts: Vec<_> = (0..2).map(|i| drawn(&clips, i, &steady()).0.map(|r| (r.from, r.to, r.lo, r.hi))).collect();
+    assert_eq!(parts, vec![Some((0, 2 * BEAT, 0, BEAT)), Some((0, 2 * BEAT, BEAT, 2 * BEAT))]);
+}
+
 #[test]
 fn a_crossfade_says_why_it_cannot_be() {
     let take = pcm(4);

@@ -171,21 +171,6 @@ impl ClipFades {
     pub fn crosses(self) -> bool {
         self.cross && self.fade_in.is_on()
     }
-
-    /// The two lengths a clip `length` ticks long plays them at: as stored
-    /// while they fit, both scaled down to meet when they would overlap —
-    /// a clip shrunk under its fades — so the stored lengths survive for a
-    /// stretch back out.
-    #[must_use]
-    pub fn fitted(self, length: i64) -> (i64, i64) {
-        let length = length.max(0);
-        let (a, b) = (self.fade_in.ticks.max(0), self.fade_out.ticks.max(0));
-        if a + b <= length {
-            return (a, b);
-        }
-        let a_fit = ((a as i128 * length as i128) / (a + b) as i128) as i64;
-        (a_fit, length - a_fit)
-    }
 }
 
 /// Where a crossfade of `before + after` sits around its seam, given how
@@ -255,63 +240,73 @@ impl Ramp {
     }
 }
 
-/// A clip's two ramps, where it has them.
+/// The two ramps of a run of clips that play one recording on from each
+/// other — the pieces the razor cut from one clip, or a clip alone — in
+/// frames from the run's first tick.
+///
+/// A fade belongs to the end of the run it was made on, never to a piece:
+/// the fade-in to the run's first clip and the fade-out to its last, each
+/// at its stored length, cut short wherever a piece ends inside it. So a
+/// cut inside a fade leaves the left piece the curve up to the cut and the
+/// right piece the curve from it, and the two play exactly what the clip
+/// played. Nor is a fade ever squeezed to fit a clip shrunk under it: where
+/// a fade-in and a fade-out overlap, both gains apply.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Ramps {
     pub rise: Option<Ramp>,
     pub fall: Option<Ramp>,
+    /// How far before the run's first tick a crossfade into it is heard —
+    /// zero, or less, in frames.
+    pub from: f64,
+    /// Where the run is heard to: its last tick, or further when it
+    /// crosses into the clip after.
+    pub to: f64,
 }
 
 impl Ramps {
-    /// The ramps of `clip`, which ends `clip_frames` frames after its first
-    /// tick; `before` is the clip ending on its first tick and `after` the
-    /// one starting on its last, where there are such. `frames` answers the
-    /// frames between two ticks at `rate`. A crossfade with the clip before
-    /// replaces the fade-in, one with the clip after the fade-out; the rest
-    /// are the clip's own fades, scaled to meet when it has been shrunk
-    /// under them. The engine and the screen both ask here, so the fade
+    /// The ramps of the run from `head` to `tail` (the same clip for a clip
+    /// alone); `before` is the clip ending on the head's first tick and
+    /// `after` the one starting on the tail's last, where there are such.
+    /// `frames` answers the frames between two ticks at `rate`. A crossfade
+    /// with the clip before replaces the fade-in, one with the clip after
+    /// the fade-out. The engine and the screen both ask here, so the fade
     /// drawn is the fade heard.
     #[must_use]
     pub fn of(
-        clip: Placed,
+        head: Placed,
         before: Option<Placed>,
+        tail: Placed,
         after: Option<Placed>,
         frames: impl Fn(i64, i64) -> f64 + Copy,
         rate: u32,
-        clip_frames: f64,
     ) -> Self {
-        let fades = clip.audio.fades;
-        let (fit_in, fit_out) = fades.fitted(clip.length);
-        let crossed = before.filter(|_| fades.crosses()).and_then(|left| crossing(left, clip, frames, rate));
-        let rise = match crossed {
-            Some((ahead, behind, shape)) => Ramp::over(-ahead, behind, shape),
-            None if fit_in > 0 => Ramp::over(0.0, frames(clip.start, clip.start + fit_in), fades.fade_in.shape),
-            None => None,
+        let (fade_in, fade_out) = (head.audio.fades.fade_in, tail.audio.fades.fade_out);
+        // The tail's last tick, counted from the head's first.
+        let end = frames(head.start, tail.end());
+        let crossed = before.filter(|_| head.audio.fades.crosses()).and_then(|left| crossing(left, head, frames, rate));
+        let (rise, from) = match crossed {
+            Some((ahead, behind, shape)) => (Ramp::over(-ahead, behind, shape), -ahead),
+            None if fade_in.is_on() => (Ramp::over(0.0, frames(head.start, head.start + fade_in.ticks), fade_in.shape), 0.0),
+            None => (None, 0.0),
         };
-        let fall = match after.and_then(|right| crossing(clip, right, frames, rate)) {
-            Some((ahead, behind, shape)) => Ramp::over(clip_frames - ahead, clip_frames + behind, shape),
-            None if fit_out > 0 => Ramp::over(clip_frames - frames(clip.end() - fit_out, clip.end()), clip_frames, fades.fade_out.shape),
-            None => None,
+        let (fall, to) = match after.and_then(|right| crossing(tail, right, frames, rate)) {
+            Some((ahead, behind, shape)) => (Ramp::over(end - ahead, end + behind, shape), end + behind),
+            None if fade_out.is_on() => {
+                (Ramp::over(end - frames(tail.end() - fade_out.ticks, tail.end()), end, fade_out.shape), end)
+            }
+            None => (None, end),
         };
-        Self { rise, fall }
+        Self { rise, fall, from, to }
     }
 
-    /// The gain of both ramps at `offset`: exactly one outside them.
+    /// The gain of both ramps at `offset`, in frames from the run's first
+    /// tick: exactly one outside them.
     #[inline]
     #[must_use]
     pub fn gain_at(&self, offset: f64) -> f32 {
         let rise = self.rise.map_or(1.0, |r| r.rise_at(offset));
         let fall = self.fall.map_or(1.0, |f| f.fall_at(offset));
         rise * fall
-    }
-
-    /// Where the clip is heard from and to, once its crossfades reach past
-    /// its own ends: `0..clip_frames` without them.
-    #[must_use]
-    pub fn reach(&self, clip_frames: f64) -> (f64, f64) {
-        let from = self.rise.map_or(0.0, |r| r.from.min(0.0));
-        let to = self.fall.map_or(clip_frames, |f| f.to.max(clip_frames));
-        (from, to)
     }
 }
 
@@ -337,12 +332,11 @@ pub fn crossing(left: Placed, right: Placed, frames: impl Fn(i64, i64) -> f64, r
     let half = ticks / 2;
     let want_before = frames(seam - half, seam);
     let want_after = frames(seam, seam + ticks - half);
-    let left_frames = frames(left.start, seam);
-    let right_frames = frames(seam, right.end());
-    // No further into either clip than the clip itself goes.
-    let room_before = (r.source_start.max(0) as f64 / right_ratio).min(left_frames);
-    let reached = l.source_start as f64 + left_frames * left_ratio;
-    let room_after = ((l.pcm.frames() as f64 - reached) / left_ratio).clamp(0.0, right_frames);
+    // Only the audio decides the room, never the clips' lengths: a cut in
+    // either clip inside the crossfade's reach must leave it where it was.
+    let room_before = r.source_start.max(0) as f64 / right_ratio;
+    let reached = l.source_start as f64 + frames(left.start, seam) * left_ratio;
+    let room_after = (l.pcm.frames() as f64 - reached) / left_ratio;
     let (ahead, behind) = cross_split(want_before, want_after, room_before, room_after);
     (ahead + behind >= 1.0).then_some((ahead, behind, r.fades.fade_in.shape))
 }
@@ -390,12 +384,20 @@ mod tests {
         assert_eq!(FadeShape::from_name("swoosh"), None);
     }
 
+    /// A clip shrunk under its fades plays them at their own lengths, cut
+    /// short: where they overlap both apply, nothing is squeezed.
     #[test]
-    fn fades_that_would_overlap_are_scaled_to_meet() {
-        let fades = ClipFades { fade_in: Fade { ticks: 300, ..Fade::default() }, fade_out: Fade { ticks: 100, ..Fade::default() }, cross: false };
-        assert_eq!(fades.fitted(1000), (300, 100));
-        assert_eq!(fades.fitted(200), (150, 50));
-        assert_eq!(fades.fitted(0), (0, 0));
+    fn fades_that_overlap_multiply_and_keep_their_lengths() {
+        let pcm = std::sync::Arc::new(phosphor_plugin::sample::SamplePcm { data: vec![0.0; 10], channels: 1, sample_rate: 1.0 });
+        let mut audio = ClipAudio::plain(pcm, 0, 1.0);
+        audio.fades = ClipFades { fade_in: Fade { ticks: 300, ..Fade::default() }, fade_out: Fade { ticks: 100, ..Fade::default() }, cross: false };
+        let clip = Placed { start: 0, length: 200, audio: &audio };
+        // A frame a tick.
+        let ramps = Ramps::of(clip, None, clip, None, |a, b| (b - a) as f64, 1);
+        assert_eq!(ramps.rise.map(|r| (r.from, r.to)), Some((0.0, 300.0)), "the fade-in was squeezed");
+        assert_eq!(ramps.fall.map(|f| (f.from, f.to)), Some((100.0, 200.0)));
+        assert!((ramps.gain_at(150.0) - 0.5 * 0.5).abs() < 1e-6, "the overlap does not multiply");
+        assert_eq!((ramps.from, ramps.to), (0.0, 200.0));
     }
 
     #[test]

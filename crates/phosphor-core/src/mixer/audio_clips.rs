@@ -411,6 +411,10 @@ impl Span {
             at = at.round();
         }
         let shift = (source_start - head_audio.source_start as f64) / ratio;
+        // The run's fades are read where the head's clock puts the frame,
+        // before the piece's own shift, so every piece of a cut fade
+        // evaluates the curve at the very number the uncut clip did.
+        let head_at = at;
         at -= shift;
         // The transport's loop wrapping on the boundary is a cut after all.
         let loop_at = |tick: i64, edge: fn((i64, i64)) -> i64| looped.is_some_and(|l| edge(l) == tick);
@@ -424,11 +428,22 @@ impl Span {
             None => own_frames,
         };
         let joined_out = after.is_some();
-        // The player's fades, and how far a crossfade carries the clip past
-        // either of its own ends into the audio it hides.
-        let ramps = clip_fades::ramps(clip, clips, clock, rate, clip_frames);
-        let (mut from, mut to) = ramps.reach(clip_frames);
-        let (reaches_before, reaches_after) = (from < 0.0, to > clip_frames);
+        // The last piece of the run, the way the head is its first: the
+        // fade-out and a crossfade out of the run are the tail's.
+        let mut tail = clip;
+        for _ in 0..clips.len() {
+            match joined_after(clips, tail, clock, rate) {
+                Some(next) => tail = next,
+                None => break,
+            }
+        }
+        // The run's fades, and how far a crossfade carries its first or
+        // last piece past the run's ends into the audio it hides.
+        let ramps = clip_fades::ramps(head, tail, clips, clock, rate);
+        let reaches_before = std::ptr::eq(head, clip) && ramps.from < 0.0;
+        let reaches_after = std::ptr::eq(tail, clip) && ramps.to - shift > clip_frames;
+        let mut from = if reaches_before { ramps.from } else { 0.0 };
+        let mut to = if reaches_after { ramps.to - shift } else { clip_frames };
         // The recording runs out before the clip does when the clip was
         // drawn longer than the take...
         to = to.min((total - source_start) / ratio);
@@ -493,7 +508,7 @@ impl Span {
             // quieter of the two — so even a fade a tick long cannot click,
             // and a long one is heard as drawn. With no fades of the
             // player's the ramps are exactly one.
-            let gain = (edge.clamp(0.0, 1.0) as f32).min(ramps.gain_at(offset)) * audio.gain;
+            let gain = (edge.clamp(0.0, 1.0) as f32).min(ramps.gain_at(head_at + i as f64)) * audio.gain;
             if gain == 0.0 {
                 continue;
             }

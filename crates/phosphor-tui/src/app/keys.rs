@@ -1169,7 +1169,7 @@ impl App {
                     (self.nav.element_locked, self.nav.track_element)
                 {
                     if self.audio_clip(idx).is_some() {
-                        self.flash("audio clip: h/l move \u{b7} f fades \u{b7} [ ] take \u{b7} j/k gain \u{b7} esc");
+                        self.flash("audio clip: hl move \u{b7} f fades \u{b7} [] take \u{b7} jk gain \u{b7} w sync");
                     }
                 }
             }

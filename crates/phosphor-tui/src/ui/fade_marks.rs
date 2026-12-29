@@ -30,7 +30,7 @@ pub(super) fn curve_dots(view: &LaneWindow, fades: &Fades, w: usize, rows: usize
         for half in 0..w * 2 {
             // The middle of the half cell.
             let tick = (view.tick_at(half, w * 2) + view.tick_at(half + 1, w * 2)) / 2;
-            if tick < fade.from || tick > fade.to {
+            if tick < fade.lo || tick > fade.hi {
                 continue;
             }
             let level = (gain(fade.through(tick)) * top as f32).round() as usize;
@@ -75,7 +75,7 @@ mod tests {
     #[test]
     fn a_crossfade_is_drawn_as_an_x() {
         let view = TimelineView { first_bar: 0, bars: 1 }.window(&TempoMap::constant(12_000));
-        let fade = DrawnFade { from: 0, to: 4 * Transport::PPQ, shape: FadeShape::Linear };
+        let fade = DrawnFade { from: 0, to: 4 * Transport::PPQ, shape: FadeShape::Linear, lo: 0, hi: 4 * Transport::PPQ };
         let dots = curve_dots(&view, &(Some(fade), Some(fade)), 8, 2);
         let lit = |row: usize, cell: usize| dots[row][cell] != 0;
         assert!(lit(0, 0) && lit(1, 0) && lit(0, 7) && lit(1, 7), "{dots:?}");

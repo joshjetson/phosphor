@@ -34,7 +34,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("x", "cross with the clip it butts, or back"),
         Key("\u{232b} \u{b7} esc", "clear that fade \u{b7} done (one u for it all)"),
         Key("F, clip held", "fade to the playhead from the nearer end"),
-        Note("Or drag the fade handle at a clip's top corner."),
+        Note("Or hold the clip and drag its top corner."),
         Note("A crossfade plays the audio hidden past both"),
         Note("edges, so trim a clip first. Equal power suits"),
         Note("two different sounds, linear one take cut in two."),

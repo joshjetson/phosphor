@@ -140,11 +140,13 @@ mod tests {
         assert!(fades(&app, track, 1).fade_in.ticks > BEAT, "H did not lengthen the crossfade");
         assert!(!fades(&app, track, 0).fade_out.is_on(), "the crossfade was written as a fade-out");
         press(&mut app, KeyCode::Esc);
-        // The right clip moved away: its crossfade is a fade-in again.
+        // The right clip moved away and let go: its crossfade is a fade-in
+        // again.
         press(&mut app, KeyCode::Esc);
         app.nav.track_element = TrackElement::Clip(1);
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Char('l'));
+        press(&mut app, KeyCode::Esc);
         let f = fades(&app, track, 1);
         assert!(!f.cross && f.fade_in.is_on(), "{f:?}");
         assert!(sent_fades(&mut app, 1).is_some_and(|f| !f.cross), "the engine still crosses");
@@ -227,6 +229,8 @@ mod tests {
         use crate::ui::hit::{Edge, Target};
         use crossterm::event::{MouseButton, MouseEventKind};
         let (mut app, track) = app_with(&[(0, 16, 0)]);
+        // Held for editing: a clip with no fades shows its handles only then.
+        press(&mut app, KeyCode::Enter);
         frame(&mut app);
         let handle = |app: &App, edge| app.mouse.hits.find(Target::FadeHandle(track, 0, edge)).expect("no fade handle");
         let at = handle(&app, Edge::Left);
@@ -259,6 +263,101 @@ mod tests {
         assert!(fades(&app, track, 0).fade_out.is_on());
         press(&mut app, KeyCode::Esc);
         assert!(!fades(&app, track, 0).fade_out.is_on(), "Esc did not call the drag off");
+    }
+
+    /// The mouse only adds: a clip with no fades, not held, has no fade
+    /// handles, and its top corners move it as they always did. Held, it
+    /// shows them; with a fade, the fade keeps its handle at its knee.
+    #[test]
+    fn an_unheld_clip_without_fades_moves_by_its_corners_as_before() {
+        use crate::test_mouse::{frame, mouse};
+        use crate::test_mouse_edit::beats_along;
+        use crate::ui::hit::{Edge, Target};
+        use crossterm::event::{MouseButton, MouseEventKind};
+        let (mut app, track) = app_with(&[(0, 8, 0)]);
+        frame(&mut app);
+        for edge in [Edge::Left, Edge::Right] {
+            assert!(app.mouse.hits.find(Target::FadeHandle(track, 0, edge)).is_none(), "a handle on an unfaded clip");
+        }
+        let body = app.mouse.hits.find(Target::Track(track, TrackElement::Clip(0))).unwrap();
+        let to = beats_along(&app, body.x, 2);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (body.x, body.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (to, body.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (to, body.y), KeyModifiers::NONE);
+        assert_eq!(app.nav.tracks[track].clips[0].start_tick, 2 * BEAT, "the top corner no longer moves the clip");
+        assert!(!fades(&app, track, 0).any(), "the top corner faded");
+        app.perform_undo();
+        // Held: both handles, at the corners.
+        press(&mut app, KeyCode::Enter);
+        frame(&mut app);
+        let at = app.mouse.hits.find(Target::FadeHandle(track, 0, Edge::Left)).expect("no handle on the held clip");
+        assert_eq!((at.x, at.y), (body.x, body.y));
+        assert!(app.mouse.hits.find(Target::FadeHandle(track, 0, Edge::Right)).is_some());
+        // A fade-out made, let go: its handle stays, at its knee, not the
+        // corner; the fade-in's corner moves the clip again.
+        press(&mut app, KeyCode::Char('f'));
+        press_shift(&mut app, 'H');
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Esc);
+        frame(&mut app);
+        assert!(app.mouse.hits.find(Target::FadeHandle(track, 0, Edge::Left)).is_none());
+        let knee = app.mouse.hits.find(Target::FadeHandle(track, 0, Edge::Right)).expect("the fade lost its handle");
+        assert!(knee.x < body.right() - 1, "the handle is at the corner, not the knee");
+    }
+
+    /// One drag that takes a clip off its crossfade and back again keeps
+    /// it, and so does a held run of keys.
+    #[test]
+    fn away_and_back_in_one_gesture_keeps_the_crossfade() {
+        use crate::test_mouse::{frame, mouse};
+        use crate::test_mouse_edit::beats_along;
+        use crate::ui::hit::Target;
+        use crossterm::event::{MouseButton, MouseEventKind};
+        let (mut app, track) = app_with(&[(0, 8, 0), (8, 8, 10 * 22_050)]);
+        app.nav.track_element = TrackElement::Clip(1);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('f'));
+        press(&mut app, KeyCode::Char('x'));
+        press(&mut app, KeyCode::Esc);
+        // Keys: off a beat, back a beat, let go.
+        press(&mut app, KeyCode::Char('l'));
+        press(&mut app, KeyCode::Char('h'));
+        press(&mut app, KeyCode::Esc);
+        assert!(fades(&app, track, 1).cross, "a run of keys lost the crossfade");
+        // The mouse: carried two beats off and back in one drag.
+        app.nav.track_selected = false;
+        frame(&mut app);
+        let body = app.mouse.hits.find(Target::Track(track, TrackElement::Clip(1))).unwrap();
+        let grab = (body.x + 3, body.y + 1);
+        let away = beats_along(&app, grab.0, 2);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), grab, KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (away, grab.1), KeyModifiers::NONE);
+        frame(&mut app);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), grab, KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), grab, KeyModifiers::NONE);
+        assert_eq!(app.nav.tracks[track].clips[1].start_tick, 8 * BEAT);
+        assert!(fades(&app, track, 1).cross, "a drag away and back lost the crossfade");
+        // Let go apart, it is a fade-in.
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('l'));
+        press(&mut app, KeyCode::Esc);
+        assert!(!fades(&app, track, 1).cross);
+    }
+
+    /// The held audio clip's words say both its fades and its sync, at the
+    /// smallest screen and wider.
+    #[test]
+    fn the_held_clip_names_fades_and_sync_at_sixty_columns() {
+        let (mut app, _) = app_with(&[(0, 8, 0)]);
+        press(&mut app, KeyCode::Enter);
+        let said = status(&app);
+        assert!(said.contains("f fades") && said.contains("w sync") && said.chars().count() <= 60, "{said}");
+        app.status_message = None;
+        for (w, h) in [(60, 16), (140, 40)] {
+            let bar = screen(&app, w, h);
+            let last = bar.lines().last().unwrap_or_default();
+            assert!(last.contains("f\u{b7}fades") && last.contains("w\u{b7}sync"), "{w}x{h}: {last}");
+        }
     }
 
     /// A crossfade's handle is the seam's top cell, and widens both ways.

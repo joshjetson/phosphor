@@ -2619,8 +2619,10 @@ way: it fades to the playhead from whichever end is nearer. With snap off
 (`#`), the keys move a fade by a column. The bottom bar says each fade in
 beats and in milliseconds.
 
-**With the mouse,** drag the top corner of an audio clip sideways. Once a
-fade is there, its handle is the top cell where the fade ends.
+**With the mouse,** lock the clip (`Enter`), then drag its top corner
+sideways. Once a fade is there, its handle stays on the top cell where the
+fade ends, locked or not. A clip without fades still moves by any cell,
+corners included, as it always has.
 
 **Crossfades.** Where one clip ends exactly where the next starts, press
 `x` in the fades mode (on the end that meets the other clip). The two
@@ -5027,7 +5029,7 @@ loop comes in synced to the tempo. A progress line shows while it reads;
 audio clip, `Enter` to lock it, `f`: the `-- FADES --` mode. `h`/`l` set
 the fade-in, `H`/`L` the fade-out, `j`/`k` the shape, `x` crosses with the
 clip it butts, `Backspace` clears, `Esc` is done. `F` (on the locked clip)
-fades to the playhead. Or drag the clip's top corner. See
+fades to the playhead. Or, on the locked clip, drag its top corner. See
 [Fades and crossfades](#fades-and-crossfades--smooth-edges-on-audio-clips-f).
 
 **Favourites (instruments, kits, patches)** — In the add browser

@@ -126,23 +126,37 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
                     hits.add(edge(b - 1), Target::ClipEdge(index, ci, Edge::Right));
                 }
                 // An audio clip's fade handles, on the top row as Live's
-                // are: each at its fade's knee, or the top corner when it
-                // has none — the fade-in's in the left half, the
-                // fade-out's in the right. A crossfade's is the seam's
-                // cell, the clip after's alone.
-                if clip.audio.is_some() {
+                // are. The mouse only adds: a clip moves by every cell of
+                // its body as it always did, so a handle is there only
+                // where a fade of the clip's own is — at its knee, the
+                // seam's cell for a crossfade — or, on the clip held for
+                // editing, at the top corners too, where a fade starts
+                // from nothing. The fade-in's in the left half, the
+                // fade-out's in the right; a crossfade is the clip
+                // after's alone.
+                if let Some(own) = clip.audio.as_ref().map(|a| a.fades) {
+                    let held = nav.track_cursor == index
+                        && nav.track_selected
+                        && nav.element_locked
+                        && nav.track_element == TrackElement::Clip(ci);
                     let top = |x: usize| Rect::new(area.x + x as u16, area.y, 1, 1);
                     let mid = a + (b - a) / 2;
                     let crossing_in = audio_fade::crossing_in(&track.clips, ci);
                     let crossing_out = audio_fade::butting_after(&track.clips, ci).is_some_and(|n| audio_fade::crossing_in(&track.clips, n));
                     let knee = |tick: i64| view.column(tick, w).clamp(a as i64, b as i64 - 1) as usize;
-                    let at_in = if crossing_in { a } else { fades.0.map_or(a, |r| knee(r.to)).min(mid.saturating_sub(1).max(a)) };
+                    let at_in = if crossing_in {
+                        a
+                    } else if own.fade_in.is_on() {
+                        knee(clip.start_tick + own.fade_in.ticks).min(mid.saturating_sub(1).max(a))
+                    } else {
+                        a
+                    };
                     // Each end's handle only while that end is on screen.
-                    if view.column(clip.start_tick, w) >= 0 {
+                    if (held || crossing_in || own.fade_in.is_on()) && view.column(clip.start_tick, w) >= 0 {
                         hits.add(top(at_in), Target::FadeHandle(index, ci, Edge::Left));
                     }
-                    if !crossing_out && view.column(clip.end_tick(), w) <= w as i64 {
-                        let at_out = fades.1.map_or(b - 1, |f| knee(f.from)).max(mid);
+                    if (held || own.fade_out.is_on()) && !crossing_out && view.column(clip.end_tick(), w) <= w as i64 {
+                        let at_out = if own.fade_out.is_on() { knee(clip.end_tick() - own.fade_out.ticks).max(mid) } else { b - 1 };
                         hits.add(top(at_out), Target::FadeHandle(index, ci, Edge::Right));
                     }
                 }
@@ -151,7 +165,7 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
             if b - a >= MIN_HANDLED_CELLS && (fades.0.is_some() || fades.1.is_some()) {
                 faded.push(fades);
             }
-        } else if fades.0.is_some_and(|r| r.from < clip.start_tick) || fades.1.is_some_and(|f| f.to > clip.end_tick()) {
+        } else if fades.0.is_some_and(|r| r.lo < clip.start_tick) || fades.1.is_some_and(|f| f.hi > clip.end_tick()) {
             // Off screen itself, its crossfade's reach may not be.
             faded.push(fades);
         }

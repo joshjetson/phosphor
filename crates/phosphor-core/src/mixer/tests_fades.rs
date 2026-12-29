@@ -218,6 +218,83 @@ fn a_crossfade_is_the_same_at_any_block_size_and_allocates_nothing() {
     assert_eq!(n, 0, "fading allocated on the audio thread");
 }
 
+/// One audio clip on the rig's track: where it starts and for how long, in
+/// ticks, what it plays from, and its fades.
+#[derive(Clone)]
+struct Piece {
+    start: i64,
+    length: i64,
+    pcm: Arc<SamplePcm>,
+    source_start: i64,
+    fades: ClipFades,
+}
+
+impl Piece {
+    /// Cut in two at song tick `at`, as the razor cuts a recording: the
+    /// left keeps the start and its fade-in, the right plays on from where
+    /// the left stops and keeps the fade-out. 120 bpm at 48 kHz: 25 frames
+    /// a tick, so the right half's first frame is exact.
+    fn cut(&self, at: i64) -> (Piece, Piece) {
+        let mut left = Piece { length: at - self.start, ..self.clone() };
+        left.fades.fade_out = Fade::default();
+        let mut right = Piece { start: at, length: self.start + self.length - at, source_start: self.source_start + (at - self.start) * 25, ..self.clone() };
+        right.fades.fade_in = Fade::default();
+        right.fades.cross = false;
+        (left, right)
+    }
+}
+
+/// `pieces`, in order, played from the top for `frames`.
+fn render(pieces: &[Piece], frames: usize) -> Vec<f32> {
+    let mut rig = Rig::new();
+    for (i, p) in pieces.iter().enumerate() {
+        rig.faded(i, p.start, p.length, &p.pcm, p.source_start, p.fades);
+    }
+    rig.transport.play();
+    rig.run(frames, 333)
+}
+
+/// The razor never changes the sound, fades and all: a cut inside a
+/// fade-in, inside either side of a crossfade's reach, or inside a
+/// fade-out leaves the two pieces playing exactly what the clip played —
+/// the left piece keeps its fade whole, cut short at its new end, and the
+/// right one carries on the curve from where the cut fell.
+#[test]
+fn a_cut_inside_a_fade_or_a_crossfade_changes_nothing() {
+    let (a_take, b_take) = (noise(BEAT_FRAMES * 12, 41), noise(BEAT_FRAMES * 12, 42));
+    let a = Piece {
+        start: 0,
+        length: 4 * BEAT,
+        pcm: Arc::clone(&a_take),
+        source_start: 0,
+        fades: ClipFades { fade_in: Fade { ticks: 2 * BEAT, shape: FadeShape::Linear }, ..ClipFades::NONE },
+    };
+    let b = Piece {
+        start: 4 * BEAT,
+        length: 6 * BEAT,
+        pcm: Arc::clone(&b_take),
+        source_start: (4 * BEAT_FRAMES) as i64,
+        fades: ClipFades {
+            fade_in: Fade { ticks: 2 * BEAT, shape: FadeShape::EqualPower },
+            fade_out: Fade { ticks: 3 * BEAT, shape: FadeShape::SCurve },
+            cross: true,
+        },
+    };
+    let frames = BEAT_FRAMES * 11;
+    let whole = render(&[a.clone(), b.clone()], frames);
+    // Inside the fade-in; inside the crossfade before its seam and after
+    // it; inside the fade-out.
+    for (which, at) in [(0, BEAT), (0, 4 * BEAT - BEAT / 4), (1, 4 * BEAT + BEAT / 2), (1, 9 * BEAT)] {
+        let mut pieces = vec![a.clone(), b.clone()];
+        let (left, right) = pieces[which].cut(at);
+        pieces.splice(which..=which, [left, right]);
+        let cut = render(&pieces, frames);
+        for (i, (x, y)) in whole.iter().zip(&cut).enumerate() {
+            assert!(x.to_bits() == y.to_bits(), "cut at {at}: {x} became {y} at frame {i}");
+        }
+    }
+}
+
 /// Playing from the middle of a crossfade, or looping on its seam, never
 /// clicks: the transport's own fades still apply on top of the curve.
 #[test]
