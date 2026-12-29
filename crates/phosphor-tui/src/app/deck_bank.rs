@@ -135,6 +135,10 @@ impl App {
                 let params = self.fx_params().unwrap_or_default();
                 paged((0..VOC_ROWS).map(|at| VOC_LIST_ORDER.row(at)).map(|i| knob(voc_row_name(params, i), Ctl::FxRow(i))).collect())
             }
+            Some(FxType::Filter) => {
+                use crate::ui::fx::{filter_row_name, FILTER_LIST_ORDER, FILTER_ROWS};
+                paged((0..FILTER_ROWS).map(|at| FILTER_LIST_ORDER.row(at)).map(|i| knob(filter_row_name(i), Ctl::FxRow(i))).collect())
+            }
             Some(_) => {
                 let mut pages: Vec<Vec<Knob>> = (0..FxView::TRIM)
                     .map(|band| {

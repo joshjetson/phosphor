@@ -5,16 +5,17 @@
 //! new session's send buses have to be built with one already in them. Three
 //! lists of effects is one list that eventually forgets an effect.
 //!
-//! **All nine are registered**, and the rule that got them here stays:
-//! [`build`] answers `None` for anything this build cannot actually make, and
-//! the caller says so out loud rather than adding a slot that does nothing.
-//! That is the whole of what "the menu does not lie" costs, and the day a
-//! tenth effect is added it is what will keep the menu honest again.
+//! **Every one in the menu is registered**, and the rule that got them here
+//! stays: [`build`] answers `None` for anything this build cannot actually
+//! make, and the caller says so out loud rather than adding a slot that does
+//! nothing. That is the whole of what "the menu does not lie" costs, and the
+//! day another effect is added it is what will keep the menu honest again.
 
 pub mod channel_eq;
 pub mod compressor;
 pub mod delay;
 pub mod eq;
+pub mod filter;
 pub mod limiter;
 pub mod limiter_aim;
 #[cfg(test)]
@@ -32,6 +33,7 @@ pub mod vocoder;
 pub use compressor::Compressor;
 pub use delay::Delay;
 pub use eq::Eq;
+pub use filter::Filter;
 pub use limiter::Limiter;
 pub use pitch::PitchShifter;
 pub use reverb::Reverb;
@@ -54,7 +56,7 @@ use crate::state::{FxInstance, FxType};
 
 /// The effect behind a menu entry, or `None` if this build cannot make one.
 ///
-/// The landing point for each of the nine, and all nine are here. The
+/// The landing point for each built-in, and every one is here. The
 /// `Option` stays because it is what the menu, the session loader and the bus
 /// bootstrap all check before they promise a player something: an effect that
 /// is registered here works everywhere, and one that is not is refused
@@ -72,6 +74,7 @@ pub fn build(fx_type: FxType) -> Option<Box<dyn Effect>> {
         FxType::PitchShifter => Some(Box::new(PitchShifter::new())),
         FxType::Limiter => Some(Box::new(Limiter::new())),
         FxType::Vocoder => Some(Box::new(Vocoder::new())),
+        FxType::Filter => Some(Box::new(Filter::new())),
         // Not one of this build's: a plugin is made from its saved state by
         // `crate::plugins::build`, never from its type alone.
         FxType::Plugin(_) => None,
@@ -143,6 +146,7 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
         FxType::PitchShifter => info!(phosphor_dsp::fx::pitch::natural_param),
         FxType::Limiter => info!(phosphor_dsp::fx::limiter::natural_param),
         FxType::Vocoder => info!(phosphor_dsp::fx::vocoder::natural_param),
+        FxType::Filter => info!(phosphor_dsp::fx::filter::natural_param),
         FxType::Plugin(_) => None,
     }
 }
@@ -302,6 +306,7 @@ pub fn wet_dry_index(fx_type: FxType) -> Option<usize> {
         FxType::TimeProcessor => Some(phosphor_dsp::fx::time_processor::PARAM_MIX),
         FxType::PitchShifter => Some(phosphor_dsp::fx::pitch::PARAM_MIX),
         FxType::Vocoder => Some(phosphor_dsp::fx::vocoder::PARAM_MIX),
+        FxType::Filter => Some(phosphor_dsp::fx::filter::PARAM_MIX),
         FxType::Eq | FxType::Compressor | FxType::Limiter | FxType::Plugin(_) => None,
     }
 }
@@ -336,17 +341,28 @@ mod tests {
         }
     }
 
-    /// The menu offers ten effects and no more. The gate that used to be in
-    /// it was never built, and the limiter that sat beside it is now a real
-    /// one. The newest is last, so the nine a hand already knows stay where
-    /// they were.
+    /// The menu offers the real effects and no more. The gate that used to
+    /// be in it was never built, and the limiter that sat beside it is now a
+    /// real one. The newest are last, so the ones a hand already knows stay
+    /// where they were.
     #[test]
-    fn the_menu_is_the_ten_real_effects() {
-        assert_eq!(FxType::ALL.len(), 10);
+    fn the_menu_is_the_real_effects() {
         let labels: Vec<String> = FxType::ALL.iter().map(|f| f.label().into_owned()).collect();
         assert_eq!(
             labels,
-            ["eq", "comp", "tape", "delay", "reverb", "vintage sampler 1", "time processor 1", "pitch shifter 1", "limiter", "vocoder"]
+            [
+                "eq",
+                "comp",
+                "tape",
+                "delay",
+                "reverb",
+                "vintage sampler 1",
+                "time processor 1",
+                "pitch shifter 1",
+                "limiter",
+                "vocoder",
+                "filter",
+            ]
         );
         assert!(!labels.iter().any(|l| l == "gate"), "the gate is not built");
         // The trim is real, and deliberately not in the menu.

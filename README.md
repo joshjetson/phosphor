@@ -171,6 +171,7 @@ Tell us what you think, and what you're making, on
 [Pitch Shifter 1](#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down) ·
 [Limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over) ·
 [Vocoder](#vocoder--plug-in-a-mic-and-make-the-synth-talk) ·
+[Filter](#filter--sweep-it-wobble-it-let-the-kick-open-it) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
 [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) ·
 [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
@@ -3901,6 +3902,43 @@ takes about 1% of a core.
 
 ---
 
+## Filter — sweep it, wobble it, let the kick open it
+
+The filter every dance record is built on: pull the top off a pad and
+bring it back over sixteen bars, wobble a bass in time, or let the kick
+open a chord.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
+   **filter** and `Enter`.
+2. It starts **open** — a 24 dB low-pass at 20 kHz — so nothing changes
+   until you turn it. `j` to `cutoff` and hold `h` until you hear it.
+3. Or pick a whole move from `sound` (`h`/`l` on the title row).
+
+| Row | What it does |
+|-----|--------------|
+| `sound` | 9 ready-made moves: *open*, *slow sweep*, *wobble 1/8*, *auto wah*, *telephone*, *underwater*, *hp pump 1/4*, *s&h burble*, *key opens* |
+| `cutoff` | Where it cuts, 20 Hz to 20 kHz: a semitone a press, an octave with `H`/`L` |
+| `res` | Resonance. Past 93% it rings on its own, in tune with the cutoff, and the knob turns red |
+| `drive` | Pushes the sound into the filter harder: grit and a fatter resonance, at the same loudness |
+| `type` | `lp`, `hp` and `bp` at 12 or 24 dB, `notch`, `peak`, and `ladder` (the analog four-pole) |
+| `lfo`, `rate`, `phase` | Sweeps the cutoff up and down, up to 4 octaves. `phase` sends left and right opposite ways for a wide sweep |
+| `wave`, `sync`, `div` | The LFO's shape (sine, triangle, saws, square, s&h). `sync on` locks it to the song: `div` picks 1/16 to 8 bars |
+| `env`, `attack`, `releas` | Opens the filter as the sound gets louder (or closes it, below zero), up to 8 octaves |
+| `key` | What the envelope listens to: this track, or another — `Enter` picks one. Key it to the kick and every kick opens it |
+| `mix`, `output` | Blend with the dry sound, and the level |
+
+**Automate it.** Every knob takes an automation lane (`A` on the tracks
+pane, then `c` on the lane to pick `fx 1 flt · cutoff`) or an LFO (`~`):
+draw the cutoff down over the intro. A synced LFO starts where the song
+is, so it lands on the beat in playback and in an export alike.
+
+The cutoff glides sample by sample, so even the fastest sweep never
+crackles. It adds no delay. Settings save with the song, copy with the
+chain, and freeze and export exactly as you hear them. On an M1 Max one
+filter takes under 2% of a core.
+
+---
+
 ## Sampler — a sound on every key
 
 An instrument like the others, except the sound is yours. **`Space` then small `a`**,
@@ -6209,7 +6247,7 @@ every change reaches the audio thread at once.
 Six insert slots on every track, every bus and the master. The `[trk fx]` tab
 is the chain; `Enter` on a slot opens that effect's panel in the wide pane
 beside it. Adding an effect drops it at its canonical place in the chain
-(`vocoder → EQ → comp → vintage sampler → tape → time processor → pitch shifter → delay → reverb → plugins → limiter`) and never moves what
+(`vocoder → EQ → comp → vintage sampler → tape → filter → time processor → pitch shifter → delay → reverb → plugins → limiter`) and never moves what
 is already there.
 
 | Key | Where | Action |
@@ -6247,7 +6285,7 @@ Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 a stride. A control the band type does not use — a bell has no slope, a matched
 shelf no Q — is greyed and will not move.
 
-**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter and vocoder panels** are
+**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder and filter panels** are
 columns of knobs rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
 holding is what stops `j`/`k` walking off the control being turned. Beside

@@ -68,6 +68,7 @@ mod test_fx_tape;
 #[cfg(test)]
 mod test_fx_limiter;
 mod test_fx_pitch;
+mod test_fx_filter;
 mod test_fx_time;
 #[cfg(test)]
 mod test_fx_vintage;

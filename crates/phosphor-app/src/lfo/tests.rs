@@ -428,6 +428,22 @@ vocoder chorus switch
 vocoder voicdb linear
 vocoder mix linear
 vocoder out linear
+filter sound switch
+filter cutoff log
+filter res linear
+filter drive linear
+filter type switch
+filter lfo linear
+filter rate log
+filter phase linear
+filter wave switch
+filter sync switch
+filter div switch
+filter env linear
+filter attack log
+filter releas log
+filter mix linear
+filter output linear
 ";
 
 #[test]

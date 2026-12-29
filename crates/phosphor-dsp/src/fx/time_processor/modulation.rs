@@ -18,14 +18,12 @@
 //!
 //! # Where in its cycle
 //!
-//! While the song plays the sweep is seated on the song's position when the
-//! song starts, and again whenever the position jumps — a locate, a loop —
-//! so a render from a bar sweeps as playback from that bar did. Between
-//! those it integrates sample by sample, which is what keeps a render the
-//! same render whatever blocks it is cut into. Stopped, it runs free.
+//! Seated on the song as every swept effect is ([`SongPhase`]): a render
+//! from a bar sweeps as playback from that bar did.
 
 use phosphor_plugin::TransportInfo;
 
+use crate::fx::song_phase::{Rate, SongPhase};
 use crate::glide::Smoother;
 use crate::wavetable::lfo::DIVISIONS;
 
@@ -44,9 +42,6 @@ const LN_EXP_SPAN: f64 = 4.605_170_185_988_092;
 const SLEW_SECONDS: f64 = 0.000_5;
 /// How long a change of shape or of B's direction takes to cross over.
 const CROSS_SECONDS: f64 = 0.020;
-/// How far the song's position may differ from where the sweep expected
-/// it before the sweep is seated on it again: a locate, not a rounding.
-const JUMP_SECONDS: f64 = 0.001;
 
 /// The delay, in milliseconds and before the range's clamp, that `wave` at
 /// `level` (−1 to 1) asks of a line set to `centre` at `depth` (0 to 1).
@@ -119,10 +114,8 @@ pub(super) fn level(wave: Wave, phase: f64) -> f64 {
 
 /// The sweep and the two lines' control voltages.
 pub(super) struct Sweep {
-    /// Where in its cycle, 0 to 1.
-    phase: f64,
-    /// Cycles a sample, settled once a block.
-    step: f64,
+    /// Where in its cycle, seated on the song.
+    clock: SongPhase,
     wave: Wave,
     /// The shape it is crossing over from, and how far across.
     previous: Wave,
@@ -134,16 +127,12 @@ pub(super) struct Sweep {
     cv: [f64; 2],
     slew_a: f64,
     cross_step: f64,
-    /// Where the song was expected to be at the start of the next block.
-    expected: f64,
-    playing: bool,
 }
 
 impl Sweep {
     pub(super) fn new() -> Self {
         Self {
-            phase: 0.0,
-            step: 0.0,
+            clock: SongPhase::new(),
             wave: Wave::Triangle,
             previous: Wave::Triangle,
             across: 1.0,
@@ -152,8 +141,6 @@ impl Sweep {
             cv: [0.0; 2],
             slew_a: 1.0,
             cross_step: 1.0,
-            expected: 0.0,
-            playing: false,
         }
     }
 
@@ -164,14 +151,12 @@ impl Sweep {
 
     /// Where in its cycle the sweep is, 0 to 1.
     pub(super) fn phase(&self) -> f64 {
-        self.phase
+        self.clock.phase()
     }
 
     /// Back to the top of the cycle, stopped.
     pub(super) fn reset(&mut self) {
-        self.phase = 0.0;
-        self.playing = false;
-        self.expected = 0.0;
+        self.clock.reset();
     }
 
     /// The targets for this block, and where in the cycle the song puts the
@@ -188,17 +173,12 @@ impl Sweep {
         self.depth[1].target = f64::from(params[PARAM_DEPTH_B]) / 100.0;
 
         // Cycles a second, and where the song says the cycle is.
-        let synced = is_on(params, PARAM_SYNC);
-        let beats = DIVISIONS[division_of(params)].1;
-        let tempo = if transport.tempo_bpm.is_finite() && transport.tempo_bpm > 0.0 { transport.tempo_bpm } else { 120.0 };
-        let hz = if synced { tempo / 60.0 / beats } else { f64::from(params[PARAM_RATE]) };
-        self.step = hz / rate;
-        if transport.playing && (!self.playing || (transport.seconds - self.expected).abs() > JUMP_SECONDS) {
-            let cycles = if synced { transport.beats / beats } else { transport.seconds * hz };
-            self.phase = cycles.rem_euclid(1.0);
-        }
-        self.playing = transport.playing;
-        self.expected = transport.seconds + frames as f64 / host_rate;
+        let speed = if is_on(params, PARAM_SYNC) {
+            Rate::Beats(DIVISIONS[division_of(params)].1)
+        } else {
+            Rate::Hz(f64::from(params[PARAM_RATE]))
+        };
+        self.clock.resolve(speed, transport, rate, host_rate, frames);
     }
 
     /// Take every glide to its target, for a session load.
@@ -215,15 +195,12 @@ impl Sweep {
     /// delay knobs at `centre`.
     #[inline]
     pub(super) fn tick(&mut self, centre: [f64; 2], a: f64) -> [f64; 2] {
-        self.phase += self.step;
-        if self.phase >= 1.0 {
-            self.phase -= 1.0;
-        }
+        let phase = self.clock.tick();
         self.across = (self.across + self.cross_step).min(1.0);
         let direction = self.direction.advance_linear(2.0 * self.cross_step);
-        let now = level(self.wave, self.phase);
+        let now = level(self.wave, phase);
         // The shape being left is only worked out while it is still heard.
-        let before = if self.across < 1.0 { level(self.previous, self.phase) } else { now };
+        let before = if self.across < 1.0 { level(self.previous, phase) } else { now };
         let (lo, hi) = (f64::from(SHORTEST_MS), f64::from(LONGEST_MS));
         let lines = self.depth.iter_mut().zip(&mut self.cv).zip(centre).zip([1.0, direction]);
         for (((depth, slewed), centre), sign) in lines {

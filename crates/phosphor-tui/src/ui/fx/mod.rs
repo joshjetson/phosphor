@@ -27,6 +27,7 @@ use crate::ui::device::face::{self, Face, FaceKnob};
 mod comp;
 mod delay;
 mod eq;
+mod filter;
 mod limiter;
 mod pitch;
 mod rack;
@@ -37,6 +38,9 @@ mod time;
 mod vintage;
 mod vocoder;
 
+pub(crate) use filter::{
+    filter_hints, filter_row_live, filter_row_name, filter_why_not, FILTER_LIST_ORDER, FILTER_ROWS, FILTER_ROW_KEY,
+};
 pub(crate) use pitch::pitch_why_not;
 pub(crate) use vocoder::{vocoder_hints, voc_row_live, voc_row_name, voc_why_not, VOC_LIST_ORDER, VOC_ROWS, VOC_ROW_KEY};
 pub(crate) use time::time_why_not;
@@ -272,6 +276,7 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
         FxType::PitchShifter => pitch::picture(buf, area, fx, ink),
         FxType::Limiter => limiter::picture(buf, area, fx, ink),
         FxType::Vocoder => vocoder::picture(buf, area, fx, ink),
+        FxType::Filter => filter::picture(buf, area, fx, nav.sample_rate, ink),
         FxType::Plugin(_) => {}
     }
 }
@@ -294,6 +299,7 @@ pub(crate) fn row_reading(nav: &NavState, fx: &FxInstance, row: usize, value: f3
         FxType::PitchShifter => pitch::value(&params, row),
         FxType::Limiter => limiter::value(&params, row),
         FxType::Vocoder => vocoder::value(nav, &params, row),
+        FxType::Filter => filter::value(nav, &params, row),
         FxType::Eq | FxType::Plugin(_) => return None,
     })
 }
@@ -317,6 +323,7 @@ pub(crate) fn open_row_name(nav: &NavState, row: usize) -> Option<String> {
         FxType::Limiter => Some(limiter::row_name(row)).filter(|name| !name.is_empty())?,
         FxType::Compressor => comp_row_name(row),
         FxType::Vocoder => Some(voc_row_name(&fx.params, row)).filter(|name| !name.is_empty())?,
+        FxType::Filter => Some(filter_row_name(row)).filter(|name| !name.is_empty())?,
         FxType::Plugin(id) => return Some(phosphor_app::plugins::layout(id)?.params.get(row)?.name.clone()),
         FxType::Eq => return None,
     };
@@ -373,6 +380,7 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
         FxType::PitchShifter => pitch::render(frame, area, nav, slot, index, ink, hits),
         FxType::Limiter => limiter::render(frame, area, nav, slot, index, ink, hits),
         FxType::Vocoder => vocoder::render(frame, area, nav, slot, index, ink, hits),
+        FxType::Filter => filter::render(frame, area, nav, slot, index, ink, hits),
         // A plugin is a track's: one a hand-edited song put on a loop
         // passes the loop through.
         FxType::Plugin(_) if nav.loop_fx().is_some() => frame.render_widget(
@@ -418,6 +426,29 @@ pub(in crate::ui) fn freq_label(hz: f64) -> String {
         format!("{hz:.0}Hz")
     } else {
         hz_label(hz as f32)
+    }
+}
+
+/// A time the way a person reads it: tenths under ten milliseconds,
+/// seconds from one.
+pub(in crate::ui) fn milliseconds(ms: f32) -> String {
+    if ms >= 1000.0 {
+        format!("{:.1} s", ms / 1000.0)
+    } else if ms < 10.0 {
+        format!("{ms:.1} ms")
+    } else {
+        format!("{ms:.0} ms")
+    }
+}
+
+/// The same in the six cells a ring's gap has: `5.0ms`, `150ms`, `1.2s`.
+pub(in crate::ui) fn milliseconds_short(ms: f32) -> String {
+    if ms >= 1000.0 {
+        format!("{:.1}s", ms / 1000.0)
+    } else if ms < 10.0 {
+        format!("{ms:.1}ms")
+    } else {
+        format!("{ms:.0}ms")
     }
 }
 

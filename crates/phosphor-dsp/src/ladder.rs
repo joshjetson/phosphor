@@ -48,9 +48,16 @@ impl Ladder {
     /// at the top, where it self-oscillates).
     #[inline]
     pub(crate) fn process(&mut self, input: f64, g: f64, resonance: f64) -> f64 {
+        self.process_loop(input, g, resonance.clamp(0.0, 1.0) * 4.0, input_lift(resonance))
+    }
+
+    /// One sample with the loop's gain and the input's lift named outright:
+    /// for the filter effect, whose resonance travel goes on past the Junos'
+    /// four into a ring that holds at twice the rate, where the loop's
+    /// half-sample delay no longer lends it the excess gain it does at one.
+    #[inline]
+    pub(crate) fn process_loop(&mut self, input: f64, g: f64, res: f64, compensation: f64) -> f64 {
         let gg = g / (1.0 + g);
-        let res = resonance.clamp(0.0, 1.0) * 4.0;
-        let compensation = input_lift(resonance);
         let fb = tanh_approx(self.s[3]);
         let mut x = tanh_approx(input * compensation - res * fb);
 
@@ -83,7 +90,7 @@ impl Ladder {
 /// How much the input is lifted as the resonance rises, making up some of
 /// the passband the loop takes away, as the chip's input compensation does.
 #[inline]
-fn input_lift(resonance: f64) -> f64 {
+pub(crate) fn input_lift(resonance: f64) -> f64 {
     1.0 + resonance * 0.5
 }
 
