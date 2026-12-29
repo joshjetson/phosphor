@@ -521,6 +521,50 @@ mod tests {
         });
     }
 
+    /// The same, with fades: an imported drum loop cut in two by the razor,
+    /// the right half trimmed so it no longer joins, crossfaded on the
+    /// seam with equal power and faded out; the voice faded in and out in
+    /// two other shapes. Saved and opened, so the fades cross the file too.
+    #[test]
+    fn an_export_with_fades_and_crossfades_is_what_playback_plays() {
+        use crate::test_audio_import::tests::{finish_import, write_loop};
+        use phosphor_core::fade::{Fade, FadeShape};
+        use phosphor_core::transport::Transport;
+        const BEAT: i64 = Transport::PPQ;
+        let opened = |app: &mut App| {
+            // The fades came back with the song, the crossfade crossing.
+            let crossing = app.nav.tracks.iter().any(|t| (0..t.clips.len()).any(|i| phosphor_app::state::audio_fade::crossing_in(&t.clips, i)));
+            let faded = app.nav.tracks.iter().flat_map(|t| &t.clips).filter(|c| c.audio.as_ref().is_some_and(|a| a.fades.any())).count();
+            assert!(crossing && faded == 3, "the fades did not come back: crossing {crossing}, {faded} faded");
+        };
+        export_matches_playback_opened("playback-fades", |source| {
+            let dir = scratch("fade-sources");
+            let drums = dir.join("drums_100bpm.wav");
+            write_loop(&drums, 44_100, 2, 120.0, 16.0);
+            source.import_audio_files(vec![drums]);
+            finish_import(source);
+            let track = source.nav.tracks.iter().position(|t| t.clips.iter().any(|c| c.audio.as_ref().is_some_and(|a| a.takes[0].path.to_string_lossy().contains("import")))).expect("the loop");
+            let map = Arc::clone(&source.nav.tempo);
+            let whole = source.nav.tracks[track].clips[0].clone();
+            let (left, mut right) = whole.cut_at(whole.start_tick + 4 * BEAT, &map).expect("a cut");
+            right.trim_front(right.start_tick + BEAT / 2, &map);
+            let mut left = left;
+            left.trim_end(right.start_tick);
+            let r = right.audio.as_mut().unwrap();
+            r.fades.cross = true;
+            r.fades.fade_in = Fade { ticks: BEAT, shape: FadeShape::EqualPower };
+            r.fades.fade_out = Fade { ticks: 2 * BEAT, shape: FadeShape::Exp };
+            left.audio.as_mut().unwrap().fades.fade_in = Fade { ticks: BEAT / 4, shape: FadeShape::Linear };
+            source.nav.tracks[track].clips = vec![left, right];
+            let voice = source.nav.tracks.iter().position(|t| t.clips.iter().any(|c| c.audio.as_ref().is_some_and(|a| a.gain == 0.7))).expect("the voice");
+            let v = source.nav.tracks[voice].clips[0].audio.as_mut().unwrap();
+            v.fades.fade_in = Fade { ticks: BEAT, shape: FadeShape::Log };
+            v.fades.fade_out = Fade { ticks: 2 * BEAT, shape: FadeShape::SCurve };
+            let crossed = phosphor_app::state::audio_fade::crossing_ticks(&source.nav.tracks[track].clips, 1, &map);
+            assert!(crossed.is_some_and(|(before, after)| before > 0 && after > 0), "the crossfade has no room: {crossed:?}");
+        }, opened);
+    }
+
     /// The same, for a song with automation: a fader ramp and a cutoff
     /// sweep on the synth, a bent pan lane and an effect's lane on the
     /// recording, a mute lane switching a track off and on, and a fader
