@@ -457,6 +457,13 @@ port, on the track's channel.
    much early and holds the rest of the mix back to match, so it lands on
    the beat with everything else.
 
+**Fader and pan.** On an external synth's row the fader is the synth's
+MIDI volume (CC 7) and the pan its MIDI pan (CC 10): the fader cell reads
+the CC 7 value (`127` at the top), and moving either, or a lane or LFO on
+it, sends the new value. Opening the song or pressing play sends nothing,
+so the volume you set on the synth stays until you move them. Sends need
+audio, so they are dimmed and say so.
+
 To hear the synth through Phosphor, plug its audio into input 1/2 and
 record it on an audio track. Stop, mute, a loop going round, a port or
 channel change and deleting the track end every note it sent, so nothing

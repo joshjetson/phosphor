@@ -220,4 +220,37 @@ mod tests {
         let text = screen(&app, 60, 16);
         assert!(text.contains("Port 18"), "the list did not scroll to its cursor:\n{text}");
     }
+
+    /// On a hardware synth's row the fader and pan say the CC 7 and CC 10
+    /// they send; a send says why it does nothing, is not held, and takes
+    /// no lane or LFO.
+    #[test]
+    fn the_strip_of_an_external_synth_says_what_it_sends() {
+        let mut app = ext_app();
+        app.nav.focus_pane(Pane::Tracks);
+        app.nav.track_selected = true;
+        app.nav.track_element = TrackElement::Volume;
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('h'));
+        let status = app.live_status().unwrap_or_default().to_string();
+        assert!(status.starts_with("fader: CC7 "), "{status}");
+        press(&mut app, KeyCode::Esc);
+        app.nav.track_element = TrackElement::Pan;
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('h'));
+        let status = app.live_status().unwrap_or_default().to_string();
+        assert!(status.starts_with("pan: CC10 "), "{status}");
+        press(&mut app, KeyCode::Esc);
+        app.nav.track_element = TrackElement::SendA;
+        press(&mut app, KeyCode::Enter);
+        assert!(!app.nav.element_locked, "a send that sends nothing was held");
+        assert_eq!(app.live_status().unwrap_or_default(), phosphor_app::midi_out::NO_SENDS);
+        let track = &app.nav.tracks[app.nav.track_cursor];
+        let slot = app.nav.return_at_place(0).expect("a new song has return A");
+        let send = phosphor_app::lfo::Target::Send(slot);
+        assert_eq!(phosphor_app::lfo::taper(track, send).unwrap_err(), phosphor_app::lfo::Refusal::Hardware);
+        let lane = phosphor_app::envelope::Param::Control(send);
+        assert_eq!(phosphor_app::envelope::taper(track, lane).unwrap_err(), phosphor_app::envelope::Refusal::Hardware);
+        assert!(phosphor_app::midi_out::NO_SENDS.chars().count() <= 60);
+    }
 }

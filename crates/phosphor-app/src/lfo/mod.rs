@@ -198,6 +198,8 @@ pub enum Refusal {
     /// The channel EQ's knobs: a learned knob or the Deck turns them, an
     /// LFO does not yet.
     Eq,
+    /// A send on a hardware synth's track, whose sound never comes in.
+    Hardware,
 }
 
 impl Refusal {
@@ -208,6 +210,7 @@ impl Refusal {
             Self::NotATrack => "LFOs live on tracks for now",
             Self::Full => "all 8 LFOs in use \u{00b7} remove one in [trk fx]",
             Self::Eq => "no LFO on the EQ yet \u{00b7} M teaches it a knob",
+            Self::Hardware => crate::midi_out::NO_SENDS,
         }
     }
 }
@@ -260,6 +263,7 @@ pub fn taper(track: &TrackState, target: Target) -> Result<Taper, Refusal> {
             top_db: 20.0 * phosphor_core::project::TrackConfig::MAX_VOLUME.log10(),
         }),
         Target::Pan => Ok(Taper::Linear { min: -1.0, max: 1.0 }),
+        Target::Send(_) if track.external_out().is_some() => Err(Refusal::Hardware),
         Target::Send(_) => Ok(Taper::Decibels { floor_db: TrackState::SEND_FLOOR_DB, top_db: TrackState::MAX_SEND_DB }),
     }
 }

@@ -165,7 +165,7 @@ fn mix_strip(
             track.handle.vu.publish(0.0, 0.0, vu_release);
             // The strip was silent, so a ramp after a jump starts from
             // silence, not from the gains it had before it was muted.
-            track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; MAX_RETURNS] });
+            track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; MAX_RETURNS], volume: 0.0, pan: track.pan });
             return false;
         }
     };

@@ -1157,16 +1157,28 @@ impl App {
             KeyCode::Enter if self.nav.track_selected && self.nav.track_element == crate::state::TrackElement::Mono => {
                 self.toggle_mono();
             }
+            // A hardware synth's sends have no sound to send: said, not
+            // held.
+            KeyCode::Enter
+                if self.nav.track_selected
+                    && matches!(self.nav.track_element, crate::state::TrackElement::SendA | crate::state::TrackElement::SendB)
+                    && self.nav.current_track().is_some_and(|t| t.external_out().is_some()) =>
+            {
+                self.flash(phosphor_app::midi_out::NO_SENDS);
+            }
             KeyCode::Enter => {
                 dbg::user(&format!("Enter → select (track_selected={})", self.nav.track_selected));
                 self.nav.enter();
                 if self.nav.element_locked
                     && self.nav.track_element == crate::state::TrackElement::Volume
                 {
-                    self.status_message = Some((
-                        "fader: h/l 1 dB \u{b7} H/L 6 dB \u{b7} Esc releases".into(),
-                        std::time::Instant::now(),
-                    ));
+                    let external = self.nav.current_track().is_some_and(|t| t.external_out().is_some());
+                    let words = if external {
+                        "fader sends the synth CC7 \u{b7} h/l H/L move \u{b7} Esc releases"
+                    } else {
+                        "fader: h/l 1 dB \u{b7} H/L 6 dB \u{b7} Esc releases"
+                    };
+                    self.status_message = Some((words.into(), std::time::Instant::now()));
                 }
                 if self.nav.track_element == crate::state::TrackElement::Input {
                     if let Some(track) = self.nav.current_track() {

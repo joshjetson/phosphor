@@ -142,6 +142,28 @@ fn moving_the_route_cuts_the_old_one() {
     assert_eq!(got.first().map(|e| e.kind), Some(OutKind::Cut { channel: 9 }));
 }
 
+/// The fader and the pan reach the synth as CC 7 and CC 10 on its
+/// channel — but only once they move: a song opened and played leaves the
+/// synth's own volume and pan alone.
+#[test]
+fn the_fader_and_pan_go_out_as_cc7_and_cc10_once_they_move() {
+    let (mut mixer, tx, transport, mut rx, handle) = rig(0);
+    let mix = |got: &[OutEvent]| -> Vec<Vec<u8>> {
+        got.iter().filter_map(bytes).filter(|b| b[0] == 0xB5 && (b[1] == 7 || b[1] == 10)).collect()
+    };
+    transport.play();
+    let got = run(&mut mixer, &transport, &mut rx, 0, 20);
+    assert!(mix(&got).is_empty(), "playing changed the synth's volume: {:?}", mix(&got));
+    handle.config.set_volume(0.25);
+    tx.send(MixerCommand::SetPan { track_id: 0, pan: -1.0 }).unwrap();
+    let got = run(&mut mixer, &transport, &mut rx, 20, 3);
+    assert_eq!(mix(&got), vec![vec![0xB5, 7, 64], vec![0xB5, 10, 0]], "−12 dB is CC 7 64 and hard left CC 10 0");
+    // Still: nothing more.
+    let got = run(&mut mixer, &transport, &mut rx, 23, 20);
+    assert!(mix(&got).is_empty());
+    assert_eq!((volume_cc(1.0), volume_cc(2.0), volume_cc(0.0), pan_cc(0.0), pan_cc(1.0)), (127, 127, 0, 64, 127));
+}
+
 #[test]
 fn a_mixer_without_the_ring_sends_nothing_and_sounds_the_same() {
     // The render's mixer is never given a ring: the same song renders the

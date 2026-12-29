@@ -661,7 +661,7 @@ mod growth;
 pub use compensation::{Compensation, Latencies, Replan, Retime, TrackLatency, RETIME_SECONDS};
 pub use clock_out::{song_position, TICKS_PER_CLOCK, TICKS_PER_SIXTEENTH};
 pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};
-pub use midi_out::MidiRoute;
+pub use midi_out::{pan_cc, volume_cc, MidiRoute};
 pub use protocol::{mixer_command_channel, MixerCommand, SamplerRange};
 pub use takes::{clip_snapshot_channel, RawTake, TakeSender, Takes};
 pub use shape::TrackShape;

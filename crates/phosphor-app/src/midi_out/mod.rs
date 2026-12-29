@@ -24,6 +24,26 @@ pub use field::Field;
 /// takes the port's name.
 pub const UNNAMED: &str = "midi";
 
+/// Why an external synth's send — or a lane or LFO on one — does nothing:
+/// the synth's sound never comes back into the song. Its fader and pan
+/// are its MIDI volume and pan (CC 7 and CC 10) instead; see
+/// `phosphor_core::mixer::volume_cc`.
+pub const NO_SENDS: &str = "sends need audio \u{00b7} this track plays a hardware synth";
+
+/// What a fader at `volume` reads on an external synth: the CC 7 it
+/// sends.
+#[must_use]
+pub fn fader_words(volume: f32) -> String {
+    format!("fader: CC7 {} \u{00b7} the synth's volume", phosphor_core::mixer::volume_cc(volume))
+}
+
+/// What a pan at `pan` reads on an external synth: the CC 10 it sends,
+/// where it sits.
+#[must_use]
+pub fn pan_words(pan: f32) -> String {
+    format!("pan: CC10 {} \u{00b7} {}", phosphor_core::mixer::pan_cc(pan), crate::format::pan_label(pan))
+}
+
 /// The longest a synth can be said to be late, or early, in tenths of a
 /// millisecond: a tenth of a second either way.
 pub const MAX_LATENCY_TENTHS: i16 = 1000;

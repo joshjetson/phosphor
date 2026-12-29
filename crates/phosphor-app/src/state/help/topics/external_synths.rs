@@ -22,6 +22,8 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("Latency: how late the synth sounds. Its notes leave"),
         Note("that much early and the rest of the mix waits."),
         Note("To hear it, record it on an audio track on input 1/2."),
+        Note("Its fader sends CC 7 (the cell reads it) and its pan"),
+        Note("CC 10, once moved; lanes on them too. Sends need audio."),
         Gap,
         Heading("no stuck notes"),
         Note("Stop, mute, a loop's wrap and a port change end every"),

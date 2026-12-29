@@ -130,6 +130,7 @@ pub(super) fn send_tracks(tracks: &mut [AudioTrack], out: &mut OutTx, block: &Ou
             continue;
         }
         track.midi_heard = true;
+        send_mix(track, route, out, block);
         for ev in &track.plugin_events {
             if !is_channel_message(ev.status) {
                 continue;
@@ -142,6 +143,41 @@ pub(super) fn send_tracks(tracks: &mut [AudioTrack], out: &mut OutTx, block: &Ou
         if block.stopped {
             out.push(release);
         }
+    }
+}
+
+/// The MIDI volume (CC 7) a fader at linear `gain` sends: the General MIDI
+/// curve, where the synth's gain is the square of the value's share of
+/// 127 — so the fader's unity is 127, and −6 dB is 90. A fader past unity
+/// stays at 127, the most a synth takes.
+#[must_use]
+pub fn volume_cc(gain: f32) -> u8 {
+    (127.0 * gain.max(0.0).sqrt()).round().min(127.0) as u8
+}
+
+/// The MIDI pan (CC 10) a pan of −1 (left) to 1 (right) sends: 0 to 127,
+/// the centre 64.
+#[must_use]
+pub fn pan_cc(pan: f32) -> u8 {
+    ((pan.clamp(-1.0, 1.0) + 1.0) * 63.5).round() as u8
+}
+
+/// A routed track's fader and pan as CC 7 and CC 10, sent when either has
+/// moved since the last block — by the player, a lane or an LFO — and only
+/// then: the route's first block takes them in without a word, so opening
+/// a song or pressing play never changes the volume set on the synth. Two
+/// comparisons a block.
+fn send_mix(track: &mut AudioTrack, route: MidiRoute, out: &mut OutTx, block: &OutBlock) {
+    let Some(gains) = track.lfos.last_gains() else { return };
+    let now = (volume_cc(gains.volume), pan_cc(gains.pan));
+    let Some(was) = track.midi_mix.replace(now) else { return };
+    let status = 0xB0 | route.channel;
+    let at = block.at(0.0, route.latency_us);
+    if now.0 != was.0 {
+        out.push(OutEvent::bytes(at, route.port, &[status, 7, now.0]));
+    }
+    if now.1 != was.1 {
+        out.push(OutEvent::bytes(at, route.port, &[status, 10, now.1]));
     }
 }
 

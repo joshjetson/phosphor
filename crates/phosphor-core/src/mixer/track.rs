@@ -142,6 +142,11 @@ pub struct AudioTrack {
     /// Whether the routed track was heard last block, so going quiet —
     /// a mute, another's solo — ends what it had sounding once.
     pub(super) midi_heard: bool,
+    /// The CC 7 and CC 10 the routed track's fader and pan stood at when
+    /// last looked at — `None` until the route's first block, which only
+    /// takes them in: the synth's own volume is not changed until the
+    /// player, a lane or an LFO moves one.
+    pub(super) midi_mix: Option<(u8, u8)>,
 }
 
 impl AudioTrack {
@@ -257,6 +262,7 @@ impl AudioTrack {
             env: Box::default(),
             midi_route: None,
             midi_heard: false,
+            midi_mix: None,
         }
     }
 }
