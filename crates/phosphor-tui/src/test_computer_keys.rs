@@ -267,4 +267,43 @@ mod tests {
         press_shift(&mut app, 'A');
         assert_eq!(status(&app), "caps lock on? the keys are small letters");
     }
+
+    /// The keys go to the armed track under the cursor, whether or not
+    /// Enter selected it: the record switch thrown there and a note played
+    /// record onto it. It used to play the last track Enter picked and
+    /// record nothing, without a word.
+    #[test]
+    fn an_armed_track_under_the_cursor_is_where_the_keys_record() {
+        let mut app = playing(true);
+        let first = app.nav.track_cursor;
+        app.create_instrument_track(InstrumentType::Synth);
+        let second = app.nav.track_cursor;
+        assert_ne!(first, second);
+        // The first is the keys' track; the cursor goes to the second and
+        // arms it, without Enter.
+        app.nav.track_cursor = first;
+        app.nav.show_current_track_controls();
+        app.nav.focus_pane(Pane::Tracks);
+        app.nav.track_cursor = second;
+        app.nav.tracks[second].armed = true;
+        app.nav.tracks[second].sync_to_audio();
+        app.toggle_record_switch();
+        assert!(app.nav.tracks[second].is_midi_target(), "the armed track under the cursor does not hear the keys");
+        assert!(!app.nav.tracks[first].is_midi_target(), "the old track still hears them too");
+        assert!(!status(&app).contains("no track will record"), "{}", status(&app));
+    }
+
+    /// Thrown with nothing armed, the record switch says no take will land.
+    #[test]
+    fn the_record_switch_with_nothing_armed_says_so_in_sixty_columns() {
+        let mut app = playing(true);
+        for track in &mut app.nav.tracks {
+            track.armed = false;
+            track.sync_to_audio();
+        }
+        app.toggle_record_switch();
+        let said = status(&app);
+        assert_eq!(said, "rec on \u{00b7} no track will record \u{00b7} r arms the one here");
+        assert!(said.chars().count() <= 60);
+    }
 }

@@ -556,6 +556,13 @@ impl App {
         let here = self.nav.focused_pane == Pane::Tracks && self.nav.track_selected && self.nav.track_cursor == track;
         if !here {
             self.select_track(track);
+            // A click on the row is a click in the tracks pane, and the keys
+            // stay there: selecting a sampler or a sequencer track opens its
+            // pads or its grid below with the keys, as Enter does, which
+            // sent the next `j` into the pad map from a click on the name.
+            // (Set rather than `focus_pane`, which would deselect the track
+            // it just selected.)
+            self.nav.focused_pane = Pane::Tracks;
         }
         if self.nav.track_element != element {
             self.nav.element_locked = false;

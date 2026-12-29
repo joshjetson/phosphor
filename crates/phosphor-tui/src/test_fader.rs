@@ -189,4 +189,18 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// A new track's fader reads what it is — `-2` on the row is −2 dB,
+    /// as the mixer's tenth says — and the first press moves it by one.
+    /// It started at −2.5 dB, read `-2`, and snapped on the first press.
+    #[test]
+    fn a_new_tracks_fader_reads_true_and_steps_one_db_from_the_start() {
+        let mut app = app_with_locked_fader();
+        assert_eq!(phosphor_app::format::fader_db(volume(&app)), "-2.0", "a new track is not at -2 dB");
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(phosphor_app::format::fader_db(volume(&app)), "-1.0", "the first press did not move one dB");
+        press(&mut app, KeyCode::Char('h'));
+        press(&mut app, KeyCode::Char('h'));
+        assert_eq!(phosphor_app::format::fader_db(volume(&app)), "-3.0");
+    }
 }

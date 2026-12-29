@@ -344,6 +344,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The arm a freeze took comes back with F's unfreeze, and goes and
+    /// comes with the unfreeze's undo and redo — it used to stay lost.
+    #[test]
+    fn unfreezing_arms_the_track_again() {
+        let dir = scratch("thaw");
+        let mut app = song(&dir, 1);
+        if !app.nav.tracks[0].armed {
+            app.nav.toggle_arm_at(0);
+        }
+        press_shift(&mut app, 'F');
+        wait(&mut app);
+        assert!(!app.nav.tracks[0].armed);
+        press_shift(&mut app, 'F');
+        assert!(app.nav.tracks[0].frozen.is_none(), "F did not unfreeze");
+        assert!(app.nav.tracks[0].armed, "the unfreeze left the track disarmed");
+        assert!(app.nav.tracks[0].handle.as_ref().unwrap().config.is_armed(), "the engine was not told");
+        press(&mut app, KeyCode::Char('u'));
+        assert!(app.nav.tracks[0].frozen.is_some() && !app.nav.tracks[0].armed, "undo did not freeze it again, disarmed");
+        press_ctrl(&mut app, 'r');
+        assert!(app.nav.tracks[0].frozen.is_none() && app.nav.tracks[0].armed, "redo lost the arm");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Esc away from the freezing track's row does what Esc does there;
     /// only on the row does it ask about the freeze.
     #[test]

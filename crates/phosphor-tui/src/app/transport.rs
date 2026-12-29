@@ -168,10 +168,18 @@ impl App {
         if !was_recording && self.refuse_frozen_recording(None) {
             return;
         }
+        if !was_recording {
+            self.input_to_armed_cursor();
+        }
         self.engine.transport.toggle_record();
         let now_recording = self.engine.transport.is_recording();
         if was_recording && !now_recording {
             self.nav.recording_grace = self.armed_recorder_count();
+        }
+        // A switch thrown with no track to take the recording says so now,
+        // not after a take that came back empty.
+        if now_recording && !was_recording && !self.something_records() {
+            self.flash("rec on \u{00b7} no track will record \u{00b7} r arms the one here");
         }
         crate::debug_log::system(&format!("toggle record → recording={now_recording}"));
         self.log_transport_state();
@@ -242,6 +250,12 @@ impl App {
             .iter()
             .filter(|t| t.armed && t.kind == TrackKind::Instrument && t.is_midi_target())
             .count()
+    }
+
+    /// Whether a take would land anywhere: an armed instrument track the
+    /// playing goes to, or an armed audio track.
+    fn something_records(&self) -> bool {
+        self.armed_recorder_count() > 0 || self.nav.tracks.iter().any(|t| t.armed && t.is_audio())
     }
 
     /// A setting the song file keeps but no undo step holds — the click,

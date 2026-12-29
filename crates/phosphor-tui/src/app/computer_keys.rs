@@ -171,11 +171,26 @@ impl App {
     }
 
     fn play_computer_key(&mut self, key: char, note: u8) {
+        self.input_to_armed_cursor();
         if let Some(why) = self.computer_keys_refusal() {
             return self.flash(why);
         }
         let edges = self.nav.computer_keys.press(key, note, clock::now_micros());
         self.play_edges(edges);
+    }
+
+    /// An armed instrument track under the cursor is where the playing goes,
+    /// selected with Enter or not: arming says so, as it does in every DAW.
+    /// Without this a take on the armed track recorded nothing — the keys
+    /// went on playing the last track Enter had selected — and nothing said.
+    pub(crate) fn input_to_armed_cursor(&mut self) {
+        let armed_here = self
+            .nav
+            .current_track()
+            .is_some_and(|t| t.armed && t.kind == TrackKind::Instrument && t.is_live() && !t.is_midi_target());
+        if armed_here {
+            self.nav.route_live_input();
+        }
     }
 
     /// Why a note would go nowhere: only an instrument track plays one,

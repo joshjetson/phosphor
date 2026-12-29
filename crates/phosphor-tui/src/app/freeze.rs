@@ -172,8 +172,10 @@ impl App {
         let before = self.nav.undo_checkpoint(UndoScope::Frozen { track_idx: index });
         self.nav.tracks[index].frozen = Some(frozen);
         // A frozen track records nothing: its arm goes, in the same step,
-        // so undoing the freeze arms it again.
-        if self.nav.tracks[index].armed {
+        // so undoing the freeze arms it again — and unfreezing does too.
+        let armed = self.nav.tracks[index].armed;
+        self.nav.tracks[index].arm_on_unfreeze = armed;
+        if armed {
             self.nav.toggle_arm_at(index);
         }
         self.sync_frozen();
@@ -196,6 +198,10 @@ impl App {
         }
         let before = self.nav.undo_checkpoint(UndoScope::Frozen { track_idx: index });
         self.nav.tracks[index].frozen = None;
+        // The arm the freeze took comes back, in the same undo step.
+        if self.nav.tracks[index].arm_on_unfreeze && !self.nav.tracks[index].armed {
+            self.nav.toggle_arm_at(index);
+        }
         self.sync_frozen();
         self.nav.commit_undo(before, "unfreeze");
         self.flash(format!("{} unfrozen \u{00b7} u freezes it again", self.nav.tracks[index].name));

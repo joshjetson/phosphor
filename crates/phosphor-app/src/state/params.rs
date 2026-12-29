@@ -354,26 +354,31 @@ impl NavState {
     /// For instrument tracks: opens clip view with Synth tab, activates MIDI input.
     /// For a return, the master or a group: its rack (see
     /// [`NavState::open_strip_panel`]), no MIDI.
-    pub fn show_current_track_controls(&mut self) {
-        // Deactivate MIDI on ALL tracks first
-        for track in &self.tracks {
+    /// The live input — a controller, the computer keyboard — goes to the
+    /// track under the cursor, and only there: what it plays, and what a
+    /// take records on an armed track. The one door for it, so selecting a
+    /// track and arming one cannot route the keys two different ways.
+    pub fn route_live_input(&mut self) {
+        let cursor = self.track_cursor;
+        for (index, track) in self.tracks.iter().enumerate() {
             if let Some(ref h) = track.handle {
-                h.config.midi_active.store(false, std::sync::atomic::Ordering::Relaxed);
+                let here = index == cursor && track.is_live();
+                h.config.midi_active.store(here, std::sync::atomic::Ordering::Relaxed);
             }
         }
-
         // What the keyboard plays is kept for Space+K against the track it
         // went to — this one, live or not, so a refusal can name it.
-        self.capture.set_track(self.tracks.get(self.track_cursor).and_then(|t| t.mixer_id));
+        self.capture.set_track(self.tracks.get(cursor).and_then(|t| t.mixer_id));
+    }
+
+    pub fn show_current_track_controls(&mut self) {
+        self.route_live_input();
         // A control held on the last track's panel is not held on this one.
         self.clip_view.synth_locked = false;
         self.fit_clip_tab();
         let aimed = self.clip_view_target;
         if let Some(track) = self.tracks.get(self.track_cursor) {
             if track.is_live() {
-                if let Some(ref h) = track.handle {
-                    h.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
-                }
                 self.clip_view_visible = true;
 
                 // Use the currently selected clip element, or default to clip 0

@@ -80,12 +80,15 @@ impl TrackConfig {
     /// too. The master limiter is what makes the top of the range safe.
     pub const MAX_VOLUME: f32 = 2.0;
 
-    /// Where a new track's fader starts, −2.5 dB.
+    /// Where a new track's fader starts, −2 dB exactly: `10^(−2/20)`.
     ///
     /// Below unity so that adding a second and third track does not
     /// immediately need the limiter, and so the fader has visible travel in
-    /// both directions before it is touched.
-    pub const DEFAULT_VOLUME: f32 = 0.75;
+    /// both directions before it is touched. On the fader's one-decibel
+    /// grid, so the three-character readout tells the truth and the first
+    /// press moves it by one: it was 0.75, −2.5 dB, which read `-2` and
+    /// snapped on its first press. A song saved with 0.75 keeps it.
+    pub const DEFAULT_VOLUME: f32 = 0.794_328_2;
 
     pub fn new() -> Self {
         Self {
