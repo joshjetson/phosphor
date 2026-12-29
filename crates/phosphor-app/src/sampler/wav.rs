@@ -32,13 +32,18 @@ pub fn load_wav(path: &Path) -> Result<Arc<SamplePcm>, String> {
 /// is a whole take of a song, where a pad is a sound. See
 /// [`crate::audio_track::MAX_FRAMES`].
 pub fn load_wav_up_to(path: &Path, max_frames: u32) -> Result<Arc<SamplePcm>, String> {
+    open_wav(path, max_frames).map(|read| read.pcm)
+}
+
+/// [`load_wav_up_to`], saying whether the file ended early.
+fn open_wav(path: &Path, max_frames: u32) -> Result<Decoded, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("{}: {}", path.display(), reason(e.into())))?;
     let len = file.metadata().ok().map(|m| m.len());
     let read = read_wav(std::io::BufReader::new(file), path, max_frames, len)?;
     if read.cut_short {
         tracing::warn!("{}: the file is cut short — read what was there", path.display());
     }
-    Ok(read.pcm)
+    Ok(read)
 }
 
 /// A WAV decoded, and whether it stopped before its header said it would.
@@ -252,6 +257,9 @@ fn is_end(e: &hound::Error) -> bool {
 #[derive(Default)]
 pub struct WavCache {
     decoded: HashMap<PathBuf, Result<Arc<SamplePcm>, String>>,
+    /// The names of the files that ended before their headers said, once
+    /// each: what an open tells the player plays shorter than it was.
+    pub cut_short: Vec<String>,
 }
 
 impl WavCache {
@@ -269,7 +277,18 @@ impl WavCache {
         // A path that cannot be canonicalized does not exist yet, and its
         // spelling is the only identity it has; the decode will say so.
         let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        self.decoded.entry(key).or_insert_with(|| load_wav_up_to(path, max_frames)).clone()
+        let cut_short = &mut self.cut_short;
+        self.decoded
+            .entry(key)
+            .or_insert_with(|| {
+                open_wav(path, max_frames).map(|read| {
+                    if read.cut_short {
+                        cut_short.push(path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned()));
+                    }
+                    read.pcm
+                })
+            })
+            .clone()
     }
 }
 

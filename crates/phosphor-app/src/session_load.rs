@@ -44,6 +44,53 @@ pub struct Restored {
     pub legacy_selectors: bool,
     /// Frozen tracks whose audio was not found: they play live.
     pub missing_frozen: usize,
+    /// The sound files that end before their headers say — a recording a
+    /// crash cut off — by name, each once: they play what was there.
+    pub cut_short: Vec<String>,
+}
+
+impl Restored {
+    /// What the open says about the files cut short, in a line that fits a
+    /// 60-column bar: `audio-3.wav is cut short · it plays what was there`,
+    /// or `2 recordings are cut short · they play what was there`. `None`
+    /// when none is.
+    #[must_use]
+    pub fn cut_short_words(&self) -> Option<String> {
+        const ONE: &str = " is cut short \u{b7} it plays what was there";
+        match self.cut_short.as_slice() {
+            [] => None,
+            [one] => Some(format!("{}{ONE}", crate::state::elide_right(one, 60 - ONE.chars().count()))),
+            many => Some(format!("{} recordings are cut short \u{b7} they play what was there", many.len())),
+        }
+    }
+}
+
+#[cfg(test)]
+mod cut_short_tests {
+    use super::*;
+
+    fn restored(names: &[&str]) -> Restored {
+        Restored {
+            tracks: Vec::new(),
+            missing_samples: 0,
+            missing_tables: 0,
+            unknown: 0,
+            clamped_selectors: 0,
+            retired_kits: Vec::new(),
+            legacy_selectors: false,
+            missing_frozen: 0,
+            cut_short: names.iter().map(|n| (*n).to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn the_words_for_files_cut_short_fit_sixty_columns() {
+        assert_eq!(restored(&[]).cut_short_words(), None);
+        assert_eq!(restored(&["audio-3.wav"]).cut_short_words().unwrap(), "audio-3.wav is cut short \u{b7} it plays what was there");
+        assert_eq!(restored(&["a.wav", "b.wav"]).cut_short_words().unwrap(), "2 recordings are cut short \u{b7} they play what was there");
+        let long = restored(&["a very long recording name from a crashed session.wav"]).cut_short_words().unwrap();
+        assert!(long.chars().count() <= 60 && long.ends_with("it plays what was there"), "{long}");
+    }
 }
 
 /// Read every track out of `file`. Sample paths are resolved against
@@ -60,6 +107,7 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
         retired_kits: Vec::new(),
         legacy_selectors: file.version < session::FORMAT_VERSION,
         missing_frozen: 0,
+        cut_short: Vec::new(),
     };
     let map = std::sync::Arc::new(file.transport.tempo_map());
     let chords = crate::freeze::Followed::of(crate::chords::ChordTrack::from_saved(&file.chords, file.key.as_ref()));
@@ -101,6 +149,7 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
         restored.tracks.push(track);
     }
     crate::state::clip_link::verify(&mut restored.tracks);
+    restored.cut_short = wavs.cut_short;
     restored
 }
 

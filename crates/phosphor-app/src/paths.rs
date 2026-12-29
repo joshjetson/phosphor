@@ -121,6 +121,48 @@ pub fn test_home() -> PathBuf {
     std::env::temp_dir().join(format!("phosphor-test-home-{}", std::process::id()))
 }
 
+/// A folder of a test's own under the system's temporary folder: made
+/// empty when it is asked for and taken away, with everything in it, when
+/// the guard goes — at the end of the test, passed or failed — so a run of
+/// the suite leaves nothing on the disk behind it.
+#[cfg(any(test, feature = "test-home"))]
+#[derive(Debug)]
+pub struct ScratchDir(PathBuf);
+
+#[cfg(any(test, feature = "test-home"))]
+impl ScratchDir {
+    /// `<temp>/<name>-<this process>`, empty.
+    #[must_use]
+    pub fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        Self(dir)
+    }
+}
+
+#[cfg(any(test, feature = "test-home"))]
+impl std::ops::Deref for ScratchDir {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+#[cfg(any(test, feature = "test-home"))]
+impl AsRef<Path> for ScratchDir {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+#[cfg(any(test, feature = "test-home"))]
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// [`app_dir`] with the platform and the environment supplied.
 ///
 /// The whole rule is in here, as a function of its inputs, so both platforms'

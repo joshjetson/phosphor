@@ -137,7 +137,7 @@ pub fn guess(
     let hits: Vec<f64> = curve.map_or_else(Vec::new, |c| {
         c.pick(pcm, DEFAULT_SENSITIVITY).iter().map(|m| m.frame.saturating_sub(start) as f64 / rate).collect()
     });
-    let percussive = |bpm: f64| percussive(bpm, seconds, &hits);
+    let percussive = |bpm: f64| percussive(bpm, seconds, &hits, pcm, start, quarters_per_bar);
     let words = name_tempos(name);
     if let Some(bpm) = words.tagged {
         let is_loop = bars_near(bpm, seconds, quarters_per_bar, SNAP).is_some();
@@ -166,13 +166,43 @@ pub fn guess(
     })
 }
 
-/// Whether a sound of `seconds` with `hits` is a beat at `bpm`: a hit for
-/// every beat it lasts, or more, and the hits on its grid. A pad, a riser
-/// or a held vocal has a few — where it starts, where a chord changes —
-/// and a length that happens to be whole bars does not make it a loop.
-fn percussive(bpm: f64, seconds: f64, hits: &[f64]) -> bool {
-    let beats = seconds * bpm / 60.0;
-    !hits.is_empty() && hits.len() as f64 >= beats && on_grid(bpm, hits)
+/// Whether a sound of `seconds` with `hits` (seconds from frame `start` of
+/// `pcm`) is a beat at `bpm`: its hits on the grid, at least one a bar, and
+/// most of them struck — a sound out of near silence or over what was
+/// sounding, that falls away again within a fifth of a second. Sharpness,
+/// not how many: a kick on beat one alone is a beat, where a pad, a riser
+/// or a held vocal swells in and holds, and a length that happens to be
+/// whole bars does not make it a loop.
+fn percussive(bpm: f64, seconds: f64, hits: &[f64], pcm: &SamplePcm, start: u64, quarters_per_bar: f64) -> bool {
+    let bars = bars_at(bpm, seconds, quarters_per_bar);
+    if hits.is_empty() || (hits.len() as f64) < bars.floor().max(1.0) || !on_grid(bpm, hits) {
+        return false;
+    }
+    let struck = hits.iter().filter(|&&at| struck(pcm, start, at)).count();
+    struck * 3 >= hits.len() * 2
+}
+
+/// Whether the sound at `at` seconds past frame `start` is struck: its
+/// first moment four times as loud as the 25 ms before, and what it leaves
+/// 80–180 ms on fallen to under seven tenths of that moment — a kick's
+/// body measures about a half, a held note all of it. The windows stand a
+/// few milliseconds off the hit, which the detector places to its 5 ms hop.
+fn struck(pcm: &SamplePcm, start: u64, at: f64) -> bool {
+    let rate = f64::from(pcm.sample_rate.max(1.0));
+    let frame = |seconds: f64| (start as f64 + (at + seconds) * rate).max(0.0) as u64;
+    let level = |from: f64, to: f64| {
+        let (a, b) = (frame(from), frame(to).min(pcm.frames()));
+        let channels = usize::from(pcm.channels.max(1));
+        let (mut sum, mut n) = (0.0f64, 0u64);
+        for f in a..b {
+            let s = f64::from(pcm.data[f as usize * channels]);
+            sum += s * s;
+            n += 1;
+        }
+        if n == 0 { 0.0 } else { (sum / n as f64).sqrt() }
+    };
+    let (before, head, after) = (level(-0.030, -0.005), level(-0.002, 0.012), level(0.080, 0.180));
+    head > 1.0e-4 && head >= before * 4.0 && after <= head * 0.7
 }
 
 /// How a sound brought onto the timeline starts following the tempo, from
@@ -401,6 +431,31 @@ mod tests {
         assert!(g.is_none_or(|g| auto_sync(&g) == SyncMode::Off), "{g:?}");
         let g = guess("pad 120bpm", &pad, (0, pad.frames()), 4.0, 120.0).unwrap();
         assert_eq!(auto_sync(&g), SyncMode::Smooth, "{g:?}");
+    }
+
+    /// A kick on beat one of each bar and nothing else is still a beat:
+    /// what makes a sound percussive is how its hits strike, not how many
+    /// there are. It follows by `beats`, attacks kept, never `smooth`.
+    #[test]
+    fn a_sparse_kick_is_a_beat() {
+        use super::super::SyncMode;
+        let bar = (SR as f64 * 2.0) as usize;
+        let mut data = vec![0.0f32; bar * 4];
+        for b in 0..4 {
+            let hit = one_hit(Drum::Kick, 0, bar, 0.9, SR);
+            for (d, s) in data[b * bar..(b + 1) * bar].iter_mut().zip(hit) {
+                *d += s;
+            }
+        }
+        let kicks = SamplePcm { data, channels: 1, sample_rate: SR };
+        let g = guess("kick 120bpm", &kicks, (0, kicks.frames()), 4.0, 120.0).unwrap();
+        assert!(g.percussive, "{g:?}");
+        assert_eq!(auto_sync(&g), SyncMode::Beats);
+        // Untold its tempo, it is a beat all the same wherever it is taken
+        // for a loop.
+        if let Some(g) = guess("kick", &kicks, (0, kicks.frames()), 4.0, 120.0).filter(|g| g.is_loop) {
+            assert_eq!(auto_sync(&g), SyncMode::Beats, "{g:?}");
+        }
     }
 
     #[test]

@@ -8,7 +8,7 @@
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use crossterm::event::KeyCode;
     use phosphor_core::mixer::MixerCommand;
@@ -22,11 +22,9 @@ mod tests {
     use crate::test_whats_new::tests::hold_test_home;
 
     /// A scratch folder of the test's own, under the system's temporary
-    /// folder.
-    fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("phosphor-wt-tables-{tag}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    /// folder, gone when the test is.
+    fn scratch(tag: &str) -> phosphor_app::paths::ScratchDir {
+        phosphor_app::paths::ScratchDir::new(&format!("phosphor-wt-tables-{tag}"))
     }
 
     /// A table file of `frames` frames of `frame` points, ramps; with the
@@ -89,7 +87,8 @@ mod tests {
     #[test]
     fn a_table_file_comes_on_and_undoes() {
         let _home = hold_test_home();
-        let path = scratch("import").join("ramps.wav");
+        let dir = scratch("import");
+        let path = dir.join("ramps.wav");
         table_file(&path, 4, 1024, true);
         let mut app = on_osc_a();
         press(&mut app, KeyCode::Char('i'));
@@ -113,7 +112,8 @@ mod tests {
     #[test]
     fn a_file_that_does_not_say_asks() {
         let _home = hold_test_home();
-        let path = scratch("ask").join("loose.wav");
+        let dir = scratch("ask");
+        let path = dir.join("loose.wav");
         table_file(&path, 5, 1200, false);
         let mut app = on_osc_a();
         import(&mut app, &path);
@@ -188,7 +188,8 @@ mod tests {
     #[test]
     fn a_new_patch_drops_the_table_and_undo_brings_both() {
         let _home = hold_test_home();
-        let path = scratch("patch").join("ramps.wav");
+        let dir = scratch("patch");
+        let path = dir.join("ramps.wav");
         table_file(&path, 2, 2048, true);
         let mut app = on_osc_a();
         import(&mut app, &path);
@@ -226,7 +227,8 @@ mod tests {
     #[test]
     fn esc_stops_an_import() {
         let _home = hold_test_home();
-        let path = scratch("stop").join("long.wav");
+        let dir = scratch("stop");
+        let path = dir.join("long.wav");
         table_file(&path, 256, 2048, true);
         let mut app = on_osc_a();
         app.import_table_file(&path);
