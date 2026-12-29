@@ -2076,7 +2076,7 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | The ruler's chords row | chord here… `a`, progression… `P`, track follows chords `f`, delete chord… `d` |
 | An instrument's patch, or the bank over it | next bank `L`, previous bank `H`, next patch in bank `l`, previous patch in bank `h`, pick bank… (double-click: type its name, like `A2`) |
 | The strip over the piano roll | zoom in `z`, zoom out `Z`, whole clip or highlight `w`, go to bar… `G`, go to playhead `g`, previous clip `(`, next clip `)` |
-| A take's row in the take lanes (`e`) | this take whole `w`, swipe from here `enter`, this take over the brace `p`, hear it alone `s`, print the comp `c`, delete take… `d` |
+| A take's row in the take lanes (`e`) | this take whole `w`, swipe from here `enter`, this take over the brace `t`, hear it alone `s`, print the comp `c`, delete take… `d` |
 
 Right-clicking a clip that isn't selected selects it. Right-clicking one of
 several selected clips keeps them all. **Split here** cuts at the pointer,
@@ -2759,10 +2759,10 @@ take for its menu.
 | `j` / `k` | The take below / above |
 | `h` / `l`, `H` / `L` | Walk a grid step, a bar |
 | `Enter` … `Enter` | Swipe: from here to there, this take plays |
-| `p` | This take plays over the loop brace |
+| `t` | This take plays over the loop brace (`t` for take: `p` pastes, as everywhere) |
 | `w`, `[` / `]` | This take plays the whole comp; the next one down / up does |
 | `s` | Hear this take alone (`s` again: the comp) |
-| `c` | Print the comp: one new take on top, made from the comp |
+| `c` | Print the comp: one new take on top, made from the comp (the bar shows how far it has got; `Esc` cancels) |
 | `d` | Delete this take (asks) |
 | `Esc` | Close |
 
@@ -2792,7 +2792,8 @@ brings the old bars back.
    `H`/`L` for its ends).
 2. **Turn the punch on:** `Space` then `|`, or `Enter` on the transport's
    **`punch`** cell (after `rec`). Each press steps it: `punch:1` (a bar of
-   pre-roll), `punch:2`, `punch:0` (none), off. It reads red while on, and
+   pre-roll), `punch:2`, `punch:0` (none), off — on a bar short of room it
+   reads `P1`, `P2`, `P0`. It reads red while on, and
    the brace's edges turn red on the bar numbers.
 3. **Press `R`.** The song starts the pre-roll before the brace and plays
    on through; only the brace is recorded (`▶ PUNCH` before it, `● REC`
@@ -5310,7 +5311,7 @@ hides notes rather than deleting — stretch back out and they return.
 **Comp (the best bar of every take)** — Loop-record an audio track a few
 times, lock the clip (`Enter`), press `e`: a row for each take opens under
 the track. `j`/`k` pick a take, `Enter`, `h`/`l`, `Enter` swipe it in,
-`p` puts it over the brace, `c` prints the comp. See
+`t` puts it over the brace, `c` prints the comp. See
 [Comping and punching in](#comping-and-punching-in--the-best-of-every-take-e-space-).
 
 **Copy a clip** — Lock the clip as above (or just stand on it), `y` yanks

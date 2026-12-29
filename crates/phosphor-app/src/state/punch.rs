@@ -98,6 +98,26 @@ impl NavState {
         self.punch.is_on().then(|| (self.loop_editor.start_ticks(), self.loop_editor.end_ticks()))
     }
 
+    /// A recording starts: the punch it starts under is the one its takes
+    /// land against, whatever happens to the brace before they land.
+    pub fn note_recording_starts(&mut self) {
+        self.punch_recorded = self.punch_range();
+    }
+
+    /// The range a take landing now is kept to: the punch it was recorded
+    /// under — reaching to the brace as it is now too, should it have moved
+    /// mid-take, when the punch is still on: what the audio thread recorded
+    /// under either is never thrown away. `None` for a take recorded with
+    /// the punch off.
+    #[must_use]
+    pub fn landing_punch(&self) -> Option<(i64, i64)> {
+        let then = self.punch_recorded?;
+        Some(match self.punch_range() {
+            Some(now) => (then.0.min(now.0), then.1.max(now.1)),
+            None => then,
+        })
+    }
+
     /// Where R starts the song with the punch on: the pre-roll's bars
     /// before the punch-in, in the signature there, never before the top.
     #[must_use]

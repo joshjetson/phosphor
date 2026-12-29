@@ -31,8 +31,6 @@ pub enum Placed {
     /// In the comp starting at this index, made of the clips it was
     /// recorded over.
     Folded(usize),
-    /// Nowhere: none of it fell inside the punch.
-    Outside,
 }
 
 impl NavState {
@@ -53,13 +51,29 @@ impl NavState {
         let start = landed.start_tick;
         let end = tick_after_frames(&map, start, heard, pcm.sample_rate).max(start + 1);
         // What of it is kept to be heard: all of it, or the punch's share.
-        let (lo, hi) = match self.punch_range() {
-            Some((from, to)) => (start.max(from), end.min(to)),
-            None => (start, end),
+        // A take with no sound inside the punch — stopped in the pre-roll —
+        // is still a recording: it lands whole rather than being lost.
+        let punch = self.landing_punch();
+        let (lo, hi) = match punch {
+            Some((from, to)) if start.max(from) < end.min(to) => (start.max(from), end.min(to)),
+            _ => (start, end),
         };
-        if hi <= lo {
-            return Some((track_idx, Placed::Outside));
-        }
+        // A take is a whole number of frames, and a bar seldom is: a pass
+        // ends a fraction of a tick off the loop's end, and a punch a block
+        // off its edge. Within a seam's width of an edge already there —
+        // the brace's, a recording's on this track — the stretch is that
+        // edge, or a tick of the take before it is left playing there.
+        let edges: Vec<i64> = [self.loop_editor.start_ticks(), self.loop_editor.end_ticks()]
+            .into_iter()
+            .chain(punch.into_iter().flat_map(|(from, to)| [from, to]))
+            .chain(self.tracks[track_idx].clips.iter().filter(|c| c.audio.is_some()).flat_map(|c| [c.start_tick, c.end_tick()]))
+            .collect();
+        let snap = |tick: i64| {
+            let near = comp::seam_ticks(&map, tick);
+            edges.iter().copied().filter(|e| (e - tick).abs() <= near).min_by_key(|e| (e - tick).abs()).unwrap_or(tick)
+        };
+        let (lo, hi) = (snap(lo), snap(hi));
+        let (lo, hi) = if hi > lo { (lo, hi) } else { (start, end) };
 
         let before = self.undo_checkpoint(super::undo::UndoScope::TrackClips { track_idx });
         let track = &mut self.tracks[track_idx];
@@ -209,6 +223,11 @@ mod tests {
         nav.receive_audio_take(long);
         nav.loop_editor.set_region(BAR, BAR * 2);
         nav.punch = crate::state::punch::Punch::On { pre_roll: 1 };
+        nav.note_recording_starts();
+        // The brace moved on before the take landed: it lands against the
+        // brace it was recorded under.
+        nav.loop_editor.set_region(BAR * 8, BAR * 9);
+        nav.punch = crate::state::punch::Punch::Off;
         let mut punched = landed(0, 0);
         punched.take.pcm = Some(Arc::new(SamplePcm { data: vec![0.5; 96_000 * 3], channels: 1, sample_rate: 48_000.0 }));
         assert_eq!(nav.receive_audio_take(punched), Some((0, Placed::Stacked(0))));
@@ -217,9 +236,18 @@ mod tests {
         let plays: Vec<_> = comp.stretches(clips).iter().map(|s| (s.from, s.to, s.take)).collect();
         assert_eq!(plays, [(0, BAR, 0), (BAR, BAR * 2, 1), (BAR * 2, BAR * 3, 0)]);
         assert!(clips[1].audio.as_ref().unwrap().fades.crosses() && clips[2].audio.as_ref().unwrap().fades.crosses());
-        // A take that never reached the brace keeps nothing.
+    }
+
+    /// A punched take with nothing inside the brace — stopped in the
+    /// pre-roll — is still a recording: it lands whole, never lost.
+    #[test]
+    fn a_punched_take_stopped_before_the_brace_still_lands() {
+        let mut nav = nav();
         nav.loop_editor.set_region(BAR * 8, BAR * 9);
-        assert_eq!(nav.receive_audio_take(landed(0, 0)), Some((0, Placed::Outside)));
+        nav.punch = crate::state::punch::Punch::On { pre_roll: 1 };
+        nav.note_recording_starts();
+        assert_eq!(nav.receive_audio_take(landed(0, 0)), Some((0, Placed::New(0))));
+        assert_eq!((nav.tracks[0].clips[0].start_tick, nav.tracks[0].clips[0].length_ticks), (0, BAR));
     }
 
     #[test]

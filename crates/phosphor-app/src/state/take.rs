@@ -37,7 +37,7 @@ impl NavState {
         // Punched, the take keeps the notes struck inside the brace: the
         // engine records a block either side of it, for the notes it hears
         // a block late. A pass that played nothing inside it lands nothing.
-        if let Some(range) = self.punch_range() {
+        if let Some(range) = self.landing_punch() {
             super::punch::keep_to(&mut snap, range);
             if snap.notes.is_empty() && snap.controls.is_empty() {
                 return None;

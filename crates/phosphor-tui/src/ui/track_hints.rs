@@ -33,7 +33,7 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
     } else if nav.take_lanes.is_open() {
         // A comp's take lanes.
         vec![
-            ("jk", "take"), ("hl", "walk"), ("enter", "swipe"), ("p", "brace"), ("s", "hear"), ("c", "print"),
+            ("jk", "take"), ("hl", "walk"), ("enter", "swipe"), ("t", "brace"), ("s", "hear"), ("c", "print"),
             ("[]", "whole"), ("d", "delete"), ("esc", "close"),
         ]
     } else if nav.lane_has_keys() && nav.automation.held.is_some() {

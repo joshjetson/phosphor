@@ -507,7 +507,7 @@ impl App {
         let (from, to) = (self.nav.loop_editor.start_ticks(), self.nav.loop_editor.end_ticks());
         let brace_off = to <= lo || from >= hi;
         let standing = self.standing(Scope::Take, |action| match action {
-            MenuAction::TakeKey('p') => (brace_off, None),
+            MenuAction::TakeKey('t') => (brace_off, None),
             MenuAction::TakeKey('\n') => (tick.is_none(), None),
             _ => (false, None),
         });

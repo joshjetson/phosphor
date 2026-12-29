@@ -175,6 +175,7 @@ impl App {
         }
         if !was_recording {
             self.aim_input_for_recording();
+            self.nav.note_recording_starts();
         }
         self.engine.transport.toggle_record();
         let now_recording = self.engine.transport.is_recording();
@@ -452,6 +453,7 @@ impl App {
             // record switch's: a song already past it with no loop to come
             // round has nothing left to record.
             let punch = self.nav.punch_range();
+            self.nav.note_recording_starts();
             let playing = self.engine.transport.is_playing();
             if let Some((_, out)) = punch {
                 if playing && !self.engine.transport.is_looping() && self.engine.transport.position_ticks() >= out {

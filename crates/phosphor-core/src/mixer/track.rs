@@ -169,10 +169,10 @@ impl AudioTrack {
             return;
         }
         if self.kind == TrackKind::Audio {
-            let (clips, heard) = self.auto_input.step(audio, self.handle.config.is_armed());
+            self.auto_input.aim(audio, self.handle.config.is_armed());
             self.playhead.render(&self.clips, audio, None, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
-            self.ride_clips(frames, clips);
-            self.take_input(input, frames, crate::engine::vu_release(frames, context.sample_rate), heard);
+            self.ride_clips(frames);
+            self.take_input(input, frames, crate::engine::vu_release(frames, context.sample_rate));
         }
         if self.lfos.steps_instrument(&self.env) {
             self.play_stepped(frames, context);

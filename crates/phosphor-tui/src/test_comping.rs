@@ -114,6 +114,14 @@ mod tests {
         assert_eq!(plays(&app, track), [(0, BAR * 4, 2)]);
         app.perform_redo();
         assert_eq!(plays(&app, track).len(), 3);
+        // The same swipe again changes nothing and makes no step.
+        let steps = app.nav.undo_stack.done().len();
+        to_bar(&mut app, 1);
+        press(&mut app, KeyCode::Enter);
+        to_bar(&mut app, 2);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.undo_stack.done().len(), steps, "a swipe that changed nothing is an undo step");
+        assert!(status(&app).contains("already plays"), "{}", status(&app));
         // Esc mid-swipe calls it off and changes nothing.
         press(&mut app, KeyCode::Enter);
         to_bar(&mut app, 3);
@@ -123,13 +131,13 @@ mod tests {
     }
 
     #[test]
-    fn p_plays_the_take_over_the_brace_and_brackets_play_a_whole_take() {
+    fn t_plays_the_take_over_the_brace_and_brackets_play_a_whole_take() {
         let (mut app, track) = app();
         app.brace_span(BAR * 2, BAR * 3);
         press(&mut app, KeyCode::Char('e'));
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Char('j'));
-        press(&mut app, KeyCode::Char('p'));
+        press(&mut app, KeyCode::Char('t'));
         assert_eq!(plays(&app, track), [(0, BAR * 2, 2), (BAR * 2, BAR * 3, 0), (BAR * 3, BAR * 4, 2)]);
         press(&mut app, KeyCode::Char(']'));
         assert_eq!(plays(&app, track), [(0, BAR * 4, 1)], "] did not play the next take whole");
@@ -181,6 +189,9 @@ mod tests {
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Char('c'));
+        assert!(app.print_job.is_some(), "the print did not run on its own thread");
+        assert!(status(&app).starts_with("printing the comp"), "{}", status(&app));
+        finish_print(&mut app);
         assert!(status(&app).starts_with("comp printed as take 4"), "{}", status(&app));
         let clips = &app.nav.tracks[track].clips;
         assert_eq!(clips.len(), 1);
@@ -195,6 +206,53 @@ mod tests {
         app.perform_undo();
         assert_eq!(plays(&app, track).len(), 3, "undo did not give the comp back");
         let _ = std::fs::remove_file(file);
+    }
+
+    /// The print's thread run out, as the frame loop polls it.
+    fn finish_print(app: &mut App) {
+        for _ in 0..2000 {
+            app.poll_print();
+            if app.print_job.is_none() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("the print never finished");
+    }
+
+    /// Esc while it renders: nothing lands and no file is left; a frozen
+    /// track asks before anything is written.
+    #[test]
+    fn a_print_cancelled_with_esc_changes_nothing_and_writes_nothing() {
+        let (mut app, track) = app();
+        // A song of its own, so its folder holds only what this print does.
+        let dir = phosphor_app::paths::ScratchDir::new("phosphor-comp-print-cancel");
+        assert!(app.do_save(&dir.join("song.phos").display().to_string()));
+        let folder = app.recordings_folder();
+        // Long enough — two minutes — that Esc comes while it renders.
+        app.nav.tracks[track].clips[0].length_ticks = BAR * 60;
+        let files = || std::fs::read_dir(&folder).map(|d| d.count()).unwrap_or(0);
+        let before = files();
+        press(&mut app, KeyCode::Char('e'));
+        let song = app.nav.tracks[track].clips.clone();
+        press(&mut app, KeyCode::Char('c'));
+        press(&mut app, KeyCode::Esc);
+        finish_print(&mut app);
+        assert!(status(&app).starts_with("print cancelled"), "{}", status(&app));
+        assert_eq!(app.nav.tracks[track].clips, song, "a cancelled print changed the comp");
+        assert!(app.nav.take_lanes.is_open(), "Esc for the print shut the lanes too");
+        assert_eq!(files(), before, "a cancelled print left a file");
+
+        app.nav.tracks[track].frozen = Some(phosphor_app::freeze::Frozen {
+            path: "song.samples/freeze/vox.wav".into(),
+            pcm: None,
+            map: Arc::new(phosphor_core::tempo_map::TempoMap::default()),
+            chords: None,
+            sounds_until: 0.0,
+        });
+        press(&mut app, KeyCode::Char('c'));
+        assert!(app.print_job.is_none() && app.nav.confirm_modal.open, "a frozen track printed without asking");
+        assert_eq!(files(), before, "a print wrote before the frozen track was asked about");
     }
 
     #[test]

@@ -146,6 +146,7 @@ mod sampler_zones;
 mod section_ops;
 mod sections;
 mod sound_watch;
+mod take_print;
 mod takes;
 mod tempo;
 mod tracks;
@@ -337,6 +338,8 @@ pub struct App {
     pub(crate) freeze_job: Option<freeze::FreezeJob>,
     /// A track bouncing on its own thread, while one is. See `bounce`.
     pub(crate) bounce_job: Option<bounce::BounceJob>,
+    /// A comp printing on its own thread, while one is. See `take_print`.
+    pub(crate) print_job: Option<take_print::PrintJob>,
     /// The tracks, by mixer id, the engine is playing frozen audio for.
     pub(crate) engine_frozen: engine_build::FrozenHeld,
     /// Where exports go: the folder last chosen in the export picker, or
@@ -884,6 +887,7 @@ impl App {
             loop_tempo_for: None,
             freeze_job: None,
             bounce_job: None,
+            print_job: None,
             engine_frozen: Vec::new(),
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
@@ -1134,6 +1138,7 @@ impl App {
         self.abandon_aim();
         self.abandon_freeze();
         self.abandon_bounce();
+        self.abandon_print();
         self.abandon_table_import();
         self.abandon_audio_import();
         // A set being recorded is kept, whole to the last frame heard: the
@@ -1222,6 +1227,7 @@ impl App {
             self.tick_playground();
             self.poll_freeze();
             self.poll_bounce();
+            self.poll_print();
             self.poll_aim();
             self.poll_table_import();
             self.poll_audio_import();

@@ -284,6 +284,9 @@ pub struct NavState {
     /// The punch: recording kept to the loop brace, and the bars of
     /// pre-roll R plays before it. See [`punch`].
     pub punch: punch::Punch,
+    /// The punch's range when the recording now landing began — see
+    /// [`NavState::landing_punch`]. Where the player is, never saved.
+    pub punch_recorded: Option<(i64, i64)>,
     /// Everything the keyboard has played lately, recording or not, for
     /// Space+K to keep. See [`crate::capture`].
     pub capture: crate::capture::Capture,
@@ -512,6 +515,7 @@ impl NavState {
             take_count: 0,
             record_replace: false,
             punch: punch::Punch::Off,
+            punch_recorded: None,
             capture: crate::capture::Capture::new(),
             computer_keys: crate::computer_keys::ComputerKeys::new(None),
             device_views: crate::device::DeviceViews::default(),

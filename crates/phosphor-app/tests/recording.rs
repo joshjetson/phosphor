@@ -46,22 +46,29 @@ struct Rig {
     /// What the writer said besides landing takes.
     failed: Vec<String>,
     lost_frames: u64,
+    /// The device's rate.
+    rate: u32,
 }
 
 impl Rig {
     fn new(tag: &str) -> Self {
+        Self::at(tag, 120.0, RATE)
+    }
+
+    /// A rig at `bpm`, its device at `rate`.
+    fn at(tag: &str, bpm: f64, rate: u32) -> Self {
         let folder = std::env::temp_dir().join(format!("phosphor-recording-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         let (tx, rx) = mixer_command_channel();
         let (clip_tx, _clip_rx) = clip_snapshot_channel();
-        let mut mixer = Mixer::offline(rx, Arc::new(VuLevels::new()), clip_tx, RATE, 512, 1);
+        let mut mixer = Mixer::offline(rx, Arc::new(VuLevels::new()), clip_tx, rate, 512, 1);
         let handle = Arc::new(TrackHandle::new(3, TrackKind::Audio));
         handle.config.armed.store(true, std::sync::atomic::Ordering::Relaxed);
         tx.send(MixerCommand::AddTrack { kind: TrackKind::Audio, handle }).unwrap();
-        let (tap, reader, _keep) = record_tap(RATE);
+        let (tap, reader, _keep) = record_tap(rate);
         tx.send(MixerCommand::SetRecordTap { track_id: 3, tap }).unwrap();
         mixer.apply_pending();
-        let transport = Transport::new(120.0);
+        let transport = Transport::new(bpm);
         transport.set_loop_range(0, BAR);
         transport.toggle_loop();
         Self {
@@ -76,6 +83,7 @@ impl Rig {
             reading: true,
             failed: Vec::new(),
             lost_frames: 0,
+            rate,
         }
     }
 
@@ -92,7 +100,7 @@ impl Rig {
                 pair[1] = -1.0;
             }
             self.mixer.process(&mut out[..n * 2], &[], &self.transport);
-            self.transport.advance(n as u32, RATE);
+            self.transport.advance(n as u32, self.rate);
             self.fed += n as u64;
             left -= n as u64;
             self.service();
@@ -103,7 +111,7 @@ impl Rig {
         if !self.reading {
             return;
         }
-        for event in self.writer.service(&self.folder, self.latency, RATE) {
+        for event in self.writer.service(&self.folder, self.latency, self.rate) {
             match event {
                 Event::Landed(landed) => self.landed.push(landed),
                 Event::Failed { reason, .. } => self.failed.push(reason),
@@ -123,7 +131,7 @@ impl Rig {
     fn stop(&mut self) {
         self.transport.stop_loop_record();
         // The tail: a quarter second more input, for the end of the take.
-        self.run(u64::from(RATE) / 4);
+        self.run(u64::from(self.rate) / 4);
     }
 }
 
@@ -306,6 +314,7 @@ fn a_punched_take_plays_its_bar_and_keeps_a_bar_of_sound_either_side() {
     nav.receive_audio_take(old);
     nav.loop_editor.set_region(BAR * 2, BAR * 3);
     nav.punch = phosphor_app::state::punch::Punch::On { pre_roll: 1 };
+    nav.note_recording_starts();
     assert_eq!(nav.receive_audio_take(landed).map(|(_, p)| p), Some(Placed::Stacked(0)));
     let clips = &nav.tracks[0].clips;
     let comp = phosphor_app::state::comp::Comp::of(clips, 0, &nav.tempo).unwrap();
@@ -320,6 +329,39 @@ fn a_punched_take_plays_its_bar_and_keeps_a_bar_of_sound_either_side() {
     let near = (want - 30..want + 30).any(|n| counter(n) == heard);
     assert!(near, "bar 3 hears {heard}, not the stream near frame {want}");
     assert!(clips[1].audio.as_ref().unwrap().fades.crosses() && clips[2].audio.as_ref().unwrap().fades.crosses());
+    let _ = std::fs::remove_dir_all(&rig.folder);
+}
+
+/// At 97 bpm on a 44.1 kHz device a bar is not a whole number of frames,
+/// so a pass's take ends a fraction of a tick off the loop's end. Four and
+/// a half passes land as one clip the loop long, each whole pass playing
+/// the whole loop, the half pass its half and the pass before it the rest
+/// — and never a tick of an older take left at a pass's end.
+#[test]
+fn loop_passes_at_an_odd_tempo_leave_no_sliver_of_an_older_take() {
+    let mut rig = Rig::at("sliver", 97.0, 44_100);
+    rig.record();
+    let bar = 4.0 * 60.0 / 97.0 * 44_100.0;
+    rig.run((bar * 4.5) as u64);
+    rig.stop();
+    assert_eq!(rig.landed.len(), 5);
+    let mut track = TrackState::new("vox", 0, true, TrackKind::Audio, Vec::new());
+    track.mixer_id = Some(3);
+    let mut nav = NavState::new(vec![track]);
+    nav.tempo = Arc::new(phosphor_core::tempo_map::TempoMap::constant(9_700));
+    nav.loop_editor.set_region(0, BAR);
+    for (pass, landed) in rig.landed.iter().enumerate() {
+        nav.receive_audio_take(landed.clone());
+        let clips = &nav.tracks[0].clips;
+        let comp = phosphor_app::state::comp::Comp::of(clips, 0, &nav.tempo).unwrap();
+        let plays: Vec<_> = comp.stretches(clips).iter().map(|s| (s.from, s.to, s.take)).collect();
+        assert_eq!(comp.pieces().count(), clips.len(), "pass {pass}: a clip outside the comp: {plays:?}");
+        assert!(plays.iter().all(|&(from, to, _)| to - from > Transport::PPQ), "pass {pass} left a sliver: {plays:?}");
+        assert_eq!((plays[0].0, plays.last().unwrap().1), (0, BAR), "pass {pass} is not the loop long: {plays:?}");
+        if pass < 4 {
+            assert_eq!(plays, [(0, BAR, pass)], "pass {pass} does not play the whole loop");
+        }
+    }
     let _ = std::fs::remove_dir_all(&rig.folder);
 }
 

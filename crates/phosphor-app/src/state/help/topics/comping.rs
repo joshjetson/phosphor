@@ -24,7 +24,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("h / l \u{b7} H / L", "walk a grid step \u{b7} a bar"),
         Key("enter", "start a swipe; h/l stretch; enter: it plays"),
         Key("esc", "call a swipe off \u{b7} shut the takes"),
-        Key("p", "this take over the brace"),
+        Key("t", "this take over the brace"),
         Key("w \u{b7} [ ]", "this take whole \u{b7} the next one whole"),
         Key("s", "hear it alone (s again: the comp)"),
         Key("c", "print the comp into a new take on top"),

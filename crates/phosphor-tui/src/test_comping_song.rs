@@ -231,10 +231,10 @@ mod tests {
             press(&mut s.app, KeyCode::Char('j'));
         }
         s.brace(0, BAR / 2);
-        press(&mut s.app, KeyCode::Char('p'));
+        press(&mut s.app, KeyCode::Char('t'));
         press(&mut s.app, KeyCode::Char('k'));
         s.brace(BAR / 2, BAR);
-        press(&mut s.app, KeyCode::Char('p'));
+        press(&mut s.app, KeyCode::Char('t'));
         assert_eq!(s.plays(), [(0, BAR / 2, 0), (BAR / 2, BAR, 1), (BAR, BAR * 2, 3)]);
         let shot = screen(&s.app, 140, 40);
         // The wide piece is labelled by its take; half a bar is too narrow

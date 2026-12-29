@@ -160,9 +160,7 @@ impl App {
                     self.send_built(|out| engine_build::new_clip(mixer_id, index, clip, out));
                 }
                 format!("take on {name} \u{b7} u undoes")
-            }
-            phosphor_app::state::Placed::Outside => "a take fell outside the punch \u{b7} nothing kept".to_string(),
-        };
+            }        };
         self.flash(message);
         // The take lanes follow the comp the take landed in.
         self.reconcile_takes();

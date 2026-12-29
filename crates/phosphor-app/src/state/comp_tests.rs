@@ -91,6 +91,21 @@ fn a_reswipe_moves_only_the_boundaries_inside_it() {
     assert!(swipe(&mut clips, comp, 0, BAR, 3, &map()).is_none());
 }
 
+/// A razor cut the player made away from a swipe is theirs: the swipe
+/// joins only the seams it made.
+#[test]
+fn a_swipe_leaves_the_players_own_razor_cut_elsewhere() {
+    let mut clips = three_takes();
+    let (left, right) = clips[0].cut_at(BAR * 3, &map()).unwrap();
+    clips = vec![left, right];
+    let comp = Comp::of(&clips, 0, &map()).unwrap();
+    assert_eq!(comp, Comp { head: 0, tail: 1 }, "the cut pieces are not one comp");
+    let comp = swipe(&mut clips, comp, 0, BAR, 0, &map()).unwrap();
+    assert_eq!(plays(&clips), [(0, BAR, 0), (BAR, BAR * 3, 2), (BAR * 3, BAR * 4, 2)], "the player's cut was joined");
+    assert_eq!(comp.tail, 2);
+    assert!(!clips[2].audio.as_ref().unwrap().fades.any(), "the player's cut was given a crossfade");
+}
+
 #[test]
 fn a_crossfade_the_player_shaped_survives_the_next_swipe() {
     let mut clips = three_takes();

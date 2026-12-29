@@ -142,13 +142,20 @@ fn renumber(clips: &mut [Clip]) {
     }
 }
 
-/// Join the pieces of `comp` that play on into each other, and crossfade
-/// every seam left between two takes — a seam already crossfaded keeps
-/// the player's crossfade. Answers the comp as it now is.
-pub fn settle(clips: &mut Vec<Clip>, comp: Comp, map: &TempoMap) -> Comp {
+/// At the seams of `comp` an edit made or changed — those `edited` says
+/// yes to, by their tick — join the pieces that play on into each other,
+/// and crossfade the seams left between two takes; a seam already
+/// crossfaded keeps the player's crossfade. Every other seam — a cut the
+/// player made with the razor, away from the edit — is theirs and left
+/// as it is. Answers the comp as it now is.
+pub fn settle(clips: &mut Vec<Clip>, comp: Comp, map: &TempoMap, edited: impl Fn(i64) -> bool) -> Comp {
     let mut tail = comp.tail.min(clips.len().saturating_sub(1));
     let mut i = comp.head;
     while i < tail {
+        if !edited(clips[i + 1].start_tick) {
+            i += 1;
+            continue;
+        }
         if plays_on(&clips[i], &clips[i + 1]) {
             let right = clips.remove(i + 1);
             let left = &mut clips[i];
@@ -200,7 +207,7 @@ pub fn swipe(clips: &mut Vec<Clip>, comp: Comp, from: i64, to: i64, take: usize,
             }
         }
     }
-    Some(settle(clips, Comp { head: comp.head, tail }, map))
+    Some(settle(clips, Comp { head: comp.head, tail }, map, |seam| (from..=to).contains(&seam)))
 }
 
 /// Put `take`, recorded from song tick `take_start`, on top of every
@@ -306,7 +313,8 @@ pub fn fold(clips: &mut Vec<Clip>, comps: &[Comp], map: &TempoMap) -> Option<Com
             }
         }
     }
-    Some(settle(clips, comp, map))
+    // Every seam of a fold is the fold's own.
+    Some(settle(clips, comp, map, |_| true))
 }
 
 /// Take take `take` out of `comp`'s stack. A stretch that played it plays
@@ -318,9 +326,16 @@ pub fn delete_take(clips: &mut Vec<Clip>, comp: Comp, take: usize, map: &TempoMa
         return None;
     }
     let newest = count - 2;
+    // The seams round each piece that played it: the ones the delete
+    // changes.
+    let mut edited = Vec::new();
     for clip in &mut clips[comp.head..=comp.tail] {
+        let (start, end) = (clip.start_tick, clip.end_tick());
         if let Some(a) = clip.audio.as_mut() {
             a.takes.remove(take);
+            if a.active == take {
+                edited.extend([start, end]);
+            }
             a.active = match a.active {
                 n if n == take => newest,
                 n if n > take => n - 1,
@@ -328,7 +343,7 @@ pub fn delete_take(clips: &mut Vec<Clip>, comp: Comp, take: usize, map: &TempoMa
             };
         }
     }
-    Some(settle(clips, comp, map))
+    Some(settle(clips, comp, map, |seam| edited.contains(&seam)))
 }
 
 #[cfg(test)]

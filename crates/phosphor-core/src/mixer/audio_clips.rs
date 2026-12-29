@@ -313,34 +313,50 @@ impl AudioPlayhead {
     }
 }
 
-/// Play a track's audio `clips` — in order of their start, as the engine
-/// holds them — from song tick `from` into `out_l`/`out_r`, a frame of
-/// each at `rate` through `map`: exactly what the engine plays, crossfades,
-/// fades and razor joins included, because it is the engine's own reader.
-/// For printing a comp off the audio thread; the buffers are added to.
-pub fn render_clips(clips: &[MidiClip], map: &TempoMap, rate: u32, from: i64, out_l: &mut [f32], out_r: &mut [f32]) {
-    const BLOCK: usize = 512;
-    let clock = if map.is_constant() { Clock::Steady(map.base_centibpm()) } else { Clock::Map(map) };
-    let mut playhead = AudioPlayhead::default();
-    let (mut position, mut residual) = (from, 0u64);
-    let frames = out_l.len().min(out_r.len());
-    let mut done = 0;
-    while done < frames {
-        let n = BLOCK.min(frames - done);
-        let block = AudioBlock {
-            frames: n,
-            playing: true,
-            position,
-            residual,
-            clock,
-            loop_region: None,
-            sample_rate: rate,
-            recording: false,
-            punch: None,
-        };
-        playhead.render(clips, &block, None, &mut out_l[done..done + n], &mut out_r[done..done + n]);
-        (position, residual) = clock.advance(position, residual, n as u64, rate, None);
-        done += n;
+/// A track's audio clips played off the audio thread, a stretch at a time
+/// — exactly what the engine plays, crossfades, fades and razor joins
+/// included, because it is the engine's own reader, its playhead carried
+/// from one stretch to the next as the engine carries it from block to
+/// block. For printing a comp.
+pub struct ClipRender<'a> {
+    clock: Clock<'a>,
+    rate: u32,
+    playhead: AudioPlayhead,
+    position: i64,
+    residual: u64,
+}
+
+impl<'a> ClipRender<'a> {
+    /// Playing from song tick `from` at `rate` through `map`.
+    #[must_use]
+    pub fn new(map: &'a TempoMap, rate: u32, from: i64) -> Self {
+        let clock = if map.is_constant() { Clock::Steady(map.base_centibpm()) } else { Clock::Map(map) };
+        Self { clock, rate, playhead: AudioPlayhead::default(), position: from, residual: 0 }
+    }
+
+    /// The next frames of `clips` — in order of their start, as the engine
+    /// holds them — added into `out_l`/`out_r`.
+    pub fn render(&mut self, clips: &[MidiClip], out_l: &mut [f32], out_r: &mut [f32]) {
+        const BLOCK: usize = 512;
+        let frames = out_l.len().min(out_r.len());
+        let mut done = 0;
+        while done < frames {
+            let n = BLOCK.min(frames - done);
+            let block = AudioBlock {
+                frames: n,
+                playing: true,
+                position: self.position,
+                residual: self.residual,
+                clock: self.clock,
+                loop_region: None,
+                sample_rate: self.rate,
+                recording: false,
+                punch: None,
+            };
+            self.playhead.render(clips, &block, None, &mut out_l[done..done + n], &mut out_r[done..done + n]);
+            (self.position, self.residual) = self.clock.advance(self.position, self.residual, n as u64, self.rate, None);
+            done += n;
+        }
     }
 }
 

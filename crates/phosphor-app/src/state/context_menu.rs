@@ -313,7 +313,7 @@ pub const ROLL: &[Line] = &[
 pub const TAKE: &[Line] = &[
     item(A::TakeKey('w'), "this take whole", "w"),
     item(A::TakeKey('\n'), "swipe from here", "enter"),
-    item(A::TakeKey('p'), "this take over the brace", "p"),
+    item(A::TakeKey('t'), "this take over the brace", "t"),
     Line::Rule,
     item(A::TakeKey('s'), "hear it alone", "s"),
     item(A::TakeKey('c'), "print the comp", "c"),

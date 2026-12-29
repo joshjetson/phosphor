@@ -658,7 +658,7 @@ mod track_record;
 pub mod compensation;
 mod delay_line;
 mod growth;
-pub use audio_clips::render_clips;
+pub use audio_clips::ClipRender;
 pub use compensation::{Compensation,Latencies, Replan, Retime, TrackLatency, RETIME_SECONDS};
 pub use clock_out::{song_position, TICKS_PER_CLOCK, TICKS_PER_SIXTEENTH};
 pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};

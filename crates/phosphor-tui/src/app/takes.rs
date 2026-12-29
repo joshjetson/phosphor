@@ -6,7 +6,7 @@
 //! keys: `j`/`k` from take to take, `h`/`l` along them a grid step (`H`/`L`
 //! a bar), `Enter` to start a swipe and `Enter` again to make the take under
 //! the cursor play over what it covers (`-- SWIPE --`, Esc calls it off),
-//! `p` the take over the loop brace, `[`/`]` a whole take, `s` to hear a
+//! `t` this take over the loop brace (not `p`, which pastes everywhere), `[`/`]` a whole take, `s` to hear a
 //! take alone, `c` to print the comp into a take of its own, `d` to delete
 //! a take (asking), `Esc` or `e` to shut. A drag across a take's row is a
 //! swipe; a click on its name plays it whole. Every edit is one undo step
@@ -43,7 +43,7 @@ impl App {
         self.nav.element_locked = false;
         self.nav.keep_cursor_in_view();
         let count = self.nav.take_rows(track_idx);
-        self.flash(format!("{count} takes \u{b7} j/k take \u{b7} enter swipes \u{b7} p brace \u{b7} esc"));
+        self.flash(format!("{count} takes \u{b7} j/k take \u{b7} enter swipes \u{b7} t brace \u{b7} esc"));
     }
 
     /// The take lanes shut, a take heard alone let go first.
@@ -66,6 +66,7 @@ impl App {
         let count = self.nav.take_rows(track_idx);
         let row = self.nav.take_lanes.row;
         match key.code {
+            KeyCode::Esc if self.print_job.is_some() => self.cancel_print(),
             KeyCode::Esc if self.nav.take_lanes.swipe.is_some() => {
                 self.nav.take_lanes.swipe = None;
                 self.flash("swipe called off \u{b7} nothing changed");
@@ -91,7 +92,7 @@ impl App {
                     self.swipe_take(from, to, row);
                 }
             },
-            KeyCode::Char('p') => {
+            KeyCode::Char('t') => {
                 let (from, to) = (self.nav.loop_editor.start_ticks(), self.nav.loop_editor.end_ticks());
                 if to <= comp.start(&self.nav.tracks[track_idx].clips) || from >= comp.end(&self.nav.tracks[track_idx].clips) {
                     return self.flash("the brace is off this comp \u{b7} spc l moves it");
@@ -184,7 +185,7 @@ impl App {
     }
 
     /// A piece of the open comp, to find it by.
-    fn comp_piece(&self) -> Option<usize> {
+    pub(super) fn comp_piece(&self) -> Option<usize> {
         self.nav.take_piece(self.nav.track_cursor)
     }
 
@@ -193,6 +194,15 @@ impl App {
         let track_idx = self.nav.track_cursor;
         let Some(piece) = self.comp_piece() else { return };
         let map = Arc::clone(&self.nav.tempo);
+        // A swipe of the take already playing there changes nothing, and
+        // leaves no step on the undo stack to say it did.
+        if let Some(comp) = self.nav.take_comp(track_idx) {
+            let clips = &self.nav.tracks[track_idx].clips;
+            let under: Vec<usize> = comp.stretches(clips).iter().filter(|s| s.from < to && from < s.to).map(|s| s.take).collect();
+            if !under.is_empty() && under.iter().all(|&t| t == take) {
+                return self.flash(format!("take {} already plays there", take + 1));
+            }
+        }
         let done = self.edit_comp(track_idx, piece, "swipe take", |clips, comp, map| comp::swipe(clips, comp, from, to, take, map));
         match done {
             Some(comp) => {
@@ -267,34 +277,6 @@ impl App {
         };
         let held = self.nav.tracks[track_idx].clips.len();
         self.resync_track_clips_to_audio(track_idx, held);
-    }
-
-    /// `c`: the comp printed into a take of its own, on top of the stack,
-    /// the old takes kept under it — written whole where recordings go
-    /// before the comp changes, so a print that cannot be written changes
-    /// nothing.
-    fn print_comp(&mut self) {
-        let track_idx = self.nav.track_cursor;
-        let (Some(comp), Some(piece)) = (self.nav.take_comp(track_idx), self.comp_piece()) else { return };
-        let printed = match phosphor_app::comp_print::render(&self.nav.tracks[track_idx].clips, comp, &self.nav.tempo) {
-            Ok(printed) => printed,
-            Err(why) => return self.flash(why),
-        };
-        let target = match phosphor_app::comp_print::write(&printed, &self.recordings_folder()) {
-            Ok(target) => target,
-            Err(why) => return self.flash(why),
-        };
-        let path = phosphor_app::sampler::sidecar::stored_path(self.session_path.as_deref(), &target);
-        let take = phosphor_app::state::AudioTake { path, pcm: Some(Arc::clone(&printed.pcm)), skip: 0 };
-        let done = self.edit_comp(track_idx, piece, "print comp", |clips, comp, map| {
-            let at = phosphor_app::comp_print::land(clips, comp, take, &printed, map);
-            Some(Comp { head: at, tail: at })
-        });
-        if done.is_some() {
-            let count = self.nav.take_rows(track_idx);
-            self.nav.take_lanes.row = count.saturating_sub(1);
-            self.flash(format!("comp printed as take {count} \u{b7} the old takes are kept \u{b7} u undoes"));
-        }
     }
 
     /// `d`: ask before a take goes, saying where the comp plays it.
