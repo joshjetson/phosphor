@@ -72,6 +72,21 @@ fn a_section_swaps_with_its_neighbour_music_tempo_and_all() {
     assert_eq!(moved.touched, vec![0]);
 }
 
+/// After a swap the clips are numbered along the lane again — clip 1 the
+/// first on the timeline — so the labels on them read in order. The music
+/// moved right before, but the labels read 2, 3, 3 here.
+#[test]
+fn a_swap_numbers_the_clips_in_time_order() {
+    let mut nav = song();
+    nav.tracks[0].clips.push(clip(6 * BAR, 2 * BAR, vec![note(48, 0)]));
+    nav.tempo = Arc::new(name_section(&nav.tempo, 6 * BAR, "chorus"));
+    nav.swap_sections(0, true).unwrap();
+    let clips = &nav.tracks[0].clips;
+    assert!(clips.windows(2).all(|w| w[0].start_tick < w[1].start_tick), "the clips are not in time order");
+    let numbers: Vec<usize> = clips.iter().map(|c| c.number).collect();
+    assert_eq!(numbers, (1..=clips.len()).collect::<Vec<_>>(), "the labels do not read along the lane");
+}
+
 /// K is J's mirror, and swapping back is the song it was.
 #[test]
 fn swapping_back_restores_the_song() {

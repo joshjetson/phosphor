@@ -233,10 +233,7 @@ impl NavState {
                     piece.start_tick += at;
                     track.clips.push(piece);
                 }
-                track.clips.sort_by_key(|c| c.start_tick);
-                for (i, c) in track.clips.iter_mut().enumerate() {
-                    c.number = i + 1;
-                }
+                track.order_clips();
                 if !touched.contains(&track_idx) {
                     touched.push(track_idx);
                 }
@@ -324,7 +321,10 @@ impl NavState {
                 loop_ticks: None,
                 link: None,
             });
-            track.clips.sort_by_key(|c| c.start_tick);
+            // In time order and numbered so: the clips' labels are their
+            // numbers, and a paste that sorted without renumbering read
+            // 1, 3, 4, 2 along the lane after a section swap.
+            track.order_clips();
             if !touched.contains(&track_idx) {
                 touched.push(track_idx);
             }
