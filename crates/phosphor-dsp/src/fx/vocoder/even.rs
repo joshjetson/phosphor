@@ -99,7 +99,24 @@ impl Evenness {
         // The lift reshapes the carrier without making it louder: every
         // band is scaled back by what the lift added to its power, so the
         // synth's own level still sets the vocoder's, at any `even`.
-        self.norm = if lifting && after > 0.0 { (before / after).sqrt() } else { 1.0 };
+        //
+        // A silent carrier has no law yet: what its first sound will be
+        // given is not known until it sounds. Rather than a gain of one,
+        // which can be louder than that law, the gains wait at nothing and
+        // rise to the law over the step after the sound arrives — a
+        // fraction of a millisecond the bands' own rise already covers.
+        // At 0% there is no lift and every gain stays exactly one.
+        let waiting = even > 0.0 && loudest < SILENT;
+        self.norm = if waiting {
+            0.0
+        } else if lifting && after > 0.0 {
+            (before / after).sqrt()
+        } else {
+            1.0
+        };
+        if waiting {
+            self.target[..bands].fill(1.0);
+        }
         for b in 0..bands {
             self.target[b] *= self.norm;
             self.ramp[b] = self.gain[b];
@@ -179,5 +196,30 @@ mod tests {
         even.plan(0.0, 4, 1);
         even.follow(&i, &q, 4);
         assert!(even.gains()[..4].iter().all(|&g| g == 1.0));
+    }
+
+    /// A carrier sounding out of silence is never given more than the law
+    /// it turns out to have: nothing until a step has seen it, then the
+    /// law, reached along the step.
+    #[test]
+    fn an_onset_from_silence_is_never_louder_than_its_law() {
+        let mut even = Evenness::new(48_000.0);
+        let mut i = [0.0f32; MAX_BANDS];
+        let q = [0.0f32; MAX_BANDS];
+        even.follow(&i, &q, 4);
+        even.plan(0.6, 4, 32);
+        (i[0], i[1]) = (1.0, 0.05);
+        for _ in 0..32 {
+            even.follow(&i, &q, 4);
+            // The two that sound; the silent two pass nothing whatever their gain.
+            assert!(even.gains()[..2].iter().all(|&g| g == 0.0), "a band was lifted before its law: {:?}", &even.gains()[..2]);
+        }
+        even.plan(0.6, 4, 32);
+        let law = even.target;
+        for _ in 0..32 {
+            even.follow(&i, &q, 4);
+            assert!((0..4).all(|b| even.gains()[b] <= law[b] + 1e-6));
+        }
+        assert!((even.gains()[0] - law[0]).abs() < 1e-5, "the step did not reach the law");
     }
 }

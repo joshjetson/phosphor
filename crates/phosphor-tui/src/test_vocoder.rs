@@ -143,6 +143,31 @@ mod tests {
         assert!(rig.app.nav.tracks[synth].fx_chain.is_empty(), "one undo did not take the vocoder back");
     }
 
+    /// **A computer's own mic and speakers keep the house's guard**: the
+    /// voice track starts with monitoring off and the words say why and
+    /// what to do — and an armed track that is not monitoring is not
+    /// offered as the voice, since it would key the vocoder with silence.
+    #[test]
+    fn a_laptop_mic_keeps_monitoring_off_and_says_so() {
+        let mut rig = Rig::with_tone();
+        let (_, _, status) = phosphor_core::audio_input::input_ring(44_100);
+        rig.app.nav.audio_setup.input =
+            Some(phosphor_app::audio_track::setup::OpenInput { name: "MacBook Pro Microphone".into(), channels: 1, status });
+        rig.app.nav.audio_setup.output = Some("MacBook Pro Speakers".into());
+        let synth = rig.app.nav.track_cursor;
+        rig.app.create_audio_track();
+        let quiet = rig.app.nav.track_cursor;
+        rig.app.nav.tracks[quiet].monitor = false;
+        rig.app.nav.track_cursor = synth;
+        menu_vocoder(&mut rig);
+        assert!(rig.app.nav.confirm_modal.message.contains("add a voice track"), "a silent track was offered: {}", rig.app.nav.confirm_modal.message);
+        press(&mut rig.app, KeyCode::Char('y'));
+        let voice = voice_index(&rig).expect("a voice track");
+        assert!(!rig.app.nav.tracks[voice].monitor, "monitoring was forced on beside the speakers");
+        let status = rig.app.live_status().unwrap_or_default().to_string();
+        assert!(status.contains("monitoring off") && status.contains("headphones"), "{status}");
+    }
+
     /// **No keeps the vocoder, waiting**: no track, no key, and one undo
     /// takes the vocoder back.
     #[test]

@@ -2,7 +2,9 @@
 //! track has nothing to sing into it, so it asks once — "add a voice track
 //! on input 1? y/n" — and a yes adds an audio track under the synth,
 //! armed on input 1, monitoring and muted, keyed to the vocoder: sing and
-//! play, and the synth talks. An armed audio track already there is
+//! play, and the synth talks. Where a computer's own mic would hear its
+//! own speakers, monitoring starts off, as on every new audio track, and
+//! the words say to put on headphones and turn it on. An armed audio track already there is
 //! offered first instead ("use Vocal 1 as the voice? y/n"), and left as it
 //! is, unmuted.
 //!
@@ -37,13 +39,14 @@ impl App {
         if role_of(&fx.params) != Role::Key || fx.key.source.is_some() {
             return;
         }
-        // An audio track already armed for a mic is the voice the player
-        // has: offered first, as a DAW offers the input already in use.
+        // An audio track already armed and monitoring a mic is the voice
+        // the player has: offered first, as a DAW offers the input already
+        // in use. One not monitoring would key the vocoder with silence.
         let existing = self
             .nav
             .tracks
             .iter()
-            .position(|t| t.kind == TrackKind::Audio && t.armed && t.mixer_id.is_some() && t.frozen.is_none());
+            .position(|t| t.kind == TrackKind::Audio && t.armed && t.monitor && t.mixer_id.is_some() && t.frozen.is_none());
         let question = match existing {
             Some(i) => {
                 let name = phosphor_app::state::elide_right(&self.nav.tracks[i].name, 16);
@@ -94,15 +97,14 @@ impl App {
         // vocoder's panel, kept through the new track's arrival.
         let side = self.nav.clip_view.fx_panel_tab;
         let landing = self.nav.new_track_landing();
-        let has_input = self.ensure_input();
-        self.create_audio_track();
-        let voice = self.land(landing);
+        // Made as any new audio track is — monitoring off where a
+        // computer's own mic would hear its speakers, and said so: the
+        // vocoder hears the voice only while the track is monitoring.
+        let (voice, heard) = self.new_audio_track(landing);
         let name = self.voice_name();
         let Some(track) = self.nav.tracks.get_mut(voice) else { return };
         track.name = name;
         track.input = InputChoice::One;
-        track.armed = true;
-        track.monitor = true;
         track.muted = true;
         track.sync_to_audio();
         let (id, made) = (track.mixer_id, Box::new(track.clone()));
@@ -120,13 +122,7 @@ impl App {
             StateSlice::Group(vec![StateSlice::capture(&self.nav, fx_scope), StateSlice::Track { track_idx: voice, track: Some(made) }]),
             "add vocoder",
         );
-        self.flash(if has_input {
-            "sing into input 1 and play \u{b7} use headphones".to_string()
-        } else {
-            // Why there is none, as far as the narrowest bar has room.
-            let why = self.nav.audio_setup.no_input.clone().unwrap_or_else(|| "none open".into());
-            phosphor_app::state::elide_right(&format!("voice track added \u{b7} no input: {why}"), 60)
-        });
+        self.say_audio_track(heard, "sing into input 1 and play \u{b7} use headphones");
     }
 
     /// `voice`, or `voice 2` and on when the song has one: a key is found

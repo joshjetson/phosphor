@@ -148,9 +148,10 @@ pub fn label(nav: &NavState, at: KeyAt) -> String {
     let whole = &source.name;
     // What the slot does with no key: a compressor hears its own track, a
     // vocoder has no voice and passes its sound on dry.
-    let fallback = match nav.tracks.get(at.track).and_then(|t| t.fx_chain.get(at.slot)).map(|fx| fx.fx_type) {
-        Some(crate::state::FxType::Vocoder) => "dry",
-        _ => "own sound",
+    // A pad gone keys silence: a compressor rests, a vocoder falls silent.
+    let (fallback, gone) = match nav.tracks.get(at.track).and_then(|t| t.fx_chain.get(at.slot)).map(|fx| fx.fx_type) {
+        Some(crate::state::FxType::Vocoder) => ("dry", "silent"),
+        _ => ("own sound", "off"),
     };
     // A frozen track's own sound is gone into its frozen audio: the engine
     // keys this slot off its own track until it is unfrozen.
@@ -168,7 +169,7 @@ pub fn label(nav: &NavState, at: KeyAt) -> String {
                 None => format!("{whole} \u{00b7} {name}"),
             },
             // Its tap plays nothing now, so the compressor rests.
-            None => format!("{whole} \u{00b7} pad gone \u{00b7} off"),
+            None => format!("{whole} \u{00b7} pad gone \u{00b7} {gone}"),
         },
     }
 }

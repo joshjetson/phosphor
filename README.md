@@ -3758,6 +3758,10 @@ said, the synth decides the notes.
    voice.
 4. Hold a chord and sing. The synth talks.
 
+On a computer's own mic and speakers the voice track starts with
+monitoring off, as every new audio track does there (the mic would hear
+the speakers): put on headphones, select the `voice` track and press `i`.
+
 One `u` takes back the vocoder and the voice track together. If you
 already have an armed audio track for your mic, it offers that one
 instead (**use 'Vocal 1' as the voice?**) and leaves it as it is. Say `n`
@@ -3775,7 +3779,8 @@ the right lights on `s` and `t` sounds.
 | `sound` | 15 ready-made settings: *plain*, *choir*, *classic 16*, *crisp*, *smooth*, *hi-def*, *radio*, *lo-fi*, *robot*, *singing robot*, *whisper*, *formant up*, *formant down*, *frozen pad*, *talk box* |
 | `carr` | What gets shaped: `track` (the synth), `noise` (a whisper), `robot` (one note, set by `note`), `follow` (your own pitch) or `tuned` (your pitch, in tune) |
 | `hold` | `f` anywhere on the panel freezes your voice where it is, so a chord keeps talking after you stop; `f` again lets go |
-| `voice` | The track that sings. `Enter` picks it from a list |
+| `sings` | Whose sound is the voice: `the key` (another track, on a synth track) or `this track` (on a mic's own track) |
+| `voice` | The track that sings. `Enter` picks it from a list. On a mic's own track with `carr track`, this row is `source`, the track that is shaped |
 | `bands` | 4 to 40. 20 is clearest for words; 10 or 16 sound like the classic hardware |
 | `formnt` | Makes the voice smaller (up) or bigger (down) without changing the notes |
 | `even` | How much of your voice's tone comes through over the synth's |
@@ -3795,7 +3800,9 @@ way.
 
 There is no delay: what you sing comes out at once, so it plays live.
 Settings and the voice track save with the song, copy with the chain, and
-freeze and export exactly as you hear them. On an M1 Max one vocoder
+freeze and export exactly as you hear them. An export or a freeze hears
+what is recorded, not the mic: record your voice on the `voice` track
+(`R`) first, or the synth exports as silent as it is with nobody singing. On an M1 Max one vocoder
 takes about 1% of a core.
 
 ---

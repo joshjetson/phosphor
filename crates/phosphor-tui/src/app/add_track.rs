@@ -47,6 +47,17 @@ impl App {
     /// lands after the selected one, as one undo step.
     pub(crate) fn add_audio_track_undoable(&mut self) {
         let landing = self.nav.new_track_landing();
+        let (idx, heard) = self.new_audio_track(landing);
+        self.push_add_step(idx);
+        self.say_audio_track(heard, "audio track armed on in1 \u{b7} R records");
+    }
+
+    /// A new audio track at `landing`, armed on input 1, the input opened
+    /// if it is not open yet, monitoring on unless a computer's own mic
+    /// would hear its own speakers. Answers its row, and what can be heard
+    /// of it, for [`Self::say_audio_track`]. Takes no undo step: its
+    /// caller makes the one the player's act is.
+    pub(crate) fn new_audio_track(&mut self, landing: Landing) -> (usize, Heard) {
         let has_input = self.ensure_input();
         self.create_audio_track();
         let idx = self.land(landing);
@@ -55,16 +66,20 @@ impl App {
             track.monitor = risk.is_none();
             track.sync_to_audio();
         }
-        self.push_add_step(idx);
-        match (risk, has_input) {
+        (idx, Heard { risk, has_input })
+    }
+
+    /// What a new audio track says: why monitoring is off, or `ready`, or
+    /// why there is no input — a refusal to open has said so already; no
+    /// audio at all says so here.
+    pub(crate) fn say_audio_track(&mut self, heard: Heard, ready: &str) {
+        match (heard.risk, heard.has_input) {
             (Some(reason), _) => self.flash(reason),
-            (None, true) => self.flash("audio track armed on in1 \u{b7} R records"),
-            // Whatever there is to say about the input: a refusal to open
-            // has said it already; no audio at all says so here.
+            (None, true) => self.flash(ready),
             (None, false) => {
                 if self.input_handoff.is_none() {
                     let why = self.nav.audio_setup.no_input.clone().unwrap_or_default();
-                    self.flash(format!("audio track added \u{b7} no input: {why}"));
+                    self.flash(phosphor_app::state::elide_right(&format!("audio track added \u{b7} no input: {why}"), 60));
                 }
             }
         }
@@ -146,6 +161,17 @@ impl App {
         idx
     }
 
+}
+
+/// What can be heard of a new audio track: why its monitoring is off, if
+/// it is, and whether an input is open.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Heard {
+    pub(crate) risk: Option<&'static str>,
+    pub(crate) has_input: bool,
+}
+
+impl App {
     /// The one undo step a new track is: none before, the track after.
     fn push_add_step(&mut self, idx: usize) {
         let Some(track) = self.nav.tracks.get(idx) else { return };

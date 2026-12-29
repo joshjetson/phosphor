@@ -29,11 +29,17 @@ pub(super) struct Followers {
     held: [f32; MAX_BANDS],
     /// How far the hold is in, 0 following to 1 held.
     hold: f32,
+    /// A hold that took nothing — engaged on silence, or switched on
+    /// across a stop or a reload — still catching the next sound.
+    catching: bool,
 }
+
+/// What a band level under counts as nothing to hold.
+const NOTHING: f32 = 1.0e-6;
 
 impl Followers {
     pub(super) fn new() -> Self {
-        Self { env: [0.0; MAX_BANDS], held: [0.0; MAX_BANDS], hold: 0.0 }
+        Self { env: [0.0; MAX_BANDS], held: [0.0; MAX_BANDS], hold: 0.0, catching: false }
     }
 
     pub(super) fn reset(&mut self) {
@@ -54,10 +60,30 @@ impl Followers {
     /// Move the hold `step` towards `on`, taking a copy of the levels the
     /// moment it starts to engage from fully let go — so engaging again
     /// while it is still letting go keeps the copy it had, and never steps.
+    ///
+    /// A copy of nothing — the hold switched on in a silence, or kept on
+    /// across a stop, a panic or a reload, which clear the levels — would
+    /// hold silence for good. Such a hold catches the next sound instead:
+    /// each band keeps the loudest it reaches, until the loudest band has
+    /// fallen to half its peak, the first syllable held whole. Bounded work
+    /// a band, and only while catching.
     #[inline]
     pub(super) fn steer_hold(&mut self, on: bool, step: f32) {
         if on && self.hold == 0.0 {
             self.held = self.env;
+            self.catching = self.held.iter().all(|&l| l < NOTHING);
+        }
+        if on && self.catching {
+            let (mut held_top, mut env_top) = (0.0f32, 0.0f32);
+            for (held, &env) in self.held.iter_mut().zip(&self.env) {
+                *held = held.max(env);
+                held_top = held_top.max(*held);
+                env_top = env_top.max(env);
+            }
+            self.catching = held_top < NOTHING || env_top > 0.5 * held_top;
+        }
+        if !on {
+            self.catching = false;
         }
         self.hold = if on { (self.hold + step).min(1.0) } else { (self.hold - step).max(0.0) };
     }
@@ -77,7 +103,7 @@ impl Followers {
 
     /// Whether the hold is in, and whether what it holds is nothing.
     pub(super) fn holding(&self) -> (bool, bool) {
-        (self.hold > 0.0, self.held.iter().all(|&l| l < 1.0e-6))
+        (self.hold > 0.0, self.held.iter().all(|&l| l < NOTHING))
     }
 
     /// Whether every level, followed and held, is below `floor`.

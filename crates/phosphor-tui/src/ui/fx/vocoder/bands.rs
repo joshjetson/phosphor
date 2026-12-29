@@ -61,7 +61,9 @@ pub(in crate::ui::fx) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance
     if area.width < 6 || area.height == 0 {
         return;
     }
-    let meter = slot.bands.as_deref();
+    // Bypassed, the effect stops publishing: its bars rest rather than
+    // freeze where they were.
+    let meter = slot.bands.as_deref().filter(|_| slot.is_active());
     let bands = meter.map(BandMeter::bands).filter(|&b| b > 0).unwrap_or_else(|| bands_of(&slot.params));
     let flags = meter.map(BandMeter::flags).unwrap_or_default();
     let labels = area.height >= 3;

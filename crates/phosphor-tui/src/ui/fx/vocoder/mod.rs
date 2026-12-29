@@ -144,7 +144,8 @@ pub(super) fn signal_words(nav: &NavState, params: &[f32]) -> String {
 /// The bottom bar on the vocoder's panel: on the key row, the list Enter
 /// opens; anywhere, `f` the hold.
 pub(crate) fn vocoder_hints(nav: &NavState) -> Vec<(&'static str, &'static str)> {
-    if nav.clip_view.fx.band == VOC_ROW_KEY {
+    let live = nav.clip_view.fx.slot.and_then(|s| nav.fx_chain_here().get(s)).is_some_and(|fx| voc_row_live(nav, &fx.params, VOC_ROW_KEY));
+    if nav.clip_view.fx.band == VOC_ROW_KEY && live {
         return vec![("enter", "pick"), ("hl", "step"), ("jk", "knob"), ("f", "hold voice"), ("b", "byp"), ("esc", "back")];
     }
     vec![("jk", "knob"), ("hl", "turn"), ("H/L", "stride"), ("enter", "hold"), ("f", "hold voice"), ("~", "lfo"), ("b", "byp"), ("esc", "back")]

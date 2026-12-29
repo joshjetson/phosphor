@@ -2,7 +2,7 @@
 //! vocoder — publishes for its face, and what an analyser could later.
 //!
 //! The same design as [`super::GrMeter`]: the audio thread sees every
-//! sample, so it takes the loudest each band reached in the block, applies
+//! sample, so it hands over each band's loudest in the block, applies
 //! the visual release and publishes values that are ready to draw; the UI
 //! reads a few atomics and paints them. Sized once, for the most bands
 //! there are, so nothing is ever allocated while audio runs.
@@ -42,7 +42,10 @@ impl BandFlags {
 /// One block's readings, as the effect hands them over: linear levels.
 #[derive(Debug, Clone, Copy)]
 pub struct BandBlock<'a> {
+    /// Each band's loudest in the block.
     pub level: &'a [f32],
+    /// Each band's carrier level, as its follower stands at the block's
+    /// end: a follower that rises at once is already a peak.
     pub carrier: &'a [f32],
     /// How unvoiced the input was at its most, 0 to 1.
     pub unvoiced: f32,

@@ -10,7 +10,8 @@
 //! the circle. So the effects belong to the loop, not the deck: turned on
 //! one deck, they are turned wherever the loop plays.
 //!
-//! Only the six built-in effects go on a circle. A plugin lives on its
+//! Only the built-in effects go on a circle, and not those that delay
+//! their sound. A plugin lives on its
 //! track; a song track's circle plays through its track's own chain, the
 //! circle's after it.
 
@@ -23,7 +24,7 @@ use crate::engine_build::{builtin_effect, Commands};
 use crate::state::{FxInstance, FxType, Meters};
 
 /// What a plugin offered to a circle is told.
-pub const PLUGINS_REFUSED: &str = "plugins go on a track \u{b7} loops take the six built-in effects";
+pub const PLUGINS_REFUSED: &str = "plugins go on a track \u{b7} loops take the built-in effects";
 
 /// What an effect that delays its sound, offered to a circle, is told: a
 /// circle plays to the beat with nothing to hold the rest back by, so the
@@ -137,7 +138,15 @@ impl PlaygroundState {
         if !crate::fx::is_built(fx_type) {
             return Err(format!("{} is not built yet", fx_type.label()));
         }
-        self.add_fx_instance(index, FxInstance::new(fx_type, crate::fx::default_params(fx_type)), out)
+        let mut params = crate::fx::default_params(fx_type);
+        // A loop has no other track to key it: its vocoder's voice is the
+        // loop itself, its carrier one of the vocoder's own — the robot.
+        if fx_type == FxType::Vocoder {
+            for (index, value) in crate::fx::vocoder::roles_for(phosphor_core::project::TrackKind::Audio) {
+                params[index] = value;
+            }
+        }
+        self.add_fx_instance(index, FxInstance::new(fx_type, params), out)
     }
 
     /// Take effect `at` off circle `index`. Answers it.

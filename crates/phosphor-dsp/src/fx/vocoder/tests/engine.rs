@@ -118,6 +118,18 @@ fn hold_keeps_the_vowel() {
     let _ = run(&mut v, &vec![0.0; 4_800], &carrier[..4_800], 256);
     let readings = v.take_readings();
     assert!(readings.holding && readings.held_nothing, "an empty hold did not say so");
+    // ...until a sound comes, which it catches and keeps after the voice
+    // stops — and the same after a reset (a stop, a reload) with the hold
+    // left on.
+    for reset in [false, true] {
+        if reset {
+            v.reset();
+        }
+        let caught = mono(run(&mut v, &voice, &carrier, 256));
+        let after = rms_db(&caught[72_000..]);
+        assert!(after > speaking - 6.0, "reset {reset}: the hold caught nothing: {after:.1} against {speaking:.1} dB");
+        assert!(!v.take_readings().held_nothing);
+    }
 }
 
 /// **Formant shift moves the formant**: a voice band's peak, an octave up,
