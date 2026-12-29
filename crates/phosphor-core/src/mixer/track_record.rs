@@ -9,7 +9,6 @@
 
 use super::audio_clips::AudioBlock;
 use super::AudioTrack;
-use crate::audio_input::CHANNELS;
 use crate::record_tap::TakeMark;
 
 /// Input still sent after a stop, in seconds: the end of a take arrives
@@ -64,13 +63,16 @@ impl AudioTrack {
             .loop_region
             .filter(|_| rec.active)
             .and_then(|(loop_start, _)| Some((block.wrap_within(start, block.residual, frames)?, loop_start)));
+        // The block's input is the whole block's frames, however many of
+        // them are recorded, so its width is read off that.
+        let width = (input.len() / block.frames.max(1)).max(1);
         for i in 0..frames {
             if let Some((at, loop_start)) = wrap {
                 if i == at {
                     tap.mark(TakeMark::Wrap { frame: tap.frame(), tick: loop_start, channels: choice.channels() });
                 }
             }
-            let (l, r) = input.get(i * CHANNELS..(i + 1) * CHANNELS).map_or((0.0, 0.0), |pair| choice.frame(pair));
+            let (l, r) = input.get(i * width..(i + 1) * width).map_or((0.0, 0.0), |frame| choice.frame(frame));
             tap.push(l, r);
         }
         if !rec.active {

@@ -35,6 +35,7 @@ mod test_euclid;
 #[cfg(test)]
 mod test_groups;
 #[cfg(test)]
+mod test_audio_devices;
 mod test_audio_tracks;
 #[cfg(test)]
 mod test_audio_import;

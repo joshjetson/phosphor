@@ -226,19 +226,21 @@ impl CpalBackend {
     /// Read [`CpalBackend::format`] afterwards to find out what the device
     /// settled on, and build the engine from that.
     pub fn new(request: AudioRequest) -> Result<Self> {
-        Self::open(request, false)
+        Self::open(request, false, None)
     }
 
-    /// [`CpalBackend::new`], with `cue_outputs` asking for four outputs or
+    /// [`CpalBackend::new`] on the output called `device` — the system's
+    /// default for `None` — with `cue_outputs` asking for four outputs or
     /// more when the device has them and its default is fewer — the cue on
     /// outputs 3/4 (see [`crate::cue`]). Asked for only when the player
     /// chose that route: a device opened wider than its default is a change
     /// nobody else asked for.
-    pub fn open(request: AudioRequest, cue_outputs: bool) -> Result<Self> {
+    pub fn open(request: AudioRequest, cue_outputs: bool, device: Option<&str>) -> Result<Self> {
         let host = cpal::default_host();
-        let device = host
-            .default_output_device()
-            .context("no audio output device found")?;
+        let device = match device {
+            Some(name) => crate::devices::find(&host, name, false).with_context(|| format!("{name} is not plugged in"))?,
+            None => host.default_output_device().context("no audio output device found")?,
+        };
 
         let name = device.name().unwrap_or_else(|_| "unknown".into());
         tracing::info!("Audio device: {name}");

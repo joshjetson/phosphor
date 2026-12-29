@@ -75,33 +75,18 @@ fn port_list(lines: &mut Vec<Line<'static>>, nav: &NavState, ext: &External, cur
     if nav.midi_out.ports.is_empty() {
         lines.push(Line::from(Span::styled(elide_right("  no MIDI outputs found \u{b7} plug a synth in", w), theme::dim())));
     }
-    let first = cursor.saturating_sub(room - 1);
-    for (i, choice) in choices.iter().enumerate().skip(first).take(room) {
-        let here = i == cursor;
-        let current = choice.name == ext.port;
-        let mut text = if choice.name.is_empty() { "(none)".to_string() } else { choice.name.clone() };
-        if choice.deck {
-            text.push_str(" (deck)");
-        }
-        if !choice.present {
-            text.push_str(" \u{b7} not plugged in");
-        }
-        let style = if here {
-            Style::default().fg(theme::glow().amber_ink).bg(theme::amber_val())
-        } else if !choice.present {
-            Style::default().fg(theme::rec_active_val())
-        } else if choice.deck {
-            theme::dim()
-        } else {
-            theme::normal()
-        };
-        let mark = if current { "\u{2022} " } else { "  " };
-        lines.push(Line::from(vec![
-            Span::styled(if here { "\u{25B8}" } else { " " }, theme::amber_bright()),
-            Span::styled(mark, theme::amber_bright()),
-            Span::styled(elide_right(&text, w.saturating_sub(4)), style),
-        ]));
-    }
-    lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(elide_right("  j/k move \u{b7} enter pick \u{b7} esc back", w), theme::dim())));
+    let rows: Vec<crate::ui::kit::choices::Choice> = choices
+        .iter()
+        .map(|choice| {
+            let mut text = if choice.name.is_empty() { "(none)".to_string() } else { choice.name.clone() };
+            if choice.deck {
+                text.push_str(" (deck)");
+            }
+            if !choice.present {
+                text.push_str(" \u{b7} not plugged in");
+            }
+            crate::ui::kit::choices::Choice { text, current: choice.name == ext.port, present: choice.present, dim: choice.deck }
+        })
+        .collect();
+    lines.extend(crate::ui::kit::choices::lines(&rows, cursor, (w, room)));
 }

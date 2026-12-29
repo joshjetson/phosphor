@@ -37,6 +37,12 @@ struct Cli {
     #[arg(long)]
     no_mouse: bool,
 
+    /// Print the sound devices this computer has — inputs and outputs, their
+    /// channels and rates — then exit. Opens none of them. Choose one in
+    /// Phosphor on the audio setup card (Space+G, then i or O).
+    #[arg(long)]
+    list_devices: bool,
+
     /// Print the Phosphor Deck's control layout as JSON — every control and
     /// the MIDI message it sends — for building the deck's firmware, then exit.
     #[arg(long)]
@@ -76,6 +82,12 @@ fn main() -> Result<()> {
 
     if let (Some(path), Some(format)) = (&cli.scan_plugin, &cli.format) {
         std::process::exit(phosphor_app::plugins::host::scan::child::run(format, path));
+    }
+
+    if cli.list_devices {
+        use phosphor_core::devices::AudioDevices;
+        print!("{}", phosphor_core::devices::SystemDevices.list().listing());
+        return Ok(());
     }
 
     if cli.deck_layout {

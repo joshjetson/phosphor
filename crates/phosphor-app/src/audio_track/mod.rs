@@ -9,6 +9,7 @@
 //! [`crate::state::AudioClip`]; this module is everything else the
 //! application knows about them.
 
+pub mod devices;
 pub mod files;
 pub mod import;
 pub mod peaks;

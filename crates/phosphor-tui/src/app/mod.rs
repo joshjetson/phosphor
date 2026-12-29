@@ -21,6 +21,7 @@ use phosphor_core::project::{TrackHandle, TrackKind};
 use phosphor_core::{AudioRequest, EngineConfig};
 use phosphor_midi::ring::midi_ring_buffer;
 use phosphor_app::engine_build;
+use phosphor_app::audio_track::devices::{Chosen, Side};
 
 use standard_keys::Cut;
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
@@ -29,6 +30,7 @@ mod add_track;
 mod arrows;
 mod audio_clip_ops;
 pub(crate) mod audio_import;
+mod audio_devices;
 mod audio_setup;
 mod capture;
 mod chords;
@@ -196,6 +198,19 @@ pub struct App {
     /// Where an opened input is handed to the audio callback. `None` with
     /// no audio device, which is every test.
     pub(crate) input_handoff: Option<crossbeam_channel::Sender<phosphor_core::audio_input::InputReceiver>>,
+    /// Where the setup card's device lists come from: the system's, or —
+    /// with no audio, and in every test — a list of its own.
+    pub(crate) devices: Box<dyn phosphor_core::devices::AudioDevices>,
+    /// The engine as its drivers see it, for a newly chosen output to
+    /// drive. `None` only in a test app, which drives nothing.
+    drive: Option<Arc<EngineDrive>>,
+    /// What the command line asked of the output, asked again of a newly
+    /// chosen one.
+    request: AudioRequest,
+    /// The longest block the engine's buffers were made for.
+    max_buffer_frames: usize,
+    /// The device a "use it for both?" is about, while it is asked.
+    pub(crate) pending_both: Option<String>,
     /// The writer that turns audio tracks' recordings into takes — see
     /// [`phosphor_app::audio_track::recorder`]. `None` with no audio device.
     pub(crate) recorder: Option<phosphor_app::audio_track::recorder::Recorder>,
@@ -619,13 +634,32 @@ impl App {
         };
         let cue = Arc::new(phosphor_core::cue::CueOut::new(cue_route));
         let wide = cue_route == phosphor_core::cue::CueRoute::Outs34;
+        // The devices this computer chose on the setup card. Only a run
+        // with sound looks at the system's: `--no-audio`, and every test,
+        // list none.
+        let devices: Box<dyn phosphor_core::devices::AudioDevices> = if enable_audio && !cfg!(test) {
+            Box::new(phosphor_core::devices::SystemDevices)
+        } else {
+            Box::new(phosphor_core::devices::DeviceList::default())
+        };
+        let mut chosen = if cfg!(test) { Chosen::default() } else { Chosen::saved() };
+        let output_name =
+            if enable_audio { audio_devices::resolve_saved(&mut chosen, Side::Output, devices.as_ref()) } else { None };
         // A device that will not open wide is opened as it is: the setting
-        // is kept, the main plays on 1/2, and the player is told.
+        // is kept, the main plays on 1/2, and the player is told. A chosen
+        // device that will not open at all gives way to the system default,
+        // and the card says so.
         let mut cue_notice = None;
         let mut backend = enable_audio
             .then(|| {
-                let (opened, fell_back) =
-                    phosphor_core::cpal_backend::wide_or_as_is(wide, |w| CpalBackend::open(request, w));
+                let open = |name: Option<&str>| {
+                    phosphor_core::cpal_backend::wide_or_as_is(wide, |w| CpalBackend::open(request, w, name))
+                };
+                let (mut opened, mut fell_back) = open(output_name.as_deref());
+                if opened.is_err() && output_name.is_some() {
+                    chosen.output_missing = true;
+                    (opened, fell_back) = open(None);
+                }
                 if fell_back {
                     cue_notice = Some(CUE_NOT_OPENED.to_string());
                 }
@@ -705,6 +739,7 @@ impl App {
         // Start audio engine — flush any stale MIDI before first callback
         let mut retired = None;
         let mut silent_clock = None;
+        let mut engine_drive = None;
         let mut device_runs = false;
         // The engine runs whether or not a device opened: with none, the
         // silent clock drives it, so the playhead, the sequencer and
@@ -758,23 +793,17 @@ impl App {
             }
 
             let drive = EngineDrive::new(engine_audio, transport.clone());
+            engine_drive = Some(Arc::clone(&drive));
             // A stream that would not start is no device at all; one that
             // started is watched, in case it never calls or stops calling.
-            let start = |backend: &mut CpalBackend| {
-                let drive = Arc::clone(&drive);
-                backend
-                    .start(Arc::clone(&cue), move |data: &mut [f32], cue: &mut [f32], heard_in| {
-                        drive.device_block_cued(data, cue, heard_in);
-                    })
-                    .inspect_err(|e| tracing::warn!("Failed to start audio stream: {e}"))
-                    .is_ok()
-            };
+            let start = |backend: &mut CpalBackend| audio_devices::start_stream(backend, &drive, &cue);
             device_runs = backend.as_mut().is_some_and(start);
             // Opened wide for the cue and would not start: the device as it
             // is, at the rate the engine was built for, rather than silence
             // every launch for a setting.
             if !device_runs && wide && backend.is_some() {
-                let narrow = CpalBackend::open(request, false)
+                let opened_name = backend.as_ref().map(CpalBackend::device_name);
+                let narrow = CpalBackend::open(request, false, opened_name.as_deref())
                     .ok()
                     .filter(|b| b.sample_rate() == config.sample_rate);
                 if let Some(mut narrow) = narrow {
@@ -799,6 +828,7 @@ impl App {
                 .map_or(0, |ms| ms as i32)
         };
         audio_setup.cue = cue;
+        audio_setup.chosen = chosen;
         let mut nav = NavState::new(state::initial_tracks());
         nav.audio_setup = audio_setup;
         nav.playground.meter = playground_meter;
@@ -857,6 +887,11 @@ impl App {
                 phosphor_app::audio_track::recorder::Recorder::start(config.sample_rate, scratch::folder())
             }),
             input_handoff,
+            devices,
+            drive: engine_drive,
+            request,
+            max_buffer_frames,
+            pending_both: None,
             _midi_status: midi_status,
             midi_inputs,
             keys_ring: midi_tx,

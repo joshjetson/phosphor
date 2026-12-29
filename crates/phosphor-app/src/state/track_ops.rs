@@ -137,16 +137,18 @@ impl NavState {
     }
 
 
-    /// An audio track's input, on to the next of in 1, in 2 and the pair.
+    /// An audio track's input, on to the next of in 1, in 2 and the pair,
+    /// then in 3, in 4 and theirs, as far as the open input has them.
     /// Part of the mix, so one undo step a press; answers the new choice.
     pub fn cycle_input(&mut self) -> Option<phosphor_core::audio_input::InputChoice> {
         let track_idx = self.track_cursor;
         if !self.tracks.get(track_idx)?.is_audio() {
             return None;
         }
+        let inputs = self.audio_setup.input_channels();
         let before = self.undo_checkpoint(undo::UndoScope::TrackMix { track_idx });
         let track = self.tracks.get_mut(track_idx)?;
-        track.input = track.input.next();
+        track.input = track.input.next_within(inputs);
         track.sync_to_audio();
         let input = track.input;
         self.commit_undo(before, "input");

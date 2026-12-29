@@ -60,13 +60,15 @@ pub struct Mixer {
     scratch_r: Vec<f32>,
     /// Pre-allocated buffer for live MIDI conversion.
     live_events: Vec<(MidiEvent, i64)>,
-    /// This block of the interface's input, inputs 1 and 2 interleaved —
+    /// This block of the interface's input, its inputs interleaved —
     /// see [`crate::audio_input`]. Filled through [`Mixer::input_block`]
     /// before `process`, and only good for the block it was filled for.
     input: Vec<f32>,
     /// How many frames of `input` this block has; none when the engine
     /// has no input.
     input_frames: usize,
+    /// How many inputs a frame of `input` carries.
+    input_width: usize,
     /// The setup card's test tone, while it is on.
     test_tone: Option<test_tone::TestTone>,
     /// Where a set being recorded leaves — the master as it leaves for the
@@ -266,6 +268,9 @@ pub enum Retired {
     Retime(Box<compensation::Retime>),
     /// A removed track's delay line.
     DelayLine(compensation::DelayLine),
+    /// The interface's input a newer one replaced — another device chosen
+    /// on the setup card.
+    Input(crate::audio_input::InputReceiver),
     /// Pad-tap buffers a newer pad key replaced. See [`pad_keys`].
     PadTaps(Box<PadTaps>),
     /// A clip taken off a track, its events and recording with it: a
@@ -341,8 +346,9 @@ impl Mixer {
             scratch_l: vec![0.0; max_buffer_size],
             scratch_r: vec![0.0; max_buffer_size],
             live_events: Vec::with_capacity(256),
-            input: vec![0.0; max_buffer_size * crate::audio_input::CHANNELS],
+            input: vec![0.0; max_buffer_size * crate::audio_input::MAX_INPUTS],
             input_frames: 0,
+            input_width: crate::audio_input::LEAST_WIDTH,
             test_tone: None,
             set_tap: None,
             recording_set: false,
@@ -474,6 +480,7 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
         | Retired::Envelopes(_)
         | Retired::ChordMap(_)
         | Retired::Tap(_)
+        | Retired::Input(_)
         | Retired::Handle(_) => {}
     }
     if let Some(to) = to {
@@ -545,11 +552,12 @@ impl Mixer {
         self.limiter_gr_meter = meter;
     }
 
-    /// Where the next block's input goes: `frames` frames of inputs 1 and
-    /// 2, interleaved. The engine fills it from the interface just before
+    /// Where the next block's input goes: `frames` frames of the
+    /// interface's inputs, [`Mixer::set_input_width`] of them to a frame,
+    /// interleaved. The engine fills it from the interface just before
     /// `process`; a block nobody filled has no input at all.
     pub fn input_block(&mut self, frames: usize) -> &mut [f32] {
-        let len = frames * crate::audio_input::CHANNELS;
+        let len = frames * self.input_width;
         // A driver past its own stated maximum, as for every other buffer
         // here: one allocation is a glitch, the alternative is a panic.
         if self.input.len() < len {
@@ -557,6 +565,20 @@ impl Mixer {
         }
         self.input_frames = frames;
         &mut self.input[..len]
+    }
+
+    /// How many inputs a frame of [`Mixer::input_block`] carries: the open
+    /// input's [`crate::audio_input::InputReceiver::width`], set as it is
+    /// taken. The buffer is made wide enough for any, so this never
+    /// allocates.
+    pub fn set_input_width(&mut self, width: usize) {
+        self.input_width = width.clamp(crate::audio_input::LEAST_WIDTH, crate::audio_input::MAX_INPUTS);
+    }
+
+    /// An input a newer one replaced, handed back to be dropped off the
+    /// audio thread: the last end of its ring is the free of the ring.
+    pub fn retire_input(&self, input: crate::audio_input::InputReceiver) {
+        self.retire(Retired::Input(input));
     }
 
     /// The insert chain a command is addressed to, if it exists.
