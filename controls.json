@@ -154,6 +154,7 @@
     },
     "selected": {
       "h/l": "navigate elements (label→fx→vol→mute→solo→arm→clips)",
+      "j/k": "the track above or below, on the same cell (the nearest one it has; on a clip, its clip at the same time)",
       "Enter_on_clip": "lock clip (enter clip-locked mode)",
       "m": "toggle mute",
       "s": "toggle solo — for listening, like arm: not on the undo stack (mute is)",

@@ -58,11 +58,11 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         vec![("spc a", "add a track"), ("a", "add return here"), ("enter", "open"), ("m", "mute"), ("?", "menu")]
     } else if nav.track_selected && nav.current_track().is_some_and(TrackState::is_bus) {
         // A return's row or the master's: no solo, no arm.
-        vec![("hl", "cell"), ("enter", "open"), ("m", "mute"), ("a", "add return"), ("n", "name"), ("d", "delete"), ("?", "menu"), ("esc", "back")]
+        vec![("hl", "cell"), ("jk", "track"), ("enter", "open"), ("m", "mute"), ("a", "add return"), ("n", "name"), ("d", "delete"), ("?", "menu"), ("esc", "back")]
     } else if nav.track_selected && on_mix {
         // On a fader, pan or send, `M` teaches a controller's knob to
         // move it.
-        vec![("hl", "clip"), ("~", "lfo"), ("M", "learn knob"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("esc", "back")]
+        vec![("hl", "clip"), ("jk", "track"), ("~", "lfo"), ("M", "learn knob"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("esc", "back")]
     } else if let Some(mode) = nav.fade_mode.filter(|_| nav.element_locked) {
         // The fades mode: first what the shape in focus is for — on a
         // crossfade, the material its law suits — then the handles.
@@ -100,12 +100,13 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         vec![("enter", "follow"), ("spc t", "chords"), ("hl", "cell"), ("esc", "back")]
     } else if nav.track_selected && matches!(nav.track_element, TrackElement::Clip(_)) {
         vec![
-            ("hl", "clip"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"), ("H/L", "widen"),
-            ("J/K", "tracks"), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
+            ("hl", "clip"), ("jk", "track"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"),
+            ("H/L", "widen"), ("J/K", "tracks"), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
         ]
     } else if nav.track_selected {
         vec![
-            ("hl", "clip"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"), ("p", "paste"),
+            ("hl", "clip"), ("jk", "track"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"),
+            ("p", "paste"),
             ("I", "import"), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
         ]
     } else if nav.track_anchor.is_some() {

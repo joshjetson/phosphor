@@ -4927,7 +4927,8 @@ assumed. Four moves cover all the getting-around, so learn these first:
   the pedal releases both. Once selected,
   `h`/`l` walk along its cells: label → fx → volume → mute → solo → arm →
   input (audio tracks) or follow (instrument tracks) → pan → send A →
-  send B → clips.
+  send B → clips, and `j`/`k` go to the track above or below on the same
+  cell (down a column of faders, or to the clip at the same time).
 - **In the clip view, `Tab` cycles its tabs**: `[trk fx]` → `[synth]` →
   `[inst]` → `[piano roll]` → `[settings]`, then round again — with `[seq]`
   after `[synth]` on a sequencer track, and `[pads]` there on a sampler. Keep
