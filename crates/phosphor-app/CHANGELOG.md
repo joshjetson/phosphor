@@ -5,6 +5,16 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.174 — Filter, saturator, gate and utility
+
+Four everyday effects, each built to sound right rather than just work:
+- **filter** — low-pass, high-pass, band-pass, notch and peak at 12 or 24 dB, and a ladder; resonance that rings in tune up to self-oscillation without running away; drive; an LFO free or locked to the song; an envelope that can follow another track. Sweeps don't zipper, and added on its own it changes nothing.
+- **saturator** — tape, tube, transistor, fuzz and fold, plus a bit and rate crush: clean of the harsh fold-back cheap distortion makes, with automatic gain that keeps it as loud as what went in, so more drive never just means louder.
+- **gate** — threshold with a return, hold, range, duck, a key filter, listen, and lookahead that keeps the track in time; it can open a snare roll off the kick.
+- **utility** — gain, pan with a choice of law, width from mono to 200%, mono bass, channel swap, phase flip and a DC filter; at its defaults it passes your sound through bit for bit.
+
+Also: one bad sample from a plugin or a runaway synth no longer silences the whole mix through the filter, saturator, utility, vintage sampler or delay; and the saturator and vintage sampler now report their tiny delay, so a dry copy alongside lines up (old songs with a vintage sampler hold their other tracks back by 8 samples to match).
+
 ## 0.3.173 — The vocoder, and playing your hardware synths
 
 A vocoder that makes a synth talk. Add vocoder to a synth track and say yes to "add a voice track on input 1?": a mic track is made for you, muted so the speakers don't feed back (use headphones), and the synth's notes become your voice — play keys and sing. On a mic's own track it speaks with no keys at all: a whisper, a robot on one note, or a robot that follows your pitch. Twenty bands that follow fast without the usual buzz, the s and t sounds passed through so words stay clear, formant shift, hold to freeze a sound (f), and fifteen sounds. Every effect now has its own sidechain source, so a compressor ducking to the kick can sit right after the vocoder on the same track; old songs sound exactly as they did.
