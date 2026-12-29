@@ -780,6 +780,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A song never saved, after an import walked into a folder of sounds:
+    /// its first save opens where the songs are, and the next import goes
+    /// back to the sounds.
+    #[test]
+    fn a_new_song_s_first_save_starts_with_the_songs_after_an_import() {
+        let dir = projects("firstsave");
+        let sounds = dir.join("sounds");
+        std::fs::create_dir_all(&sounds).unwrap();
+        let mut app = app();
+        app.browse_sessions = Some(dir.clone());
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('i'));
+        assert!(app.nav.file_picker.open, "space+i did not open the import picker");
+        app.nav.file_picker.focus_named("sounds");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.file_picker.dir, sounds, "enter did not walk into the folder");
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('s'));
+        assert!(app.nav.file_picker.open, "space+s did not open the save picker");
+        assert_eq!(app.nav.file_picker.dir, dir, "a new song's save opened among the sounds");
+        press(&mut app, KeyCode::Esc);
+        app.open_import_picker();
+        assert_eq!(app.nav.file_picker.dir, sounds, "the import forgot where it was");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A name that is already in the folder is asked about, and `y` writes
     /// over it.
     #[test]

@@ -47,10 +47,11 @@ pub(crate) struct AudioImport {
 }
 
 impl App {
-    /// Space+I and `I`: the files in the projects folder that can come in —
-    /// MIDI files, WAVs and MP3s.
+    /// Space+I and `I`: the files that can come in — MIDI files, WAVs and
+    /// MP3s — in the folder the last import was in, else the projects
+    /// folder.
     pub(crate) fn open_import_picker(&mut self) {
-        let dir = self.projects_dir();
+        let dir = self.browse_imports.clone().unwrap_or_else(|| self.projects_dir());
         crate::debug_log::user(&format!("file picker: import from {}", dir.display()));
         self.nav.file_picker.show(PickerPurpose::Import, dir, None);
     }

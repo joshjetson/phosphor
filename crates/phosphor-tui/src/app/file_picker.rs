@@ -45,9 +45,11 @@
 //! # Where the picker opens
 //!
 //! On the folder it was last in, for the life of the run, and on
-//! [`phosphor_app::paths::sessions_home`] the first time. Two folders are
-//! remembered, not one: projects and samples are different places and a
-//! player moving between them is not asking for either to follow the other.
+//! [`phosphor_app::paths::sessions_home`] the first time. Three folders are
+//! remembered, not one: projects, samples and imports are different places
+//! and a player moving between them is not asking for either to follow the
+//! other — an import from the sounds folder must not send a new song's
+//! first save there.
 //! Save As after an Open therefore starts where the player just was, which
 //! is the only folder they have any reason to expect.
 
@@ -137,6 +139,10 @@ impl App {
     fn remember_picker_dir(&mut self) {
         let dir = self.nav.file_picker.dir.clone();
         match self.nav.file_picker.purpose {
+            // An import is remembered on its own: the sounds it fetches
+            // are often far from the songs, and a new song's first save
+            // belongs with the songs.
+            PickerPurpose::Import => self.browse_imports = Some(dir),
             purpose if purpose.is_session() => self.browse_sessions = Some(dir),
             // The export folder is remembered when a file is chosen in it —
             // see `App::choose_export_target` — not on every folder walked

@@ -281,6 +281,11 @@ pub struct App {
     /// makes it.
     pub(crate) browse_sessions: Option<std::path::PathBuf>,
     pub(crate) browse_samples: Option<std::path::PathBuf>,
+    /// Where the import picker was last, apart from the songs': a sound
+    /// fetched from a sounds folder must not make the next save of a new
+    /// song land among the sounds. `None` until an import walks somewhere,
+    /// and the import starts where the songs are.
+    pub(crate) browse_imports: Option<std::path::PathBuf>,
     /// A wavetable import under way: which oscillator, and a file waiting
     /// for its frame size. See `wavetable_tables`.
     pub(crate) table_import: wavetable_tables::TableImport,
@@ -865,6 +870,7 @@ impl App {
             audio_pins: phosphor_app::audio_track::pins::Pins::new(),
             browse_sessions: None,
             browse_samples: None,
+            browse_imports: None,
             table_import: wavetable_tables::TableImport::default(),
             audio_import: audio_import::AudioImport::default(),
             screen_w: 80,
