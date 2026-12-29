@@ -115,6 +115,7 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         | MenuAction::AddSection
         | MenuAction::SongEnd
         | MenuAction::RulerKey(_)
+        | MenuAction::TakeKey(_)
         | MenuAction::NextBank
         | MenuAction::PrevBank
         | MenuAction::NextPatch
@@ -207,6 +208,18 @@ impl App {
             if self.reach(Pane::Transport) {
                 self.nav.transport_ui.element = TransportElement::CountIn;
                 self.step_count_in(false);
+            }
+            return true;
+        }
+        // A take's row: the take lanes' own keys, about that take.
+        if let Target::TakeLane(track, take) | Target::TakeHead(track, take) = target {
+            return self.open_take_menu(track, take, at);
+        }
+        // The punch's cell the same way: four steps, back a step.
+        if target == Target::Transport(TransportElement::Punch) {
+            if self.reach(Pane::Transport) {
+                self.nav.transport_ui.element = TransportElement::Punch;
+                self.step_punch(false);
             }
             return true;
         }
@@ -479,6 +492,31 @@ impl App {
         true
     }
 
+    /// A take's row right-clicked: the take lanes' cursor on that take, at
+    /// the tick under the pointer on its lane, and the take's menu there.
+    /// Only on the comp the lanes are open on.
+    fn open_take_menu(&mut self, track: usize, take: usize, at: (u16, u16)) -> bool {
+        if self.nav.track_cursor != track || take >= self.nav.take_rows(track) {
+            return false;
+        }
+        self.nav.take_lanes.row = take;
+        let tick = self.lane_tick_within(at.0).map(|t| self.razor_line(t));
+        let clips = &self.nav.tracks[track].clips;
+        let comp = self.nav.take_comp(track);
+        let (lo, hi) = comp.map_or((0, 0), |c| (c.start(clips), c.end(clips)));
+        let (from, to) = (self.nav.loop_editor.start_ticks(), self.nav.loop_editor.end_ticks());
+        let brace_off = to <= lo || from >= hi;
+        let standing = self.standing(Scope::Take, |action| match action {
+            MenuAction::TakeKey('p') => (brace_off, None),
+            MenuAction::TakeKey('\n') => (tick.is_none(), None),
+            _ => (false, None),
+        });
+        let mut menu = ContextMenu::new(Scope::Take, format!("take {}", take + 1), track, at, standing);
+        menu.tick = tick.map(|t| t.clamp(lo, hi));
+        self.nav.context_menu = Some(menu);
+        true
+    }
+
     /// Each line of `scope`'s menu as `of` stands it — dim, and a switch
     /// on or off — and the song's own: snap on or off, the grid set, the
     /// mark on the grid in use in the grid list.
@@ -623,6 +661,13 @@ impl App {
                 self.flash(format!("loop on {words} \u{b7} h/l H/L reshape it \u{b7} esc"));
             }
             // The strip's row right-clicked, its key pressed at the bar.
+            MenuAction::TakeKey(key) => {
+                if let Some(tick) = menu.tick {
+                    self.nav.take_lanes.cursor = tick;
+                }
+                let code = if key == '\n' { KeyCode::Enter } else { KeyCode::Char(key) };
+                self.press_code(code, KeyModifiers::NONE);
+            }
             MenuAction::RulerKey(key) => {
                 if let Some(row) = strip_row(menu.scope) {
                     self.ruler_on(row, menu.tick.unwrap_or(0));

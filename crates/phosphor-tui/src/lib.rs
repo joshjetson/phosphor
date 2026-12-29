@@ -31,6 +31,10 @@ mod test_audio_import;
 #[cfg(test)]
 mod test_fades;
 #[cfg(test)]
+mod test_comping;
+#[cfg(test)]
+mod test_comping_song;
+#[cfg(test)]
 mod test_chords;
 #[cfg(test)]
 mod test_clip_link;

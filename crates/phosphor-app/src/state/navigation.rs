@@ -31,6 +31,8 @@ impl NavState {
             'm' => Some(SpaceAction::ToggleMetronome),
             // Count-in, a capital as K and M are: c is the MIDI map.
             'C' => Some(SpaceAction::CountIn),
+            // The punch's edge, a bar standing at the brace.
+            '|' => Some(SpaceAction::Punch),
             '!' => Some(SpaceAction::Panic),
             'a' => Some(SpaceAction::AddInstrument),
             's' => Some(SpaceAction::Save),

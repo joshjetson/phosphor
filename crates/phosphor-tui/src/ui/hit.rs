@@ -139,6 +139,12 @@ pub(crate) enum Target {
     /// cursor on the lane, as j/k walk there; a double click picks the
     /// control it draws, as `c`.
     EnvelopeHead(usize),
+    /// A take's lane in a comp's take lanes, by the track's index and the
+    /// take's place in the stack: a drag across it is a swipe, the take
+    /// playing where it went; a click puts the cursor there.
+    TakeLane(usize, usize),
+    /// A take lane's name: a click plays that take over the whole comp.
+    TakeHead(usize, usize),
     /// The bar numbers over the lanes. No click of their own — no key puts
     /// the playhead on a bar — but they span the lanes' columns, so a drag
     /// along the lanes reads its ticks off them.
@@ -375,6 +381,7 @@ impl Target {
             | Self::RollRow { .. }
             | Self::LaneRow { .. }
             | Self::Envelope(_)
+            | Self::TakeLane(..)
             | Self::Overview
             | Self::Mixer(MixHit::Room) => false,
             Self::Mixer(_) => true,
@@ -636,6 +643,8 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         | Target::TablePlot
         | Target::Envelope(_)
         | Target::EnvelopeHead(_)
+        | Target::TakeLane(..)
+        | Target::TakeHead(..)
         | Target::Action(SpaceAction::ReenableAutomation) => {
             return super::hit_tips::tip(target, nav);
         }
@@ -719,6 +728,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             TransportElement::Loop => format!("loop brace {d} click edits it {d} key spc l"),
             TransportElement::Keep => format!("keep {d} click keeps what you played {d} key spc K"),
             TransportElement::Record => toggle("record", "enter"),
+            TransportElement::Punch => format!("punch {d} click steps it, right-click back {d} key spc |"),
             TransportElement::Write => format!("write automation {d} click arms it {d} key spc A"),
             TransportElement::Metronome => toggle("metronome", "enter"),
             TransportElement::CountIn => format!("count-in {d} click steps it, right-click back {d} key spc C"),

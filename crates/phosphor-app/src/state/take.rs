@@ -19,7 +19,7 @@ impl NavState {
     /// `is_recording` = true when transport is actively recording (snapshots are fresh overdubs).
     /// When NOT recording, snapshots matching the viewed clip are stale (from panic/reset) and ignored.
     /// Returns (mixer_id, count_absorbed) so caller can send RemoveClip commands to audio.
-    pub fn receive_clip_snapshot(&mut self, snap: phosphor_core::clip::ClipSnapshot, is_recording: bool) -> Option<(usize, usize)> {
+    pub fn receive_clip_snapshot(&mut self, mut snap: phosphor_core::clip::ClipSnapshot, is_recording: bool) -> Option<(usize, usize)> {
         tracing::debug!(
             "clip received: track={} events={} notes={} ticks={}..{} recording={}",
             snap.track_id, snap.event_count, snap.notes.len(),
@@ -33,6 +33,15 @@ impl NavState {
         // Decrement grace after accepting a post-recording snapshot
         if !is_recording && self.recording_grace > 0 {
             self.recording_grace -= 1;
+        }
+        // Punched, the take keeps the notes struck inside the brace: the
+        // engine records a block either side of it, for the notes it hears
+        // a block late. A pass that played nothing inside it lands nothing.
+        if let Some(range) = self.punch_range() {
+            super::punch::keep_to(&mut snap, range);
+            if snap.notes.is_empty() && snap.controls.is_empty() {
+                return None;
+            }
         }
         self.land_take(snap)
     }

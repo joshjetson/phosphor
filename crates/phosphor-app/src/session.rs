@@ -101,6 +101,11 @@ pub struct SessionTransport {
     /// than layering onto it (overdub, the default and the absent value).
     #[serde(default)]
     pub record_replace: bool,
+    /// The punch: the bars of pre-roll R plays before the brace, absent
+    /// when the punch is off — which is every song written before it, so
+    /// those load and save byte for byte as they did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub punch: Option<u8>,
     /// Clips on the lanes move freely, off the grid and the magnet (`#`).
     /// Absent — on, the default — in every song that snaps, which is every
     /// song written before the switch existed, so those load and save byte
@@ -153,6 +158,7 @@ impl Default for SessionTransport {
             count_in_bars: 0,
             record_quantize: 0,
             record_replace: false,
+            punch: None,
             snap_off: false,
             lane_grid: None,
             tempo_map: None,
@@ -871,6 +877,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             metronome: transport.is_metronome_on(),
             count_in_bars: transport.count_in_bars(),
             record_replace: nav.record_replace,
+            punch: nav.punch.pre_roll(),
             snap_off: !nav.clip_snap,
             lane_grid: nav.lane_grid.map(|g| g.label().to_string()),
             record_quantize: match nav.clip_view.piano_roll.record_quantize {
@@ -1133,6 +1140,7 @@ mod tests {
                 count_in_bars: 0,
                 record_quantize: 0,
                 record_replace: false,
+                punch: None,
                 snap_off: false,
                 lane_grid: None,
                 tempo_map: None,
@@ -1289,6 +1297,7 @@ mod tests {
                 count_in_bars: 0,
                 record_quantize: 0,
                 record_replace: false,
+                punch: None,
                 snap_off: false,
                 lane_grid: None,
                 tempo_map: None,

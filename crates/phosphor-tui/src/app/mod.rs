@@ -146,6 +146,7 @@ mod sampler_zones;
 mod section_ops;
 mod sections;
 mod sound_watch;
+mod takes;
 mod tempo;
 mod tracks;
 mod inserts;
@@ -435,6 +436,9 @@ pub struct App {
     /// The running count-in began with re-record's clear of the loop
     /// range, the newest undo step: calling the count off takes it back.
     pub(crate) count_in_cleared: bool,
+    /// The running count-in is a punch's, which threw the record switch
+    /// itself: calling the count off throws it back.
+    pub(crate) count_in_armed: bool,
     /// A held edit's one undo step: the song as it was when a ruler point
     /// was picked up or the key cell locked, and what to call the step,
     /// committed when it is let go — see [`App::drop_held_edit`].
@@ -910,6 +914,7 @@ impl App {
             recorded_notes: Vec::new(),
             live_take_notes: 0,
             count_in_cleared: false,
+            count_in_armed: false,
             held_edit: None,
             jump_armed: false,
             standard_keys: Default::default(),

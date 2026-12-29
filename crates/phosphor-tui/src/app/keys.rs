@@ -793,6 +793,7 @@ impl App {
                     TransportElement::Bpm => { tu.editing = true; }
                     TransportElement::Key => self.lock_song_key(),
                     TransportElement::Record => self.toggle_record_switch(),
+                    TransportElement::Punch => self.step_punch(true),
                     TransportElement::Write => self.toggle_write_arm(),
                     TransportElement::Keep => self.capture_midi(),
                     TransportElement::Loop => {
@@ -825,6 +826,11 @@ impl App {
         // on a frozen track asks for itself.
         if self.nav.razor.on {
             self.handle_razor_key(key);
+            return;
+        }
+        // The take lanes have the keys while they are open — see `takes`.
+        if self.nav.take_lanes.is_open() {
+            self.handle_take_key(key);
             return;
         }
         // `A`, and the automation lanes' rows — see `envelope_keys`.
@@ -949,6 +955,8 @@ impl App {
                     // Its fades: the mode, or one straight to the playhead.
                     KeyCode::Char('f') => self.enter_fades(idx),
                     KeyCode::Char('F') => self.fade_to_playhead(idx),
+                    // Its takes, a lane each, to comp from.
+                    KeyCode::Char('e') => self.toggle_take_lanes(idx),
                     // An audio clip's own: the take it plays, its gain, and
                     // how it follows the tempo.
                     code if self.audio_clip_tempo_key(idx, code) => {}

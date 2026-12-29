@@ -95,6 +95,7 @@ mod strip_panel;
 mod tracks;
 use tracks::*;
 mod envelope_lane;
+mod take_lanes;
 mod envelope_picker;
 pub(crate) use envelope_lane::readout as envelope_readout;
 mod track_header;

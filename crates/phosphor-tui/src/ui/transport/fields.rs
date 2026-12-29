@@ -215,6 +215,17 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
             .bg(bg(rec_sel)),
     );
 
+    // The punch, beside the record it narrows: on, it says its pre-roll in
+    // record's red; off it is silent unless the cursor is on it, as write
+    // is. On a bar too narrow for the word, a red P and the bars.
+    let punch_sel = tp && te == TransportElement::Punch;
+    let punch = (nav.punch.is_on() || punch_sel).then(|| {
+        let fg = if nav.punch.is_on() { theme::rec_active_val() } else { theme::normal_val() };
+        let style = Style::default().fg(fg).bg(bg(punch_sel));
+        let short = nav.punch.pre_roll().map_or_else(|| "P".to_string(), |bars| format!("P{bars}"));
+        (Span::styled(nav.punch.cell(), style), Span::styled(short, style))
+    });
+
     // Write: knob moves into the automation lanes while the song plays.
     // Armed it says the mode, in record's red — and is never the field a
     // narrow bar drops, so it can never be writing out of sight. Off it is
@@ -382,6 +393,10 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
         fields.push(field(Keep::Here, padded(Span::styled(point.name(), theme::amber()), HERE_W), None));
     }
     fields.push(field(sel(rec_sel, if snap.recording { Keep::Live } else { Keep::Switch }), vec![rec], cell(TransportElement::Record)));
+    if let Some((punch, short)) = punch {
+        let keep = if nav.punch.is_on() { Keep::Switch } else { Keep::Rest };
+        fields.push(field(sel(punch_sel, keep), vec![punch], cell(TransportElement::Punch)).or_short(Some(short)));
+    }
     if let Some((write, short)) = write {
         fields.push(field(Keep::Always, vec![write], cell(TransportElement::Write)).or_short(Some(short)));
     }

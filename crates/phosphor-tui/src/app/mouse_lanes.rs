@@ -187,7 +187,7 @@ impl App {
     }
 
     /// The tick under column `x` of the lanes, which the bar numbers span.
-    pub(super) fn lane_tick(&self, x: u16) -> Option<i64> {
+    pub(crate) fn lane_tick(&self, x: u16) -> Option<i64> {
         let (ruler, view) = self.lane_view()?;
         let column = x.saturating_sub(ruler.x).min(ruler.width.saturating_sub(1));
         Some(view.tick_at(usize::from(column), usize::from(ruler.width)))

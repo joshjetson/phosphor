@@ -25,6 +25,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("newest on top. Each landing is one u."),
         Key("enter on a clip", "lock it: h/l move, H/L and ctrl+h/l edges"),
         Key("[ / ]", "the take before / after"),
+        Key("e", "the take lanes: comp the best of each"),
         Key("j / k", "clip gain, a dB a press"),
         Key("u, recording", "throw the pass away, keep rolling"),
         Gap,

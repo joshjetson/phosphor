@@ -1,13 +1,16 @@
 //! The tracks pane's rows with automation shown: each track's own row,
 //! and under every track that takes lanes, its lane row — one row height,
 //! so the pane scrolls and fits rows as it always did. With the view shut
-//! the rows are the tracks', exactly as before.
+//! the rows are the tracks', exactly as before. A comp's take lanes, while
+//! they are open, are rows too, between the track's own row and its lane:
+//! one per take, the newest on top (see [`crate::state::take_lanes`]).
 //!
 //! The scroll is the track at the top and, when that track's own row has
-//! gone off above, the mark that its lane is the first row; the cursor is
-//! the track under it and, on a lane, the mark that it is on that track's
-//! lane. Both marks name the track by its mixer id, so nothing else that
-//! moves the cursor or the scroll can leave one pointing at another track.
+//! gone off above, the mark that its lane — or one of its take rows — is
+//! the first row; the cursor is the track under it and, on a lane, the
+//! mark that it is on that track's lane. Both marks name the track by its
+//! mixer id, so nothing else that moves the cursor or the scroll can leave
+//! one pointing at another track.
 
 use crate::state::NavState;
 
@@ -16,6 +19,9 @@ use crate::state::NavState;
 pub enum PaneRow {
     /// A track's own row, by its index.
     Track(usize),
+    /// A take of the comp a track shows takes for: the track's index and
+    /// the take's place in the stack.
+    Take(usize, usize),
     /// The lane row under a track, by the track's index.
     Lane(usize),
 }
@@ -25,7 +31,7 @@ impl PaneRow {
     #[must_use]
     pub fn track(self) -> usize {
         match self {
-            Self::Track(i) | Self::Lane(i) => i,
+            Self::Track(i) | Self::Take(i, _) | Self::Lane(i) => i,
         }
     }
 }
@@ -65,26 +71,44 @@ impl NavState {
         }
     }
 
-    /// The row the cursor is on.
+    /// The row the cursor is on: a take row while the take lanes have it.
     #[must_use]
     pub fn cursor_row(&self) -> PaneRow {
-        if self.cursor_on_lane() { PaneRow::Lane(self.track_cursor) } else { PaneRow::Track(self.track_cursor) }
+        let i = self.track_cursor;
+        if self.take_lanes.row < self.take_rows(i) {
+            PaneRow::Take(i, self.take_lanes.row)
+        } else if self.cursor_on_lane() {
+            PaneRow::Lane(i)
+        } else {
+            PaneRow::Track(i)
+        }
+    }
+
+    /// Track `index`'s rows, top to bottom: its own, its take rows (the
+    /// newest take first) and its lane row, each while it shows.
+    fn rows_of(&self, index: usize) -> Vec<PaneRow> {
+        let mut rows = vec![PaneRow::Track(index)];
+        rows.extend((0..self.take_rows(index)).rev().map(|k| PaneRow::Take(index, k)));
+        if self.shows_lane(index) {
+            rows.push(PaneRow::Lane(index));
+        }
+        rows
     }
 
     /// The first row the pane shows.
     fn scroll_row(&self) -> PaneRow {
-        let lane = self.shows_lane(self.track_scroll) && self.names_track(self.track_scroll, self.automation.scroll_lane);
-        if lane { PaneRow::Lane(self.track_scroll) } else { PaneRow::Track(self.track_scroll) }
+        let i = self.track_scroll;
+        if let Some(k) = self.take_lanes.scroll.filter(|&k| k < self.take_rows(i)) {
+            return PaneRow::Take(i, k);
+        }
+        let lane = self.shows_lane(i) && self.names_track(i, self.automation.scroll_lane);
+        if lane { PaneRow::Lane(i) } else { PaneRow::Track(i) }
     }
 
-    /// Every row from `first` down: the shown tracks', each with its lane
-    /// row under it while it shows one.
+    /// Every row from `first` down: the shown tracks', each with its take
+    /// and lane rows under it while it shows them.
     fn rows_from(&self, first: PaneRow) -> impl Iterator<Item = PaneRow> + '_ {
-        self.shown_from(first.track())
-            .flat_map(move |i| {
-                let own = (first != PaneRow::Lane(i)).then_some(PaneRow::Track(i));
-                own.into_iter().chain(self.shows_lane(i).then_some(PaneRow::Lane(i)))
-            })
+        self.shown_from(first.track()).flat_map(move |i| self.rows_of(i)).skip_while(move |&row| row != first)
     }
 
     /// The rows the pane shows, top to bottom, at most a pane's worth —
@@ -128,15 +152,13 @@ impl NavState {
         }
     }
 
-    /// The row above `row`: its track's own row over a lane, or the lane —
-    /// or the own row — of the shown track before.
+    /// The row above `row`: the one before it among its track's rows, or
+    /// the last row of the shown track before.
     fn row_above(&self, row: PaneRow) -> Option<PaneRow> {
-        match row {
-            PaneRow::Lane(i) => Some(PaneRow::Track(i)),
-            PaneRow::Track(i) => {
-                let up = self.prev_shown(i)?;
-                Some(if self.shows_lane(up) { PaneRow::Lane(up) } else { PaneRow::Track(up) })
-            }
+        let rows = self.rows_of(row.track());
+        match rows.iter().position(|&r| r == row) {
+            Some(at) if at > 0 => Some(rows[at - 1]),
+            _ => self.rows_of(self.prev_shown(row.track())?).last().copied(),
         }
     }
 
@@ -145,7 +167,11 @@ impl NavState {
         self.track_scroll = row.track();
         self.automation.scroll_lane = match row {
             PaneRow::Lane(i) => self.tracks.get(i).and_then(|t| t.mixer_id),
-            PaneRow::Track(_) => None,
+            PaneRow::Track(_) | PaneRow::Take(..) => None,
+        };
+        self.take_lanes.scroll = match row {
+            PaneRow::Take(_, k) => Some(k),
+            PaneRow::Track(_) | PaneRow::Lane(_) => None,
         };
     }
 
@@ -176,15 +202,20 @@ impl NavState {
     /// The scroll moved only as far as it takes to show the cursor's row.
     fn follow_cursor_row(&mut self) {
         let cursor = self.cursor_row();
-        // Above the pane: it becomes the first row.
-        let above = cursor.track() < self.track_scroll
-            || (cursor == PaneRow::Track(self.track_scroll) && self.scroll_row() != cursor);
+        let scroll = self.scroll_row();
+        // Above the pane: it becomes the first row. On the scroll's own
+        // track, above is earlier among that track's rows.
+        let place = |rows: &[PaneRow], row: PaneRow| rows.iter().position(|&r| r == row);
+        let above = cursor.track() < self.track_scroll || {
+            let rows = self.rows_of(self.track_scroll);
+            cursor.track() == self.track_scroll && place(&rows, cursor) < place(&rows, scroll)
+        };
         if above {
             self.scroll_to(cursor);
             return;
         }
         // Below: a row at a time, never past it.
-        for _ in 0..self.tracks.len() * 2 + 2 {
+        for _ in 0..self.tracks.len() * 2 + 2 + self.take_rows(cursor.track()) {
             if self.pane_rows().contains(&cursor) {
                 break;
             }

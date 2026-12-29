@@ -173,6 +173,11 @@ pub(crate) struct AudioBlock<'a> {
     /// The loop's `(start, end)` when the transport is looping.
     pub loop_region: Option<(i64, i64)>,
     pub sample_rate: u32,
+    /// The record switch is on — whether or not this block records.
+    pub recording: bool,
+    /// The punch's `(in, out)`, when the punch is on: what an armed track
+    /// hears while it punches in. See `track_input::AutoInput`.
+    pub punch: Option<(i64, i64)>,
 }
 
 impl AudioBlock<'_> {
@@ -305,6 +310,37 @@ impl AudioPlayhead {
             done += run;
         }
         (tick, residual)
+    }
+}
+
+/// Play a track's audio `clips` — in order of their start, as the engine
+/// holds them — from song tick `from` into `out_l`/`out_r`, a frame of
+/// each at `rate` through `map`: exactly what the engine plays, crossfades,
+/// fades and razor joins included, because it is the engine's own reader.
+/// For printing a comp off the audio thread; the buffers are added to.
+pub fn render_clips(clips: &[MidiClip], map: &TempoMap, rate: u32, from: i64, out_l: &mut [f32], out_r: &mut [f32]) {
+    const BLOCK: usize = 512;
+    let clock = if map.is_constant() { Clock::Steady(map.base_centibpm()) } else { Clock::Map(map) };
+    let mut playhead = AudioPlayhead::default();
+    let (mut position, mut residual) = (from, 0u64);
+    let frames = out_l.len().min(out_r.len());
+    let mut done = 0;
+    while done < frames {
+        let n = BLOCK.min(frames - done);
+        let block = AudioBlock {
+            frames: n,
+            playing: true,
+            position,
+            residual,
+            clock,
+            loop_region: None,
+            sample_rate: rate,
+            recording: false,
+            punch: None,
+        };
+        playhead.render(clips, &block, None, &mut out_l[done..done + n], &mut out_r[done..done + n]);
+        (position, residual) = clock.advance(position, residual, n as u64, rate, None);
+        done += n;
     }
 }
 

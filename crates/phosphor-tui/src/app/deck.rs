@@ -164,6 +164,8 @@ impl App {
         self.nav.settle_mod(on_panel);
         self.reconcile_ruler();
         self.reconcile_razor();
+        // The take lanes go with their comp, their track and the pane.
+        self.reconcile_takes();
         // A crossfade whose join a move, a trim or an undo broke is a plain
         // fade again; the fades mode goes with the clip it was on.
         self.reconcile_fades();

@@ -10,8 +10,10 @@ use crate::tempo_map::TempoMap;
 mod anchor;
 mod count_in;
 mod jump;
+mod punch;
 
 pub use anchor::Anchor;
+pub use punch::{punch_reaches, PUNCH_HANDLE_TICKS};
 
 /// Relaxed ordering — sufficient for single-producer (UI) single-consumer (audio)
 /// where we don't need happens-before guarantees across variables.
@@ -24,6 +26,8 @@ pub struct Transport {
     recording: AtomicBool,
     looping: AtomicBool,
     metronome: AtomicBool,
+    /// Recording kept to the loop brace — see [`punch`].
+    punch: AtomicBool,
     /// Current position in ticks (960 PPQ).
     position_ticks: AtomicI64,
     /// Tempo in BPM × 100 (e.g., 12000 = 120.00 BPM). Integer atomics avoid f64 issues.
@@ -112,6 +116,7 @@ impl Transport {
             recording: AtomicBool::new(false),
             looping: AtomicBool::new(false),
             metronome: AtomicBool::new(false),
+            punch: AtomicBool::new(false),
             position_ticks: AtomicI64::new(0),
             tempo_centibpm: AtomicU32::new(crate::tempo_map::centibpm(bpm)),
             loop_start_ticks: AtomicI64::new(0),

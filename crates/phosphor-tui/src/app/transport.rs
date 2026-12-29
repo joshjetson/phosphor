@@ -137,6 +137,11 @@ impl App {
         }
         self.engine.transport.cancel_count_in();
         self.nav.counting_in = None;
+        // A punch's count threw the record switch on for its take: off
+        // with the count, as it was.
+        if std::mem::take(&mut self.count_in_armed) && self.engine.transport.is_recording() {
+            self.engine.transport.toggle_record();
+        }
         crate::debug_log::system("count-in cancelled");
         // Re-record cleared the loop range for the take that never came:
         // it goes back, and leaves no redo behind — the count changed
@@ -204,8 +209,9 @@ impl App {
         }
         if now.is_none() {
             // The take came, or the count was called off: the clear
-            // belongs to the song now either way.
+            // belongs to the song now either way, and the switch to it.
             self.count_in_cleared = false;
+            self.count_in_armed = false;
         }
         self.nav.counting_in = now;
     }
@@ -297,6 +303,53 @@ impl App {
             1 => "count-in: 1 bar before recording".to_string(),
             n => format!("count-in: {n} bars before recording"),
         });
+    }
+
+    /// The punch: off, a bar of pre-roll, two, none, round again — the
+    /// transport row's `punch` cell (Enter, a click; a right-click steps
+    /// back) and Space `|`. The range is the loop brace, told to the
+    /// transport with it.
+    pub(crate) fn step_punch(&mut self, forward: bool) {
+        if self.engine.transport.is_counting_in() {
+            self.flash(format!("{COUNTING} \u{b7} esc cancels it first"));
+            return;
+        }
+        self.nav.punch = self.nav.punch.step(forward);
+        self.sync_loop_to_transport();
+        self.engine.transport.set_punch(self.nav.punch.is_on());
+        self.song_setting_changed();
+        crate::debug_log::system(&format!("punch={:?}", self.nav.punch));
+        self.flash(self.nav.punch.words());
+    }
+
+    /// Re-record with the punch on: the current track's notes inside the
+    /// punch cleared, one undo step that a cancelled count-in takes back —
+    /// the punch's clean slate, which leaves the rest of every clip, and
+    /// every recording, alone. Answers whether it cleared anything.
+    fn clear_punch_range_notes(&mut self, range: (i64, i64)) -> bool {
+        let track_idx = self.nav.track_cursor;
+        let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackClips { track_idx });
+        let changed = self.nav.clear_punch_notes(track_idx, range);
+        if changed == 0 {
+            return false;
+        }
+        self.nav.commit_undo(undo_before, RE_RECORD_CLEAR);
+        let held = self.nav.tracks.get(track_idx).map_or(0, |t| t.clips.len());
+        self.resync_track_clips_to_audio(track_idx, held);
+        self.flash("re-record \u{b7} cleared the notes in the punch (u restores)");
+        true
+    }
+
+    /// What the bar says as a punch starts: the bars it records, the
+    /// pre-roll before them, the way to stop.
+    fn punch_words(&self) -> String {
+        let range = self.nav.loop_editor.display(&self.nav.tempo);
+        let words = match self.nav.punch.pre_roll() {
+            Some(0) | None => format!("punch {range} \u{b7} R stops"),
+            Some(1) => format!("punch {range} \u{b7} pre-roll 1 bar \u{b7} R stops"),
+            Some(n) => format!("punch {range} \u{b7} pre-roll {n} bars \u{b7} R stops"),
+        };
+        phosphor_app::state::elide_right(&words, MESSAGE_W)
     }
 
     /// One press on a loop brace handle, captured for undo and synced to
@@ -395,17 +448,59 @@ impl App {
             self.live_take_notes = 0;
             self.nav.take_count = 0;
 
-            // Re-record: the loop range starts clean. The clear is an undo
-            // step of its own, so `u` after a change of heart brings the
-            // old material straight back.
-            let cleared = self.nav.record_replace && self.clear_loop_range_clips();
+            // With the punch on, the take is the brace's, and so is the
+            // record switch's: a song already past it with no loop to come
+            // round has nothing left to record.
+            let punch = self.nav.punch_range();
+            let playing = self.engine.transport.is_playing();
+            if let Some((_, out)) = punch {
+                if playing && !self.engine.transport.is_looping() && self.engine.transport.position_ticks() >= out {
+                    self.flash("past the punch \u{b7} nothing to record \u{b7} R from before it");
+                    return;
+                }
+            }
+
+            // Re-record: the loop range starts clean — the punch's notes
+            // only, with the punch on. The clear is an undo step of its
+            // own, so `u` after a change of heart brings the old material
+            // straight back.
+            let cleared = self.nav.record_replace
+                && match punch {
+                    Some(range) => self.clear_punch_range_notes(range),
+                    None => self.clear_loop_range_clips(),
+                };
 
             // Punch in: the music is already rolling — recording joins it
             // where it is. No rewind, no count-in; the band was the count.
-            if self.engine.transport.is_playing() {
+            // With the punch on it records once the playhead is inside.
+            if playing {
                 self.engine.transport.toggle_record();
                 if !warned {
-                    self.flash(format!("punched in \u{00b7} recording{audio}"));
+                    if punch.is_some() {
+                        self.flash(self.punch_words());
+                    } else {
+                        self.flash(format!("punched in \u{00b7} recording{audio}"));
+                    }
+                }
+                self.log_transport_state();
+                return;
+            }
+
+            // The punch from stopped: the pre-roll before the brace, the
+            // record switch on, and play — the song plays through, or round
+            // the brace with the loop on; the count-in, when set, first.
+            if let Some(start) = self.nav.punch_start().filter(|_| punch.is_some()) {
+                self.engine.transport.set_position(start);
+                let armed = !self.engine.transport.is_recording();
+                if armed {
+                    self.engine.transport.toggle_record();
+                }
+                let words = self.punch_words();
+                let counted = self.roll_from_stopped(Roll::Play, (!warned).then_some(""));
+                self.count_in_cleared = counted && cleared;
+                self.count_in_armed = counted && armed;
+                if !counted && !warned {
+                    self.flash(words);
                 }
                 self.log_transport_state();
                 return;

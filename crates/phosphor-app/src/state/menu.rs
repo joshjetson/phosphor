@@ -706,6 +706,10 @@ pub enum ConfirmKind {
     /// or the whole lane. Undoable, and asked about: a drawn curve is work,
     /// and one point goes with `d` without a word.
     ClearLanePoints,
+    /// Taking a take out of a comp's stack, in the take lanes. Undoable,
+    /// and asked about: a take is a performance, and the question says
+    /// where the comp plays it.
+    DeleteTake,
     /// A vocoder just put on a synth track, with nothing to sing into it:
     /// a voice track on input 1 added and keyed to it, or the armed audio
     /// track already there used. Either answer leaves the vocoder in; yes

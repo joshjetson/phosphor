@@ -47,10 +47,10 @@ pub(super) fn playhead_column(view: &LaneWindow, snap: &TransportSnapshot, width
     (snap.playing && (0..width as i64).contains(&px)).then_some(px as usize)
 }
 
-/// Whether the brace is something to show: while it is being edited, or
-/// while the song is looping on it.
+/// Whether the brace is something to show: while it is being edited, while
+/// the song is looping on it, or while it is the punch.
 pub(crate) fn brace_shown(nav: &NavState) -> bool {
-    nav.loop_editor.active || nav.loop_editor.enabled
+    nav.loop_editor.active || nav.loop_editor.enabled || nav.punch.is_on()
 }
 
 pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: &TransportSnapshot, hits: &mut HitMap) {
@@ -88,6 +88,8 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     // The fades of the audio clips drawn, for their curves, laid over every
     // clip once all are down: a crossfade's reach runs into its neighbour.
     let mut faded: Vec<Fades> = Vec::new();
+    // The comp whose take lanes are open on this track, found once.
+    let comp = nav.take_comp(index);
     for (ci, clip) in track.clips.iter().enumerate() {
         // Clips selected beside the cursor's look as it does: what y, d
         // and a drag will take is in sight. A handful of marks, checked
@@ -99,6 +101,7 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
         let mut look = ClipLook::new(colour, focused, dim, clip.has_content);
         look.link = links.live(clip);
         look.held_copy = !focused && look.link.is_some() && look.link == held_link;
+        look.take = comp.filter(|c| c.pieces().contains(&ci)).and(clip.audio.as_ref()).map(|a| a.active);
         let playing = super::motion::sparks::clip_lit(nav, snap, index, clip);
         flash |= playing && super::motion::sparks::lane_flash(nav, snap, clip);
         // Where it was drawn is where a click finds it: its body and the
@@ -328,6 +331,9 @@ struct ClipLook {
     /// A copy of the clip the cursor holds: its top edge is drawn in the
     /// cursor's colour, so every place an edit will land is in sight.
     held_copy: bool,
+    /// A piece of the comp whose take lanes are open: labelled by the take
+    /// it plays (`t2`), so the comp reads take by take above its rows.
+    take: Option<usize>,
 }
 
 impl ClipLook {
@@ -361,7 +367,7 @@ impl ClipLook {
         } else {
             theme::dim_color(tc, 90)
         };
-        Self { fill, edge, label, ink, link: None, held_copy: false }
+        Self { fill, edge, label, ink, link: None, held_copy: false, take: None }
     }
 }
 
@@ -429,7 +435,9 @@ fn draw_clip(
         let missing = clip.audio.as_ref().is_some_and(phosphor_app::state::AudioClip::is_missing);
         // A synced recording whose render for this tempo is still being
         // made says so where its number is: it plays as it did until then.
-        let number = if missing {
+        let number = if let Some(take) = look.take.filter(|_| !missing) {
+            format!("t{}", take + 1)
+        } else if missing {
             format!("{} missing", clip.number)
         } else if phosphor_app::stretch::follow::clip_is_pending(clip, map) {
             format!("{} \u{2026}", clip.number)

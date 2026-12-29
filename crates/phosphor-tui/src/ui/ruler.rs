@@ -167,13 +167,20 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
             if view.column(end, w) <= w as i64 {
                 hits.add(at(b - 1, b), Target::Brace(BracePart::End));
             }
-            if loop_focused {
+            // Its edges: the glow's while it is edited, record's red while
+            // it is the punch — where a take starts and stops.
+            let edges = if loop_focused {
+                Some((theme::glow().brace, theme::glow().brace_end))
+            } else {
+                nav.punch.is_on().then(|| (theme::rec_active_val(), theme::rec_active_val()))
+            };
+            if let Some((open, close)) = edges {
                 let edge = |c: Color| Style::default().fg(c).bg(theme::loop_band()).add_modifier(Modifier::BOLD);
                 if view.column(start, w) >= 0 {
-                    cells[a] = ('\u{258F}', edge(theme::glow().brace));
+                    cells[a] = ('\u{258F}', edge(open));
                 }
                 if view.column(end, w) <= w as i64 {
-                    cells[b - 1] = ('\u{2595}', edge(theme::glow().brace_end));
+                    cells[b - 1] = ('\u{2595}', edge(close));
                 }
             }
         }

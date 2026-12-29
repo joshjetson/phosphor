@@ -187,11 +187,20 @@ impl AudioClip {
     /// Stack a take recorded from song tick `take_start` onto this clip,
     /// which starts at `clip_start`, on top, playing. `skip` is the take's
     /// own — the frames of interface delay at its head.
-    pub fn stack(&mut self, mut take: AudioTake, take_start: i64, clip_start: i64, map: &TempoMap) {
-        let rate = take.pcm.as_ref().map_or(48_000.0, |p| p.sample_rate);
-        take.skip += frames_between(map, take_start, clip_start, rate) - self.trim;
+    pub fn stack(&mut self, take: AudioTake, take_start: i64, clip_start: i64, map: &TempoMap) {
+        let take = self.aligned(take, take_start, clip_start, map);
         self.takes.push(take);
         self.active = self.takes.len() - 1;
+    }
+
+    /// `take`, recorded from song tick `take_start`, as this clip — which
+    /// starts at `clip_start` — would hold it: its skip counted from the
+    /// clip's first tick before the trim, as every take's is.
+    #[must_use]
+    pub fn aligned(&self, mut take: AudioTake, take_start: i64, clip_start: i64, map: &TempoMap) -> AudioTake {
+        let rate = take.pcm.as_ref().map_or(48_000.0, |p| p.sample_rate);
+        take.skip += frames_between(map, take_start, clip_start, rate) - self.trim;
+        take
     }
 
     /// Play the take `steps` away from the one playing, stopping at either
@@ -211,14 +220,28 @@ impl AudioClip {
     /// tempo moves by those beats at its own tempo — the frames that now
     /// fill them — or every hit after the edge slides off its beat.
     pub fn shift_start(&mut self, from: i64, to: i64, map: &TempoMap) {
-        let rate = self.takes.iter().find_map(|t| t.pcm.as_ref()).map_or(48_000.0, |p| p.sample_rate);
-        self.trim += match crate::stretch::synced(self.sync, self.bpm) {
+        self.trim += self.trim_moved(from, to, map);
+    }
+
+    /// How far [`Self::shift_start`] moves the trim for an edge moved from
+    /// `from` to `to` — the frames between them, as this clip counts them.
+    #[must_use]
+    pub fn trim_moved(&self, from: i64, to: i64, map: &TempoMap) -> i64 {
+        let rate = self.rate();
+        match crate::stretch::synced(self.sync, self.bpm) {
             Some((_, bpm)) => {
                 let beats = (to - from) as f64 / phosphor_core::transport::Transport::PPQ as f64;
                 (beats * 60.0 / bpm * f64::from(rate)).round() as i64
             }
             None => frames_between(map, from, to, rate),
-        };
+        }
+    }
+
+    /// The rate its recordings are at: the first take's with audio behind
+    /// it, or 48 kHz when none has.
+    #[must_use]
+    pub fn rate(&self) -> f32 {
+        self.takes.iter().find_map(|t| t.pcm.as_ref()).map_or(48_000.0, |p| p.sample_rate)
     }
 
     /// Give the recording a tempo to stretch from, if it has none: the

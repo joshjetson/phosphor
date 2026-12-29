@@ -17,6 +17,9 @@ mod audio_landing;
 mod clip_loop;
 pub mod clip_link;
 pub mod clip_marks;
+pub mod comp;
+pub mod punch;
+pub mod take_lanes;
 pub mod clip_place;
 pub mod context_menu;
 pub mod lane_grid;
@@ -278,6 +281,9 @@ pub struct NavState {
     /// layers onto what is there (overdub, the default), `true` clears the
     /// range first so the take starts clean (re-record).
     pub record_replace: bool,
+    /// The punch: recording kept to the loop brace, and the bars of
+    /// pre-roll R plays before it. See [`punch`].
+    pub punch: punch::Punch,
     /// Everything the keyboard has played lately, recording or not, for
     /// Space+K to keep. See [`crate::capture`].
     pub capture: crate::capture::Capture,
@@ -453,6 +459,8 @@ pub struct NavState {
     /// The automation lanes' view on the tracks pane, and the follow that
     /// tells the engine the lanes. See [`crate::envelope`].
     pub automation: crate::envelope::view::View,
+    /// A comp's take lanes under its track. See [`take_lanes`].
+    pub take_lanes: take_lanes::TakeLanes,
 }
 
 impl NavState {
@@ -503,6 +511,7 @@ impl NavState {
             kit_rows_followed: None,
             take_count: 0,
             record_replace: false,
+            punch: punch::Punch::Off,
             capture: crate::capture::Capture::new(),
             computer_keys: crate::computer_keys::ComputerKeys::new(None),
             device_views: crate::device::DeviceViews::default(),
@@ -549,6 +558,7 @@ impl NavState {
             master: crate::master_meter::MasterWatch::default(),
             mixer: mixer_view::MixerView::default(),
             automation: crate::envelope::view::View::default(),
+            take_lanes: take_lanes::TakeLanes::default(),
         }
     }
 

@@ -27,7 +27,16 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         }
         None => {}
     }
-    if nav.lane_has_keys() && nav.automation.held.is_some() {
+    if nav.take_lanes.is_open() && nav.take_lanes.swipe.is_some() {
+        // A swipe running: stretch it, then the take plays there.
+        vec![("hl", "stretch"), ("H/L", "bar"), ("enter", "take plays here"), ("esc", "cancel")]
+    } else if nav.take_lanes.is_open() {
+        // A comp's take lanes.
+        vec![
+            ("jk", "take"), ("hl", "walk"), ("enter", "swipe"), ("p", "brace"), ("s", "hear"), ("c", "print"),
+            ("[]", "whole"), ("d", "delete"), ("esc", "close"),
+        ]
+    } else if nav.lane_has_keys() && nav.automation.held.is_some() {
         // A point held on a lane.
         vec![("hl", "move"), ("jk", "value"), ("JK", "big"), (",.", "bend"), ("d", "delete"), ("esc", "let go")]
     } else if nav.lane_has_keys() {
@@ -78,7 +87,7 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         keys
     } else if nav.element_locked && nav.active_clip().is_some_and(|c| c.audio.is_some()) {
         // An audio clip held: its own keys, not a roll's.
-        vec![("hl", "move"), ("f", "fades"), ("[]", "take"), ("jk", "gain"), ("w", "sync"), ("y/p", "copy"), ("esc", "release"), ("F", "fade to \u{25b6}"), ("<>", "bpm")]
+        vec![("hl", "move"), ("f", "fades"), ("[]", "take"), ("jk", "gain"), ("w", "sync"), ("e", "comp"), ("y/p", "copy"), ("esc", "release"), ("F", "fade to \u{25b6}"), ("<>", "bpm")]
     } else if held_clip && nav.clip_view_target.is_some_and(|(t, c)| !nav.link_copies(t, c).is_empty()) {
         // A MIDI clip held: the keys that move, trim, copy and double it —
         // not the row's mute, solo and arm, which a held clip ignores. A

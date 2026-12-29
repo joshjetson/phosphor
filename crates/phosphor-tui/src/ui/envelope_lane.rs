@@ -20,16 +20,11 @@ use super::*;
 
 /// The lane row for track `index`.
 pub(super) fn render_lane_row(frame: &mut Frame, area: Rect, nav: &NavState, index: usize, snap: &TransportSnapshot, hits: &mut HitMap) {
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Length(header_width(area.width)), Constraint::Length(1), Constraint::Min(4)])
-        .split(area);
-    hits.add(cols[0], Target::EnvelopeHead(index));
-    render_head(frame, cols[0], nav, index, snap);
-    let sep: Vec<Line> = (0..area.height).map(|_| Line::from(Span::styled("\u{2502}", theme::border_style()))).collect();
-    frame.render_widget(Paragraph::new(sep), cols[1]);
-    hits.add(cols[2], Target::Envelope(index));
-    render_curve(frame, cols[2], nav, index, snap);
+    let (head, lane) = super::tracks::row_columns(frame, area);
+    hits.add(head, Target::EnvelopeHead(index));
+    render_head(frame, head, nav, index, snap);
+    hits.add(lane, Target::Envelope(index));
+    render_curve(frame, lane, nav, index, snap);
 }
 
 /// What the lane under track `index` shows: its shown lane's control and

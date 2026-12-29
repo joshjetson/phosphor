@@ -604,6 +604,7 @@ mod help {
                 "presets & sessions",
                 "export",
                 "audio tracks",
+                "comping and punch",
                 "midi files",
                 "tempo & ruler",
                 "time-stretch",

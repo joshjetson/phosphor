@@ -180,15 +180,20 @@ fn loop_passes_land_as_takes_holding_exactly_what_was_fed() {
     }
     assert!(std::fs::read_dir(&rig.folder).unwrap().all(|e| !e.unwrap().path().to_string_lossy().ends_with(".part")));
 
-    // On the timeline: one clip, a bar long, three takes, the newest on
-    // top, each heard from past its delay.
+    // On the timeline: one comp, a bar long, three takes, the newest on
+    // top, each heard from past its delay — the half pass playing the half
+    // bar it was recorded on, and the whole pass before it the rest.
     let mut track = TrackState::new("vox", 0, true, TrackKind::Audio, Vec::new());
     track.mixer_id = Some(3);
     let mut nav = NavState::new(vec![track]);
     let placed: Vec<_> = rig.landed.iter().map(|l| nav.receive_audio_take(l.clone()).unwrap().1).collect();
     assert_eq!(placed, [Placed::New(0), Placed::Stacked(0), Placed::Stacked(0)]);
-    let clip = &nav.tracks[0].clips[0];
-    assert_eq!((clip.start_tick, clip.length_ticks), (0, BAR));
+    let clips = &nav.tracks[0].clips;
+    let comp = phosphor_app::state::comp::Comp::of(clips, 0, &nav.tempo).unwrap();
+    assert_eq!((comp.start(clips), comp.end(clips)), (0, BAR));
+    let plays: Vec<_> = comp.stretches(clips).iter().map(|s| (s.from, s.to, s.take)).collect();
+    assert_eq!(plays, [(0, BAR / 2, 2), (BAR / 2, BAR, 1)]);
+    let clip = &clips[0];
     let audio = clip.audio.as_ref().unwrap();
     assert_eq!((audio.takes.len(), audio.active), (3, 2));
     // The engine plays the second take from its 480th frame at the loop's
@@ -266,6 +271,55 @@ fn a_disk_that_falls_behind_loses_a_stretch_not_the_timing() {
         let want = if (ring..ring + u64::from(RATE)).contains(&n) { 0.0 } else { counter(n) };
         assert!(s == want, "frame {n} of the take is {s}, wanted {want}");
     }
+    let _ = std::fs::remove_dir_all(&rig.folder);
+}
+
+/// A punch over bar 3 of a five-bar recording, played from the top with
+/// the loop off: the take is caught from a bar before the punch-in to a
+/// bar after the out, lands stacked on the clip, and plays bar 3 only —
+/// the sound played on bar 3's downbeat, heard on it — the old take either
+/// side of it, crossfaded.
+#[test]
+fn a_punched_take_plays_its_bar_and_keeps_a_bar_of_sound_either_side() {
+    let mut rig = Rig::new("punch");
+    rig.transport.toggle_loop();
+    rig.transport.set_loop_range(BAR * 2, BAR * 3);
+    rig.transport.set_punch(true);
+    rig.record();
+    rig.run(BAR_FRAMES * 5);
+    rig.stop();
+    assert_eq!(rig.landed.len(), 1, "the punch made more than one take");
+    let landed = rig.landed[0].clone();
+    // Caught from the first block at or past bar 2.
+    assert!(landed.start_tick >= BAR && landed.start_tick < BAR + Transport::PPQ / 8, "caught from {}", landed.start_tick);
+    let frames = landed.take.pcm.as_ref().unwrap().frames();
+    assert!(frames > BAR_FRAMES * 3 - 1_000 && frames < BAR_FRAMES * 3 + 2_000, "{frames} frames is not three bars");
+
+    // On a track with five bars of an older take, the punch on bar 3.
+    let mut track = TrackState::new("vox", 0, true, TrackKind::Audio, Vec::new());
+    track.mixer_id = Some(3);
+    let mut nav = NavState::new(vec![track]);
+    let mut old = landed.clone();
+    old.start_tick = 0;
+    old.take.pcm = Some(Arc::new(phosphor_plugin::sample::SamplePcm { data: vec![0.0; BAR_FRAMES as usize * 5], channels: 1, sample_rate: RATE as f32 }));
+    old.take.skip = 0;
+    nav.receive_audio_take(old);
+    nav.loop_editor.set_region(BAR * 2, BAR * 3);
+    nav.punch = phosphor_app::state::punch::Punch::On { pre_roll: 1 };
+    assert_eq!(nav.receive_audio_take(landed).map(|(_, p)| p), Some(Placed::Stacked(0)));
+    let clips = &nav.tracks[0].clips;
+    let comp = phosphor_app::state::comp::Comp::of(clips, 0, &nav.tempo).unwrap();
+    let plays: Vec<_> = comp.stretches(clips).iter().map(|s| (s.from, s.to, s.take)).collect();
+    assert_eq!(plays, [(0, BAR * 2, 0), (BAR * 2, BAR * 3, 1), (BAR * 3, BAR * 5, 0)]);
+    // Bar 3's first tick hears the frame that came in a round trip after
+    // the downbeat was played — to within a tick, which is where the take
+    // was caught from.
+    let engine = clips[1].audio.as_ref().unwrap().engine().unwrap();
+    let heard = engine.pcm.data[engine.source_start as usize];
+    let want = BAR_FRAMES * 2 + LATENCY;
+    let near = (want - 30..want + 30).any(|n| counter(n) == heard);
+    assert!(near, "bar 3 hears {heard}, not the stream near frame {want}");
+    assert!(clips[1].audio.as_ref().unwrap().fades.crosses() && clips[2].audio.as_ref().unwrap().fades.crosses());
     let _ = std::fs::remove_dir_all(&rig.folder);
 }
 

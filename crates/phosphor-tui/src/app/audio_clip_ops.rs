@@ -61,7 +61,14 @@ impl App {
             return;
         }
         let (active, count) = (moved.active, moved.takes.len());
-        self.edit_audio_clip(clip_idx, "pick take", None, |a| a.active = active);
+        // A piece of a comp: its stretch picks the take, and the comp's
+        // seams settle round it — a piece now playing what its neighbour
+        // plays joins it, rather than crossfading a take with itself.
+        let track_idx = self.nav.track_cursor;
+        self.edit_comp(track_idx, clip_idx, "pick take", |clips, comp, map| {
+            clips.get_mut(clip_idx)?.audio.as_mut()?.active = active;
+            Some(phosphor_app::state::comp::settle(clips, comp, map))
+        });
         let missing = self.audio_clip(clip_idx).is_some_and(AudioClip::is_missing);
         self.flash(format!(
             "take {} of {count}{}",

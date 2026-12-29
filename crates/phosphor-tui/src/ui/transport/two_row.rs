@@ -56,7 +56,8 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
         x += BRAND_W;
     }
 
-    let (word, style) = state_word(snap.playing, snap.recording, counting, nav.audio_struggling);
+    let outside = nav.punch_range().is_some_and(|(from, to)| !(from..to).contains(&snap.position_ticks));
+    let (word, style) = state_word(snap.playing, snap.recording, counting, nav.audio_struggling, outside);
     let state = Rect::new(x, y0, STATE_W.min(w.saturating_sub(x - x0)), 1);
     frame.render_widget(Paragraph::new(Span::styled(word, style)), state);
     hits.add(Rect { width: (word.chars().count() as u16).min(state.width), ..state }, Target::PlayStop);
