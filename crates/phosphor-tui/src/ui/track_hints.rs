@@ -103,7 +103,8 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
     } else {
         vec![
             ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("A", "automation"), ("g", "group"),
-            ("f", "fold"), ("F", "freeze"), ("z/Z", "zoom"), ("[]", "scroll"), ("t", "razor"), ("?", "menu"), ("#", "snap"),
+            ("f", "fold"), ("F", "freeze"), ("b", "bounce"), ("z/Z", "zoom"), ("[]", "scroll"), ("t", "razor"), ("?", "menu"),
+            ("#", "snap"),
         ]
     }
 }

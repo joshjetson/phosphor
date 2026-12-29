@@ -2012,7 +2012,7 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | A clip | cut `^X`, copy `y`, paste after `p`, duplicate `d`, linked copy `D`, split here `t`, split at playhead `S`, loop `o`, unlink `c`, open in clip view `Space 3`, snap `#`, grid ▸ `` ` ``, delete… `Space d` |
 | Several clips | cut, copy, duplicate, snap, grid ▸, delete clips… |
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
-| A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space d` |
+| A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, bounce to audio `b`, bounce in place… `B`, group `g`, delete track… `Space d` |
 | A return's name | rename `n`, effects `Space 3`, mute `m`, pre-fader sends (`Enter` on `pst`), add return `a`, delete return… `Space d` |
 | The master's name | effects `Space 3`, mute `m`, mono check (`Enter` on `mono`), add return `a`, open the mixer `Space 4` |
 | A strip in the mixer (`Space 4`) | back to default `⌫`, EQ in or out `e`, low cut `LC`, copy EQ `y`, paste EQ `p`, mute `m`, solo `s`, arm `r`, effects `Space 3` |
@@ -2836,6 +2836,32 @@ give your computer a rest.
 The audio lives in `<song>.samples/freeze/`. If that file goes missing,
 or you change the song's tempo after freezing, the track plays live
 again, shows `frz` in red, and says so — press `F` to freeze it again.
+
+### Bounce — a track to audio
+
+When a part is finished, print it to audio: stand on the track in the
+tracks pane and press **`b`** (or `Space+B` from anywhere). Save the song
+first — the audio is kept beside it.
+
+- A new audio track appears right under it, called `Bass-au` after
+  `Bass`, playing what the track played: its instrument, MIDI effects and
+  effects are in the sound. It takes over the track's fader, pan, sends,
+  EQ, group and the lanes that ride them, so the mix sounds the same.
+- The original is **muted**, not removed — unmute it to change the part
+  and bounce again. `u` takes the audio track away and unmutes it in one
+  step.
+- Each clip becomes an audio clip in the same place, ringing on until its
+  sound dies away (at most 10 seconds) or the next clip starts. Clips that
+  touch become one.
+- Only some clips: stand on a clip (and widen with `H`/`L`) before `b`.
+- **`B`** bounces **in place**: it asks `Replace 'Bass' with its audio?
+  y/n` and the track becomes the audio track. `u` brings the instrument
+  back.
+- A frozen track bounces its frozen audio as it is, without rendering.
+- The bottom bar shows how far it has got; `Esc` on the track's row asks
+  whether to stop, and nothing changes.
+- Like every audio clip, a bounced clip fades in and out over 5 ms at its
+  edges, so a cut never clicks.
 
 ---
 
@@ -4740,6 +4766,13 @@ ride instead of drawing it, `Space` then capital `A` arms the transport's
 or latch). Full section:
 [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a).
 
+**Bounce a track to audio** — Save the song, then in the tracks pane stand
+on the track and press `b` (or `Space` then capital `B` from anywhere): a
+new audio track under it plays its sound, and the original is muted. On a
+clip, `b` bounces only the clips picked. Capital `B` replaces the track
+with its audio (it asks). `u` undoes. Full section:
+[Bounce](#bounce--a-track-to-audio).
+
 **Controller lanes** — Open the piano roll, press `A`: a lane opens under the
 notes and takes the keys. It opens on velocity; `[`/`]` switch to the
 controllers (mod, bend, aftertouch) and, last, `poly at` — the pressure of
@@ -5530,6 +5563,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `e` | Enter edit mode (note-level piano roll editing) |
 | `Space` `q` | Quantize notes to grid |
 | `Space` `w` | Instrument presets — save / load / delete |
+| `Space` `B` | Bounce the track you're on to audio on a new track, the original muted (capital B; `b` on its row); see [Bounce](#bounce--a-track-to-audio) |
 | `Space` `v` | Cycle color theme |
 | `Space` `M` | Mouse on or off (capital M), remembered; see [Using the mouse](#using-the-mouse--click-what-youd-press) |
 | `Space` `*` | Motion — off, calm or full: sparks, glow and the SOUNDING readout while the song plays, remembered; see [Motion](#motion--the-screen-moves-with-the-music-space) |

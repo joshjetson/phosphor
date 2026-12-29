@@ -94,6 +94,8 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::Solo => on_label('s'),
         MenuAction::Arm => on_label('r'),
         MenuAction::Freeze => (Spot::Row, vec![ch('F')]),
+        MenuAction::Bounce => (Spot::Row, vec![ch('b')]),
+        MenuAction::BounceInPlace => (Spot::Row, vec![ch('B')]),
         MenuAction::Group => (Spot::Row, vec![ch('g')]),
         MenuAction::Effects => (Spot::Cell(TrackElement::Label), vec![ch(' '), ch('3')]),
         MenuAction::AddReturn => on_label('a'),

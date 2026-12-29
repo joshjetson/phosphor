@@ -44,6 +44,8 @@ impl NavState {
             'x' => Some(SpaceAction::Playground),
             'c' => Some(SpaceAction::MidiMap),
             'b' => Some(SpaceAction::Export),
+            // A capital, as K is: b is the export.
+            'B' => Some(SpaceAction::Bounce),
             'g' => Some(SpaceAction::AudioSetup),
             't' => Some(SpaceAction::Ruler),
             'u' => Some(SpaceAction::Versions),

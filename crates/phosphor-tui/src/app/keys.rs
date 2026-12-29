@@ -497,6 +497,11 @@ impl App {
             self.nav.confirm_modal.show(ConfirmKind::CancelFreeze, "Cancel the freeze?  y/n");
             return;
         }
+        // A bounce the same way, on its own track's row.
+        if key.code == KeyCode::Esc && self.esc_reaches_bounce() {
+            self.nav.confirm_modal.show(ConfirmKind::CancelBounce, "Cancel the bounce?  y/n");
+            return;
+        }
         if key.code == KeyCode::Esc && self.esc_closes_scope() {
             self.close_scope();
             return self.flash("scope closed");
@@ -950,6 +955,12 @@ impl App {
         }
         if key.code == KeyCode::Char('F') && !self.nav.track_selected && !self.nav.fx_menu.open {
             self.freeze_or_unfreeze();
+            return;
+        }
+        // b bounces the track, or the clips picked on it, to a new audio
+        // track; B replaces the track with its audio, asking.
+        if let (KeyCode::Char(c @ ('b' | 'B')), false) = (key.code, self.nav.fx_menu.open) {
+            self.bounce_key(c == 'B');
             return;
         }
         match key.code {

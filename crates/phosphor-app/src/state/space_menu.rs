@@ -35,6 +35,8 @@ pub enum SpaceAction {
     MidiMap,
     /// The export panel: the song as an audio file.
     Export,
+    /// The track under the cursor to audio on a new track — `b` on its row.
+    Bounce,
     /// The audio setup card: the interface, its input, the latency.
     AudioSetup,
     /// The ruler: sections, tempo changes, signatures and chords.
@@ -308,6 +310,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+e", "edit mode", "note by note in the piano roll"),
     ("spc+q", "quantize",  "snap notes to the grid"),
     ("spc+w", "presets",   "save and load sounds for this instrument"),
+    ("spc+B", "bounce",    "this track to audio on a new track, it muted · b on its row"),
     ("spc+t", "ruler",     "sections, tempo, signatures and chords"),
     ("spc+#", "snap",      "clips snap to the grid and edges, or move freely"),
     ("spc+`", "grid",      "the grid clips snap to: auto, a note, a triplet"),
@@ -335,7 +338,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 8), ("SONG", 7), ("EDIT", 11), ("GO TO", 7), ("SETUP", 7)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 8), ("SONG", 7), ("EDIT", 12), ("GO TO", 7), ("SETUP", 7)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).

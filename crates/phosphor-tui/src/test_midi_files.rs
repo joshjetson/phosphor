@@ -225,6 +225,8 @@ mod tests {
         for _ in 0..5 {
             press(&mut app, KeyCode::Char('k'));
         }
+        // Past `what` and `files`.
+        press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Char('j'));
         assert_eq!(app.nav.export.row(), Row::Format);
         for _ in 0..8 {

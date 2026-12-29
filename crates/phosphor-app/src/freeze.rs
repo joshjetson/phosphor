@@ -41,6 +41,14 @@ pub fn frozen_words(name: &str) -> String {
     format!("'{name}' is frozen \u{00b7} F on it unfreezes it")
 }
 
+/// What a job that writes audio beside the song is told while the song has
+/// never been saved — `what` is `frozen` or `bounced`: the audio needs the
+/// song's own folder.
+#[must_use]
+pub fn save_first(what: &str) -> String {
+    format!("save the song first (ctrl+s) \u{00b7} {what} audio lives beside it")
+}
+
 /// A track's frozen audio, as the track keeps it.
 #[derive(Debug, Clone)]
 pub struct Frozen {
@@ -300,16 +308,7 @@ impl Job {
     /// Render, write the file whole, and hand back what the track will
     /// play. Nothing is left behind unless everything is.
     pub fn run(self, progress: &Progress) -> Result<Frozen, String> {
-        let mut data = Vec::new();
-        render::render_unlimited(&self.song, self.span, self.rate, 1, progress, |block| {
-            data.extend_from_slice(block);
-            Ok(())
-        })
-        .map_err(|stopped| match stopped {
-            render::Stopped::Cancelled => "freeze cancelled \u{00b7} nothing written".to_string(),
-            render::Stopped::Sink(e) => e.to_string(),
-        })?;
-        let pcm = Arc::new(SamplePcm { data, channels: 2, sample_rate: self.rate as f32 });
+        let pcm = render_alone(&self.song, self.span, self.rate, progress, "freeze cancelled \u{00b7} nothing written")?;
         if let Some(dir) = self.target.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
@@ -317,6 +316,22 @@ impl Job {
         files::note(&self.target, &pcm);
         Ok(Frozen::new(self.stored, Some(pcm), Arc::clone(&self.song.tempo), self.followed))
     }
+}
+
+/// A track on its own — a [`stem`] — rendered into memory as its strip
+/// makes it, with no limiter after it: what a freeze and a bounce print.
+/// A cancel answers `cancelled`, in words.
+pub fn render_alone(song: &Song, span: Span, rate: u32, progress: &Progress, cancelled: &str) -> Result<Arc<SamplePcm>, String> {
+    let mut data = Vec::new();
+    render::render_unlimited(song, span, rate, 1, progress, |block| {
+        data.extend_from_slice(block);
+        Ok(())
+    })
+    .map_err(|stopped| match stopped {
+        render::Stopped::Cancelled => cancelled.to_string(),
+        render::Stopped::Sink(e) => e.to_string(),
+    })?;
+    Ok(Arc::new(SamplePcm { data, channels: 2, sample_rate: rate as f32 }))
 }
 
 // ── Beside the session ──

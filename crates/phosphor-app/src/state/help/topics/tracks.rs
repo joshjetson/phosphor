@@ -46,6 +46,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("n on the label", "rename it"),
         Key("J/K \u{00b7} g \u{00b7} f", "select \u{00b7} group \u{00b7} fold (see arranging)"),
         Key("F", "freeze it \u{00b7} F again: unfreeze (see arranging)"),
+        Key("b \u{00b7} B", "bounce to audio \u{00b7} in place (arranging)"),
         Gap,
         Heading("the fader"),
         Key("enter", "hold it (on the dB reading)"),

@@ -56,6 +56,7 @@ mod mouse_envelope;
 mod export;
 mod file_picker;
 mod freeze;
+mod bounce;
 mod groups;
 mod history;
 mod keys;
@@ -314,6 +315,8 @@ pub struct App {
     pub(crate) loop_tempo_for: Option<stretch_ops::TempoField>,
     /// A track freezing on its own thread, while one is. See `freeze`.
     pub(crate) freeze_job: Option<freeze::FreezeJob>,
+    /// A track bouncing on its own thread, while one is. See `bounce`.
+    pub(crate) bounce_job: Option<bounce::BounceJob>,
     /// The tracks, by mixer id, the engine is playing frozen audio for.
     pub(crate) engine_frozen: engine_build::FrozenHeld,
     /// Where exports go: the folder last chosen in the export picker, or
@@ -836,6 +839,7 @@ impl App {
             stretch: phosphor_app::stretch::Renders::default(),
             loop_tempo_for: None,
             freeze_job: None,
+            bounce_job: None,
             engine_frozen: Vec::new(),
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
@@ -1082,6 +1086,7 @@ impl App {
         self.abandon_export();
         self.abandon_aim();
         self.abandon_freeze();
+        self.abandon_bounce();
         self.abandon_table_import();
         // A set being recorded is kept, whole to the last frame heard: the
         // engine is told to stop first, so the writer ends at that mark
@@ -1166,6 +1171,7 @@ impl App {
             self.follow_tempo();
             self.tick_playground();
             self.poll_freeze();
+            self.poll_bounce();
             self.poll_aim();
             self.poll_table_import();
             self.poll_recorder();
