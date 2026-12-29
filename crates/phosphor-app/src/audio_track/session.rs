@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use phosphor_core::fade::{ClipFades, Fade, FadeShape};
 use phosphor_plugin::sample::SamplePcm;
 
 use crate::state::{AudioClip, AudioTake};
@@ -47,6 +48,40 @@ pub struct SessionAudio {
     pub sync: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bpm: Option<f64>,
+    /// The player's fades, each absent when there is none — so a song
+    /// without them is written as it always was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade_in: Option<SessionFade>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade_out: Option<SessionFade>,
+}
+
+/// One fade as the file stores it.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct SessionFade {
+    /// Its length in song ticks.
+    pub ticks: i64,
+    /// Its shape by name; absent when linear. A name this build does not
+    /// know reads as linear.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub shape: String,
+    /// On a fade-in: it crosses with the clip before. Absent when not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cross: bool,
+}
+
+impl SessionFade {
+    fn of(fade: Fade, cross: bool) -> Option<Self> {
+        fade.is_on().then(|| Self {
+            ticks: fade.ticks,
+            shape: if fade.shape == FadeShape::Linear { String::new() } else { fade.shape.name().to_string() },
+            cross,
+        })
+    }
+
+    fn fade(&self) -> Fade {
+        Fade { ticks: self.ticks.max(0), shape: FadeShape::from_name(&self.shape).unwrap_or_default() }
+    }
 }
 
 fn unity() -> f32 {
@@ -86,6 +121,8 @@ impl SessionAudio {
             gain: clip.gain,
             sync,
             bpm,
+            fade_in: SessionFade::of(clip.fades.fade_in, clip.fades.crosses()),
+            fade_out: SessionFade::of(clip.fades.fade_out, false),
         }
     }
 
@@ -108,6 +145,11 @@ impl SessionAudio {
             gain: if self.gain.is_finite() { self.gain.clamp(0.0, AudioClip::MAX_GAIN) } else { 1.0 },
             sync,
             bpm,
+            fades: ClipFades {
+                fade_in: self.fade_in.as_ref().map(SessionFade::fade).unwrap_or_default(),
+                fade_out: self.fade_out.as_ref().map(SessionFade::fade).unwrap_or_default(),
+                cross: self.fade_in.as_ref().is_some_and(|f| f.cross),
+            },
             follow: None,
         }
     }
@@ -160,8 +202,34 @@ mod tests {
             gain: 1.0,
             sync: String::new(),
             bpm: None,
+            fade_in: None,
+            fade_out: None,
         };
         assert_eq!(serde_json::to_string(&stored).unwrap(), r#"{"takes":[{"path":"a.wav"}]}"#);
+    }
+
+    /// Fades and a crossfade come back as they went; a clip without them
+    /// writes nothing new, and a song from before fades opens with none.
+    #[test]
+    fn fades_round_trip_and_are_absent_when_off() {
+        use phosphor_core::fade::{Fade, FadeShape};
+        let pcm = Arc::new(SamplePcm { data: vec![0.25; 8], channels: 1, sample_rate: 48_000.0 });
+        let mut clip = AudioClip::of_take(AudioTake { path: PathBuf::from("a.wav"), pcm: Some(pcm.clone()), skip: 0 });
+        let plain = serde_json::to_string(&SessionAudio::from_clip(&clip)).unwrap();
+        assert!(!plain.contains("fade"), "{plain}");
+        clip.fades.fade_in = Fade { ticks: 480, shape: FadeShape::EqualPower };
+        clip.fades.cross = true;
+        clip.fades.fade_out = Fade { ticks: 960, shape: FadeShape::Linear };
+        let json = serde_json::to_string(&SessionAudio::from_clip(&clip)).unwrap();
+        assert!(json.contains(r#""fade_in":{"ticks":480,"shape":"equal power","cross":true}"#), "{json}");
+        assert!(json.contains(r#""fade_out":{"ticks":960}"#), "{json}");
+        let back: SessionAudio = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.to_clip(&mut |_: &Path| Some(pcm.clone())).fades, clip.fades);
+        let old: SessionAudio = serde_json::from_str(r#"{"takes":[{"path":"a.wav"}]}"#).unwrap();
+        assert!(!old.to_clip(&mut |_: &Path| None).fades.any());
+        // A shape from a later build reads as linear rather than failing.
+        let later: SessionAudio = serde_json::from_str(r#"{"takes":[],"fade_out":{"ticks":5,"shape":"swoosh"}}"#).unwrap();
+        assert_eq!(later.to_clip(&mut |_: &Path| None).fades.fade_out, Fade { ticks: 5, shape: FadeShape::Linear });
     }
 
     /// A synced clip keeps its sync and its tempo; turned off, it keeps

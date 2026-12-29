@@ -192,7 +192,7 @@ impl Frozen {
         let seconds = pcm.frames() as f64 / f64::from(pcm.sample_rate.max(1.0));
         let length = self.map.tick_at_seconds(seconds) + 1;
         let mut region = MidiClip::new(0, length.max(1), Vec::new());
-        region.audio = Some(ClipAudio { pcm: Arc::clone(pcm), source_start: 0, gain: 1.0 });
+        region.audio = Some(ClipAudio::plain(Arc::clone(pcm), 0, 1.0));
         // A render, not a recording: its ends are the song's, not cuts.
         region.edge_fades = false;
         Ok(region)

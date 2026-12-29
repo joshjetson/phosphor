@@ -79,6 +79,17 @@ pub struct ClipAudio {
     pub source_start: i64,
     /// Clip gain, linear.
     pub gain: f32,
+    /// The player's fades, and whether the fade-in crosses with the clip
+    /// before — see [`crate::fade`].
+    pub fades: crate::fade::ClipFades,
+}
+
+impl ClipAudio {
+    /// `pcm` from `source_start` at `gain`, with no fades of the player's.
+    #[must_use]
+    pub fn plain(pcm: Arc<SamplePcm>, source_start: i64, gain: f32) -> Self {
+        Self { pcm, source_start, gain, fades: crate::fade::ClipFades::NONE }
+    }
 }
 
 /// A recorded MIDI clip.

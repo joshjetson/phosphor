@@ -10,6 +10,7 @@ pub mod cue;
 pub mod denormal;
 pub mod engine;
 pub mod envelope;
+pub mod fade;
 pub mod fx;
 pub mod metronome;
 pub mod midi_fx;

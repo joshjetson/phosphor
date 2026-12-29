@@ -131,6 +131,25 @@ fn a_recording_cut_plays_on_from_the_cut_in_its_right_half() {
     assert_eq!((left.length_ticks, right.start_tick, right.length_ticks), (BEAT, BAR + BEAT, 3 * BEAT));
 }
 
+/// Each half keeps the fade of the end it keeps; the cut edges have none,
+/// so the two play on from each other seamlessly.
+#[test]
+fn a_cut_keeps_each_fade_on_its_own_end() {
+    use phosphor_core::fade::{Fade, FadeShape};
+    let mut audio = AudioClip::of_take(take(4 * 48_000));
+    audio.fades.fade_in = Fade { ticks: BEAT / 2, shape: FadeShape::Exp };
+    audio.fades.cross = true;
+    audio.fades.fade_out = Fade { ticks: BEAT, shape: FadeShape::SCurve };
+    let clip = Clip::of_audio(BAR, BAR, audio.clone());
+    let (left, right) = clip.cut_at(BAR + 2 * BEAT, &steady()).unwrap();
+    let fades = |c: &Clip| c.audio.as_ref().unwrap().fades;
+    assert_eq!(fades(&left).fade_in, audio.fades.fade_in);
+    assert!(fades(&left).cross, "the crossfade at the clip's start went");
+    assert!(!fades(&left).fade_out.is_on(), "the cut edge took a fade");
+    assert!(!fades(&right).fade_in.is_on() && !fades(&right).cross, "the cut edge took a fade");
+    assert_eq!(fades(&right).fade_out, audio.fades.fade_out);
+}
+
 #[test]
 fn the_grid_is_the_finest_still_a_cell_wide() {
     let map = steady();

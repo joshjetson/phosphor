@@ -587,6 +587,7 @@ impl Mixer {
 
 mod audio_clips;
 mod bus;
+mod clip_fades;
 mod command_cost;
 mod commands;
 mod count_in;
@@ -647,6 +648,8 @@ mod retire_tests;
 mod tests_jump;
 #[cfg(test)]
 mod tests_audio;
+#[cfg(test)]
+mod tests_fades;
 #[cfg(test)]
 mod compensation_tests;
 #[cfg(test)]
