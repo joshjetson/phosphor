@@ -136,6 +136,17 @@ pub fn new_clip(track_id: usize, clip_index: usize, clip: &Clip, out: &mut Comma
     clip_audio(track_id, clip_index, clip, out);
 }
 
+/// The runs of razor pieces among a track's clips, told to clips the engine
+/// has just made — which know none — so the audio thread reads each run's
+/// ends rather than walking its pieces. Clips alone need no word.
+pub fn clip_runs(track_id: usize, clips: &[Clip], map: &phosphor_core::tempo_map::TempoMap, out: &mut Commands) {
+    for (clip_index, run) in crate::state::audio_fade::runs(clips, map).into_iter().enumerate() {
+        if run.is_some() {
+            out.push(MixerCommand::SetClipRun { track_id, clip_index, run });
+        }
+    }
+}
+
 /// What an audio clip plays, when this clip is one. A take whose file is
 /// missing sends nothing to play, so the clip keeps its place in silence.
 pub fn clip_audio(track_id: usize, clip_index: usize, clip: &Clip, out: &mut Commands) {
@@ -487,6 +498,9 @@ pub fn song(
         }
         let instrument = head(track_id, handle, track.instrument_type, track.plugin.as_ref(), &mut out);
         let built = body(track, &mut out);
+        if track.is_audio() {
+            clip_runs(track_id, &track.clips, map, &mut out);
+        }
         late.strip(track, latency::path(instrument, &track.fx_chain, built.keys, rate));
     }
     for bus in tracks.iter().filter(|t| t.is_bus()) {

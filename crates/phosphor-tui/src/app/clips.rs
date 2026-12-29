@@ -175,6 +175,9 @@ impl App {
                     .map(|clip_index| MixerCommand::RemoveClip { track_id: mixer_id, clip_index }),
             );
             engine_build::clips(mixer_id, &track.clips, out);
+            // The clips made afresh know no runs: told the ones they are
+            // in, as the run table last sent already says.
+            engine_build::clip_runs(mixer_id, &track.clips, &self.nav.tempo, out);
         });
         dbg::system(&format!(
             "clip resync: track={} removed {} rebuilt {}",

@@ -232,7 +232,7 @@ impl TakeSender {
                 match playable(&mut raw, start_tick, end_tick, bars) {
                     Some(from) => {
                         let length = (end_tick - from).max(1);
-                        track.clips.push(MidiClip { start_tick: from, length_ticks: length, events: raw, audio: None, edge_fades: true });
+                        track.clips.push(MidiClip { start_tick: from, length_ticks: length, events: raw, audio: None, edge_fades: true, run: None });
                         (copy, true)
                     }
                     // Too far out of order to sort in the time a block has:

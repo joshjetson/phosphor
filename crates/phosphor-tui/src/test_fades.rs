@@ -265,6 +265,34 @@ mod tests {
         assert!(!fades(&app, track, 0).fade_out.is_on(), "Esc did not call the drag off");
     }
 
+    /// A razor cut tells the engine the run its pieces play in, and moving
+    /// a piece away tells it the run is gone — the audio thread reads runs,
+    /// never walks them.
+    #[test]
+    fn the_engine_is_told_each_run_when_the_clips_change() {
+        let (mut app, _) = app_with(&[(0, 8, 0)]);
+        press(&mut app, KeyCode::Enter);
+        app.engine.transport.set_position(4 * BEAT);
+        press_shift(&mut app, 'S');
+        let runs = |sent: Vec<MixerCommand>| -> Vec<(usize, bool)> {
+            sent.into_iter()
+                .filter_map(|c| match c {
+                    MixerCommand::SetClipRun { clip_index, run, .. } => Some((clip_index, run.is_some())),
+                    _ => None,
+                })
+                .collect()
+        };
+        let told = runs(app.drain_mixer_commands());
+        assert!(told.contains(&(0, true)) && told.contains(&(1, true)), "the cut's pieces were not told their run: {told:?}");
+        // The right piece moved off: both alone again.
+        press(&mut app, KeyCode::Esc);
+        app.nav.track_element = TrackElement::Clip(1);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('l'));
+        let told = runs(app.drain_mixer_commands());
+        assert!(told.contains(&(0, false)) && told.contains(&(1, false)), "the broken run was not taken back: {told:?}");
+    }
+
     /// The mouse only adds: a clip with no fades, not held, has no fade
     /// handles, and its top corners move it as they always did. Held, it
     /// shows them; with a fade, the fade keeps its handle at its knee.

@@ -252,6 +252,26 @@ impl App {
         self.say_fade(clip_idx, side);
     }
 
+    /// Each audio track's runs of razor pieces, told to the engine whenever
+    /// the clips have changed them — the whole table for that track, so a
+    /// clip added, taken away or moved between runs leaves no stale word on
+    /// the audio thread. Worked out here, off it, so it reads each run's
+    /// ends in constant time however many pieces the run has. A walk of the
+    /// clips a key, on the screen's thread.
+    fn reconcile_runs(&mut self) {
+        for track in &self.nav.tracks {
+            let (true, Some(id)) = (track.is_audio(), track.mixer_id) else { continue };
+            let table = audio_fade::runs(&track.clips, &self.nav.tempo);
+            if self.sent_runs.get(&id) == Some(&table) {
+                continue;
+            }
+            for (clip_index, &run) in table.iter().enumerate() {
+                let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetClipRun { track_id: id, clip_index, run });
+            }
+            self.sent_runs.insert(id, table);
+        }
+    }
+
     /// After every key and click: a crossfade whose join has broken is a
     /// plain fade-in again, the engine told; and the mode is put away once
     /// its clip is let go.
@@ -259,6 +279,7 @@ impl App {
         if self.nav.fade_mode.is_some() && self.fade_mode_clip().is_none() {
             self.leave_fades();
         }
+        self.reconcile_runs();
         // Not mid-gesture: a clip dragged, or ridden by the keys, away from
         // its crossfade and back again keeps it. Settled when the gesture
         // is over, on where it ended.

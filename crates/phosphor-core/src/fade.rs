@@ -191,12 +191,15 @@ pub fn cross_split(want_before: f64, want_after: f64, room_before: f64, room_aft
     (before, after)
 }
 
-/// One clip as its fades see it: where it is, and what it plays.
+/// One clip as its fades see it: where it is, what it plays, and the ticks
+/// its run of razor pieces starts and ends on (its own, alone).
 #[derive(Clone, Copy)]
 pub struct Placed<'a> {
     pub start: i64,
     pub length: i64,
     pub audio: &'a ClipAudio,
+    pub run_start: i64,
+    pub run_end: i64,
 }
 
 impl Placed<'_> {
@@ -332,11 +335,12 @@ pub fn crossing(left: Placed, right: Placed, frames: impl Fn(i64, i64) -> f64, r
     let half = ticks / 2;
     let want_before = frames(seam - half, seam);
     let want_after = frames(seam, seam + ticks - half);
-    // Only the audio decides the room, never the clips' lengths: a cut in
-    // either clip inside the crossfade's reach must leave it where it was.
-    let room_before = r.source_start.max(0) as f64 / right_ratio;
+    // The audio each side hides, no further than the other side's run goes:
+    // nothing is heard before the left run starts or past the right run's
+    // end. Runs, not pieces, so a cut inside the reach moves nothing.
+    let room_before = (r.source_start.max(0) as f64 / right_ratio).min(frames(left.run_start, seam));
     let reached = l.source_start as f64 + frames(left.start, seam) * left_ratio;
-    let room_after = (l.pcm.frames() as f64 - reached) / left_ratio;
+    let room_after = ((l.pcm.frames() as f64 - reached) / left_ratio).min(frames(seam, right.run_end));
     let (ahead, behind) = cross_split(want_before, want_after, room_before, room_after);
     (ahead + behind >= 1.0).then_some((ahead, behind, r.fades.fade_in.shape))
 }
@@ -391,7 +395,7 @@ mod tests {
         let pcm = std::sync::Arc::new(phosphor_plugin::sample::SamplePcm { data: vec![0.0; 10], channels: 1, sample_rate: 1.0 });
         let mut audio = ClipAudio::plain(pcm, 0, 1.0);
         audio.fades = ClipFades { fade_in: Fade { ticks: 300, ..Fade::default() }, fade_out: Fade { ticks: 100, ..Fade::default() }, cross: false };
-        let clip = Placed { start: 0, length: 200, audio: &audio };
+        let clip = Placed { start: 0, length: 200, audio: &audio, run_start: 0, run_end: 200 };
         // A frame a tick.
         let ramps = Ramps::of(clip, None, clip, None, |a, b| (b - a) as f64, 1);
         assert_eq!(ramps.rise.map(|r| (r.from, r.to)), Some((0.0, 300.0)), "the fade-in was squeezed");

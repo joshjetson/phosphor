@@ -543,7 +543,15 @@ impl App {
     /// content over it (`TrackState::adopt`) and comes here.
     pub(crate) fn install_track(&mut self, track_index: usize) {
         let Some(track) = self.nav.tracks.get(track_index) else { return };
-        let built = self.send_built(|out| engine_build::body(track, out));
+        let map = std::sync::Arc::clone(&self.nav.tempo);
+        let built = self.send_built(|out| {
+            let built = engine_build::body(track, out);
+            // Its fresh clips told the runs of razor pieces they play in.
+            if let (true, Some(id)) = (track.is_audio(), track.mixer_id) {
+                engine_build::clip_runs(id, &track.clips, &map, out);
+            }
+            built
+        });
         self.adopt_chain(track_index, built);
         // A plugin instrument was built from its saved state, which is the
         // truth: the panel is read back from it, over the saved copy — but
