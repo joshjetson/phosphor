@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.173 — The vocoder, and playing your hardware synths
+
+A vocoder that makes a synth talk. Add vocoder to a synth track and say yes to "add a voice track on input 1?": a mic track is made for you, muted so the speakers don't feed back (use headphones), and the synth's notes become your voice — play keys and sing. On a mic's own track it speaks with no keys at all: a whisper, a robot on one note, or a robot that follows your pitch. Twenty bands that follow fast without the usual buzz, the s and t sounds passed through so words stay clear, formant shift, hold to freeze a sound (f), and fifteen sounds. Every effect now has its own sidechain source, so a compressor ducking to the kick can sit right after the vocoder on the same track; old songs sound exactly as they did.
+
+External synths: add one from Space then small a → Tracks, pick its port and channel on the [inst] tab, and the track's clips, keys, arps, chords and controller lanes play your hardware, with a latency setting to line it up. Stopping, muting, changing port, unplugging and quitting never leave a note hanging. MIDI clock out (Space+G, then the MIDI tab) keeps drum machines and sequencers in time, follows tempo changes, and moves them to the right place when the song loops or jumps. A synth that isn't plugged in shows red and reconnects by itself.
+
 ## 0.3.172 — Fades and crossfades
 
 Audio clips fade in and out. Hold an audio clip with Enter and press f: h/l set the fade-in, H/L the fade-out, j/k pick the shape (linear, equal power, log, exp or S-curve), Backspace clears one, and the whole visit is one u. F fades to the playhead from the nearer end. Where two clips meet, x makes a crossfade on the seam — equal power keeps two different sounds level, linear or S-curve suits one recording cut in two. With the mouse, a held clip shows fade handles at its top corners and a fade shows its handle where it ends. Fades move, copy and undo with their clip, and a razor cut inside a fade or a crossfade changes nothing you hear. Clips without fades keep the short anti-click edge they always had, so old songs play exactly as before.
