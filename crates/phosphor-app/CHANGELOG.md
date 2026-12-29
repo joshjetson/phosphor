@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.178 — 742 CS-80 patches
+
+The CS-80 grows from 27 patches to 742, in 20 banks. Banks A and B are as they were; after them come banks named for the sound — charts, brass, strings, pads, leads, basses, keys, plucks, percussion, sequences and effects — each running from the plainest sounds to the strangest. On the patch knob h and l step through the bank, H and L change bank (or k up to the bank row), and every patch shows its own name. All of them are level-matched, clean and distinct, and songs keep the patch you chose.
+
 ## 0.3.177 — Choose your input and output
 
 The audio card (Space+G) now lets you pick your sound card. Move to input or output with j and k and press Enter: a list of your devices opens — the Mac's own default first, then each device with its inputs and rate — and Enter picks one. A new input takes over at once, with armed tracks and monitoring carrying on; an output switches at once when it runs at the same rate, or from the next start when it doesn't. If an input runs at another rate from the output, it says so and offers to use one device for both. Your choice is kept for this computer, and if that device is unplugged or busy at the next start, the Mac's default stands in and the card says so in red. An interface with four inputs offers all of them on a track: in1, in2, 1+2, in3, in4 and 3+4. phosphor --list-devices prints them all.
