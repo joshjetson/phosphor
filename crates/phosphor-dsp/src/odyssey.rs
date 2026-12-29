@@ -30,6 +30,7 @@
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::blep::poly_blep;
+use crate::dc_block::Coupling;
 use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
 use crate::switch::{self, knob_for, selector};
@@ -2214,6 +2215,10 @@ pub struct OdysseySynth {
     sample_rate: f64,
     pub params: [f32; PARAM_COUNT],
     last_patch_index: usize,
+    /// The output capacitor: the ring modulator, a narrow pulse and the
+    /// filter's own bias each leave an offset the hardware never let out —
+    /// on Pluck, once the pluck has gone, nearly all of what was left.
+    coupling: Coupling,
 }
 
 impl OdysseySynth {
@@ -2225,6 +2230,7 @@ impl OdysseySynth {
             sample_rate: 44100.0,
             params: PARAM_DEFAULTS,
             last_patch_index: usize::MAX,
+            coupling: Coupling::new(44100.0),
         };
         s.sync_params_from_patch();
         s
@@ -2412,6 +2418,7 @@ impl Plugin for OdysseySynth {
     fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
         self.sample_rate = sample_rate;
         self.voice = Some(OdysseyVoice::new(sample_rate));
+        self.coupling = Coupling::new(sample_rate);
     }
 
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
@@ -2424,7 +2431,7 @@ impl Plugin for OdysseySynth {
         let buf_len = outputs[0].len();
         // Disjoint borrows: the LFO and the voice are both stepped in the
         // sample loop and neither can hold the whole synth.
-        let Self { voice, lfo, sample_rate, .. } = self;
+        let Self { voice, lfo, sample_rate, coupling, .. } = self;
         let Some(voice) = voice.as_mut() else { return };
         let sample_rate = *sample_rate;
 
@@ -2448,7 +2455,11 @@ impl Plugin for OdysseySynth {
                     // proportion to how hard it is pressed.
                     0xB0 => match ev.data1 {
                         1 => voice.mod_wheel = f64::from(ev.data2) / 127.0,
-                        120 | 123 => voice.kill(),
+                        // Silence at once, the coupling's settling too.
+                        120 | 123 => {
+                            voice.kill();
+                            coupling.reset();
+                        }
                         _ => {}
                     },
                     // The outer pitch pads.
@@ -2463,7 +2474,7 @@ impl Plugin for OdysseySynth {
             // Bound the output without hard clipping it. The trim above keeps
             // ordinary playing under the knee, so this is the identity for
             // everything except a patch pushed past it by the level fader.
-            let sample = soft_saturate(sample * gain);
+            let sample = soft_saturate(coupling.tick(0, sample * gain));
 
             for ch in outputs.iter_mut() {
                 ch[i] = sample;
@@ -2511,6 +2522,7 @@ impl Plugin for OdysseySynth {
         if let Some(v) = self.voice.as_mut() {
             v.kill();
         }
+        self.coupling.reset();
     }
 }
 

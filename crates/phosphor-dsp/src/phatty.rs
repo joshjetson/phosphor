@@ -64,7 +64,7 @@
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::blep::poly_blep;
-use crate::dc_block::DcBlock;
+use crate::dc_block::{Coupling, DcBlock};
 use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
 use crate::switch::{self, knob_at, knob_for, selector};
@@ -1427,6 +1427,10 @@ pub struct LittlePhatty {
     noise: Noise,
     sample_hold: f64,
     dc: DcBlock,
+    /// The output capacitor. The blocker above sits before the filter;
+    /// the overload after it bends one half of the wave further than the
+    /// other, and what that leaves is stopped here.
+    coupling: Coupling,
     /// CC 1. On the instrument the mod bus is scaled by the wheel and the
     /// wheel rests at zero; there is no wheel here, so it rests at full and
     /// AMOUNT is the control.
@@ -1463,6 +1467,7 @@ impl LittlePhatty {
             noise: Noise::new(),
             sample_hold: 0.0,
             dc: DcBlock::new(),
+            coupling: Coupling::new(sr),
             mod_wheel: 1.0,
             bend: 0.0,
         }
@@ -1613,6 +1618,7 @@ impl LittlePhatty {
         self.osc2.reset();
         self.osc2_previous = 0.0;
         self.dc.reset();
+        self.coupling.reset();
     }
 }
 
@@ -1641,6 +1647,7 @@ impl Plugin for LittlePhatty {
         self.osc2.reset();
         self.lfo.reset();
         self.dc.reset();
+        self.coupling = Coupling::new(sample_rate);
     }
 
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
@@ -1815,7 +1822,7 @@ impl Plugin for LittlePhatty {
             // velocity affects filter cutoff only." It is why an LP feels the
             // way it does under the fingers.
             let out = shaped * volume_level * panel.volume;
-            let sample = soft_saturate(out as f32 * OUTPUT_TRIM);
+            let sample = soft_saturate(self.coupling.tick(0, out as f32 * OUTPUT_TRIM));
 
             outputs[0][i] = sample;
             if stereo {
@@ -2240,7 +2247,7 @@ const BANK: [Program; PATCH_COUNT] = [
     Program { name: "Sync Buzz",
         kbd: (2, false, 0.30), lfo: [0.42, 0.00], md: [0, 0, 0, 0, 0],
         feet: (1, 1, true), osc: [0.58, 0.12, 0.860, 0.58, 0.94],
-        vcf: [0.56, 0.40, 0.48, 0.62, 0.58], filt: (4, 4),
+        vcf: [0.56, 0.40, 0.48, 0.62, 0.80], filt: (4, 4),
         feg: [0.00, 0.48, 0.30, 0.34], veg: [0.01, 0.64, 0.82, 0.32],
         misc: (true, 0, 2), level: 0.46 },
     Program { name: "Sync Whistle",

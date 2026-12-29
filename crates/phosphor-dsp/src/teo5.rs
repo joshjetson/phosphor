@@ -90,7 +90,7 @@
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::blep::poly_blep;
-use crate::dc_block::DcBlock;
+use crate::dc_block::{Coupling, DcBlock};
 use crate::knob::geometric;
 use crate::level::{soft_saturate, tanh_bounded};
 use crate::memo::Memo;
@@ -3910,6 +3910,10 @@ pub struct Teo5 {
     fx: FxUnit,
     dc_left: DcBlock,
     dc_right: DcBlock,
+    /// The output capacitor. The blockers above follow the overdrive
+    /// only; this is the one every program leaves through, whose pulse
+    /// widths and filter bias would otherwise reach the mixer as offset.
+    coupling: Coupling,
     /// The mono pass's accumulator, kept between samples so that the three
     /// direct routings can read last sample's amount modulation.
     global: [f64; gtgt::COUNT],
@@ -3961,6 +3965,7 @@ impl Teo5 {
             fx: FxUnit::new(0x0FF1_CE21),
             dc_left: DcBlock::default(),
             dc_right: DcBlock::default(),
+            coupling: Coupling::new(44_100.0),
             global: [0.0; gtgt::COUNT],
             mono_sources: SourceSet::default(),
             held: [0; MAX_HELD],
@@ -4190,6 +4195,7 @@ impl Teo5 {
         self.fx.reset();
         self.dc_left.reset();
         self.dc_right.reset();
+        self.coupling.reset();
         self.global = [0.0; gtgt::COUNT];
     }
 }
@@ -4219,6 +4225,7 @@ impl Plugin for Teo5 {
         self.fx.init(sample_rate);
         self.dc_left.reset();
         self.dc_right.reset();
+        self.coupling = Coupling::new(sample_rate);
         self.global = [0.0; gtgt::COUNT];
     }
 
@@ -4415,9 +4422,9 @@ impl Plugin for Teo5 {
                 right = r;
             }
 
-            outputs[0][i] = soft_saturate(left as f32 * OUTPUT_TRIM);
+            outputs[0][i] = soft_saturate(self.coupling.tick(0, left as f32 * OUTPUT_TRIM));
             if stereo {
-                outputs[1][i] = soft_saturate(right as f32 * OUTPUT_TRIM);
+                outputs[1][i] = soft_saturate(self.coupling.tick(1, right as f32 * OUTPUT_TRIM));
             }
         }
     }
@@ -4645,9 +4652,12 @@ pub(crate) mod tests {
         assert_eq!(subnormals_held(&flushed), 0);
         assert!(!out.iter().any(|x| x.is_subnormal()));
         // And the sound is the same sound: all flushing changed was already
-        // below the smallest normal number, some 760 dB down.
+        // below the smallest normal number, some 760 dB down — carried on a
+        // little by the output coupling, whose memory is an `f64` and holds
+        // a subnormal input's difference for its time constant, and still
+        // some 690 dB down.
         let worst = reference.iter().zip(&out).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
-        assert!(worst < 2.0 * f32::MIN_POSITIVE, "flushing moved the output by {worst}");
+        assert!(worst < 1.0e-34, "flushing moved the output by {worst}");
     }
 
     pub(crate) fn rms(x: &[f32]) -> f64 {

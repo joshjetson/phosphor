@@ -24,6 +24,7 @@
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::blep::poly_blep;
+use crate::dc_block::Coupling;
 use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
 use crate::switch::{self, knob_for, selector};
@@ -2163,6 +2164,9 @@ pub struct Jupiter8Synth {
     pub params: [f32; PARAM_COUNT],
     voice_counter: u64,
     last_patch_index: usize,
+    /// The output capacitor: a pulse at any width but half, or the cross
+    /// modulation's bias, sums to an offset the hardware never let out.
+    coupling: Coupling,
 }
 
 impl Jupiter8Synth {
@@ -2174,6 +2178,7 @@ impl Jupiter8Synth {
             params: PARAM_DEFAULTS,
             voice_counter: 0,
             last_patch_index: usize::MAX,
+            coupling: Coupling::new(44100.0),
         };
         s.sync_params_from_patch();
         s
@@ -2270,6 +2275,8 @@ impl Jupiter8Synth {
 
     fn kill_all_voices(&mut self) {
         for v in &mut self.voices { v.kill(); }
+        // All sound off is silence at once, the coupling's settling too.
+        self.coupling.reset();
     }
 
     /// The panel as it stands, in the units the engine works in. Every
@@ -2332,6 +2339,7 @@ impl Plugin for Jupiter8Synth {
     fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
         self.sample_rate = sample_rate;
         self.voices = (0..MAX_VOICES).map(|i| JupiterVoice::new(sample_rate, i)).collect();
+        self.coupling = Coupling::new(sample_rate);
     }
 
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
@@ -2415,7 +2423,7 @@ impl Plugin for Jupiter8Synth {
                 sample /= (MAX_VOICES as f32).sqrt();
             }
 
-            sample *= gain;
+            sample = self.coupling.tick(0, sample * gain);
             // Bound the output without hard clipping it. The trim above keeps
             // ordinary playing under the knee, so this is the identity for
             // everything except a patch pushed past it by the gain knob.

@@ -50,3 +50,55 @@ impl DcBlock {
         }
     }
 }
+
+/// Where an instrument's output coupling puts its corner: the house's
+/// 12 Hz, where the Juno's coupling and the Prophet-6's and the TEO-5's
+/// blockers already sit. 0.4 dB down at a bass guitar's low E, and an
+/// offset is gone within a twentieth of a second of appearing.
+const OUTPUT_HZ: f64 = 12.0;
+
+/// Once its input has gone silent, a coupling whose memory is below this —
+/// −100 dB — is let go of: an instrument that has stopped is silent rather
+/// than discharging a capacitor nobody can hear for the next second, and a
+/// long tail never reaches denormal arithmetic.
+const OUTPUT_FLOOR: f64 = 1.0e-5;
+
+/// The capacitor an instrument's output leaves through, both channels.
+///
+/// Every hardware instrument modelled here has one, and a model that leaves
+/// it out hands the mixer whatever offset its voices sum to: a pulse wave's
+/// duty, a DX7 operator's feedback, a filter's bias. Nobody hears an offset,
+/// but every stage after the instrument spends headroom on it, and a note
+/// that starts or stops on one is a thump.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Coupling {
+    channels: [DcBlock; 2],
+    coefficient: f64,
+}
+
+impl Coupling {
+    pub(crate) fn new(sample_rate: f64) -> Self {
+        Self { channels: [DcBlock::new(); 2], coefficient: DcBlock::coefficient(OUTPUT_HZ, sample_rate) }
+    }
+
+    /// One sample of `channel`, 0 or 1.
+    ///
+    /// The letting go is decided sample by sample rather than once a block,
+    /// so a render is the same in blocks of one as in blocks of a thousand.
+    #[inline]
+    pub(crate) fn tick(&mut self, channel: usize, x: f32) -> f32 {
+        let blocker = &mut self.channels[channel];
+        let y = blocker.tick(f64::from(x), self.coefficient);
+        if x == 0.0 && y.abs() < OUTPUT_FLOOR {
+            blocker.reset();
+            return 0.0;
+        }
+        y as f32
+    }
+
+    pub(crate) fn reset(&mut self) {
+        for channel in &mut self.channels {
+            channel.reset();
+        }
+    }
+}

@@ -40,6 +40,9 @@ use phosphor_dsp::{
 };
 use phosphor_plugin::{MidiEvent, Plugin};
 
+mod banks;
+use banks::{dx7_voice, every_patch, p6_program, teo5_program, wavetable_patch};
+
 const SAMPLE_RATE: f64 = 44_100.0;
 const BLOCK: usize = 256;
 /// The factory voice whose triad RMS is the median of the DX7's 256: ROM1A's
@@ -144,14 +147,11 @@ fn render(plugin: &mut dyn Plugin, notes: &[u8], velocity: u8, blocks: usize) ->
     m
 }
 
-/// Point a DX7 at one of the 256 factory voices by number. The instrument has
-/// two selectors — a cartridge and a voice — so a sweep index is split.
-fn dx7_voice(index: usize) -> dx7::Dx7Synth {
-    let mut synth = dx7::Dx7Synth::new();
-    let (bank, patch) = dx7::voice_knobs(index);
-    synth.set_parameter(dx7::P_BANK, bank);
-    synth.set_parameter(dx7::P_PATCH, patch);
-    synth
+/// The wavetable synth on the factory patch called `name`: found by name,
+/// so a bank that grows does not point this at another patch.
+fn wavetable_named(name: &str) -> wavetable::WavetableSynth {
+    let index = wavetable::bank::PATCH_NAMES.iter().position(|&n| n == name).expect("no wavetable patch has that name");
+    wavetable_patch(index)
 }
 
 /// The instruments, each with the patch that measured loudest in its bank on
@@ -177,41 +177,6 @@ fn dx7_voice(index: usize) -> dx7::Dx7Synth {
 /// The Rhodes' is Hard Bark, the loudest of its 26: the tine voiced onto the
 /// pickup axis and struck at the top of the STRIKE knob, which is as far into
 /// the pickup's nonlinearity as that panel goes.
-/// Point a Prophet-6 at one of the 500 factory programs by number. Two
-/// selectors, a bank and a program, so a sweep index is split.
-fn p6_program(index: usize) -> prophet6::Prophet6 {
-    let mut synth = prophet6::Prophet6::new();
-    let (bank, program) = prophet6::program_knobs(index);
-    synth.set_parameter(prophet6::P_BANK, bank);
-    synth.set_parameter(prophet6::P_PROGRAM, program);
-    synth
-}
-
-/// Point a TEO-5 at one of the 256 factory programs by number. Two
-/// selectors, a bank and a program, so a sweep index is split.
-fn teo5_program(index: usize) -> teo5::Teo5 {
-    let mut synth = teo5::Teo5::new();
-    let (bank, program) = teo5::program_knobs(index);
-    synth.set_parameter(teo5::P_BANK, bank);
-    synth.set_parameter(teo5::P_PROGRAM, program);
-    synth
-}
-
-/// The wavetable synth on factory patch `index`, with the tables it names.
-fn wavetable_patch(index: usize) -> wavetable::WavetableSynth {
-    let mut synth = wavetable::WavetableSynth::new();
-    synth.set_parameter(wavetable::panel::P_PATCH, wavetable::bank::patch_knob(index));
-    synth.deliver_factory_tables();
-    synth
-}
-
-/// The wavetable synth on the factory patch called `name`: found by name,
-/// so a bank that grows does not point this at another patch.
-fn wavetable_named(name: &str) -> wavetable::WavetableSynth {
-    let index = wavetable::bank::PATCH_NAMES.iter().position(|&n| n == name).expect("no wavetable patch has that name");
-    wavetable_patch(index)
-}
-
 fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
     // The organ's loudest program on an eight-note chord is Big Chords; the
     // loudest its panel goes is every drawbar out with the percussion at
@@ -401,86 +366,15 @@ fn no_patch_in_any_bank_exceeds_the_target() {
 
     let mut worst = (0.0f32, String::new());
 
-    for index in 0..dx7::VOICE_COUNT {
-        let mut s = dx7_voice(index);
-        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
-        check_patch(&m, "dx7", dx7::voice_name(index), &mut worst);
-    }
-    for index in 0..jupiter::PATCH_COUNT {
-        let mut s = jupiter::Jupiter8Synth::new();
-        s.set_parameter(jupiter::P_PATCH, jupiter::patch_knob(index));
-        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
-        check_patch(&m, "jupiter", jupiter::PATCH_LABELS[index], &mut worst);
-    }
-    for index in 0..odyssey::PATCH_COUNT {
-        // Duophonic: a single note is this instrument's worst case, not a
-        // chord, so it gets checked on both.
-        for notes in [SINGLE, TWO_HAND_EIGHT] {
-            let mut s = odyssey::OdysseySynth::new();
-            s.set_parameter(odyssey::P_PATCH, odyssey::patch_knob(index));
-            let m = render(&mut s, notes, 127, SWEEP_BLOCKS);
-            check_patch(&m, "odyssey", odyssey::PATCH_NAMES[index], &mut worst);
+    for patch in every_patch() {
+        // The duophonic Odyssey and the monophonic Phatty play a chord as
+        // one or two notes, and a single low one is their worst case rather
+        // than a high one, so they are checked on both.
+        let voicings: &[&[u8]] = if patch.few_voices { &[SINGLE, TWO_HAND_EIGHT] } else { &[TWO_HAND_EIGHT] };
+        for notes in voicings {
+            let m = render((patch.make)().as_mut(), notes, 127, SWEEP_BLOCKS);
+            check_patch(&m, patch.instrument, patch.name, &mut worst);
         }
-    }
-    for index in 0..juno::PATCH_COUNT {
-        let mut s = juno::Juno60Synth::new();
-        s.set_parameter(juno::P_PATCH, juno::patch_knob(index));
-        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
-        check_patch(&m, "juno", juno::PATCH_LABELS[index], &mut worst);
-    }
-    for index in 0..j106::PATCH_COUNT {
-        let mut s = j106::Juno106Synth::new();
-        s.set_parameter(j106::P_PATCH, j106::patch_knob(index));
-        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
-        check_patch(&m, "juno106", j106::PATCH_LABELS[index], &mut worst);
-    }
-    for index in 0..rhodes::PATCH_COUNT {
-        let mut s = rhodes::RhodesPiano::new();
-        s.set_parameter(rhodes::P_PATCH, rhodes::patch_knob(index));
-        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
-        check_patch(&m, "rhodes", rhodes::PATCH_NAMES[index], &mut worst);
-    }
-    for index in 0..organ::PATCH_COUNT {
-        let mut s = organ::B3Organ::new();
-        s.set_parameter(organ::P_PATCH, organ::patch_knob(index));
-        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
-        check_patch(&m, "b3", organ::PATCH_NAMES[index], &mut worst);
-    }
-    for index in 0..cs80::PATCH_COUNT {
-        let mut s = cs80::Cs80::new();
-        s.set_parameter(cs80::P_PATCH, cs80::patch_knob(index));
-        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
-        check_patch(&m, "cs80", cs80::PATCH_NAMES[index], &mut worst);
-    }
-    for index in 0..wavetable::bank::PATCH_COUNT {
-        let m = render(&mut wavetable_patch(index), TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
-        check_patch(&m, "wavetable", wavetable::bank::PATCH_NAMES[index], &mut worst);
-    }
-    for index in 0..phatty::PATCH_COUNT {
-        // Monophonic: a chord is one note here, and a low one is the worst
-        // case rather than a high one, so it gets checked on both.
-        for notes in [SINGLE, TWO_HAND_EIGHT] {
-            let mut s = phatty::LittlePhatty::new();
-            s.set_parameter(phatty::P_PATCH, phatty::patch_knob(index));
-            let m = render(&mut s, notes, 127, SWEEP_BLOCKS);
-            check_patch(&m, "phatty", phatty::PATCH_NAMES[index], &mut worst);
-        }
-    }
-    for index in 0..prophet6::PROGRAM_COUNT {
-        let mut s = p6_program(index);
-        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
-        check_patch(&m, "prophet6", prophet6::program_name(index), &mut worst);
-    }
-    for index in 0..teo5::PROGRAM_COUNT {
-        let mut s = teo5_program(index);
-        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
-        check_patch(&m, "teo5", teo5::program_name(index), &mut worst);
-    }
-    for index in 0..synth::PATCH_COUNT {
-        let mut s = synth::PhosphorSynth::new();
-        s.set_parameter(synth::P_PATCH, synth::patch_knob(index));
-        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
-        check_patch(&m, "phosphor", synth::PATCH_NAMES[index], &mut worst);
     }
 
     // The banks should not all be so quiet that the ceiling is meaningless.

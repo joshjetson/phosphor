@@ -65,7 +65,7 @@
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::blep::poly_blep;
-use crate::dc_block::DcBlock;
+use crate::dc_block::{Coupling, DcBlock};
 use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
 use crate::noise::{mix32, Noise};
@@ -2861,6 +2861,10 @@ pub struct Prophet6 {
     fx_b: FxSlot,
     dc_left: DcBlock,
     dc_right: DcBlock,
+    /// The output capacitor. The blockers above follow the distortion
+    /// only; this is the one every program leaves through, whose pulse
+    /// widths and filter bias would otherwise reach the mixer as offset.
+    coupling: Coupling,
 
     held: [u8; MAX_HELD],
     held_velocity: [u8; MAX_HELD],
@@ -2901,6 +2905,7 @@ impl Prophet6 {
             fx_b: FxSlot::new(0x3C3C_9876),
             dc_left: DcBlock::default(),
             dc_right: DcBlock::default(),
+            coupling: Coupling::new(sr),
             held: [0; MAX_HELD],
             held_velocity: [0; MAX_HELD],
             held_len: 0,
@@ -3117,6 +3122,7 @@ impl Prophet6 {
         self.fx_b.reset();
         self.dc_left.reset();
         self.dc_right.reset();
+        self.coupling.reset();
     }
 }
 
@@ -3146,6 +3152,7 @@ impl Plugin for Prophet6 {
         self.fx_b.init(sample_rate);
         self.dc_left.reset();
         self.dc_right.reset();
+        self.coupling = Coupling::new(sample_rate);
     }
 
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
@@ -3236,9 +3243,9 @@ impl Plugin for Prophet6 {
                 right = r;
             }
 
-            outputs[0][i] = soft_saturate(left as f32 * OUTPUT_TRIM);
+            outputs[0][i] = soft_saturate(self.coupling.tick(0, left as f32 * OUTPUT_TRIM));
             if stereo {
-                outputs[1][i] = soft_saturate(right as f32 * OUTPUT_TRIM);
+                outputs[1][i] = soft_saturate(self.coupling.tick(1, right as f32 * OUTPUT_TRIM));
             }
         }
     }
