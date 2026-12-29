@@ -327,7 +327,7 @@ fn note_length_words(ticks: i64, beat: i64) -> String {
         }
     }
     let n = (ticks.max(1) + Transport::PPQ / 8 - 1) / (Transport::PPQ / 8);
-    format!("{n} thirty-seconds")
+    format!("{n} {}", if n == 1 { "thirty-second" } else { "thirty-seconds" })
 }
 
 #[cfg(test)]

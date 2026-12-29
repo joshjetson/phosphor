@@ -163,6 +163,11 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         ("-- FADES --", theme::amber_bright())
     } else if nav.razor.on {
         ("-- RAZOR --", theme::amber_bright())
+    } else if nav.take_lanes.is_open() && nav.take_lanes.swipe.is_some() {
+        ("-- SWIPE --", theme::amber_bright())
+    } else if nav.take_lanes.is_open() {
+        // A comp's takes have the keys: one row each under the track.
+        ("-- TAKES --", theme::amber_bright())
     } else if nav.lane_has_keys() {
         // A lane has the keys: h/l walk it, j/k draw, Esc hands them back.
         ("-- AUTOMATION --", theme::amber_bright())

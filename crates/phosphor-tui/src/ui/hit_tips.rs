@@ -59,6 +59,8 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::TablePlot => format!("table frame {d} click draws {d} drag draws a line {d} u takes a drag back"),
         Target::Envelope(_) => format!("automation {d} click adds a point {d} drag moves or ramps {d} right-click deletes"),
         Target::EnvelopeHead(_) => format!("automation lane {d} click selects {d} dbl-click picks {d} key c"),
+        Target::TakeLane(_, take) => format!("take {} {d} drag across swipes it in {d} key enter", take + 1),
+        Target::TakeHead(_, take) => format!("take {} {d} click plays it whole {d} key [ ]", take + 1),
         Target::Action(SpaceAction::ReenableAutomation) => {
             format!("automation overridden {d} click plays every lane again {d} key spc R")
         }

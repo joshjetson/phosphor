@@ -93,6 +93,9 @@ pub enum MenuAction {
     /// A key of the ruler's row right-clicked, pressed with the ruler's
     /// cursor on that row at the bar right-clicked.
     RulerKey(char),
+    /// A key of the take lanes, pressed with their cursor on the take and
+    /// at the tick right-clicked — `\n` for Enter.
+    TakeKey(char),
     /// A program control's: the bank after or before, as `L`/`H` on it.
     NextBank,
     PrevBank,
@@ -305,9 +308,22 @@ pub const ROLL: &[Line] = &[
     item(A::NextClip, "next clip", ")"),
 ];
 
+/// A take's row in a comp's take lanes: the take lanes' own keys, about
+/// the take and the tick right-clicked.
+pub const TAKE: &[Line] = &[
+    item(A::TakeKey('w'), "this take whole", "w"),
+    item(A::TakeKey('\n'), "swipe from here", "enter"),
+    item(A::TakeKey('t'), "this take over the brace", "t"),
+    Line::Rule,
+    item(A::TakeKey('s'), "hear it alone", "s"),
+    item(A::TakeKey('c'), "print the comp", "c"),
+    Line::Rule,
+    item(A::TakeKey('d'), "delete take\u{2026}", "d"),
+];
+
 /// Every menu, for the help card and the tests to read.
-pub const ALL: [&[Line]; 13] =
-    [CLIP, CLIPS, LANE, TRACK, RETURN, MASTER, MIXER, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL];
+pub const ALL: [&[Line]; 14] =
+    [CLIP, CLIPS, LANE, TRACK, RETURN, MASTER, MIXER, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL, TAKE];
 
 /// Which menu: what was right-clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -334,6 +350,8 @@ pub enum Scope {
     Program,
     /// The piano roll's overview strip.
     Roll,
+    /// A take's row in a comp's take lanes.
+    Take,
 }
 
 impl Scope {
@@ -355,6 +373,7 @@ impl Scope {
             Self::Grid => GRID,
             Self::Program => PROGRAM,
             Self::Roll => ROLL,
+            Self::Take => TAKE,
         }
     }
 }

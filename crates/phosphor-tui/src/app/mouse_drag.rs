@@ -303,6 +303,7 @@ impl App {
             Target::CurvePlot => self.drag_curve(grab),
             Target::TablePlot => self.drag_table(grab),
             Target::Envelope(_) => self.drag_envelope(grab),
+            Target::TakeLane(..) => self.drag_take(grab),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.drag_crossfader(grab),
             Target::Playground(crate::ui::hit::Spot::Name(i)) => self.drag_circle(grab, i),
             Target::Playground(crate::ui::hit::Spot::Port(i)) => self.drag_port(grab, i),
@@ -328,6 +329,9 @@ impl App {
         // would answer.
         if grab.opened && self.holds(grab.target) && !self.nav.question_is_up() {
             self.press_code(KeyCode::Esc, KeyModifiers::NONE);
+        }
+        if matches!(grab.target, Target::TakeLane(..)) {
+            self.put_down_take(&grab, keep);
         }
         if keep {
             self.drop_carried_clip(&grab);
@@ -396,6 +400,7 @@ impl App {
             Target::CurvePlot => self.press_curve(event),
             Target::TablePlot => self.press_table(event),
             Target::Envelope(track) => self.press_envelope(target, event, track),
+            Target::TakeLane(track, take) => self.press_take(target, event, track, take),
             // The second press of a double click on a clip takes hold of it
             // too: a press that then travels is a drag, and only one let go
             // where it was pressed opens the clip — see `put_down`.

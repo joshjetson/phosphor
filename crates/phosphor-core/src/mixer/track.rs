@@ -61,6 +61,8 @@ pub struct AudioTrack {
     pub(super) tap: Option<crate::record_tap::RecordTap>,
     /// Where an audio track's recorder is.
     pub(super) recorder: track_record::AudioRecorder,
+    /// What an armed audio track hears while it punches in.
+    pub(super) auto_input: track_input::AutoInput,
     /// Active recording buffer (when armed + transport recording).
     pub(super) record_buf: RecordBuffer,
     /// The spare lists a track that records notes brings with it, made
@@ -172,7 +174,9 @@ impl AudioTrack {
             return;
         }
         if self.kind == TrackKind::Audio {
+            self.auto_input.aim(audio, self.handle.config.is_armed());
             self.playhead.render(&self.clips, audio, None, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
+            self.ride_clips(frames);
             self.take_input(input, frames, crate::engine::vu_release(frames, context.sample_rate));
         }
         if self.lfos.steps_instrument(&self.env) {
@@ -232,6 +236,7 @@ impl AudioTrack {
             playhead: audio_clips::AudioPlayhead::default(),
             tap: None,
             recorder: track_record::AudioRecorder::default(),
+            auto_input: track_input::AutoInput::default(),
             record_buf: RecordBuffer::new(),
             take_spares: if handle_kind == TrackKind::Instrument { takes::spares_for_a_track() } else { Vec::new() },
             was_recording: false,

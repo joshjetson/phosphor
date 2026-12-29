@@ -201,6 +201,7 @@ Tell us what you think, and what you're making, on
 **Recording and arranging** — [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) ·
 [Import a WAV or MP3](#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i) ·
 [Fades and crossfades](#fades-and-crossfades--smooth-edges-on-audio-clips-f) ·
+[Comping and punching in](#comping-and-punching-in--the-best-of-every-take-e-space-) ·
 [Tempo and time signatures](#tempo-changes-and-time-signatures--the-ruler) ·
 [Time-stretch](#time-stretch--loops-follow-the-tempo) ·
 [Arranging](#arranging--sections-groups-freeze)
@@ -2084,6 +2085,7 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | The ruler's chords row | chord here… `a`, progression… `P`, track follows chords `f`, delete chord… `d` |
 | An instrument's patch, or the bank over it | next bank `L`, previous bank `H`, next patch in bank `l`, previous patch in bank `h`, pick bank… (double-click: type its name, like `A2`) |
 | The strip over the piano roll | zoom in `z`, zoom out `Z`, whole clip or highlight `w`, go to bar… `G`, go to playhead `g`, previous clip `(`, next clip `)` |
+| A take's row in the take lanes (`e`) | this take whole `w`, swipe from here `enter`, this take over the brace `t`, hear it alone `s`, print the comp `c`, delete take… `d` |
 
 Right-clicking a clip that isn't selected selects it. Right-clicking one of
 several selected clips keeps them all. **Split here** cuts at the pointer,
@@ -2570,9 +2572,11 @@ computer's own microphone), then:
 **Loop passes are takes.** Recording over the loop again and again stacks
 each pass on the same clip, the newest on top and playing. Lock the clip
 (`h`/`l` to it, `Enter`) and **`[`** / **`]`** pick the take you want;
-**`j`** / **`k`** turn the clip down or up a dB at a time. Every take that
-lands is one `u` — and `u` while still recording throws the pass you are
-in away and keeps rolling.
+**`j`** / **`k`** turn the clip down or up a dB at a time; **`e`** opens a
+row for each take, to put the best stretch of each together — see
+[Comping and punching in](#comping-and-punching-in--the-best-of-every-take-e-space-).
+Every take that lands is one `u` — and `u` while still recording throws
+the pass you are in away and keeps rolling.
 
 **On the track's header**, `in1` is what it records: `Enter` on it goes
 in 1 → in 2 → 1+2 (a stereo pair). **`i`** turns monitoring on and off —
@@ -2583,7 +2587,8 @@ beside `in1` is the input, and it goes red for a moment if you clip.
 
 **Every armed audio track records**, whichever track you are on — arm two
 and record a singer and a guitar at once. A take recorded across two clips
-folds them into one clip, their takes kept in its stack.
+folds them into one comp, their takes kept in its stack, and every bar
+the new take did not reach still plays what it played.
 
 **`Space+G` — audio setup** shows the input and output, the input's meters,
 how late recordings arrive (measured by itself, every time) and a test
@@ -2736,6 +2741,94 @@ stays even all the way through. For one recording cut in two, use
 - A clip with no fade of yours still gets a tiny anti-click fade at each
   edge, as it always has. Old songs play exactly as before.
 - Export and freeze play the fades exactly as you hear them.
+
+## Comping and punching in — the best of every take (`e`, Space `|`)
+
+Sing the verse four times, then keep the best line of each. Or fix one
+bar of a good take without singing the rest again.
+
+### Comping
+
+1. **Record a few passes.** On an audio track, put the loop brace round
+   the part (`Space+L`) and press **`R`**. Every pass round the loop is a
+   take, stacked on the clip; `R` stops.
+2. **Lock the clip** (`h`/`l` to it, `Enter`) and press **`e`**. A row for
+   each take opens under the track, the newest on top (`-- TAKES --`). Each
+   row shows its take's waveform; where the comp plays that take, it is
+   lit. The track's own row is the comp — what you hear.
+3. **Pick a take** with `j`/`k`, walk to where a good line starts with
+   `h`/`l` (a grid step; `H`/`L` a bar), press **`Enter`**, walk to where
+   it ends, and press **`Enter`** again. That take now plays there
+   (`-- SWIPE --` while you choose; `Esc` calls it off).
+4. **`Esc`** (or `e`) closes the rows. The clip stays as you comped it.
+
+With the mouse, **drag across a take's row**: it plays where you dragged.
+Click a take's name to make it play the whole comp, and right-click a
+take for its menu.
+
+| Key | In the take rows |
+|---|---|
+| `j` / `k` | The take below / above |
+| `h` / `l`, `H` / `L` | Walk a grid step, a bar |
+| `Enter` … `Enter` | Swipe: from here to there, this take plays |
+| `t` | This take plays over the loop brace (`t` for take: `p` pastes, as everywhere) |
+| `w`, `[` / `]` | This take plays the whole comp; the next one down / up does |
+| `s` | Hear this take alone (`s` again: the comp) |
+| `c` | Print the comp: one new take on top, made from the comp (the bar shows how far it has got; `Esc` cancels) |
+| `d` | Delete this take (asks) |
+| `Esc` | Close |
+
+**Where two takes meet** there is a short crossfade (10 ms, equal power,
+centred on the seam), so the switch never clicks. Two stretches of the
+same take next to each other join into one — never crossfaded with
+itself. To shape a seam yourself, use `f` on the clip after it (see
+[Fades and crossfades](#fades-and-crossfades--smooth-edges-on-audio-clips-f)).
+With snap off (`#`), swipe edges move a column at a time, which helps
+when a grid line would clip a breath.
+
+**Nothing is lost.** Every take stays on the clip until you delete it
+(`d` asks), and every take is saved with the song. Each swipe, print and
+delete is one `u`. Printing (`c`) renders the comp, crossfades and all,
+into a new take on top — the old takes stay under it, so you can still go
+back to any of them.
+
+The comp sits on the track as clips side by side, one per stretch. Move,
+copy or cut them like any clips; select them all (`H`/`L` on a clip) to
+move the whole comp at once. Recording again over a comp: the new take
+plays the bars you recorded, the comp stays everywhere else, and `u`
+brings the old bars back.
+
+### Punching in — record only inside the brace
+
+1. **Put the loop brace on the bars to fix** (`Space+L`, then `h`/`l` and
+   `H`/`L` for its ends).
+2. **Turn the punch on:** `Space` then `|`, or `Enter` on the transport's
+   **`punch`** cell (after `rec`). Each press steps it: `punch:1` (a bar of
+   pre-roll), `punch:2`, `punch:0` (none), off — on a bar short of room it
+   reads `P1`, `P2`, `P0`. It reads red while on, and
+   the brace's edges turn red on the bar numbers.
+3. **Press `R`.** The song starts the pre-roll before the brace and plays
+   on through; only the brace is recorded (`▶ PUNCH` before it, `● REC`
+   inside). `R` stops. A count-in, if you set one, clicks first.
+
+With the loop on, the punch records a take on every pass round the brace —
+loop it a few times, then comp. `R` while the song plays records once the
+playhead reaches the brace. The record switch (`Space+r`) and play obey the
+punch too.
+
+**On an audio track** you hear the old take up to the punch-in and your
+input inside the brace (with monitoring on), then the old take again. The
+new take keeps a bar of sound past each edge, and lands crossfaded into
+the old take at both ends — the old take is still there, as a take of the
+comp. Press `e` on the clip to move the edges.
+
+**On an instrument track**, `take:dub` (the transport's `take` cell)
+layers the new notes in the brace; `take:new` clears only the notes inside
+the brace before it records. A note held past the punch-out ends there.
+
+- The punch and its pre-roll are saved with the song. Old songs open with
+  it off and play exactly as before.
+- Export, freeze and bounce play the comp exactly as you hear it.
 
 ## MIDI files — bring a song in, send one out
 
@@ -5238,6 +5331,12 @@ other clips too — see [Moving clips](#moving-clips-over-other-clips)),
 `Ctrl+H/L` trims its left, `d` duplicates it, `Esc` releases. Shrinking
 hides notes rather than deleting — stretch back out and they return.
 
+**Comp (the best bar of every take)** — Loop-record an audio track a few
+times, lock the clip (`Enter`), press `e`: a row for each take opens under
+the track. `j`/`k` pick a take, `Enter`, `h`/`l`, `Enter` swipe it in,
+`t` puts it over the brace, `c` prints the comp. See
+[Comping and punching in](#comping-and-punching-in--the-best-of-every-take-e-space-).
+
 **Copy a clip** — Lock the clip as above (or just stand on it), `y` yanks
 it, `p` pastes it after the current clip, `P` pastes onto *another* track
 at the same bars, and `p` on a track's name pastes at the playhead. A paste
@@ -5690,6 +5789,12 @@ right there, no rewind. `Space+1` → the `take` element chooses overdub
 recording, `u` scraps the pass under your fingers and the loop keeps
 rolling.
 
+**Record one bar only (the punch)** — Put the loop brace on the bars to
+fix (`Space+L`), then `Space` `|` (or `Enter` on the transport's `punch`
+cell) turns the punch on with a bar of pre-roll. `R` starts the song a bar
+early and records only inside the brace. See
+[Comping and punching in](#comping-and-punching-in--the-best-of-every-take-e-space-).
+
 **Record the set (the playground)** — `b` in the playground records what
 the room hears to a wav in the export folder; `b` again stops and keeps it.
 
@@ -5972,6 +6077,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `l` | Edit loop region |
 | `Space` `m` | Toggle metronome |
 | `Space` `C` | Count-in — off, 1, 2 or 4 bars of click before recording; see [Count-in](#count-in--a-bar-of-click-before-you-record-spacec) |
+| `Space` `\|` | Punch — record only inside the loop brace, with 1, 2 or no bars of pre-roll before it; see [Comping and punching in](#comping-and-punching-in--the-best-of-every-take-e-space-) |
 | `Space` `!` | Panic — kill all sound |
 | `Space` `a` | Add a track — the add browser: families (recent, favourites, synths, drum kits, samplers, plugins, audio track · sequencer · external synth · group), `l` for an instrument's patches, `/` searches every patch name, `Enter` adds after the track you are on; see [Adding a track](#adding-a-track--space-then-small-a) |
 | `Space` `s` | Save project — the save picker: the folder listed, a name line to type into |
@@ -6737,6 +6843,7 @@ On the sections row (`k` from the tempo row):
 | `Enter` | Select element (BPM editing, etc.) — on `keep`, the same as `Space+K` |
 | `Enter` on `key` | Lock the song key (`-- KEY --`): `h`/`l` tonic, `j`/`k` scale or `off`, `Enter`/`Esc` done — one undo step |
 | `Enter` on `cnt` | Count-in: off → 1 → 2 → 4 bars, the same as `Space+C` |
+| `Enter` on `punch` | Punch: off → 1 → 2 → 0 bars of pre-roll, the same as `Space` `\|` |
 | `+` / `-` | Adjust BPM |
 
 ---

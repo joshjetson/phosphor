@@ -140,6 +140,18 @@ impl Mixer {
         let current_tick = transport.position_ticks();
         let (bpm, ticks_per_sample) = self.block_tempo(transport, current_tick, num_frames);
         let loop_end = transport.loop_end();
+        // The punch keeps a take to the loop brace: notes inside it, a
+        // recording a handle past each edge so its seams can crossfade.
+        // Read at the block's first tick, two comparisons. Notes reach a
+        // block further each way — a note is drained a block after it is
+        // struck, so one struck on the punch-in arrives in the first block
+        // past it — and the front end keeps the take's notes to the brace
+        // exactly when it lands.
+        let punch = transport.punch_window();
+        let block_ticks = (num_frames as f64 * ticks_per_sample).ceil() as i64;
+        let records_notes = recording && crate::transport::punch_reaches(punch, current_tick, block_ticks);
+        let records_sound =
+            recording && crate::transport::punch_reaches(punch, current_tick, crate::transport::PUNCH_HANDLE_TICKS);
 
         // ── The window ──
         //
@@ -195,6 +207,8 @@ impl Mixer {
             // a jump: the next block finds the new place and fades to it.
             loop_region: jump.filter(|&(to, at)| to < at).or(loop_region),
             sample_rate: self.sample_rate,
+            recording,
+            punch,
         };
         // The playground's block: at the song's tempo — the playhead's
         // while it rolls, the song's own while it is stopped — and on the
@@ -297,13 +311,13 @@ impl Mixer {
             // An audio track records here, before anything is heard: the
             // input raw, the edges as marks. See `track_record`.
             if track.kind == TrackKind::Audio {
-                track.record_audio(&self.input[..input_len], &audio_block, recording, discard);
+                track.record_audio(&self.input[..input_len], &audio_block, records_sound, discard);
             }
 
             let is_midi_active = track.kind == TrackKind::Instrument
                 && track.handle.config.is_midi_active();
             let is_armed = track.handle.config.is_armed();
-            let should_record = playing && recording && is_armed && is_midi_active;
+            let should_record = playing && records_notes && is_armed && is_midi_active;
 
             // ── Recording: the take's edges. See `midi_record`. ──
             let edges = midi_record::RecordEdges {

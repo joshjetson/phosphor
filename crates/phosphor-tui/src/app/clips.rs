@@ -142,13 +142,15 @@ impl App {
         // later pass the engine is still playing early.
         let (mid, played) = (snap.track_id, usize::from(snap.played));
         let accepted = self.nav.accepts_take(is_recording);
-        let absorbed = self.nav.receive_clip_snapshot(snap, is_recording).map_or(0, |(_, absorbed)| absorbed);
+        // What the engine holds of the track: the screen's clips before
+        // the take, whatever the landing makes of them — one clip in place
+        // of those it absorbed, or nothing when a punch kept none of it.
+        let held = self.nav.tracks.iter().find(|t| t.mixer_id == Some(mid)).map_or(0, |t| t.clips.len());
+        self.nav.receive_clip_snapshot(snap, is_recording);
         let Some(track_idx) = self.nav.tracks.iter().position(|t| t.mixer_id == Some(mid)) else { return };
         let ui_len = self.nav.tracks[track_idx].clips.len();
         if accepted {
-            // The take landed as one clip and absorbed `absorbed` others.
-            let before = (ui_len + absorbed).saturating_sub(1);
-            self.resync_track_clips_to_audio(track_idx, before + played);
+            self.resync_track_clips_to_audio(track_idx, held + played);
         } else if played == 1 {
             // A stale take the engine was playing early goes from it too.
             self.resync_track_clips_to_audio(track_idx, ui_len + 1);
@@ -165,23 +167,50 @@ impl App {
     /// top down and the UI's list recreated, which is the one order that
     /// cannot leave a stale clip playing under a renumbered index.
     pub(crate) fn resync_track_clips_to_audio(&self, track_idx: usize, audio_clip_count: usize) {
-        use crate::debug_log as dbg;
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
-        let Some(mixer_id) = track.mixer_id else { return };
+        self.resync_clips_as(track_idx, audio_clip_count, &track.clips);
+    }
+
+    /// Where each of a track's clips is, to tell later whether an edit
+    /// moved any — see [`App::tell_clips`].
+    pub(crate) fn clip_spans(&self, track_idx: usize) -> Vec<(i64, i64)> {
+        self.nav.tracks.get(track_idx).map_or_else(Vec::new, |t| t.clips.iter().map(|c| (c.start_tick, c.length_ticks)).collect())
+    }
+
+    /// The engine told track `track_idx`'s clips after an edit that may
+    /// have cut or joined them — a comp swiped, a take landed — the clips
+    /// having been at `before`: in place, clip by clip, when every clip is
+    /// where it was (a take stacked, a take picked); the whole list again
+    /// when any moved, so no block hears two clips over the same stretch.
+    pub(crate) fn tell_clips(&self, track_idx: usize, before: &[(i64, i64)]) {
+        if self.clip_spans(track_idx) != before {
+            return self.resync_track_clips_to_audio(track_idx, before.len());
+        }
+        for clip_idx in 0..before.len() {
+            self.sync_clip_to_audio(track_idx, clip_idx);
+        }
+    }
+
+    /// The engine's copy of track `track_idx` made `clips` — the track's
+    /// own, or what a take heard alone plays in their place (see
+    /// `takes`) — removing the `audio_clip_count` it holds first.
+    pub(crate) fn resync_clips_as(&self, track_idx: usize, audio_clip_count: usize, clips: &[phosphor_app::state::Clip]) {
+        use crate::debug_log as dbg;
+        let Some(mixer_id) = self.nav.tracks.get(track_idx).and_then(|t| t.mixer_id) else { return };
         self.send_built(|out| {
             out.extend(
                 (0..audio_clip_count)
                     .rev()
                     .map(|clip_index| MixerCommand::RemoveClip { track_id: mixer_id, clip_index }),
             );
-            engine_build::clips(mixer_id, &track.clips, out);
+            engine_build::clips(mixer_id, clips, out);
             // The clips made afresh know no runs: told the ones they are
             // in, as the run table last sent already says.
-            engine_build::clip_runs(mixer_id, &track.clips, &self.nav.tempo, out);
+            engine_build::clip_runs(mixer_id, clips, &self.nav.tempo, out);
         });
         dbg::system(&format!(
             "clip resync: track={} removed {} rebuilt {}",
-            mixer_id, audio_clip_count, track.clips.len()
+            mixer_id, audio_clip_count, clips.len()
         ));
     }
 

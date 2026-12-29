@@ -76,6 +76,7 @@ impl App {
             }
             SpaceAction::ToggleMetronome => self.toggle_metronome(),
             SpaceAction::CountIn => self.step_count_in(true),
+            SpaceAction::Punch => self.step_punch(true),
             SpaceAction::Panic => {
                 self.panic_everything();
                 self.nav.live_keys.clear();

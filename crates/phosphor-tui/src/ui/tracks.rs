@@ -24,6 +24,10 @@ pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap:
                 super::envelope_lane::render_lane_row(frame, Rect::new(area.x, y, area.width, TRACK_H), nav, ai, snap, hits);
                 continue;
             }
+            PaneRow::Take(ai, take) => {
+                super::take_lanes::render_take_row(frame, Rect::new(area.x, y, area.width, TRACK_H), nav, ai, take, snap, hits);
+                continue;
+            }
         };
         let track = &nav.tracks[ai];
 
@@ -74,19 +78,24 @@ pub(super) fn render_empty_song(frame: &mut Frame, area: Rect, nav: &NavState, h
 }
 
 pub(super) fn render_track_row(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: &TransportSnapshot, hits: &mut HitMap) {
+    // The whole row selects its track; its cells and clips lie on top.
+    hits.add(area, Target::Track(ctx.index, TrackElement::Label));
+    let (head, lane) = row_columns(frame, area);
+    render_header(frame, head, ctx, hits);
+    render_clips(frame, lane, ctx, snap, hits);
+}
+
+/// A row of the pane split as every row is — a track's own, its automation
+/// lane's, its takes' — into the header and the lane, the rule between
+/// them drawn: so a lane under a track lines up with it, column for column.
+pub(super) fn row_columns(frame: &mut Frame, area: Rect) -> (Rect, Rect) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Length(header_width(area.width)), Constraint::Length(1), Constraint::Min(4)])
         .split(area);
-
-    // The whole row selects its track; its cells and clips lie on top.
-    hits.add(area, Target::Track(ctx.index, TrackElement::Label));
-    render_header(frame, cols[0], ctx, hits);
-
     let sep: Vec<Line> = (0..area.height)
         .map(|_| Line::from(Span::styled("\u{2502}", theme::border_style())))
         .collect();
     frame.render_widget(Paragraph::new(sep), cols[1]);
-
-    render_clips(frame, cols[2], ctx, snap, hits);
+    (cols[0], cols[2])
 }

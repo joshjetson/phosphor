@@ -117,8 +117,9 @@ pub(super) fn display_width(text: &str) -> u16 {
 }
 
 /// The play state, as one word: what a glance at the top of the screen
-/// most needs to know.
-pub(super) fn state_word(playing: bool, recording: bool, counting: bool, struggling: bool) -> (&'static str, Style) {
+/// most needs to know. `outside` is a punch armed with the playhead out of
+/// its range — the pre-roll, or past the out — playing, not recording.
+pub(super) fn state_word(playing: bool, recording: bool, counting: bool, struggling: bool, outside: bool) -> (&'static str, Style) {
     let bold = |c: Color| Style::default().fg(c).bg(theme::bg_val()).add_modifier(Modifier::BOLD);
     if struggling {
         // The audio thread missing its deadlines: playback is running slower
@@ -126,6 +127,8 @@ pub(super) fn state_word(playing: bool, recording: bool, counting: bool, struggl
         ("\u{26A0}audio", bold(theme::rec_active_val()))
     } else if counting {
         ("\u{25CF} COUNT", bold(theme::rec_active_val()))
+    } else if recording && playing && outside {
+        ("\u{25B6} PUNCH", bold(theme::amber_val()))
     } else if recording {
         ("\u{25CF} REC", bold(theme::rec_active_val()))
     } else if playing {

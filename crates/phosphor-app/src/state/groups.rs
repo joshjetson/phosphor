@@ -188,14 +188,15 @@ impl NavState {
     }
 
     /// The tracks whose own rows the pane shows, top to bottom — the
-    /// tracks of [`NavState::pane_rows`], automation's lane rows left out.
+    /// tracks of [`NavState::pane_rows`], automation's lane rows and take
+    /// rows left out.
     #[must_use]
     pub fn shown_rows(&self) -> Vec<usize> {
         self.pane_rows()
             .into_iter()
             .filter_map(|row| match row {
                 crate::envelope::rows::PaneRow::Track(i) => Some(i),
-                crate::envelope::rows::PaneRow::Lane(_) => None,
+                crate::envelope::rows::PaneRow::Lane(_) | crate::envelope::rows::PaneRow::Take(..) => None,
             })
             .collect()
     }

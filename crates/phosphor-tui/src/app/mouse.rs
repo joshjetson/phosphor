@@ -271,6 +271,10 @@ impl App {
             Target::EnvelopeHead(track) => self.click_lane_head(track, double),
             // The curve is all press and drag (`mouse_envelope`).
             Target::Envelope(_) => {}
+            // A take's lane is press and drag too (`takes`); its name
+            // plays it whole.
+            Target::TakeLane(..) => {}
+            Target::TakeHead(track, take) => self.click_take_head(track, take),
             Target::Control(control) => self.click_control(control, double),
             Target::Row(list, row) => self.click_row(list, row, double),
             Target::RowKey(list, row, key) => self.click_row_key(list, row, key),
@@ -343,10 +347,14 @@ impl App {
             Target::Mixer(_) => self.wheel_mixer(down),
             Target::Row(list, _) if !sideways => self.wheel_list(list, down),
             // Along the song, as [ and ] move the lanes' window.
-            Target::Track(..) | Target::Envelope(_) | Target::EnvelopeHead(_) if sideways => {
+            Target::Track(..) | Target::Envelope(_) | Target::EnvelopeHead(_) | Target::TakeLane(..) | Target::TakeHead(..)
+                if sideways =>
+            {
                 self.nav.timeline.scroll_halves(if down { 1 } else { -1 });
             }
-            Target::Track(..) | Target::Envelope(_) | Target::EnvelopeHead(_) => self.wheel_tracks(down),
+            Target::Track(..) | Target::Envelope(_) | Target::EnvelopeHead(_) | Target::TakeLane(..) | Target::TakeHead(..) => {
+                self.wheel_tracks(down);
+            }
             Target::Tab(ViewTab::Main(ClipTab::PianoRoll))
             | Target::RollCell { .. }
             | Target::Note(_)

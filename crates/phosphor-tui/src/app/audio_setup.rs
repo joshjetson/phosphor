@@ -138,32 +138,32 @@ impl App {
     pub(crate) fn land_audio_take(&mut self, mut landed: Landed) {
         landed.take.path =
             phosphor_app::sampler::sidecar::stored_path(self.session_path.as_deref(), &landed.take.path);
+        // What the engine holds of the track before the landing: a comp
+        // the take is stacked into may come back cut or joined.
+        let before = self.nav.tracks.iter().position(|t| t.mixer_id == Some(landed.track_id)).map_or_else(Vec::new, |i| self.clip_spans(i));
         let Some((track_idx, placed)) = self.nav.receive_audio_take(landed) else {
             crate::debug_log::log("RECORD", "a take landed for a track that has gone");
             return;
         };
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
-        let (Some(mixer_id), name) = (track.mixer_id, track.name.clone()) else { return };
+        let (Some(mixer_id), name) = (track.mixer_id, phosphor_app::state::elide_right(&track.name, 12)) else { return };
+        let takes_at = |index: usize| track.clips.get(index).and_then(|c| c.audio.as_ref()).map_or(0, |a| a.takes.len());
         let message = match placed {
-            phosphor_app::state::Placed::Stacked(index) => {
-                self.sync_clip_to_audio(track_idx, index);
-                let takes = track.clips.get(index).and_then(|c| c.audio.as_ref()).map_or(0, |a| a.takes.len());
-                format!("take {takes} on {name} \u{b7} [ ] picks a take \u{b7} u undoes")
-            }
-            phosphor_app::state::Placed::Folded { index, absorbed } => {
-                self.resync_track_clips_to_audio(track_idx, track.clips.len() + absorbed);
+            phosphor_app::state::Placed::Stacked(index) | phosphor_app::state::Placed::Folded(index) => {
+                let takes = takes_at(index);
+                self.tell_clips(track_idx, &before);
                 self.nav.clamp_clip_selection(track_idx);
-                let takes = self.nav.tracks[track_idx].clips[index].audio.as_ref().map_or(0, |a| a.takes.len());
-                format!("take {takes} on {name} \u{b7} the clips under it folded into one \u{b7} [ ] picks a take \u{b7} u undoes")
+                format!("take {takes} on {name} \u{b7} e on the clip comps \u{b7} u undoes")
             }
             phosphor_app::state::Placed::New(index) => {
                 if let Some(clip) = track.clips.get(index) {
                     self.send_built(|out| engine_build::new_clip(mixer_id, index, clip, out));
                 }
                 format!("take on {name} \u{b7} u undoes")
-            }
-        };
+            }        };
         self.flash(message);
+        // The take lanes follow the comp the take landed in.
+        self.reconcile_takes();
     }
 
     /// Before a take: an armed audio track with no input to hear records

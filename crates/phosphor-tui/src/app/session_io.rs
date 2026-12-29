@@ -268,8 +268,9 @@ impl App {
         // A freeze still rendering is of a track about to stop existing:
         // stopped, and its part file with it, before the song goes.
         self.abandon_freeze();
-        // A bounce the same.
+        // A bounce the same, and a comp printing.
         self.abandon_bounce();
+        self.abandon_print();
         // So is a table being imported onto one of its tracks, and a file
         // on its way into it.
         self.abandon_table_import();
@@ -434,6 +435,8 @@ impl App {
     pub(crate) fn apply_transport(&mut self, transport: &crate::session::SessionTransport) {
         self.engine.transport.set_count_in_bars(transport.count_in_bars);
         self.nav.record_replace = transport.record_replace;
+        self.nav.punch = crate::state::punch::Punch::from_stored(transport.punch);
+        self.engine.transport.set_punch(self.nav.punch.is_on());
         self.nav.clip_snap = !transport.snap_off;
         self.nav.lane_grid = transport.lane_grid.as_deref().and_then(crate::state::lane_grid::grid_named);
         self.nav.clip_view.piano_roll.record_quantize = match transport.record_quantize {

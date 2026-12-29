@@ -146,6 +146,8 @@ mod sampler_zones;
 mod section_ops;
 mod sections;
 mod sound_watch;
+mod take_print;
+mod takes;
 mod tempo;
 mod tracks;
 mod inserts;
@@ -341,6 +343,8 @@ pub struct App {
     pub(crate) freeze_job: Option<freeze::FreezeJob>,
     /// A track bouncing on its own thread, while one is. See `bounce`.
     pub(crate) bounce_job: Option<bounce::BounceJob>,
+    /// A comp printing on its own thread, while one is. See `take_print`.
+    pub(crate) print_job: Option<take_print::PrintJob>,
     /// The tracks, by mixer id, the engine is playing frozen audio for.
     pub(crate) engine_frozen: engine_build::FrozenHeld,
     /// The song's edit id when frozen tracks' keys were last looked at:
@@ -452,6 +456,9 @@ pub struct App {
     /// The running count-in began with re-record's clear of the loop
     /// range, the newest undo step: calling the count off takes it back.
     pub(crate) count_in_cleared: bool,
+    /// The running count-in is a punch's, which threw the record switch
+    /// itself: calling the count off throws it back.
+    pub(crate) count_in_armed: bool,
     /// A held edit's one undo step: the song as it was when a ruler point
     /// was picked up or the key cell locked, and what to call the step,
     /// committed when it is let go — see [`App::drop_held_edit`].
@@ -898,6 +905,7 @@ impl App {
             loop_tempo_for: None,
             freeze_job: None,
             bounce_job: None,
+            print_job: None,
             engine_frozen: Vec::new(),
             frozen_keys_seen: 0,
             key_in_hand: None,
@@ -932,6 +940,7 @@ impl App {
             recorded_notes: Vec::new(),
             live_take_notes: 0,
             count_in_cleared: false,
+            count_in_armed: false,
             held_edit: None,
             jump_armed: false,
             standard_keys: Default::default(),
@@ -1151,6 +1160,7 @@ impl App {
         self.abandon_aim();
         self.abandon_freeze();
         self.abandon_bounce();
+        self.abandon_print();
         self.abandon_table_import();
         self.abandon_audio_import();
         // A set being recorded is kept, whole to the last frame heard: the
@@ -1239,6 +1249,7 @@ impl App {
             self.tick_playground();
             self.poll_freeze();
             self.poll_bounce();
+            self.poll_print();
             self.poll_aim();
             self.poll_table_import();
             self.poll_audio_import();
