@@ -79,6 +79,8 @@ fn a_stems_export_s_name_line_names_the_folder() {
     let text = screen(&app, 100, 30);
     assert!(text.contains(" stems/ ("), "the name line does not say the stems folder:\n{text}");
     assert!(!text.contains(".wav\u{2588}") && !text.contains("\u{2588}.wav"), "the name line still offers a .wav:\n{text}");
+    let small = screen(&app, 60, 16);
+    assert!(small.contains("esc cancel"), "the export list lost its way out at 60 columns:\n{small}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

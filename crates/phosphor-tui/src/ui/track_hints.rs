@@ -17,6 +17,10 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         // On a send: what it feeds, then how to turn it — and, where a
         // song has more returns than the row's two cells, where the rest
         // are.
+        // A hardware synth's send holds nothing: no keys to turn it.
+        Some(named) if nav.current_track().is_some_and(|t| t.external_out().is_some()) => {
+            return vec![named, ("sends", "need audio"), ("hl", "cell"), ("esc", "back")];
+        }
         Some(named) => {
             let mut keys = vec![named, ("enter", "hold"), ("hl", "cell")];
             if nav.returns().count() > 2 {

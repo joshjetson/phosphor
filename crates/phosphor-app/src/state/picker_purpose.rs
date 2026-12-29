@@ -185,7 +185,7 @@ impl PickerPurpose {
             // and the list reaches any folder there is.
             (Self::Export(_), _) => &[
                 ("\u{2191}\u{2193}", " move  "),
-                ("enter", " here / go in  "),
+                ("enter", " here/go in  "),
                 ("\u{2190}", " up  "),
                 ("type", " name  "),
                 ("esc", " cancel"),
