@@ -382,7 +382,9 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState, hits: &mut H
     // Wide enough for the footer and for the sentence an empty folder
     // shows, which are the two longest lines in the box: a hint that is cut
     // off is a hint that has to be guessed at.
-    let mw = 64u16.min(area.width.saturating_sub(4));
+    // On a narrow screen the box takes the width it needs for the longest
+    // footer (fifty-six columns) before it keeps a margin.
+    let mw = 64u16.min(area.width.saturating_sub(4)).max(60.min(area.width));
     // As tall as the folder needs and no taller, up to what the terminal
     // has: five lines of frame — two borders, the header, the filter line
     // and the footer — around however much list there is. A box of twenty
@@ -528,6 +530,20 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState, hits: &mut H
 /// A box's line of keys and their words, as line `row` of its text in
 /// `inner` past a two-cell indent — each key a button where it is drawn.
 fn keys_line(hits: &mut HitMap, inner: Rect, row: usize, pairs: &[(&'static str, &'static str)]) -> Line<'static> {
+    // Only whole keys: a pair that would be cut off is left out, with
+    // those after it — the footers put the way out ahead of the extras.
+    let room = usize::from(inner.width.saturating_sub(2));
+    let mut used = 0;
+    let fit = pairs
+        .iter()
+        .take_while(|(key, what)| {
+            used += key.chars().count() + what.trim_end().chars().count();
+            let fits = used <= room;
+            used += what.chars().count() - what.trim_end().chars().count();
+            fits
+        })
+        .count();
+    let pairs = &pairs[..fit];
     if let Some(row) = u16::try_from(row).ok().filter(|&row| row < inner.height) {
         let line = Rect { x: inner.x + 2, y: inner.y + row, width: inner.width.saturating_sub(2), height: 1 };
         super::hit::footer_keys(hits, line, pairs);

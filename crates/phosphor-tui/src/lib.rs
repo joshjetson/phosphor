@@ -19,6 +19,16 @@ mod test_player_folder;
 #[cfg(test)]
 mod test_freeze;
 #[cfg(test)]
+mod test_freeze_keys;
+#[cfg(test)]
+mod test_select_rows;
+#[cfg(test)]
+mod test_small_ux;
+#[cfg(test)]
+mod test_hardware_strip;
+#[cfg(test)]
+mod test_unfreeze_replay;
+#[cfg(test)]
 mod test_bounce;
 #[cfg(test)]
 mod test_euclid;

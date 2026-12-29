@@ -95,6 +95,10 @@ impl App {
         let folder = phosphor_app::paths::browse_dir(self.nav.export.folder.clone());
         let purpose = PickerPurpose::Export(self.nav.export.settings.format);
         self.nav.file_picker.show(purpose, folder, None);
+        // Stems go in a folder of their own, the mix's Master.wav with them.
+        if self.nav.export.settings.stems() {
+            self.nav.file_picker.stems = Some(phosphor_app::export::stems::plan(&self.nav).len() + 1);
+        }
         if let Some(stem) = target.file_stem() {
             self.nav.file_picker.suggest_name(&stem.to_string_lossy());
         }
@@ -137,9 +141,7 @@ impl App {
         if let Err(refused) = Job::check(&self.nav.tracks, &self.nav.tempo, settings, self.nav.sample_rate, brace) {
             return self.flash(refused.sentence());
         }
-        // An external synth is on the far end of a cable: an audio file
-        // cannot have it. A MIDI file has its notes like any track's.
-        let external = self.nav.tracks.iter().filter(|t| t.external_out().is_some() && !t.muted).count();
+        let external = export_panel::external_synths(&self.nav.tracks);
         if external > 0 && self.nav.export.settings.format.is_audio() {
             let synths = if external == 1 { "1 external synth isn't" } else { "external synths aren't" };
             let question = format!("{synths} in the file \u{b7} export anyway?  y/n");

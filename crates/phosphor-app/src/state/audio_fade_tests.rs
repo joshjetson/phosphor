@@ -42,7 +42,30 @@ fn a_fade_out_a_neighbour_crosses_into_is_that_crossfade() {
     assert_eq!(slot(&clips, 1, FadeEnd::In), FadeSlot { clip: 1, end: FadeEnd::In, cross: true });
     assert_eq!(slot(&clips, 1, FadeEnd::Out), FadeSlot { clip: 1, end: FadeEnd::Out, cross: false });
     assert_eq!(fade_of(&clips, slot(&clips, 0, FadeEnd::Out)).ticks, BEAT);
-    assert_eq!(longest(&clips, slot(&clips, 1, FadeEnd::In)), MAX_CROSS_TICKS);
+    // As long as the audio hidden either side reaches: two beats of the
+    // right one before the seam (the left clip starts there), two of the
+    // left one after it (the right clip ends there).
+    assert_eq!(longest(&clips, slot(&clips, 1, FadeEnd::In), &steady()), 4 * BEAT);
+}
+
+/// However much audio hides past the edges, a crossfade stops at the
+/// longest.
+#[test]
+fn a_crossfade_is_never_longer_than_the_longest() {
+    let take = pcm(64);
+    let clips = vec![clip(&take, 0, 20, 0), crossed(clip(&take, 20, 20, 30 * BEAT_FRAMES), BEAT)];
+    assert_eq!(longest(&clips, slot(&clips, 1, FadeEnd::In), &steady()), MAX_CROSS_TICKS);
+}
+
+/// A fade's length reads in bars and beats, a beat's part a fraction.
+#[test]
+fn a_fade_reads_in_bars_and_beats() {
+    let map = steady();
+    let fade = |ticks| Fade { ticks, shape: FadeShape::Linear };
+    assert_eq!(words(FadeEnd::In, false, fade(7 * BEAT / 4), 0, &map), "fade in 1\u{be} beats \u{b7} 875 ms \u{b7} linear");
+    assert_eq!(words(FadeEnd::In, false, fade(BEAT / 2), 0, &map), "fade in \u{bd} beat \u{b7} 250 ms \u{b7} linear");
+    assert_eq!(words(FadeEnd::In, false, fade(9 * BEAT + BEAT / 2), 0, &map), "fade in 2 bars 1\u{bd} beats \u{b7} 4.8 s \u{b7} linear");
+    assert!(!words(FadeEnd::In, false, fade(57 * BEAT / 8), 0, &map).contains("thirty"));
 }
 
 #[test]
@@ -51,8 +74,8 @@ fn a_plain_fade_has_the_room_the_other_end_leaves() {
     let mut c = clip(&take, 0, 4, 0);
     c.audio.as_mut().unwrap().fades.fade_out = Fade { ticks: BEAT, ..Fade::default() };
     let clips = vec![c];
-    assert_eq!(longest(&clips, slot(&clips, 0, FadeEnd::In)), 3 * BEAT);
-    assert_eq!(longest(&clips, slot(&clips, 0, FadeEnd::Out)), 4 * BEAT);
+    assert_eq!(longest(&clips, slot(&clips, 0, FadeEnd::In), &steady()), 3 * BEAT);
+    assert_eq!(longest(&clips, slot(&clips, 0, FadeEnd::Out), &steady()), 4 * BEAT);
 }
 
 /// Both clips hide two beats past the seam: a beat's crossfade sits

@@ -524,6 +524,18 @@ impl App {
         if final_idx != created_idx {
             let track = self.nav.tracks.remove(created_idx);
             self.nav.tracks.insert(final_idx, track);
+            // The roll's track goes with the move: making the track aimed it
+            // at the end of the list, and a roll left there would show
+            // whichever track the move put at the end, under this track's
+            // tabs. The rows the track passed over each moved down one.
+            if let Some((t, clip)) = self.nav.clip_view_target {
+                let t = match t {
+                    t if t == created_idx => final_idx,
+                    t if (final_idx..created_idx).contains(&t) => t + 1,
+                    t => t,
+                };
+                self.nav.clip_view_target = Some((t, clip));
+            }
         }
         self.nav.track_cursor = final_idx;
 

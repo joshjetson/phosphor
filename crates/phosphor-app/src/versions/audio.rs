@@ -80,6 +80,23 @@ pub fn named_by(song: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Whether a file is in the sidecar of the song at `song` and named by
+/// nothing on disk there — not the song's own file, not one of its
+/// versions: a recording or an import made since the song was last saved,
+/// which a Save As to a new name may take along rather than copy. A song
+/// whose file will not read claims everything, and nothing is taken.
+pub fn unclaimed_beside(song: &Path) -> impl Fn(&Path) -> bool {
+    let sidecar = crate::sampler::sidecar::sidecar_dir(song);
+    let base = crate::session_load::session_dir(song);
+    let mut named: Option<Vec<PathBuf>> = crate::session::load(song)
+        .ok()
+        .map(|mut file| paths_mut(&mut file).into_iter().map(|p| base.join(p.as_str())).collect());
+    if let Some(named) = named.as_mut() {
+        named.extend(named_by(song).into_iter().map(|path| base.join(path)));
+    }
+    move |at: &Path| at.parent() == Some(sidecar.as_path()) && named.as_ref().is_some_and(|named| !named.iter().any(|n| n == at))
+}
+
 /// Every file the kept versions name of the song whose sidecar holds
 /// `dir`, as whole paths: names a new recording, take or freeze must not
 /// be given, or a version whose file went would come back playing another

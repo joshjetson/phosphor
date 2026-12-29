@@ -338,6 +338,8 @@ pub enum Refusal {
     Full,
     /// The channel EQ's knobs.
     Eq,
+    /// A send on a hardware synth's track, whose sound never comes in.
+    Hardware,
 }
 
 impl Refusal {
@@ -348,6 +350,7 @@ impl Refusal {
             Self::NotATrack => "automation lives on tracks for now",
             Self::Full => "64 lanes on one track is the most",
             Self::Eq => "no automation on the EQ yet",
+            Self::Hardware => crate::midi_out::NO_SENDS,
         }
     }
 }
@@ -395,7 +398,10 @@ pub fn find_live(track: &TrackState, param: Param) -> Option<usize> {
 /// there.
 pub fn taper(track: &TrackState, param: Param) -> Result<Taper, Refusal> {
     match param {
-        Param::Control(target) => crate::lfo::taper(track, target).map_err(|_| Refusal::Switch),
+        Param::Control(target) => crate::lfo::taper(track, target).map_err(|why| match why {
+            crate::lfo::Refusal::Hardware => Refusal::Hardware,
+            _ => Refusal::Switch,
+        }),
         Param::Mute => Ok(Taper::Linear { min: 0.0, max: 1.0 }),
     }
 }

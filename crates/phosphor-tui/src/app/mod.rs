@@ -281,6 +281,11 @@ pub struct App {
     /// makes it.
     pub(crate) browse_sessions: Option<std::path::PathBuf>,
     pub(crate) browse_samples: Option<std::path::PathBuf>,
+    /// Where the import picker was last, apart from the songs': a sound
+    /// fetched from a sounds folder must not make the next save of a new
+    /// song land among the sounds. `None` until an import walks somewhere,
+    /// and the import starts where the songs are.
+    pub(crate) browse_imports: Option<std::path::PathBuf>,
     /// A wavetable import under way: which oscillator, and a file waiting
     /// for its frame size. See `wavetable_tables`.
     pub(crate) table_import: wavetable_tables::TableImport,
@@ -338,6 +343,18 @@ pub struct App {
     pub(crate) bounce_job: Option<bounce::BounceJob>,
     /// The tracks, by mixer id, the engine is playing frozen audio for.
     pub(crate) engine_frozen: engine_build::FrozenHeld,
+    /// The song's edit id when frozen tracks' keys were last looked at:
+    /// an edit anywhere may have changed what one of them keys off.
+    pub(crate) frozen_keys_seen: u64,
+    /// The key being handled, while it is: what a question it raises can
+    /// play again once answered.
+    pub(crate) key_in_hand: Option<crossterm::event::KeyEvent>,
+    /// The key whose edit asked to unfreeze its track: a yes unfreezes and
+    /// then makes the edit, so the key pressed is not lost.
+    pub(crate) unfreeze_replay: Option<crossterm::event::KeyEvent>,
+    /// The track "unfreeze it to edit?" is about, by mixer id: not always
+    /// the cursor's, and the cursor is left where the player has it.
+    pub(crate) unfreeze_asked: Option<usize>,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
@@ -862,6 +879,7 @@ impl App {
             audio_pins: phosphor_app::audio_track::pins::Pins::new(),
             browse_sessions: None,
             browse_samples: None,
+            browse_imports: None,
             table_import: wavetable_tables::TableImport::default(),
             audio_import: audio_import::AudioImport::default(),
             screen_w: 80,
@@ -881,6 +899,10 @@ impl App {
             freeze_job: None,
             bounce_job: None,
             engine_frozen: Vec::new(),
+            frozen_keys_seen: 0,
+            key_in_hand: None,
+            unfreeze_replay: None,
+            unfreeze_asked: None,
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),

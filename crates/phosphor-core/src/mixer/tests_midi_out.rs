@@ -142,6 +142,59 @@ fn moving_the_route_cuts_the_old_one() {
     assert_eq!(got.first().map(|e| e.kind), Some(OutKind::Cut { channel: 9 }));
 }
 
+/// The fader and the pan reach the synth as CC 7 and CC 10 on its
+/// channel — but only once they move: a song opened and played leaves the
+/// synth's own volume and pan alone.
+#[test]
+fn the_fader_and_pan_go_out_as_cc7_and_cc10_once_they_move() {
+    let (mut mixer, tx, transport, mut rx, handle) = rig(0);
+    let mix = |got: &[OutEvent]| -> Vec<Vec<u8>> {
+        got.iter().filter_map(bytes).filter(|b| b[0] == 0xB5 && (b[1] == 7 || b[1] == 10)).collect()
+    };
+    transport.play();
+    let got = run(&mut mixer, &transport, &mut rx, 0, 20);
+    assert!(mix(&got).is_empty(), "playing changed the synth's volume: {:?}", mix(&got));
+    handle.config.set_volume(0.25);
+    tx.send(MixerCommand::SetPan { track_id: 0, pan: -1.0 }).unwrap();
+    let got = run(&mut mixer, &transport, &mut rx, 20, 3);
+    assert_eq!(mix(&got), vec![vec![0xB5, 7, 64], vec![0xB5, 10, 0]], "−12 dB is CC 7 64 and hard left CC 10 0");
+    // Still: nothing more.
+    let got = run(&mut mixer, &transport, &mut rx, 23, 20);
+    assert!(mix(&got).is_empty());
+    assert_eq!((volume_cc(1.0), volume_cc(2.0), volume_cc(0.0), pan_cc(0.0), pan_cc(1.0)), (127, 127, 0, 64, 127));
+}
+
+/// A fader ridden every block of a tiny buffer sends CC 7 no more than
+/// once a millisecond — a five-pin cable's pace — and the value it ends
+/// on still goes out.
+#[test]
+fn a_fast_ride_is_sent_at_the_cable_s_pace_and_ends_where_it_stopped() {
+    let (mut mixer, _tx, transport, mut rx, handle) = rig(0);
+    transport.play();
+    const SMALL: usize = 16;
+    let small_us = SMALL as f64 * 1e6 / f64::from(RATE);
+    let mut output = vec![0.0f32; SMALL * 2];
+    let mut sent = Vec::new();
+    let blocks = 120;
+    for i in 0..blocks + 40 {
+        if i < blocks {
+            handle.config.set_volume(0.1 + 0.9 * (i as f32 / blocks as f32));
+        }
+        let now = 1_000_000 + (i as f64 * small_us) as u64;
+        mixer.process_at(&mut output, &[], &transport, now);
+        transport.advance_on(SMALL as u32, RATE, mixer.tempo_map());
+        while let Some(e) = rx.pop() {
+            if let Some(b) = bytes(&e).filter(|b| b[0] == 0xB5 && b[1] == 7) {
+                sent.push((e.at, b[2]));
+            }
+        }
+    }
+    let span_ms = blocks as f64 * small_us / 1000.0;
+    assert!(sent.len() as f64 <= span_ms + 2.0, "{} sends in {span_ms:.1} ms", sent.len());
+    assert!(sent.windows(2).all(|w| w[1].0 - w[0].0 >= super::midi_out::MIX_GAP_US), "two sends inside a millisecond");
+    assert_eq!(sent.last().map(|s| s.1), Some(volume_cc(0.1 + 0.9 * ((blocks - 1) as f32 / blocks as f32))), "the last value never went out");
+}
+
 #[test]
 fn a_mixer_without_the_ring_sends_nothing_and_sounds_the_same() {
     // The render's mixer is never given a ring: the same song renders the

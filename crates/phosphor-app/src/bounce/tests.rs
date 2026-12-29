@@ -123,6 +123,52 @@ fn a_bounced_track_plays_what_its_source_played() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **What you hear is what you bounce, free-running clocks and all.** A
+/// CS-80 — its LFO and its drift run from the moment the song starts —
+/// whose only clip starts at bar 3: the bounce prints the phase the song
+/// plays there, so the song with the bounce in place of the synth renders
+/// as the song did, within 1e-4 but for the audio clip's 5 ms edge fades.
+#[test]
+fn a_cs80_bounce_nulls_against_the_song() {
+    let dir = scratch("cs80");
+    let session = dir.join("song.phos");
+    let mut cs80 = TrackState::new("cs80", 2, false, TrackKind::Instrument, Vec::new());
+    cs80.mixer_id = Some(0);
+    cs80.instrument_type = Some(InstrumentType::Cs80);
+    cs80.synth_params = crate::preset::defaults(InstrumentType::Cs80);
+    let notes = [57u8, 64, 69].iter().map(|&n| NoteSnapshot::new(n, 100, 0, 3 * BAR / 2)).collect();
+    cs80.clips = vec![Clip::of_notes(2 * BAR, 2 * BAR, notes)];
+    let mut tracks = vec![cs80];
+    tracks.extend(initial_tracks());
+    let job = Job::new(&tracks, 0, None, (&map(), &Arc::default()), RATE, &session).unwrap();
+    let clips = job.run(&Progress::default()).unwrap();
+    let mut bounced = tracks.clone();
+    let mut audio = new_track(&tracks[0], "cs80-au", clips.clone());
+    audio.mixer_id = Some(1);
+    bounced[0] = audio;
+    let end = 6 * BAR;
+    let (live, printed) = (render_all(tracks, end), render_all(bounced, end));
+    let fade = (RATE as usize * 5).div_ceil(1000) + 1;
+    let frame = |tick: i64| (tick as f64 / (2.0 * phosphor_core::transport::Transport::PPQ as f64) * f64::from(RATE)) as usize;
+    let edges: Vec<(usize, usize)> = clips
+        .iter()
+        .flat_map(|c| {
+            let (s, e) = (frame(c.start_tick), frame(c.start_tick + c.length_ticks));
+            [(s, s + fade), (e.saturating_sub(fade), e + 1)]
+        })
+        .collect();
+    let worst = live
+        .iter()
+        .zip(&printed)
+        .enumerate()
+        .filter(|(i, _)| !edges.iter().any(|&(from, to)| (from..to).contains(&(i / 2))))
+        .map(|(_, (a, b))| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(live.iter().any(|s| s.abs() > 0.05), "the song is silent");
+    assert!(worst < 1e-4, "the CS-80's bounce does not null against the song: off by {worst}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The new track takes the strip and nothing of the sound: no inserts, no
 /// instrument, the lanes and LFOs on its fader and sends but none on the
 /// synth's controls.

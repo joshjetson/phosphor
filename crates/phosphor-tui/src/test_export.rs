@@ -421,7 +421,7 @@ mod tests {
         assert!(app.nav.file_picker.on_here(), "it did not open on the here row");
         let text = screen(&app, 100, 30);
         assert!(text.contains("export here as untitled "), "{text}");
-        assert!(text.contains("enter here / go in"), "{text}");
+        assert!(text.contains("enter here/go in"), "{text}");
 
         press(&mut app, KeyCode::Down);
         assert_eq!(app.nav.file_picker.selected().unwrap().name, "mixes");

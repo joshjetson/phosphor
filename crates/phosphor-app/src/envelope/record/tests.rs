@@ -252,6 +252,8 @@ fn a_frozen_tracks_knobs_refuse_and_its_strip_records() {
         map: Arc::clone(&nav.tempo),
         chords: None,
         sounds_until: 0.0,
+        keys: None,
+        keys_changed: false,
     });
     let t0 = Instant::now();
     play_from(&mut nav, &clock, 0, t0);

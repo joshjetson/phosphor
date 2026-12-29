@@ -199,7 +199,9 @@ impl App {
                 ]),
                 "bounce in place",
             );
-            return self.flash(format!("'{shown}' is audio now \u{00b7} u brings the instrument back"));
+            // The new name is said, being the surprise when a number
+            // had to go on it.
+            return self.flash(format!("'{shown}' bounced to audio track '{name}' \u{00b7} u undoes"));
         }
         if let Some(track) = self.nav.tracks.get_mut(index) {
             track.muted = true;

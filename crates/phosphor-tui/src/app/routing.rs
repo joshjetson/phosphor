@@ -78,7 +78,11 @@ impl App {
     fn step_pan(&mut self, index: usize, steps: i32) {
         let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackMix { track_idx: index });
         let Some(track) = self.nav.tracks.get_mut(index) else { return };
-        let text = format!("pan: {}", pan_label(track.adjust_pan(steps)));
+        let pan = track.adjust_pan(steps);
+        let text = match track.external_out() {
+            Some(_) => phosphor_app::midi_out::pan_words(pan),
+            None => format!("pan: {}", pan_label(pan)),
+        };
         self.commit_routing(index, undo_before, text);
     }
 
@@ -97,6 +101,9 @@ impl App {
         // return since deleted — is refused, not opened into nothing.
         if self.nav.return_row(slot).is_none() {
             return self.flash(format!("no return {} \u{00b7} a on a return row adds one", phosphor_app::state::returns::slot_letter(slot)));
+        }
+        if self.nav.tracks.get(index).is_some_and(|t| t.external_out().is_some()) {
+            return self.flash(phosphor_app::midi_out::NO_SENDS);
         }
         let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackMix { track_idx: index });
         let Some(track) = self.nav.tracks.get_mut(index) else { return };

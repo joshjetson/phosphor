@@ -111,6 +111,11 @@ impl App {
             }
             KeyCode::Enter if len > 0 => match here {
                 Some(RackSlot::Midi(slot)) => self.open_midi_fx_panel(slot),
+                // One kept from before on a hardware synth's track (an
+                // old song): said, not opened — `d` still takes it away.
+                Some(RackSlot::Audio(_)) if self.nav.current_track().is_some_and(|t| t.external_out().is_some()) => {
+                    self.flash(phosphor_app::midi_out::NO_AUDIO);
+                }
                 Some(RackSlot::Audio(slot)) => self.open_fx_panel(slot),
                 Some(RackSlot::Lfo(slot)) => self.nav.lfo.open = Open::on(&self.nav.tracks, self.nav.track_cursor, slot),
                 Some(RackSlot::Send(_) | RackSlot::NewReturn) | None => {}

@@ -158,7 +158,10 @@ impl App {
         use crate::debug_log as dbg;
 
         let Some(volume) = self.nav.adjust_volume(steps) else { return };
-        let text = if volume <= 0.0 {
+        let external = self.nav.current_track().is_some_and(|t| t.external_out().is_some());
+        let text = if external {
+            phosphor_app::midi_out::fader_words(volume)
+        } else if volume <= 0.0 {
             "fader: silent".to_string()
         } else {
             format!("fader: {:+.1} dB", 20.0 * volume.log10())

@@ -16,7 +16,10 @@
 //! that hears the chord track, once the chords change.
 //!
 //! The track a frozen track's sidechain names goes into the render with
-//! it, muted, so the key it heard is in the frozen audio.
+//! it, muted, so the key it heard is in the frozen audio — and once that
+//! track sounds otherwise, the audio is out of date too ([`keys`]).
+
+pub mod keys;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -69,6 +72,13 @@ pub struct Frozen {
     /// audio is silence, which no tempo change can move: only the map up
     /// to here decides whether the audio is still in time.
     pub sounds_until: f64,
+    /// The print of what its sidechain keys sounded like when it was
+    /// rendered ([`keys::print`]); `None` for a track keyed off nothing,
+    /// and for a freeze saved before keys were printed.
+    pub keys: Option<u64>,
+    /// Whether the keys sound otherwise now, as [`keys::refresh`] last
+    /// found: the audio is out of date and the track plays live.
+    pub keys_changed: bool,
 }
 
 /// Below this a frame is silence (−100 dB): the far end of a ring that no
@@ -124,6 +134,8 @@ pub enum Live {
     OutOfDate,
     /// The track hears the chord track, and the chords have changed since.
     ChordsChanged,
+    /// A track its sidechain keys off sounds otherwise since.
+    KeyChanged,
 }
 
 impl Live {
@@ -134,6 +146,7 @@ impl Live {
             Self::Missing => "frozen audio not found \u{00b7} playing live \u{00b7} F refreezes",
             Self::OutOfDate => "tempo changed since freezing \u{00b7} F refreezes",
             Self::ChordsChanged => "chords changed since freezing \u{00b7} F refreezes",
+            Self::KeyChanged => "its key changed since freezing \u{00b7} F refreezes",
         }
     }
 }
@@ -148,7 +161,13 @@ impl Frozen {
             let last = pcm.data.iter().rposition(|s| s.abs() > SILENT).map_or(0, |i| i / channels + 1);
             last as f64 / f64::from(pcm.sample_rate.max(1.0))
         });
-        Self { path, pcm, map, chords, sounds_until }
+        Self { path, pcm, map, chords, sounds_until, keys: None, keys_changed: false }
+    }
+
+    /// The same, rendered with its keys sounding as `keys` prints them.
+    #[must_use]
+    pub fn keyed(self, keys: Option<u64>) -> Self {
+        Self { keys, ..self }
     }
 
     /// The audio the engine plays for this track in a song of `map` and
@@ -163,6 +182,9 @@ impl Frozen {
         }
         if !self.chorded_by(chords) {
             return Err(Live::ChordsChanged);
+        }
+        if self.keys_changed {
+            return Err(Live::KeyChanged);
         }
         Ok(pcm)
     }
@@ -263,6 +285,8 @@ pub struct Job {
     stored: PathBuf,
     /// The chords the render plays through, when the track hears them.
     followed: Option<Followed>,
+    /// What its keys sound like as it renders.
+    keys: Option<u64>,
 }
 
 impl Job {
@@ -300,6 +324,7 @@ impl Job {
             followed: track
                 .hears_chords()
                 .then(|| Followed { names: names.clone(), map: Arc::clone(chords), hears_key: track.hears_key() }),
+            keys: keys::print(tracks, index, (map.as_ref(), chords.as_ref())),
         })
     }
 
@@ -318,7 +343,7 @@ impl Job {
         }
         sidecar::write_wav(&self.target, &pcm, Depth::Float32)?;
         files::note(&self.target, &pcm);
-        Ok(Frozen::new(self.stored, Some(pcm), Arc::clone(&self.song.tempo), self.followed))
+        Ok(Frozen::new(self.stored, Some(pcm), Arc::clone(&self.song.tempo), self.followed).keyed(self.keys))
     }
 }
 
@@ -411,3 +436,5 @@ pub fn load(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_keys;

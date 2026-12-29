@@ -139,7 +139,8 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
                     )
                     .hearing_key(track.hears_key())
             });
-            let frozen = crate::freeze::load(session_dir, Path::new(stored), (rendered_in.as_ref().unwrap_or(&map), followed), &mut wavs);
+            let frozen = crate::freeze::load(session_dir, Path::new(stored), (rendered_in.as_ref().unwrap_or(&map), followed), &mut wavs)
+                .keyed(st.frozen_keys);
             if frozen.pcm.is_none() {
                 tracing::warn!("track '{}': its frozen audio {stored} was not found — it plays live", st.name);
                 restored.missing_frozen += 1;
@@ -495,6 +496,10 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
     let mut master = crate::state::initial_tracks().into_iter().find(TrackState::is_master).expect("a new song has a master");
     (master.fx_chain, master.volume, master.muted) = master_strip(file.buses.as_ref());
     tracks.push(master);
+    // Keys put back, a frozen track whose key tracks sound otherwise than
+    // when it was frozen plays live here as it does on the screen.
+    let chords = crate::chords::ChordTrack::from_saved(&file.chords, file.key.as_ref()).to_engine();
+    crate::freeze::keys::refresh(&mut tracks, (&file.transport.tempo_map(), &chords));
     tracks
 }
 

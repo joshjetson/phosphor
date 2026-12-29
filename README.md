@@ -461,6 +461,14 @@ port, on the track's channel.
    much early and holds the rest of the mix back to match, so it lands on
    the beat with everything else.
 
+**Fader and pan.** On an external synth's row the fader is the synth's
+MIDI volume (CC 7) and the pan its MIDI pan (CC 10): the fader cell reads
+the CC 7 value (`127` at the top), and moving either, or a lane or LFO on
+it, sends the new value. Opening the song or pressing play sends nothing,
+so the volume you set on the synth stays until you move them. Sends, the
+channel EQ and audio effects need audio, so they are dimmed, say so, and
+an audio effect can't be added; MIDI effects (arp, chords) work as ever.
+
 To hear the synth through Phosphor, plug its audio into input 1/2 and
 record it on an audio track. Stop, mute, a loop going round, a port or
 channel change and deleting the track end every note it sent, so nothing
@@ -1856,7 +1864,8 @@ master's effects and its limiter — `Master.wav` has them — so the stems
 added together are the mix before the master.
 
 - A muted track, group or return gets no file. With a solo on, only the
-  soloed tracks do (and the returns). A track with nothing on it gets none.
+  soloed tracks do (and the returns). A track with nothing on it gets none,
+  and nor does an external synth: it plays in the room, not in the file.
 - An existing folder is never touched: the next one is `<song> stems 2/`,
   and the `to` row shows which before you press `Enter`.
 - One render makes them all, with one progress bar. `Esc` cancels and
@@ -2679,7 +2688,8 @@ puts it back.
   never needs room for two copies of itself.
 - If the song's copy goes missing, the clip keeps its place, drawn red and
   silent, and the song says so when it opens.
-- Export and freeze play it exactly as you hear it.
+- An export plays it exactly as you hear it, and so does a bounce. (An
+  audio track has nothing to freeze: it already plays audio.)
 
 ## Fades and crossfades — smooth edges on audio clips (`f`)
 
@@ -2697,7 +2707,8 @@ Fade a vocal in, let a drum loop die away, or blend one take into the next.
 `Backspace` clears the fade you are on. `F` on a locked clip is the quick
 way: it fades to the playhead from whichever end is nearer. With snap off
 (`#`), the keys move a fade by a column. The bottom bar says each fade in
-beats and in milliseconds.
+bars and beats (`1¾ beats`, `2 bars ½ beat`) and in milliseconds or
+seconds.
 
 **With the mouse,** lock the clip (`Enter`), then drag its top corner
 sideways. Once a fade is there, its handle stays on the top cell where the
@@ -2710,7 +2721,8 @@ sounds blend over a beat, centred on the join; `H`/`L` (or `h`/`l` on the
 right clip) and the handle on the join make it longer or shorter. A
 crossfade plays a little of the sound each clip hides past its edge, so
 the clips need some: trim the clip first if it says `no audio past the
-edges`. The two halves of one recording cut with the razor already join
+edges`. It grows only as far as that hidden audio reaches (sixteen beats
+at most); there it stops and says `longest fade`. The two halves of one recording cut with the razor already join
 seamlessly and need none. Pull the clips apart and the crossfade becomes a
 plain fade-in.
 
@@ -3510,8 +3522,8 @@ followed too: its pattern lights while it plays.
 The wingman makes no sound and changes no notes. `m` turns its lights off
 and on, `y`/`p` copies it to another track, and `u` undoes any of it. Audio
 tracks and drum kits have no keys to light, so it skips them. If you delete
-the track it follows, its panel says `Chords (missing)` in red until you
-pick another, and undo brings the link back.
+the track it follows, its panel names it in red — `Keys (missing)` for a
+track called Keys — until you pick another, and undo brings the link back.
 
 ---
 
@@ -3875,14 +3887,24 @@ the right lights on `s` and `t` sounds.
 |-----|--------------|
 | `sound` | 15 ready-made settings: *plain*, *choir*, *classic 16*, *crisp*, *smooth*, *hi-def*, *radio*, *lo-fi*, *robot*, *singing robot*, *whisper*, *formant up*, *formant down*, *frozen pad*, *talk box* |
 | `carr` | What gets shaped: `track` (the synth), `noise` (a whisper), `robot` (one note, set by `note`), `follow` (your own pitch) or `tuned` (your pitch, in tune) |
+| `gate` | Below this level your voice counts as silence, so the room and your breathing don't talk. Raise it in a noisy room |
+| `attack`, `releas` | How fast each band follows your voice as it gets louder and as it fades. Short is crisp words; long is smooth and pad-like |
 | `hold` | `f` anywhere on the panel freezes your voice where it is, so a chord keeps talking after you stop; `f` again lets go |
 | `sings` | Whose sound is the voice: `the key` (another track, on a synth track) or `this track` (on a mic's own track) |
 | `voice` | The track that sings. `Enter` picks it from a list. On a mic's own track with `carr track`, this row is `source`, the track that is shaped |
 | `bands` | 4 to 40. 20 is clearest for words; 10 or 16 sound like the classic hardware |
+| `low`, `high` | The lowest and highest band, in Hz: the stretch of the voice the bands cover |
+| `width` | How wide each band is. Wider bands blend smoothly; narrow ones ring and sound more robotic |
 | `formnt` | Makes the voice smaller (up) or bigger (down) without changing the notes |
 | `even` | How much of your voice's tone comes through over the synth's |
+| `noise` | Mixes noise into the synth, so even a dull patch has something for the voice to shape |
 | `hiss`, `sibil` | Keep the consonants clear: `s`, `t`, `f` |
+| `sgate` | On: the consonants speak only while the synth is playing. Off: always |
+| `note` | The robot's note (`carr robot`), C1 to C5 |
+| `spread` | Spreads the bands left and right, for a wider sound |
+| `chorus` | Off, or one of two ensembles, for a lusher, older sound |
 | `voicdb` | Mixes in some of your plain voice |
+| `mix` | How much of the vocoder you hear against the synth on its own |
 | `out` | The level. The vocoder follows how loud you sing, so a quiet mic wants this turned up |
 
 A vocoder goes on a synth track or a mic's audio track. A group, a return
@@ -5064,7 +5086,8 @@ assumed. Four moves cover all the getting-around, so learn these first:
   the pedal releases both. Once selected,
   `h`/`l` walk along its cells: label → fx → volume → mute → solo → arm →
   input (audio tracks) or follow (instrument tracks) → pan → send A →
-  send B → clips.
+  send B → clips, and `j`/`k` go to the track above or below on the same
+  cell (down a column of faders, or to the clip at the same time).
 - **In the clip view, `Tab` cycles its tabs**: `[trk fx]` → `[synth]` →
   `[inst]` → `[piano roll]` → `[settings]`, then round again — with `[seq]`
   after `[synth]` on a sequencer track, and `[pads]` there on a sampler. Keep
@@ -6075,7 +6098,9 @@ The same list, with a name line:
 | `Esc` | Cancel the save — nothing is written |
 
 The file goes into **the folder on the screen**. Walk into `ideas/` and the
-save lands in `ideas/`; the header is not decoration.
+save lands in `ideas/`; the header is not decoration. With a song open, the
+list starts in that song's own folder, beside the file its name means — even
+after Space+I walked to a folder of sounds.
 
 `.phos` is added for you and shown dim after the cursor, so what you type
 lands in front of it. Type `myjam`, get `myjam.phos`.
@@ -6315,8 +6340,8 @@ in a mix.
 | `J` / `K` | Move clip to the track below / above |
 | `H` / `Shift+Left` | Shrink clip (right edge moves left) |
 | `L` / `Shift+Right` | Extend clip (right edge moves right) |
-| `Ctrl+H` / `Ctrl+Left` | Trim left edge (start moves right) |
-| `Ctrl+L` / `Ctrl+Right` | Extend left edge (start moves left) |
+| `Ctrl+H` / `Ctrl+Left` | Extend left edge (start moves left) |
+| `Ctrl+L` / `Ctrl+Right` | Trim left edge (start moves right) |
 | `y` | Yank (copy) clip |
 | `p` | Paste clip after current clip |
 | `P` | Paste clip to same position on another track |

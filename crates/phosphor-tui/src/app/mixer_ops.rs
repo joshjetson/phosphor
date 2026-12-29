@@ -143,6 +143,9 @@ impl App {
 
     /// `steps` presses of EQ knob `knob` on strip `row`, said in words.
     pub(crate) fn step_eq(&mut self, row: usize, knob: EqKnob, steps: i32) {
+        if self.nav.tracks.get(row).is_some_and(|t| t.external_out().is_some()) {
+            return self.flash(phosphor_app::midi_out::NO_AUDIO);
+        }
         self.edit_eq(row, Some(knob), |eq| knob.step(eq, steps));
         if let Some(track) = self.nav.tracks.get(row) {
             let out = if track.eq.on { "" } else { " \u{00b7} EQ is out, e puts it in" };
@@ -155,6 +158,10 @@ impl App {
     /// it did.
     pub(crate) fn edit_eq(&mut self, row: usize, knob: Option<EqKnob>, edit: impl FnOnce(&mut EqSettings)) {
         let Some(track) = self.nav.tracks.get(row).filter(|t| !t.is_master()) else { return };
+        // A hardware synth's strip has no sound here for the EQ to shape.
+        if track.external_out().is_some() {
+            return self.flash(phosphor_app::midi_out::NO_AUDIO);
+        }
         let was = track.eq;
         let before = self.nav.undo_checkpoint(UndoScope::TrackMix { track_idx: row });
         let mut eq = was;

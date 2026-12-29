@@ -234,7 +234,7 @@ mod tests {
     fn freeze(app: &mut App, track: usize) {
         let map = std::sync::Arc::clone(&app.nav.tempo);
         app.nav.tracks[track].frozen =
-            Some(phosphor_app::freeze::Frozen { path: "f.wav".into(), pcm: None, map, chords: None, sounds_until: 0.0 });
+            Some(phosphor_app::freeze::Frozen { path: "f.wav".into(), pcm: None, map, chords: None, sounds_until: 0.0, keys: None, keys_changed: false });
     }
 
     #[test]

@@ -109,6 +109,8 @@ pub(crate) fn freeze(app: &mut App) {
         map: std::sync::Arc::clone(&app.nav.tempo),
         chords: None,
         sounds_until: 0.0,
+        keys: None,
+        keys_changed: false,
     });
 }
 

@@ -11,6 +11,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("j / k", "move between tracks"),
         Key("enter", "select the track \u{2014} its instrument panel opens"),
         Key("h / l", "move between fx, fader, mute, solo, arm, clips"),
+        Key("j / k selected", "the track above or below, same cell"),
         Key("enter on fol", "follow the chord track: scale, chords, voicing"),
         Key("spc+d", "delete the selected track or clip"),
         Gap,

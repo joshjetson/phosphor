@@ -9,8 +9,9 @@
 //! changed and bounced again; `B` replaces it instead. Either is one undo
 //! step, and redo puts the audio back without rendering again.
 //!
-//! One render covers every clip bounced, from the first one's start to
-//! the last one's end and its ring, so the audio joins as the music did;
+//! One render covers every clip bounced, from bar 1 — where the song's
+//! playback starts its instruments' clocks — to the last one's end and
+//! its ring, so the audio joins as the music did and holds what was heard;
 //! it is then cut into a clip for each clip of the source — clips that
 //! touch make one — each running on until its sound has rung out or the
 //! next one starts. A frozen track whose audio is up to date is not
@@ -165,7 +166,7 @@ impl Job {
             return Err(why);
         }
         let ranges = ranges(track, picked);
-        let (start, end) = (ranges[0].0, ranges[ranges.len() - 1].1);
+        let end = ranges[ranges.len() - 1].1;
         // The whole of a frozen track is its frozen audio, as it plays. Some
         // of its clips are rendered: frozen audio holds every clip's sound,
         // the others' tails too.
@@ -184,9 +185,11 @@ impl Job {
             }
             Song { tracks: alone, tempo: Arc::clone(map), chords: Arc::clone(chords) }
         });
-        // Frozen audio starts at the top of the song; a render where the
-        // first clip does.
-        let span = Span { start: if frozen.is_some() { 0 } else { start }, end, tail: true };
+        // From the top of the song, as frozen audio is and as the song
+        // plays: an instrument's free-running LFOs and drift have run
+        // since bar 1 by the time its first clip comes, so a render from
+        // the clip would print another phase of them than is heard.
+        let span = Span { start: 0, end, tail: true };
         Ok(Self { song, frozen, span, rate, tempo: Arc::clone(map), ranges, session: session.to_path_buf() })
     }
 
@@ -199,9 +202,23 @@ impl Job {
     /// Render, write the file whole, and hand back the clips the new track
     /// plays. Nothing is written unless all of it is.
     pub fn run(self, progress: &Progress) -> Result<Vec<Clip>, String> {
-        let pcm = match (self.frozen, &self.song) {
-            (Some(pcm), _) => pcm,
-            (None, Some(song)) => crate::freeze::render_alone(song, self.span, self.rate, progress, "bounce cancelled \u{00b7} nothing changed")?,
+        let (pcm, lead) = match (self.frozen, &self.song) {
+            (Some(pcm), _) => (pcm, 0),
+            (None, Some(song)) => {
+                let whole = crate::freeze::render_alone(song, self.span, self.rate, progress, "bounce cancelled \u{00b7} nothing changed")?;
+                // The bars before the first clip were rendered only to
+                // bring the instrument's clocks to where the song has
+                // them there: nothing of them is kept, so they are not
+                // written.
+                let lead = frames_between(&self.tempo, 0, self.ranges[0].0, whole.sample_rate).max(0);
+                // Cut in place — the render is this job's alone — so a long
+                // song's bounce never holds its audio twice.
+                let mut pcm = Arc::try_unwrap(whole).unwrap_or_else(|shared| (*shared).clone());
+                let channels = usize::from(pcm.channels.max(1));
+                let from = (lead as usize * channels).min(pcm.data.len());
+                pcm.data.drain(..from);
+                (Arc::new(pcm), lead)
+            }
             (None, None) => return Err("nothing to bounce".into()),
         };
         // Named as a recording is, and only now, as it is written: a take
@@ -212,7 +229,7 @@ impl Job {
         sidecar::write_wav(&target, &pcm, Depth::Float32).map_err(|e| format!("bounce failed: {e}"))?;
         files::note(&target, &pcm);
         let stored = sidecar::stored_path(Some(&self.session), &target);
-        Ok(cut(&pcm, &stored, self.span.start, &self.ranges, &self.tempo))
+        Ok(cut(&pcm, &stored, lead, &self.ranges, &self.tempo))
     }
 }
 
@@ -222,17 +239,20 @@ fn silent() -> f32 {
     10f32.powf(render::TAIL_FLOOR_DB / 20.0)
 }
 
-/// `pcm`, which starts at tick `from`, cut into a clip for each of
-/// `ranges`: each from its start to where its sound has rung out after its
-/// end — at most [`render::TAIL_CAP_SECONDS`] on — or the next one starts.
-/// Every clip plays the one take, from the frame its start is heard at, so
-/// clips that meet play on from each other's last frame.
+/// `pcm` — a render from the top of the song, its first `lead` frames
+/// left out — cut into a clip for each of `ranges`: each from its start
+/// to where its sound has rung out after its end — at most
+/// [`render::TAIL_CAP_SECONDS`] on — or the next one starts. Every clip
+/// plays the one take, from the frame its start is heard at, so clips
+/// that meet play on from each other's last frame. Frames are counted from
+/// the top, whatever was left out, so each lands on the frame the song
+/// plays it at.
 #[must_use]
-pub fn cut(pcm: &Arc<SamplePcm>, stored: &Path, from: i64, ranges: &[(i64, i64)], map: &TempoMap) -> Vec<Clip> {
+pub fn cut(pcm: &Arc<SamplePcm>, stored: &Path, lead: i64, ranges: &[(i64, i64)], map: &TempoMap) -> Vec<Clip> {
     let rate = pcm.sample_rate;
     let channels = usize::from(pcm.channels.max(1));
     let total = pcm.frames() as i64;
-    let frame_of = |tick: i64| frames_between(map, from, tick, rate).clamp(0, total);
+    let frame_of = |tick: i64| (frames_between(map, 0, tick, rate) - lead).clamp(0, total);
     let cap = (render::TAIL_CAP_SECONDS * f64::from(rate)) as i64;
     let floor = silent();
     ranges
@@ -247,7 +267,7 @@ pub fn cut(pcm: &Arc<SamplePcm>, stored: &Path, from: i64, ranges: &[(i64, i64)]
                 .rev()
                 .find(|&f| (0..channels).any(|c| pcm.data[f as usize * channels + c].abs() > floor))
                 .map_or(music_end, |f| f + 1);
-            let length = tick_after_frames(map, from, rung, rate).max(end) - start;
+            let length = tick_after_frames(map, 0, rung + lead, rate).max(end) - start;
             let take = AudioTake { path: stored.to_path_buf(), pcm: Some(Arc::clone(pcm)), skip: frame_of(start) };
             Clip::of_audio(start, length.max(1), AudioClip::of_take(take))
         })

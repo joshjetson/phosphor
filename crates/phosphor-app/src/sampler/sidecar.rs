@@ -118,13 +118,22 @@ pub fn stored_path(session: Option<&Path>, path: &Path) -> PathBuf {
 /// song saved under a new name keeps the old one whole), and encoded only
 /// when it is on no disk at all: a take the disk refused while it was
 /// being recorded. Once per recording, however many takes share it.
+///
+/// `left` is the song a Save As is leaving, when it is one: a recording or
+/// an import made into that song's sidecar since it was last saved is
+/// named by nothing there — not its file, not a version — and is moved
+/// along rather than copied, so the old song's folder is left as its file
+/// knows it. Anything the old song names is copied, and stays.
 pub fn write_recordings<'a>(
     session: &Path,
     scratch: &Path,
+    left: Option<&Path>,
     clips: impl IntoIterator<Item = &'a mut crate::state::AudioClip>,
 ) -> Result<usize, String> {
     use crate::audio_track::files;
     let home = Home::of(session);
+    let unclaimed = left.filter(|song| *song != session).map(crate::versions::audio::unclaimed_beside);
+    let movable = |at: &Path| at.starts_with(scratch) || unclaimed.as_ref().is_some_and(|free| free(at));
     let mut file_of: HashMap<*const SamplePcm, PathBuf> = HashMap::new();
     let mut written = 0usize;
     for take in clips.into_iter().flat_map(|c| c.takes.iter_mut()) {
@@ -144,7 +153,7 @@ pub fn write_recordings<'a>(
             std::fs::create_dir_all(&home.dir).map_err(|e| format!("{}: {e}", home.dir.display()))?;
             let target = crate::audio_track::recorder::free_name(&home.dir);
             match found.next() {
-                Some(at) if at.starts_with(scratch) => move_file(&at, &target)?,
+                Some(at) if movable(&at) => move_file(&at, &target)?,
                 Some(at) => copy_file(&at, &target)?,
                 None => write_wav(&target, &pcm, crate::audio_file::Depth::Int24)?,
             }
@@ -777,13 +786,13 @@ mod tests {
         std::fs::create_dir_all(&scratch_dir).unwrap();
         write_wav(&kept.takes[0].path, kept.takes[0].pcm.as_ref().unwrap(), crate::audio_file::Depth::Int24).unwrap();
         crate::audio_track::files::note(&kept.takes[0].path, kept.takes[0].pcm.as_ref().unwrap());
-        assert_eq!(write_recordings(&session, &scratch_dir, [&mut kept, &mut dropped]).unwrap(), 2);
+        assert_eq!(write_recordings(&session, &scratch_dir, None, [&mut kept, &mut dropped]).unwrap(), 2);
         assert_eq!(kept.takes[0].path, PathBuf::from("song.samples/audio-1.wav"));
         assert_eq!(dropped.takes[0].path, PathBuf::from("song.samples/audio-2.wav"));
         assert!(!scratch_dir.join("audio-1.wav").exists(), "the scratch recording was copied, not moved");
         let spec = hound::WavReader::open(dir.join(&kept.takes[0].path)).unwrap().spec();
         assert_eq!(spec.bits_per_sample, 24);
-        let again = write_recordings(&session, &scratch_dir, [&mut kept, &mut dropped]).unwrap();
+        let again = write_recordings(&session, &scratch_dir, None, [&mut kept, &mut dropped]).unwrap();
         assert_eq!(again, 0, "a second save wrote again");
 
         // A sampler's own take in the same sidecar, and the pads' sweep.

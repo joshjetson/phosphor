@@ -156,6 +156,23 @@ impl App {
             Some(_) => self.say_freeze_progress(),
             None => {}
         }
+        self.follow_frozen_keys();
+    }
+
+    /// After any edit, undo or redo: a frozen track whose key track now
+    /// sounds otherwise — the voice under a vocoder moved, the kick a
+    /// compressor ducks to rewritten — plays live until it is frozen
+    /// again. One comparison a frame while nothing is edited.
+    fn follow_frozen_keys(&mut self) {
+        let id = self.nav.undo_stack.edit_id();
+        if id == self.frozen_keys_seen {
+            return;
+        }
+        self.frozen_keys_seen = id;
+        let nav = &mut self.nav;
+        if freeze::keys::refresh(&mut nav.tracks, (&nav.tempo, &nav.chord_map)) {
+            self.sync_frozen();
+        }
     }
 
     /// Quitting: stop a freeze that is still rendering and wait for it.
@@ -203,10 +220,34 @@ impl App {
         });
     }
 
+    /// "unfreeze it to edit?" answered yes: unfrozen, and the key that
+    /// asked is played again, so the edit it was for happens — one undo
+    /// step for each, the edit's first.
+    pub(crate) fn unfreeze_and_replay(&mut self) {
+        let asked = self.unfreeze_asked.take();
+        match asked.and_then(|id| self.nav.tracks.iter().position(|t| t.mixer_id == Some(id))) {
+            Some(index) => self.unfreeze_at(index),
+            // The track went while the question was up: nothing to do.
+            None => {
+                self.unfreeze_replay = None;
+                return;
+            }
+        }
+        if let Some(key) = self.unfreeze_replay.take() {
+            let answering = self.key_in_hand.replace(key);
+            self.take_event(crossterm::event::Event::Key(key));
+            self.key_in_hand = answering;
+        }
+    }
+
     /// Unfreeze the track under the cursor: its instrument and inserts play
     /// again. One undo step, which freezes it again without rendering.
     pub(crate) fn unfreeze_current(&mut self) {
-        let index = self.nav.track_cursor;
+        self.unfreeze_at(self.nav.track_cursor);
+    }
+
+    /// Unfreeze the track at `index`, wherever the cursor is.
+    fn unfreeze_at(&mut self, index: usize) {
         if self.nav.tracks.get(index).is_none_or(|t| t.frozen.is_none()) {
             return;
         }
@@ -227,6 +268,10 @@ impl App {
     /// undo, a load and every change of the tempo map; a song with nothing
     /// frozen sends nothing, and audio playing on is never restarted.
     pub(crate) fn sync_frozen(&mut self) {
+        // A new tempo or new chords can put a key track's own freeze out
+        // of date, and so the tracks keyed to it.
+        let nav = &mut self.nav;
+        freeze::keys::refresh(&mut nav.tracks, (&nav.tempo, &nav.chord_map));
         let held = std::mem::take(&mut self.engine_frozen);
         // Through the one road every build takes, which keeps the audio
         // pinned so the audio thread never frees it.
@@ -322,7 +367,11 @@ impl App {
     pub(crate) fn ask_unfreeze_to_edit(&mut self, index: usize) -> bool {
         let Some(track) = self.nav.tracks.get(index).filter(|t| t.frozen.is_some()) else { return false };
         let question = format!("{} is frozen \u{00b7} unfreeze it to edit?  y/n", track.name);
-        self.nav.track_cursor = index;
+        // A yes unfreezes that track and then makes the edit the key asked
+        // for. The cursor stays where the player has it — the edit may
+        // start on another track (a paste, a carry) and replays from there.
+        self.unfreeze_replay = self.key_in_hand;
+        self.unfreeze_asked = track.mixer_id;
         self.nav.confirm_modal.show(ConfirmKind::Unfreeze, &question);
         true
     }

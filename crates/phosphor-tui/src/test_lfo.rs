@@ -244,6 +244,8 @@ mod tests {
             map: std::sync::Arc::clone(&app.nav.tempo),
             chords: None,
             sounds_until: 0.0,
+            keys: None,
+            keys_changed: false,
         });
         tilde(&mut app);
         assert_eq!(app.nav.confirm_modal.kind, ConfirmKind::Unfreeze);

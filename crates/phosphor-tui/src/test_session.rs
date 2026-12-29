@@ -760,6 +760,53 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// An open song's Save As starts beside the song, even after the import
+    /// picker was walked to a folder of sounds: the name offered is the
+    /// song's own, and Enter on it must mean that file, not a copy among
+    /// the samples.
+    #[test]
+    fn save_as_on_an_open_song_starts_in_its_own_folder() {
+        let dir = projects("saveown");
+        let sounds = dir.join("sounds");
+        std::fs::create_dir_all(&sounds).unwrap();
+        let mut app = saved_into(&dir, "groove");
+        assert_eq!(app.session_path.as_deref().and_then(std::path::Path::parent), Some(dir.as_path()));
+        // Where Space+I left the shared song folder after picking a WAV.
+        app.browse_sessions = Some(sounds.clone());
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('s'));
+        assert!(app.nav.file_picker.open, "space+s did not open the save picker");
+        assert_eq!(app.nav.file_picker.dir, dir, "save as opened among the sounds");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A song never saved, after an import walked into a folder of sounds:
+    /// its first save opens where the songs are, and the next import goes
+    /// back to the sounds.
+    #[test]
+    fn a_new_song_s_first_save_starts_with_the_songs_after_an_import() {
+        let dir = projects("firstsave");
+        let sounds = dir.join("sounds");
+        std::fs::create_dir_all(&sounds).unwrap();
+        let mut app = app();
+        app.browse_sessions = Some(dir.clone());
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('i'));
+        assert!(app.nav.file_picker.open, "space+i did not open the import picker");
+        app.nav.file_picker.focus_named("sounds");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.file_picker.dir, sounds, "enter did not walk into the folder");
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('s'));
+        assert!(app.nav.file_picker.open, "space+s did not open the save picker");
+        assert_eq!(app.nav.file_picker.dir, dir, "a new song's save opened among the sounds");
+        press(&mut app, KeyCode::Esc);
+        app.open_import_picker();
+        assert_eq!(app.nav.file_picker.dir, sounds, "the import forgot where it was");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A name that is already in the folder is asked about, and `y` writes
     /// over it.
     #[test]

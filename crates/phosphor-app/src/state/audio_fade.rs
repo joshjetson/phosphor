@@ -111,11 +111,12 @@ pub fn fade_of(clips: &[Clip], slot: FadeSlot) -> Fade {
 }
 
 /// The longest a slot's fade may be: a plain fade as far as the clip's
-/// other fade leaves room for, a crossfade as long as the longest.
+/// other fade leaves room for, a crossfade as far as the audio hidden
+/// past the two clips' edges reaches — and never past the longest.
 #[must_use]
-pub fn longest(clips: &[Clip], slot: FadeSlot) -> i64 {
+pub fn longest(clips: &[Clip], slot: FadeSlot, map: &TempoMap) -> i64 {
     if slot.cross {
-        return MAX_CROSS_TICKS;
+        return reach(clips, slot.clip, map, Some(MAX_CROSS_TICKS)).map_or(0, |(ahead, behind)| (ahead + behind).min(MAX_CROSS_TICKS));
     }
     let Some(clip) = clips.get(slot.clip) else { return 0 };
     let f = fades(clips, slot.clip).unwrap_or_default();
@@ -286,7 +287,18 @@ pub fn crossing_ticks(clips: &[Clip], idx: usize, map: &TempoMap) -> Option<(i64
     if !crossing_in(clips, idx) {
         return None;
     }
-    let (left, right) = (Seen::of(clips, butting_before(clips, idx)?, map)?, Seen::of(clips, idx, map)?);
+    reach(clips, idx, map, None)
+}
+
+/// Where a crossfade on clip `idx`'s first tick reaches, in ticks before
+/// the seam and after it, by the engine's own [`crossing`]: as long as
+/// it is set, or — `ticks` — as long as that.
+fn reach(clips: &[Clip], idx: usize, map: &TempoMap, ticks: Option<i64>) -> Option<(i64, i64)> {
+    let (left, mut right) = (Seen::of(clips, butting_before(clips, idx)?, map)?, Seen::of(clips, idx, map)?);
+    if let Some(ticks) = ticks {
+        right.heard.2.fades.cross = true;
+        right.heard.2.fades.fade_in.ticks = ticks;
+    }
     let rate = right.heard.2.pcm.sample_rate;
     let (ahead, behind, _) = crossing(left.placed(), right.placed(), frames_at(map, rate), rate as u32)?;
     let seam = right.heard.0;
@@ -355,7 +367,36 @@ pub fn words(end: FadeEnd, cross: bool, fade: Fade, edge: i64, map: &TempoMap) -
         FadeEnd::Out => (edge - fade.ticks, edge),
     };
     let ms = (map.seconds_at(to) - map.seconds_at(from)) * 1000.0;
-    format!("{what} {} \u{b7} {ms:.0} ms \u{b7} {}", super::span_words(map, from, to), fade.shape.name())
+    let time = if ms < 1000.0 { format!("{ms:.0} ms") } else { format!("{:.1} s", ms / 1000.0) };
+    format!("{what} {} \u{b7} {time} \u{b7} {}", length_words(map, from, to), fade.shape.name())
+}
+
+/// A fade's length the way a musician counts one: bars, then beats with a
+/// beat's part as a fraction — "1¾ beats", "2 bars ½ beat" — and, off the
+/// grid, beats to two places. Never in thirty-seconds.
+fn length_words(map: &TempoMap, from: i64, to: i64) -> String {
+    let sig = map.signature_at(from);
+    let (bar, beat) = (sig.bar_ticks().max(1), sig.beat_ticks().max(1));
+    let len = (to - from).max(0);
+    let bars = len / bar;
+    let rest = len % bar;
+    let (whole, part) = (rest / beat, rest % beat);
+    let glyph = [(1, 4, "\u{bc}"), (1, 2, "\u{bd}"), (3, 4, "\u{be}"), (1, 3, "\u{2153}"), (2, 3, "\u{2154}")]
+        .into_iter()
+        .find(|&(n, d, _)| part * d == beat * n)
+        .map(|(_, _, g)| g);
+    let beats = match (part, glyph) {
+        (0, _) if whole == 0 => String::new(),
+        (0, _) => format!("{whole} {}", if whole == 1 { "beat" } else { "beats" }),
+        (_, Some(g)) if whole == 0 => format!("{g} beat"),
+        (_, Some(g)) => format!("{whole}{g} beats"),
+        (_, None) => format!("{:.2} beats", rest as f64 / beat as f64),
+    };
+    match (bars, beats.is_empty()) {
+        (0, _) => beats,
+        (_, true) => format!("{bars} {}", if bars == 1 { "bar" } else { "bars" }),
+        (_, false) => format!("{bars} {} {beats}", if bars == 1 { "bar" } else { "bars" }),
+    }
 }
 
 /// The shape a new crossfade takes: equal power — the right law for two

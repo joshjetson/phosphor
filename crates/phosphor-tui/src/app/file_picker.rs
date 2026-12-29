@@ -45,9 +45,11 @@
 //! # Where the picker opens
 //!
 //! On the folder it was last in, for the life of the run, and on
-//! [`phosphor_app::paths::sessions_home`] the first time. Two folders are
-//! remembered, not one: projects and samples are different places and a
-//! player moving between them is not asking for either to follow the other.
+//! [`phosphor_app::paths::sessions_home`] the first time. Three folders are
+//! remembered, not one: projects, samples and imports are different places
+//! and a player moving between them is not asking for either to follow the
+//! other — an import from the sounds folder must not send a new song's
+//! first save there.
 //! Save As after an Open therefore starts where the player just was, which
 //! is the only folder they have any reason to expect.
 
@@ -101,7 +103,12 @@ impl App {
     /// change it, and could not see what was already in there to avoid
     /// naming over it.
     pub(crate) fn open_save_picker(&mut self) {
-        let dir = self.projects_dir();
+        // An open song is saved beside itself unless the player walks
+        // elsewhere: the name offered below is its own, and Enter on it must
+        // write over that file — not a copy in whatever folder an import
+        // was last browsed in.
+        let own = self.session_path.as_deref().and_then(std::path::Path::parent).filter(|d| d.is_dir());
+        let dir = own.map_or_else(|| self.projects_dir(), std::path::Path::to_path_buf);
         crate::debug_log::user(&format!("file picker: saving into {}", dir.display()));
         self.nav.file_picker.show(PickerPurpose::SaveSession, dir, None);
         // When a session is already open, its name is offered in the line:
@@ -132,6 +139,10 @@ impl App {
     fn remember_picker_dir(&mut self) {
         let dir = self.nav.file_picker.dir.clone();
         match self.nav.file_picker.purpose {
+            // An import is remembered on its own: the sounds it fetches
+            // are often far from the songs, and a new song's first save
+            // belongs with the songs.
+            PickerPurpose::Import => self.browse_imports = Some(dir),
             purpose if purpose.is_session() => self.browse_sessions = Some(dir),
             // The export folder is remembered when a file is chosen in it —
             // see `App::choose_export_target` — not on every folder walked

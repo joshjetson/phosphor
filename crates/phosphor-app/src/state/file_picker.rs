@@ -251,6 +251,10 @@ pub struct FilePicker {
     /// file or a folder but the answer itself — this folder, the name in
     /// the line. Row 0 is that row; entry `n` is row `n + 1`.
     pub here_row: bool,
+    /// An export of stems, and how many files it writes: the name is then
+    /// a folder's, `jam stems/`, and the line says so rather than
+    /// `jam.wav`. Set by the export panel after [`Self::show`].
+    pub stems: Option<usize>,
 }
 
 impl Default for FilePicker {
@@ -275,6 +279,7 @@ impl FilePicker {
             unreadable: false,
             page_rows: 12,
             here_row: false,
+            stems: None,
         }
     }
 
@@ -294,6 +299,7 @@ impl FilePicker {
         // starts from nothing rather than from a name somebody abandoned.
         self.name.clear();
         self.name_suggested = false;
+        self.stems = None;
         self.read();
         if let Some(pinned) = pinned.filter(|p| p.is_dir()) {
             self.entries.insert(0, Entry::dir(tidy(pinned), true));
@@ -622,6 +628,17 @@ impl FilePicker {
     #[must_use]
     pub fn name_suffix(&self) -> String {
         let typed = self.name.trim();
+        // Stems: the folder the export makes of the name — the next free
+        // one when that is taken — and how many files go in it.
+        if let Some(files) = self.stems {
+            let folder = crate::export::stems::folder_for(&self.dir, typed);
+            let folder = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let sep = std::path::MAIN_SEPARATOR;
+            return match folder.strip_prefix(typed) {
+                Some(rest) => format!("{rest}{sep} ({files} files)"),
+                None => format!(" \u{2192} {folder}{sep} ({files} files)"),
+            };
+        }
         let written = self.purpose.file_named(PathBuf::from(typed));
         let written = written.to_string_lossy();
         match written.strip_prefix(typed) {

@@ -25,7 +25,16 @@ impl App {
         // A key or a click is a hand on a knob: what it turns may be
         // recorded, at the moment it arrived.
         self.open_input(phosphor_midi::clock::now_micros());
+        // Only a key that means the same on its own: the second key of a
+        // Space-menu or effect-menu chord means something else once the
+        // menu is shut, and is never played again.
+        let alone = !self.nav.space_menu.open && !self.nav.fx_menu.open;
+        self.key_in_hand = match &event {
+            Event::Key(key) if key.kind != KeyEventKind::Release && alone => Some(*key),
+            _ => None,
+        };
         self.take_event(event);
+        self.key_in_hand = None;
         self.close_input();
         if crate::ui::mode_tag(&self.nav).0 != mode && self.status_message.as_ref().map(|(_, at)| *at) == said {
             self.status_message = None;
@@ -976,7 +985,9 @@ impl App {
         if !self.nav.track_selected && !self.nav.fx_menu.open && self.handle_group_key(key) {
             return;
         }
-        if key.code == KeyCode::Char('F') && !self.nav.track_selected && !self.nav.fx_menu.open {
+        // F freezes the row's track from a selected cell as well as from
+        // the row, as b bounces it: a held clip's F is its fade, above.
+        if key.code == KeyCode::Char('F') && !self.nav.fx_menu.open {
             self.freeze_or_unfreeze();
             return;
         }
@@ -1157,16 +1168,28 @@ impl App {
             KeyCode::Enter if self.nav.track_selected && self.nav.track_element == crate::state::TrackElement::Mono => {
                 self.toggle_mono();
             }
+            // A hardware synth's sends have no sound to send: said, not
+            // held.
+            KeyCode::Enter
+                if self.nav.track_selected
+                    && matches!(self.nav.track_element, crate::state::TrackElement::SendA | crate::state::TrackElement::SendB)
+                    && self.nav.current_track().is_some_and(|t| t.external_out().is_some()) =>
+            {
+                self.flash(phosphor_app::midi_out::NO_SENDS);
+            }
             KeyCode::Enter => {
                 dbg::user(&format!("Enter → select (track_selected={})", self.nav.track_selected));
                 self.nav.enter();
                 if self.nav.element_locked
                     && self.nav.track_element == crate::state::TrackElement::Volume
                 {
-                    self.status_message = Some((
-                        "fader: h/l 1 dB \u{b7} H/L 6 dB \u{b7} Esc releases".into(),
-                        std::time::Instant::now(),
-                    ));
+                    let external = self.nav.current_track().is_some_and(|t| t.external_out().is_some());
+                    let words = if external {
+                        "fader sends the synth CC7 \u{b7} h/l H/L move \u{b7} Esc releases"
+                    } else {
+                        "fader: h/l 1 dB \u{b7} H/L 6 dB \u{b7} Esc releases"
+                    };
+                    self.status_message = Some((words.into(), std::time::Instant::now()));
                 }
                 if self.nav.track_element == crate::state::TrackElement::Input {
                     if let Some(track) = self.nav.current_track() {

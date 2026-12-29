@@ -558,6 +558,9 @@ impl Mixer {
                     if old.map(|r| (r.port, r.channel)) != route.map(|r| (r.port, r.channel)) {
                         midi_out::cut(self.midi_out.as_mut(), old);
                         track.midi_heard = false;
+                        // Another synth: its volume and pan are its own
+                        // until the strip moves.
+                        track.midi_mix = None;
                     }
                 }
             }

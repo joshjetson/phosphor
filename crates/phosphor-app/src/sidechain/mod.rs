@@ -22,7 +22,7 @@ use phosphor_plugin::pad_tap::{PadRange, MAX_PAD_TAPS};
 use crate::state::{NavState, TrackState};
 
 pub use pads::{has_pad, has_pads, pad_name, pads};
-pub use slot::{fit_keys, keys_of, keys_off, put_key, slot_key, sources_of, takes_key, KeyAt, SlotKey};
+pub use slot::{delete_question, fit_keys, keys_of, keys_off, put_key, slot_key, sources_of, takes_key, KeyAt, SlotKey};
 
 /// One line of the source picker: what choosing it keys off, and how it
 /// reads.

@@ -347,7 +347,7 @@ impl NavState {
         let Some(track) = self.current_track() else {
             return FxAdd::Nothing;
         };
-        if let Some(why) = crate::fx::vocoder::refused_on(track, fx_type) {
+        if let Some(why) = crate::fx::refused_on(track, fx_type) {
             return FxAdd::Refused(why);
         }
         if track.fx_chain.len() >= phosphor_core::fx::MAX_FX_SLOTS {

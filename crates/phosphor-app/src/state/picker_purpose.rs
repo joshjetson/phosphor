@@ -75,10 +75,11 @@ impl PickerPurpose {
 
     /// Whether this purpose is about a song rather than a sound.
     ///
-    /// Which of the two folders the picker is remembered in hangs off this:
-    /// opening, saving and importing share a folder — songs live together,
-    /// and Space+O lists the same MIDI files — and the sampler keeps its
-    /// own.
+    /// A song's purposes list songs the same way — a song's sidecar folders
+    /// folded away — and opening and saving share the folder the picker
+    /// is remembered in, songs living together. An import starts there and
+    /// then remembers its own, so a sound fetched from far away never
+    /// moves where a new song is saved; the sampler keeps its own too.
     #[must_use]
     pub const fn is_session(self) -> bool {
         matches!(self, Self::OpenSession | Self::SaveSession | Self::Import)
@@ -168,13 +169,15 @@ impl PickerPurpose {
             // `\u{2190}` rather than `bksp` for the walk upwards: both do it,
             // and this line has sixty columns to say six things in. The
             // arrow is the one that costs three characters instead of six.
+            // The way out comes before `/`, so a narrow box that has to
+            // leave one out leaves out the path.
             (Self::SaveSession, false) => &[
                 ("\u{2191}\u{2193}", " move  "),
                 ("enter", " go in  "),
                 ("\u{2190}", " up  "),
                 ("type", " name  "),
-                ("/", " path  "),
-                ("esc", " cancel"),
+                ("esc", " cancel  "),
+                ("/", " path"),
             ],
             // One footer whatever is typed: the name is always there, and
             // Enter means the row under the cursor — "here", or a folder.
@@ -182,7 +185,7 @@ impl PickerPurpose {
             // and the list reaches any folder there is.
             (Self::Export(_), _) => &[
                 ("\u{2191}\u{2193}", " move  "),
-                ("enter", " here / go in  "),
+                ("enter", " here/go in  "),
                 ("\u{2190}", " up  "),
                 ("type", " name  "),
                 ("esc", " cancel"),
@@ -191,23 +194,23 @@ impl PickerPurpose {
                 ("\u{2191}\u{2193}", " move  "),
                 ("enter", " save  "),
                 ("bksp", " edit  "),
-                ("/", " path  "),
-                ("esc", " cancel"),
+                ("esc", " cancel  "),
+                ("/", " path"),
             ],
             (_, false) => &[
                 ("j/k", " move  "),
                 ("enter", " open  "),
                 ("h", " up  "),
                 ("type", " find  "),
-                ("/", " path  "),
-                ("esc", " close"),
+                ("esc", " close  "),
+                ("/", " path"),
             ],
             (_, true) => &[
                 ("\u{2191}\u{2193}", " move  "),
                 ("enter", " open  "),
                 ("bksp", " widen  "),
-                ("/", " path  "),
-                ("esc", " close"),
+                ("esc", " close  "),
+                ("/", " path"),
             ],
         }
     }

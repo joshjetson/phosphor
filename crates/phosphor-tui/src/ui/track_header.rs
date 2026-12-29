@@ -228,7 +228,13 @@ impl Cells {
         // volume are faders as much as a track's is.
         let v_f = focus(TrackElement::Volume);
         let volume = super::lfo::Mark::strip_value(nav, track, phosphor_app::lfo::Target::Volume, track.volume, v_f);
-        let vol = Span::styled(fader_label(volume), cell(nav.element_locked && v_f, v_f, tc));
+        // A hardware synth's fader is its MIDI volume, and reads as the
+        // CC 7 it sends rather than as decibels of a sound not here.
+        let label = match track.external_out() {
+            Some(_) => format!("{:>3}", phosphor_core::mixer::volume_cc(volume)),
+            None => fader_label(volume),
+        };
+        let vol = Span::styled(label, cell(nav.element_locked && v_f, v_f, tc));
         // Every row has inserts too, a bus's and the master's among them.
         // A frozen track's are in its frozen audio, so the cell says `frz`
         // instead — red when the audio is missing or out of date and the
@@ -318,6 +324,12 @@ impl Cells {
                 let Some(slot) = nav.return_at_place(place) else {
                     return (Span::styled(" \u{2013} ", cell(false, focused, tc)), element);
                 };
+                // A hardware synth's sound never comes back in: its sends
+                // have nothing to send, and say so dimmed.
+                if track.external_out().is_some() {
+                    let style = if focused { cell(false, true, tc) } else { theme::dim() };
+                    return (Span::styled(format!("{letter}{}", "\u{00b7}".repeat(bar_cells)), style), element);
+                }
                 let gain = now(Target::Send(slot), track.send(slot), focused);
                 let text = match phosphor_app::sends::cell_number(letter, gain) {
                     Some(number) if focused => number,

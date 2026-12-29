@@ -152,6 +152,26 @@ mod tests {
         assert!(sent_fades(&mut app, 1).is_some_and(|f| !f.cross), "the engine still crosses");
     }
 
+    /// A crossfade grows only as far as the audio hidden past the two
+    /// clips' edges reaches — here four beats each side — and says so when
+    /// it is held there; its length never reads past it.
+    #[test]
+    fn a_crossfade_stops_where_the_hidden_audio_does() {
+        let (mut app, track) = app_with(&[(0, 4, 0), (4, 4, 5 * 22_050)]);
+        app.nav.track_element = TrackElement::Clip(1);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('f'));
+        press(&mut app, KeyCode::Char('x'));
+        for _ in 0..64 {
+            press(&mut app, KeyCode::Char('l'));
+        }
+        assert_eq!(fades(&app, track, 1).fade_in.ticks, 8 * BEAT, "the crossfade ran past its hidden audio");
+        assert_eq!(status(&app), "longest fade \u{b7} no more hidden audio under the clips");
+        press(&mut app, KeyCode::Char('h'));
+        assert!(status(&app).starts_with("crossfade 1 bar 3"), "{}", status(&app));
+        assert!(status(&app).chars().count() <= 60);
+    }
+
     #[test]
     fn x_says_why_when_it_cannot_cross() {
         // The razor's two halves, untouched.

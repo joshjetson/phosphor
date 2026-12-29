@@ -108,6 +108,35 @@ pub fn put_key(tracks: &mut [TrackState], track_id: usize, slot: usize, key_id: 
     fx.key = SlotKey { source: Some(key_id), pad, source_name: name };
 }
 
+/// What deleting the track at `index` asks: plainly, or — when another
+/// track's compressor or vocoder keys off it — naming the effect that
+/// loses its key and where it is, or how many do. Within sixty columns.
+/// The key keeps the track's name, so the effect then reads
+/// `voice (missing)`, and an undo brings both back.
+#[must_use]
+pub fn delete_question(tracks: &[TrackState], index: usize) -> Option<String> {
+    let track = tracks.get(index)?;
+    let name = crate::state::elide_right(&track.name, 12);
+    let keyed: Vec<(&TrackState, FxType)> = track
+        .mixer_id
+        .map(|id| {
+            tracks
+                .iter()
+                .filter(|t| t.mixer_id != Some(id))
+                .flat_map(|t| keys_of(t).filter(|(_, key)| key.source == Some(id)).map(move |(slot, _)| (t, t.fx_chain[slot].fx_type)))
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(match keyed.as_slice() {
+        [] => format!("Delete track '{name}'?  y/n"),
+        [(on, fx)] => {
+            let what = if *fx == FxType::Vocoder { "vocoder" } else { "compressor" };
+            format!("'{name}' keys the {what} on '{}' \u{b7} delete?  y/n", crate::state::elide_right(&on.name, 12))
+        }
+        many => format!("'{name}' keys {} effects \u{b7} delete?  y/n", many.len()),
+    })
+}
+
 /// Keys a chain cannot keep where it is going cleared: on a strip that
 /// takes no key (a group, a return, the master), every one; on a track,
 /// one that names that same track — a track never keys off itself. What a

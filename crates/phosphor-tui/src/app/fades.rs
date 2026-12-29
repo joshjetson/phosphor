@@ -14,6 +14,9 @@ use crate::state::TrackElement;
 use phosphor_app::state::audio_fade::{self, FadeEnd, FadeMode, FadeSlot};
 use phosphor_core::fade::Fade;
 
+/// What lengthening a crossfade past its clips' hidden audio is told.
+pub(crate) const CROSS_CAPPED: &str = "longest fade \u{b7} no more hidden audio under the clips";
+
 impl App {
     /// `f` on a held audio clip: the fades mode, on its fade-in.
     pub(crate) fn enter_fades(&mut self, clip_idx: usize) {
@@ -100,9 +103,13 @@ impl App {
             FadeEnd::Out => edge - self.key_place(edge - fade.ticks, dir),
         };
         let first = !fade.is_on();
-        self.write_fade(clip_idx, end, "fade length", move |f| Fade { ticks, ..f });
+        let capped = self.write_fade(clip_idx, end, "fade length", move |f| Fade { ticks, ..f });
         if first && ticks <= 0 {
             self.flash(format!("no {} to shorten \u{b7} {} lengthens it", end.words(), if end == FadeEnd::In { "l" } else { "H" }));
+            return;
+        }
+        if capped {
+            self.flash(CROSS_CAPPED);
             return;
         }
         self.say_fade(clip_idx, end);
@@ -184,26 +191,33 @@ impl App {
     /// `make` — and, when it is one of several clips selected, the same end
     /// of every selected audio clip: the same length or shape on all, as
     /// batch fades are. Each is kept within what its own clip has room for.
-    pub(crate) fn write_fade(&mut self, clip_idx: usize, end: FadeEnd, label: &'static str, make: impl Fn(Fade) -> Fade) {
+    ///
+    /// Answers whether a crossfade was asked to be longer than the audio
+    /// hidden past its clips' edges reaches, and was held there.
+    pub(crate) fn write_fade(&mut self, clip_idx: usize, end: FadeEnd, label: &'static str, make: impl Fn(Fade) -> Fade) -> bool {
         let here = (self.nav.track_cursor, clip_idx);
         let selected = self.nav.selected_clips();
         let targets: Vec<(usize, usize)> = if selected.len() > 1 && selected.contains(&here) { selected } else { vec![here] };
         let mut tracks: Vec<usize> = targets.iter().map(|&(t, _)| t).collect();
         tracks.dedup();
+        let mut capped = false;
         self.edit_clips(&tracks, label, |nav| {
+            let map = std::sync::Arc::clone(&nav.tempo);
             for &(t, c) in &targets {
                 let Some(track) = nav.tracks.get_mut(t) else { continue };
                 if track.clips.get(c).is_none_or(|clip| clip.audio.is_none()) {
                     continue;
                 }
                 let slot = audio_fade::slot(&track.clips, c, end);
-                let longest = audio_fade::longest(&track.clips, slot);
+                let longest = audio_fade::longest(&track.clips, slot, &map);
                 let mut fade = make(audio_fade::fade_of(&track.clips, slot));
+                capped |= slot.cross && fade.ticks > longest;
                 fade.ticks = fade.ticks.clamp(0, longest);
                 audio_fade::set(&mut track.clips, slot, fade);
             }
         });
         self.fold_fade_run();
+        capped
     }
 
     /// In the mode, the step just made joins the visit's one step.
@@ -218,9 +232,14 @@ impl App {
 
     /// The fade at the `end` of clip `clip_idx`, said on the bottom bar.
     pub(crate) fn say_fade(&mut self, clip_idx: usize, end: FadeEnd) {
-        let Some((slot, fade, edge)) = self.fade_slot(clip_idx, end) else { return };
-        let mut words = audio_fade::words(slot.end, slot.cross, fade, edge, &self.nav.tempo);
+        let Some((slot, mut fade, edge)) = self.fade_slot(clip_idx, end) else { return };
         let clips = self.nav.current_track().map(|t| t.clips.as_slice()).unwrap_or_default();
+        // A crossfade set longer than its hidden audio — a clip trimmed
+        // since — plays only what there is, and reads so.
+        if slot.cross {
+            fade.ticks = fade.ticks.min(audio_fade::longest(clips, slot, &self.nav.tempo));
+        }
+        let mut words = audio_fade::words(slot.end, slot.cross, fade, edge, &self.nav.tempo);
         if slot.cross {
             match audio_fade::crossing_ticks(clips, slot.clip, &self.nav.tempo) {
                 Some((0, _)) => words.push_str(" \u{b7} after the seam"),

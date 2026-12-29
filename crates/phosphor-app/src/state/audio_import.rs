@@ -216,6 +216,8 @@ mod tests {
             map: Arc::new(TempoMap::default()),
             chords: None,
             sounds_until: 0.0,
+            keys: None,
+            keys_changed: false,
         });
         assert_eq!(nav.import_target(Some(0), BAR * 4, BAR * 5), ImportTarget::NewTrack, "a frozen track was landed on");
     }

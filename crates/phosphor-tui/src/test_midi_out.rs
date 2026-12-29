@@ -147,6 +147,29 @@ mod tests {
         assert!(said.contains("can't render offline"), "{said}");
     }
 
+    /// `phosphor --export` says an external synth is not in the file, as
+    /// the panel asks before it writes one — a script's log is the only
+    /// place a player would see it.
+    #[test]
+    fn the_headless_export_says_an_external_synth_is_not_in_the_file() {
+        use phosphor_app::export::headless::{export, Request};
+        use phosphor_app::render::Progress;
+        let dir = std::env::temp_dir().join(format!("phosphor-ext-headless-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut app = ext_app();
+        let index = app.nav.track_cursor;
+        app.nav.tracks[index].clips.push(Clip::of_notes(0, 3840, vec![phosphor_core::clip::NoteSnapshot::new(48, 100, 0, 960)]));
+        let session = dir.join("ext.phos");
+        assert!(app.do_save(&session.display().to_string()));
+        let mut said = Vec::new();
+        let out = dir.join("ext.wav");
+        let request = Request { session: &session, out: &out, brace: false, rate: None };
+        assert!(export(&request, &std::sync::Arc::new(Progress::default()), |line| said.push(line.to_string()), None).is_ok());
+        assert!(said.iter().any(|l| l.starts_with("1 external synth(s) play in the room")), "{said:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_late_synth_holds_the_rest_of_the_mix_back() {
         let mut app = ext_app();
@@ -196,5 +219,38 @@ mod tests {
         }
         let text = screen(&app, 60, 16);
         assert!(text.contains("Port 18"), "the list did not scroll to its cursor:\n{text}");
+    }
+
+    /// On a hardware synth's row the fader and pan say the CC 7 and CC 10
+    /// they send; a send says why it does nothing, is not held, and takes
+    /// no lane or LFO.
+    #[test]
+    fn the_strip_of_an_external_synth_says_what_it_sends() {
+        let mut app = ext_app();
+        app.nav.focus_pane(Pane::Tracks);
+        app.nav.track_selected = true;
+        app.nav.track_element = TrackElement::Volume;
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('h'));
+        let status = app.live_status().unwrap_or_default().to_string();
+        assert!(status.starts_with("fader: CC7 "), "{status}");
+        press(&mut app, KeyCode::Esc);
+        app.nav.track_element = TrackElement::Pan;
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('h'));
+        let status = app.live_status().unwrap_or_default().to_string();
+        assert!(status.starts_with("pan: CC10 "), "{status}");
+        press(&mut app, KeyCode::Esc);
+        app.nav.track_element = TrackElement::SendA;
+        press(&mut app, KeyCode::Enter);
+        assert!(!app.nav.element_locked, "a send that sends nothing was held");
+        assert_eq!(app.live_status().unwrap_or_default(), phosphor_app::midi_out::NO_SENDS);
+        let track = &app.nav.tracks[app.nav.track_cursor];
+        let slot = app.nav.return_at_place(0).expect("a new song has return A");
+        let send = phosphor_app::lfo::Target::Send(slot);
+        assert_eq!(phosphor_app::lfo::taper(track, send).unwrap_err(), phosphor_app::lfo::Refusal::Hardware);
+        let lane = phosphor_app::envelope::Param::Control(send);
+        assert_eq!(phosphor_app::envelope::taper(track, lane).unwrap_err(), phosphor_app::envelope::Refusal::Hardware);
+        assert!(phosphor_app::midi_out::NO_SENDS.chars().count() <= 60);
     }
 }

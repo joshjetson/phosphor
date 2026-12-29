@@ -153,8 +153,9 @@ impl NavState {
                 }
             }
             Pane::Tracks => {
-                // Track is selected — j/k locked, does nothing here
-                // (future: could navigate within track elements)
+                if let Some(up) = self.prev_shown(self.track_cursor) {
+                    self.select_row(up);
+                }
             }
             Pane::ClipView => {
                 match self.clip_view.focus {
@@ -201,7 +202,9 @@ impl NavState {
                 }
             }
             Pane::Tracks => {
-                // Track is selected — j/k locked
+                if let Some(down) = self.next_shown(self.track_cursor) {
+                    self.select_row(down);
+                }
             }
             Pane::ClipView => {
                 match self.clip_view.focus {
@@ -248,6 +251,40 @@ impl NavState {
         };
         if let Some(track) = self.tracks.get(self.track_cursor) {
             self.track_element = super::strip_cells::next_cell(track, self.track_element, onward);
+        }
+    }
+
+    /// j/k on a selected row: the row `index`, selected on the same cell —
+    /// down a column, as a mixer's strips and an arrangement's headers go
+    /// — or the nearest cell to its left that the row has. On a clip, the
+    /// clip of the new row at the same time, else the nearest one by its
+    /// start; a row of no clips is selected on its name.
+    fn select_row(&mut self, index: usize) {
+        let element = match self.track_element {
+            TrackElement::Clip(at) => {
+                let tick = self.current_track().and_then(|t| t.clips.get(at)).map_or(0, |c| c.start_tick);
+                let clips = self.tracks.get(index).map_or(&[][..], |t| &t.clips[..]);
+                let under = clips.iter().position(|c| (c.start_tick..c.start_tick + c.length_ticks).contains(&tick));
+                let nearest = || (0..clips.len()).min_by_key(|&i| (clips[i].start_tick - tick).abs());
+                under.or_else(nearest).map_or(TrackElement::Label, TrackElement::Clip)
+            }
+            other => other,
+        };
+        self.track_anchor = None;
+        self.track_cursor = index;
+        self.track_element = element;
+        let has = match element {
+            TrackElement::Clip(_) => true,
+            TrackElement::MoreSends => self.more_sends(index) > 0,
+            cell => self.tracks.get(index).is_some_and(|t| t.has_cell(cell)),
+        };
+        if !has {
+            self.step_cell(TrackElement::move_left);
+        }
+        self.keep_cursor_in_view();
+        match self.track_element {
+            TrackElement::Clip(idx) => self.open_clip_view(index, idx),
+            _ => self.show_current_track_controls(),
         }
     }
 

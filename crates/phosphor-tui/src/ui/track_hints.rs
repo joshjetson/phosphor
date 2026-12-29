@@ -11,12 +11,18 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
     let on = |cell: TrackElement| nav.track_selected && nav.track_element == cell;
     let on_mix = matches!(nav.track_element, TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB);
     let held_clip = nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_));
+    // F toggles: on a frozen track it is the way back.
+    let freeze = if nav.current_track().is_some_and(|t| t.frozen.is_some()) { "unfreeze" } else { "freeze" };
     match send {
         // A held send: its amount, a press, a stride and a typed value.
         Some(named) if nav.element_locked => return vec![named, ("hl", "1%"), ("H/L", "10%"), ("0-9", "type"), ("esc", "release")],
         // On a send: what it feeds, then how to turn it — and, where a
         // song has more returns than the row's two cells, where the rest
         // are.
+        // A hardware synth's send holds nothing: no keys to turn it.
+        Some(named) if nav.current_track().is_some_and(|t| t.external_out().is_some()) => {
+            return vec![named, ("sends", "need audio"), ("hl", "cell"), ("esc", "back")];
+        }
         Some(named) => {
             let mut keys = vec![named, ("enter", "hold"), ("hl", "cell")];
             if nav.returns().count() > 2 {
@@ -58,11 +64,11 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         vec![("spc a", "add a track"), ("a", "add return here"), ("enter", "open"), ("m", "mute"), ("?", "menu")]
     } else if nav.track_selected && nav.current_track().is_some_and(TrackState::is_bus) {
         // A return's row or the master's: no solo, no arm.
-        vec![("hl", "cell"), ("enter", "open"), ("m", "mute"), ("a", "add return"), ("n", "name"), ("d", "delete"), ("?", "menu"), ("esc", "back")]
+        vec![("hl", "cell"), ("jk", "track"), ("enter", "open"), ("m", "mute"), ("a", "add return"), ("n", "name"), ("d", "delete"), ("?", "menu"), ("esc", "back")]
     } else if nav.track_selected && on_mix {
         // On a fader, pan or send, `M` teaches a controller's knob to
         // move it.
-        vec![("hl", "clip"), ("~", "lfo"), ("M", "learn knob"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("esc", "back")]
+        vec![("hl", "clip"), ("jk", "track"), ("~", "lfo"), ("M", "learn knob"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("esc", "back")]
     } else if let Some(mode) = nav.fade_mode.filter(|_| nav.element_locked) {
         // The fades mode: first what the shape in focus is for — on a
         // crossfade, the material its law suits — then the handles.
@@ -100,12 +106,13 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         vec![("enter", "follow"), ("spc t", "chords"), ("hl", "cell"), ("esc", "back")]
     } else if nav.track_selected && matches!(nav.track_element, TrackElement::Clip(_)) {
         vec![
-            ("hl", "clip"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"), ("H/L", "widen"),
-            ("J/K", "tracks"), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
+            ("hl", "clip"), ("jk", "track"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"),
+            ("H/L", "widen"), ("J/K", "tracks"), ("F", freeze), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
         ]
     } else if nav.track_selected {
         vec![
-            ("hl", "clip"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"), ("p", "paste"),
+            ("hl", "clip"), ("jk", "track"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"),
+            ("p", "paste"), ("F", freeze),
             ("I", "import"), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
         ]
     } else if nav.track_anchor.is_some() {
@@ -115,9 +122,11 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         vec![("esc", "close scope"), ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("?", "menu")]
     } else {
         vec![
-            ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("I", "import"), ("A", "automation"),
-            ("g", "group"), ("f", "fold"), ("F", "freeze"), ("b", "bounce"), ("z/Z", "zoom"), ("[]", "scroll"), ("t", "razor"), ("?", "menu"),
-            ("#", "snap"),
+            // Bounce and freeze early: they are what a track row is for
+            // once its part is done, and the bar keeps only what fits.
+            ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("b", "bounce"), ("F", freeze), ("R", "rec"),
+            ("I", "import"), ("A", "automation"), ("g", "group"), ("f", "fold"), ("z/Z", "zoom"), ("[]", "scroll"), ("t", "razor"),
+            ("?", "menu"), ("#", "snap"),
         ]
     }
 }

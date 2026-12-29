@@ -60,6 +60,19 @@ use phosphor_core::fx::{Effect, Gain, ReturnSlot};
 
 use crate::state::{FxInstance, FxType};
 
+/// Why `fx_type` cannot go on `track`, in words — or `None` when it can.
+/// Asked by every road an effect reaches a strip by: the menu, a paste of
+/// one, a paste of a chain. A hardware synth's track takes no audio
+/// effect, its sound never coming in; a vocoder goes only where a voice
+/// can reach it.
+#[must_use]
+pub fn refused_on(track: &crate::state::TrackState, fx_type: FxType) -> Option<&'static str> {
+    if track.external_out().is_some() {
+        return Some(crate::midi_out::NO_AUDIO);
+    }
+    vocoder::refused_on(track, fx_type)
+}
+
 /// The effect behind a menu entry, or `None` if this build cannot make one.
 ///
 /// The landing point for each built-in, and every one is here. The

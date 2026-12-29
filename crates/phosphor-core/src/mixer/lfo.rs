@@ -86,6 +86,11 @@ pub(super) struct StripGains {
     pub left: f32,
     pub right: f32,
     pub send: [f32; MAX_RETURNS],
+    /// The fader and the pan the gains were made from, with the lanes and
+    /// LFOs on them: what an external synth's CC 7 and CC 10 follow (see
+    /// [`super::midi_out`]).
+    pub volume: f32,
+    pub pan: f32,
 }
 
 /// Where the song is at both ends of a block, as the LFOs read it.
@@ -393,7 +398,13 @@ impl TrackLfos {
             now.2 = [0.0; MAX_RETURNS];
         }
         let (left, right) = pan_gains(now.1);
-        StripGains { left: now.0 * left, right: now.0 * right, send: now.2 }
+        StripGains { left: now.0 * left, right: now.0 * right, send: now.2, volume: now.0, pan: now.1 }
+    }
+
+    /// Where the last block left the strip's gains — `None` before the
+    /// first.
+    pub(super) fn last_gains(&self) -> Option<StripGains> {
+        self.last
     }
 
     /// Where the first step ramps from: `start`, unless the block starts
