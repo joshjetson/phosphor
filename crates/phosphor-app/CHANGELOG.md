@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.172 — Fades and crossfades
+
+Audio clips fade in and out. Hold an audio clip with Enter and press f: h/l set the fade-in, H/L the fade-out, j/k pick the shape (linear, equal power, log, exp or S-curve), Backspace clears one, and the whole visit is one u. F fades to the playhead from the nearer end. Where two clips meet, x makes a crossfade on the seam — equal power keeps two different sounds level, linear or S-curve suits one recording cut in two. With the mouse, a held clip shows fade handles at its top corners and a fade shows its handle where it ends. Fades move, copy and undo with their clip, and a razor cut inside a fade or a crossfade changes nothing you hear. Clips without fades keep the short anti-click edge they always had, so old songs play exactly as before.
+
+Also: pressing a long clip no longer scrolls the lanes away from under the mouse mid-drag.
+
 ## 0.3.171 — Stems, and bounce in place
 
 Export stems: in the export panel (Space then small b) set files to stems, and every track you can hear gets its own WAV — each group as one file, each return something sends to, and Master.wav with the whole mix — all starting on the same frame and the same length, so they line up in any DAW. They land in a new folder each time, never over an old one, and Esc leaves nothing behind. Stems are taken after each track's own effects and fader, without the master's chain (Master.wav has it).
