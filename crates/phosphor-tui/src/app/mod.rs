@@ -540,6 +540,9 @@ impl App {
     /// tests, which open no device and so have nothing to follow.
     pub fn new(request: impl Into<AudioRequest>, enable_audio: bool, enable_midi: bool) -> Self {
         let request = request.into();
+        // The moment this run began, for telling what an earlier one left
+        // half written (see `phosphor_app::process::started`).
+        let _ = phosphor_app::process::started();
         let (mixer_tx, mixer_rx) = mixer_command_channel();
         let (clip_tx, clip_rx) = clip_snapshot_channel();
 

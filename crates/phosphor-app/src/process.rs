@@ -45,6 +45,14 @@ pub fn running(pid: u32) -> bool {
     }
 }
 
+/// When this run began, as the front end first asked: what tells a file a
+/// run before this one left half written from one this run is writing.
+#[must_use]
+pub fn started() -> std::time::SystemTime {
+    static STARTED: std::sync::OnceLock<std::time::SystemTime> = std::sync::OnceLock::new();
+    *STARTED.get_or_init(std::time::SystemTime::now)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

@@ -75,7 +75,10 @@ pub fn plan(nav: &NavState) -> Vec<StemFile> {
         }
     }
     for (row, slot) in nav.returns() {
-        if tracks[row].muted || !nav.return_is_fed(slot) {
+        // Fed by something heard: a return only muted tracks send to is
+        // silent, and a silent file of it would only puzzle.
+        let fed = tracks.iter().enumerate().any(|(feeder, t)| crate::state::returns::feeds(t, slot) && heard(tracks, feeder));
+        if tracks[row].muted || !fed {
             continue;
         }
         let letter = nav.return_letter(slot).unwrap_or('?');
@@ -103,6 +106,37 @@ pub fn folder_for(folder: &Path, name: &str) -> PathBuf {
         return first;
     }
     (2..1000).map(|n| folder.join(format!("{name} stems {n}"))).find(|at| !taken(at)).unwrap_or(first)
+}
+
+/// Whether `name` is a stems folder's `.part`, as [`folder_for`] and
+/// [`crate::audio_file::PartDir`] make one: `jam stems.part`,
+/// `jam stems 2.part`.
+fn is_stems_part(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".part") else { return false };
+    stem.ends_with(" stems")
+        || stem.rsplit_once(" stems ").is_some_and(|(_, n)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// A stems export a crash cut short leaves its `.part` folder: those in
+/// `folder` last written before `before` are taken away, whole. Never one
+/// written since — another run's, still going — and never a folder named
+/// otherwise. Answers how many went.
+pub fn sweep_stale_parts(folder: &Path, before: std::time::SystemTime) -> usize {
+    let Ok(entries) = std::fs::read_dir(folder) else { return 0 };
+    let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let stale = |dir: &Path| {
+        // The newest of the folder and what is in it: a stem still being
+        // written is touched every block.
+        let inside = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| modified(&e.path()));
+        inside.chain(modified(dir)).max().is_some_and(|newest| newest < before)
+    };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir() && p.file_name().and_then(|n| n.to_str()).is_some_and(is_stems_part))
+        .filter(|p| stale(p))
+        .filter(|p| std::fs::remove_dir_all(p).is_ok())
+        .count()
 }
 
 /// The one line the panel and the result card say about the master.

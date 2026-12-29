@@ -44,8 +44,6 @@ impl NavState {
             'x' => Some(SpaceAction::Playground),
             'c' => Some(SpaceAction::MidiMap),
             'b' => Some(SpaceAction::Export),
-            // A capital, as K is: b is the export.
-            'B' => Some(SpaceAction::Bounce),
             'g' => Some(SpaceAction::AudioSetup),
             't' => Some(SpaceAction::Ruler),
             'u' => Some(SpaceAction::Versions),
@@ -82,6 +80,12 @@ impl NavState {
             if *key == KEYS_ROW {
                 self.space_menu.open = false;
                 return Some(SpaceAction::ComputerKeys);
+            }
+            // Bounce has no Space letter (see `BOUNCE_ROW`): Enter on its
+            // row is its only way in from here.
+            if *key == BOUNCE_ROW {
+                self.space_menu.open = false;
+                return Some(SpaceAction::Bounce);
             }
             if let Some(ch) = space_key(key).chars().next() {
                 return self.space_menu_handle(ch);

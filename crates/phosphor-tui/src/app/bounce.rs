@@ -168,7 +168,10 @@ impl App {
         if Sound::of(&self.nav.tracks[index]) != job.sound {
             return self.flash(format!("'{shown}' changed while bouncing \u{00b7} b again"));
         }
-        let taken: Vec<&str> = self.nav.tracks.iter().map(|t| t.name.as_str()).collect();
+        // In place, the source's own name goes with it: `wave-au` bounced
+        // in place stays `wave-au`.
+        let taken: Vec<&str> =
+            self.nav.tracks.iter().enumerate().filter(|&(i, _)| !(job.in_place && i == index)).map(|(_, t)| t.name.as_str()).collect();
         let name = bounce::bounced_name(&job.name, &taken);
         let made = bounce::new_track(&self.nav.tracks[index], &name, clips);
         let source = Box::new(self.nav.tracks[index].with_plugins_read());
@@ -197,7 +200,9 @@ impl App {
             track.sync_to_audio();
         }
         let mix_after = StateSlice::capture(&self.nav, UndoScope::TrackMix { track_idx: index });
-        self.nav.push_undo_step(
+        // A mute lane on the source is overridden by the mute; the step
+        // keeps it, so `u` hands the lane its control back.
+        self.nav.push_undo_step_turning(
             StateSlice::Group(vec![mix_before, StateSlice::Track { track_idx: dest, track: None }]),
             StateSlice::Group(vec![StateSlice::Track { track_idx: dest, track: Some(new) }, mix_after]),
             "bounce",

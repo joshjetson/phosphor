@@ -91,8 +91,15 @@ fn the_plan_is_every_heard_strip_into_the_master() {
     tracks[3].soloed = true;
     let files = plan(&nav(tracks.clone()));
     let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(names, ["01 keys", "A rvb", "B dly"]);
+    // The reverb's only sender, the lead, is soloed out: it gets none.
+    assert_eq!(names, ["01 keys", "B dly"]);
     assert_eq!(solo_note(&tracks).as_deref(), Some("1 soloed \u{00b7} only they get stems"));
+
+    // A return only muted tracks send to is silent: no file.
+    let mut tracks = song();
+    tracks[0].muted = true;
+    let names: Vec<String> = plan(&nav(tracks)).into_iter().map(|f| f.name).collect();
+    assert_eq!(names, ["01 keys", "B dly"], "a return fed only by a muted track got a stem");
 
     // A return nothing sends to, or one muted, gets none; nor a track
     // with no music.

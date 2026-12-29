@@ -1744,7 +1744,7 @@ songs made before it existed sound exactly as they did.
 
 ## Export — the song as a file
 
-Press **`Space+B`**, then **`Enter`**. The song is written to
+Press **`Space`** then small **`b`**, then **`Enter`**. The song is written to
 `~/Music/Phosphor/<song name>.wav` — a 24-bit WAV, from bar 1 to the end
 of the last clip (or to the song's end mark, when it has one — see
 [Sections](#sections)), with the reverb and delay tails left to ring out (until
@@ -1779,7 +1779,7 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
 - **`Esc` cancels** and writes nothing; an older file of the same name is
   left exactly as it was. Quitting during an export does the same.
 - The song keeps its export settings and its file name, so the next export
-  is just `Space+B` `Enter`. The folder you picked is remembered for every
+  is just `Space` then small `b`, `Enter`. The folder you picked is remembered for every
   song.
 - An export plays the song faster than real time, on its own; playback
   pauses where it is while it runs, and you cannot export while recording.
@@ -1787,7 +1787,7 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
 ### Stems — every track as its own file
 
 For mixing somewhere else, or handing the parts to someone who mixes:
-`Space+B`, set `files` to **stems**, `Enter` on **▶ export**. You get a
+`Space` then small `b`, set `files` to **stems**, `Enter` on **▶ export**. You get a
 new folder, `<song> stems/`, holding:
 
 - `01 Drums.wav`, `02 Bass.wav`, … — each track you can hear, after its
@@ -2599,7 +2599,7 @@ name for one, so the `.mid` itself is never written over. If the song you
 had open has changes you have not saved, `Space+O` asks first
 (`Unsaved changes — open anyway?  y/n`), whatever you are opening.
 
-**Send one out — `Space+B`, format `midi`.** Set the `format` row to
+**Send one out — `Space` then small `b`, format `midi`.** Set the `format` row to
 **midi** and press `Enter` on `▶ export`. You get a standard (type 1) MIDI
 file another DAW can open: a named track per instrument, the tempo and time
 signatures, and the notes, mod, bend and pressure exactly as they play —
@@ -2840,7 +2840,8 @@ again, shows `frz` in red, and says so — press `F` to freeze it again.
 ### Bounce — a track to audio
 
 When a part is finished, print it to audio: stand on the track in the
-tracks pane and press **`b`** (or `Space+B` from anywhere). Save the song
+tracks pane and press **`b`** (or `Enter` on **bounce** in the `Space`
+menu). Save the song
 first — the audio is kept beside it.
 
 - A new audio track appears right under it, called `Bass-au` after
@@ -4767,7 +4768,7 @@ or latch). Full section:
 [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a).
 
 **Bounce a track to audio** — Save the song, then in the tracks pane stand
-on the track and press `b` (or `Space` then capital `B` from anywhere): a
+on the track and press `b` (or `Enter` on **bounce** in the `Space` menu): a
 new audio track under it plays its sound, and the original is muted. On a
 clip, `b` bounces only the clips picked. Capital `B` replaces the track
 with its audio (it asks). `u` undoes. Full section:
@@ -4961,7 +4962,7 @@ panel, `h`/`l` to `hits`, `Enter`: `h`/`l` spread one hit fewer or more
 evenly over the pattern. `rot` beside it, or `<`/`>` on the grid, turns the
 row a step. See [Euclidean rhythms](#euclidean-rhythms--spread-hits-evenly-with-one-knob).
 
-**Export (the song as a file)** — `Space+B` from anywhere, then `Enter`:
+**Export (the song as a file)** — `Space` then small `b` from anywhere, then `Enter`:
 the song goes to `~/Music/Phosphor/<song name>.wav`. `j`/`k` picks a row,
 `h`/`l` changes it — the whole song or the loop brace, WAV or MP3 or both
 or MIDI, the rate — and `Enter` on `to` picks the folder and name. `Esc`
@@ -5387,7 +5388,7 @@ track, `h`/`l` to the clip and press `S` (capital S): it splits there, to
 the nearest sixteenth. The right half is selected, so the next `S` keeps
 going. See Razor for cutting with the mouse.
 
-**Stems (every track as its own file)** — `Space+B`, `j` to `files`, `l`
+**Stems (every track as its own file)** — `Space` then small `b`, `j` to `files`, `l`
 to **stems**, `j` down to **▶ export** and `Enter`: a new `<song> stems/`
 folder with a file for each track, group and return you can hear, and
 `Master.wav`. Full section: [Stems](#stems--every-track-as-its-own-file).
@@ -5563,7 +5564,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `e` | Enter edit mode (note-level piano roll editing) |
 | `Space` `q` | Quantize notes to grid |
 | `Space` `w` | Instrument presets — save / load / delete |
-| `Space` `B` | Bounce the track you're on to audio on a new track, the original muted (capital B; `b` on its row); see [Bounce](#bounce--a-track-to-audio) |
+| `Space`, then `Enter` on **bounce** | Bounce the track you're on to audio on a new track, the original muted — the same as `b` on its row. It has no letter after `Space`, so a slip on the way to export can't bounce; see [Bounce](#bounce--a-track-to-audio) |
 | `Space` `v` | Cycle color theme |
 | `Space` `M` | Mouse on or off (capital M), remembered; see [Using the mouse](#using-the-mouse--click-what-youd-press) |
 | `Space` `*` | Motion — off, calm or full: sparks, glow and the SOUNDING readout while the song plays, remembered; see [Motion](#motion--the-screen-moves-with-the-music-space) |
@@ -5572,7 +5573,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `x` | The playground — circles to launch, two decks to mix; `Space` `x` again goes back; see [The playground](#the-playground--launch-loops-mix-two-decks-spacex) |
 | `Ctrl+K` | Keys — play the computer keyboard (a row of the menu, and works with it open); see [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
-| `Space` `b` | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
+| `Space` `b` (small b) | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
 | `Space` `g` | Audio setup — input, output, latency and its nudge, test tone; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) |
 | `Space` `t` | The ruler — song sections, tempo changes, time signatures and chords; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
 | `Space` `#` | Snap on or off for clips on the lanes, as `#` on the tracks pane; see [Snap](#snap--clips-on-the-grid-or-free-) |
@@ -6223,7 +6224,7 @@ Opens a modal that snaps the selected clip's notes to the grid. Requires a selec
 
 Strength runs from 25% to 100%. At 100% notes land exactly on the grid; below that they move proportionally toward it, so you can tighten a performance without flattening its feel. Quantize is a single undoable action — `u` restores the original positions.
 
-### Export panel — Space+B
+### Export panel — Space then small b
 
 Opens the export panel on `▶ export`. See [Export](#export--the-song-as-a-file).
 

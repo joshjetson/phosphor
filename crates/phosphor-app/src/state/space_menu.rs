@@ -261,9 +261,26 @@ impl SpaceMenu {
     }
 }
 
-/// The one row whose key is not Space and a letter: the computer keyboard,
+/// A row whose key is not Space and a letter: the computer keyboard,
 /// which is Ctrl+K from anywhere and so from the menu too.
 pub const KEYS_ROW: &str = "ctrl+k";
+
+/// The other such row: bounce, whose key is `b` on the tracks pane. It has
+/// no Space letter on purpose — Space then capital B, one Shift away from
+/// the export's small b, would have bounced and muted a track by a slip —
+/// so it runs from the sheet with Enter alone.
+pub const BOUNCE_ROW: &str = "tracks b";
+
+/// What the sheet's narrow key column shows for row key `key`, and what
+/// the sentence under the sheet says it is.
+#[must_use]
+pub fn row_key(key: &'static str) -> (&'static str, String) {
+    match key {
+        KEYS_ROW => ("^k", key.to_string()),
+        BOUNCE_ROW => ("trk", "b on the tracks pane".to_string()),
+        _ => (space_key(key), format!("space {}", space_key(key))),
+    }
+}
 
 /// How text is selected while the mouse is on: the key a terminal wants
 /// held while dragging — Option in iTerm2 (fn in Terminal), Shift almost
@@ -310,7 +327,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+e", "edit mode", "note by note in the piano roll"),
     ("spc+q", "quantize",  "snap notes to the grid"),
     ("spc+w", "presets",   "save and load sounds for this instrument"),
-    ("spc+B", "bounce",    "this track to audio on a new track, it muted · b on its row"),
+    (BOUNCE_ROW, "bounce", "this track to audio on a new track, it muted · Enter here"),
     ("spc+t", "ruler",     "sections, tempo, signatures and chords"),
     ("spc+#", "snap",      "clips snap to the grid and edges, or move freely"),
     ("spc+`", "grid",      "the grid clips snap to: auto, a note, a triplet"),

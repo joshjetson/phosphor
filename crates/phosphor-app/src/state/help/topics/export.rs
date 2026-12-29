@@ -7,7 +7,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
     title: "export",
     summary: "the song as a wav, mp3 or midi file",
     body: &[
-        Key("spc+b", "open the export panel, on \u{25b6} export"),
+        Key("spc+b", "the export panel (a small b), on \u{25b6} export"),
         Key("enter", "export \u{2014} or, on to, choose folder and name"),
         Key("j / k", "pick a row"),
         Key("h / l", "change it"),

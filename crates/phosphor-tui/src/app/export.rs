@@ -31,6 +31,12 @@ impl App {
     pub(crate) fn open_export_panel(&mut self) {
         crate::debug_log::user("Space+b \u{2192} export panel");
         self.nav.export.folder = self.export_folder();
+        // A stems export a crash cut short left its `.part` folder there:
+        // gone before the panel names the next folder. Only one last
+        // touched before this run began, and a minute ago at least — never
+        // one another Phosphor is writing.
+        let before = phosphor_app::process::started().min(std::time::SystemTime::now() - std::time::Duration::from_secs(60));
+        stems::sweep_stale_parts(&self.nav.export.folder, before);
         // An untitled song opened from a MIDI file goes by that file's name.
         self.nav.export.default_stem = match &self.untitled_stem {
             Some(stem) if self.session_path.is_none() => stem.clone(),

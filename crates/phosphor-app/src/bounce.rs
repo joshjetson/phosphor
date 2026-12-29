@@ -40,8 +40,8 @@ use crate::state::{frames_between, tick_after_frames, AudioClip, AudioTake, Clip
 pub fn refusal(track: &TrackState, picked: Option<&[usize]>, (map, chords): (&TempoMap, &ChordMap)) -> Option<String> {
     let name = crate::state::elide_right(&track.name, 12);
     match track.kind {
-        TrackKind::Return(_) => return Some("returns can't bounce \u{00b7} Space B exports them as stems".into()),
-        TrackKind::Master => return Some("the master can't bounce \u{00b7} Space B exports the mix".into()),
+        TrackKind::Return(_) => return Some("returns can't bounce \u{00b7} spc+b exports them as stems".into()),
+        TrackKind::Master => return Some("the master can't bounce \u{00b7} spc+b exports the mix".into()),
         TrackKind::Group => return Some("groups can't bounce yet \u{00b7} bounce their tracks".into()),
         TrackKind::Instrument | TrackKind::Audio => {}
     }
@@ -103,7 +103,7 @@ pub fn bounced_name(name: &str, taken: &[&str]) -> String {
 }
 
 /// The audio track a bounce of `source` makes, playing `clips`: the
-/// source's strip — fader, pan, sends, channel EQ, group, colour, mute, and
+/// source's strip — fader, pan, sends, channel EQ, group, colour, mute, solo and
 /// the lanes and LFOs on them — and nothing of its sound, which is in the
 /// audio now. Not armed, and not listening to an input.
 #[must_use]
@@ -115,6 +115,10 @@ pub fn new_track(source: &TrackState, name: &str, clips: Vec<Clip>) -> TrackStat
     track.eq = source.eq;
     track.group = source.group;
     track.muted = source.muted;
+    // A soloed source keeps its solo, muted: the audio takes the solo
+    // too, so what was heard alone is still heard alone — and undoing the
+    // bounce leaves the solo exactly where it was.
+    track.soloed = source.soloed;
     track.monitor = false;
     track.automation = source.automation.clone();
     track.automation.retain(|lane| lane.param.is_strip());

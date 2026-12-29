@@ -12,7 +12,7 @@
 use super::kit::sheet::{sentence, veil};
 use super::*;
 use crate::theme::lighten;
-use phosphor_app::state::{space_key, SpaceHit, SPACE_GROUPS};
+use phosphor_app::state::{row_key, SpaceHit, SPACE_GROUPS};
 
 /// The sheet's tallest: a title, the group names, the longest group, a
 /// gap and the sentence, and the rule along its top.
@@ -114,8 +114,7 @@ fn action_line(row: usize, here: bool, width: usize) -> Line<'static> {
     // Ctrl+K as `^k`, so every letter sits in one narrow column — after a
     // mark on the cursor's row, which says where it is on a terminal with
     // no colour to light it.
-    let key = if key == KEYS_ROW { "^k" } else { space_key(key) };
-    let key = format!("{} {key}", if here { '\u{25B6}' } else { ' ' });
+    let key = format!("{} {}", if here { '\u{25B6}' } else { ' ' }, row_key(key).0);
     let key_w = 5;
     let label_s = Style::default()
         .fg(if here { theme::highlight_val() } else { theme::normal_val() })
@@ -138,8 +137,7 @@ fn action_line(row: usize, here: bool, width: usize) -> Line<'static> {
 /// what it does.
 fn action_sentence(row: usize) -> (String, String) {
     let (key, label, desc) = SPACE_ACTIONS[row];
-    let key = if key == KEYS_ROW { key.to_string() } else { format!("space {}", space_key(key)) };
-    (key, format!("{label} \u{2014} {desc}"))
+    (row_key(key).1, format!("{label} \u{2014} {desc}"))
 }
 
 /// The five groups side by side.

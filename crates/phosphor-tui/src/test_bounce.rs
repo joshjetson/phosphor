@@ -123,6 +123,16 @@ mod tests {
         assert_eq!(app.nav.tracks.len(), before);
         assert_eq!(app.nav.tracks[0].instrument_type, Some(InstrumentType::Synth), "u did not bring the synth back");
         assert_eq!(app.nav.tracks[0].clips.len(), 2);
+        // A bounce in place of a bounce keeps its name: it is the one it
+        // replaces.
+        press(&mut app, KeyCode::Char('b'));
+        wait(&mut app);
+        app.nav.track_selected = false;
+        app.nav.track_cursor = 1;
+        press_shift(&mut app, 'B');
+        press(&mut app, KeyCode::Char('y'));
+        wait(&mut app);
+        assert_eq!(app.nav.tracks[1].name, "synth-au", "the bounce in place took a new name");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -138,6 +148,68 @@ mod tests {
         assert!(status(&app).starts_with("1 clip to 'synth-au'"), "{}", status(&app));
         assert_eq!(app.nav.tracks[1].clips.len(), 1);
         assert_eq!(app.nav.tracks[1].clips[0].start_tick, 2 * 3840);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Space then capital B does nothing — one Shift from the export's
+    /// small b, it would have bounced and muted the track by a slip. The
+    /// sheet's bounce row runs on Enter.
+    #[test]
+    fn space_then_capital_b_never_bounces_and_the_sheet_row_does() {
+        let dir = scratch("space");
+        let mut app = song(&dir);
+        press(&mut app, KeyCode::Char(' '));
+        press_shift(&mut app, 'B');
+        assert!(app.bounce_job.is_none() && !app.nav.tracks[0].muted, "Space B bounced");
+        if app.nav.space_menu.open {
+            press(&mut app, KeyCode::Esc);
+        }
+        let row = phosphor_app::state::SPACE_ACTIONS.iter().position(|(k, ..)| *k == phosphor_app::state::BOUNCE_ROW).unwrap();
+        press(&mut app, KeyCode::Char(' '));
+        app.nav.space_menu.cursor = row;
+        press(&mut app, KeyCode::Enter);
+        assert!(app.bounce_job.is_some(), "Enter on the bounce row did not bounce: {}", status(&app));
+        wait(&mut app);
+        assert!(app.nav.tracks[0].muted);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A soloed track bounced: the audio takes the solo, so the mix still
+    /// plays what it played alone; undo leaves the solo where it was.
+    #[test]
+    fn a_soloed_track_bounced_keeps_its_solo_on_the_audio() {
+        let dir = scratch("solo");
+        let mut app = song(&dir);
+        press(&mut app, KeyCode::Char('s'));
+        assert!(app.nav.tracks[0].soloed);
+        press(&mut app, KeyCode::Char('b'));
+        wait(&mut app);
+        assert!(app.nav.tracks[1].soloed, "the audio lost the solo: the mix goes silent");
+        let handle = app.nav.tracks[1].handle.clone().unwrap();
+        assert!(handle.config.is_soloed(), "the engine was not told the audio is soloed");
+        press(&mut app, KeyCode::Char('u'));
+        assert!(app.nav.tracks[0].soloed && !app.nav.tracks[0].muted, "undo did not leave the solo as it was");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A source playing a mute lane: the bounce's mute overrides it, and
+    /// `u` gives the lane its control back.
+    #[test]
+    fn undo_gives_a_mute_lane_back_its_control() {
+        use phosphor_app::envelope::Param;
+        let dir = scratch("lane");
+        let mut app = song(&dir);
+        let at = phosphor_app::envelope::show_param(&mut app.nav.tracks[0], Param::Mute).unwrap();
+        app.nav.tracks[0].automation.get_mut(at).unwrap().write(0, 0.0);
+        app.follow_automation();
+        assert!(!app.nav.any_lane_overridden());
+        press(&mut app, KeyCode::Char('b'));
+        wait(&mut app);
+        app.follow_automation();
+        press(&mut app, KeyCode::Char('u'));
+        app.follow_automation();
+        assert!(!app.nav.any_lane_overridden(), "undo left the mute lane overridden: {}", status(&app));
+        assert!(!app.nav.tracks[0].muted);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

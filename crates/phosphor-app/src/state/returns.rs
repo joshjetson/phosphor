@@ -115,10 +115,7 @@ impl NavState {
     /// opens while the song plays, and the warning would be false then.
     #[must_use]
     pub fn return_is_fed(&self, slot: ReturnSlot) -> bool {
-        let target = phosphor_core::modulation::Target::Send(slot);
-        let param = crate::envelope::Param::Control(target);
-        self.return_feeds(slot).next().is_some()
-            || self.tracks.iter().filter(|t| !t.is_bus()).any(|t| t.automation.find(param).is_some() || t.lfos.slot_of(target).is_some())
+        self.tracks.iter().any(|t| feeds(t, slot))
     }
 
     /// The slot a new return takes: the lowest no return holds, or `None`
@@ -258,6 +255,16 @@ impl NavState {
 pub fn track_number(row: usize) -> String {
     let n = row + 1;
     if n < 100 { n.to_string() } else { format!("{:02}", n % 100) }
+}
+
+/// Whether `track` reaches the return in `slot`: a send open into it, or
+/// one a lane or an LFO moves, which opens while the song plays. A return
+/// or the master feeds none.
+#[must_use]
+pub fn feeds(track: &TrackState, slot: ReturnSlot) -> bool {
+    let target = phosphor_core::modulation::Target::Send(slot);
+    let param = crate::envelope::Param::Control(target);
+    !track.is_bus() && (track.send(slot) > 0.0 || track.automation.find(param).is_some() || track.lfos.slot_of(target).is_some())
 }
 
 /// The letter of place `place` among the returns: A, B, C…

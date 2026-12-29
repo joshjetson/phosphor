@@ -500,6 +500,34 @@ mod tests {
         assert!(!app.nav.file_picker.unreadable);
     }
 
+    /// A stems export a crash cut short left `jam stems.part`: Space then
+    /// small b sweeps it, and the next folder is `jam stems`, not
+    /// `jam stems 2`. One written since this run began is left alone —
+    /// another Phosphor may be writing it — and so is a folder named
+    /// otherwise.
+    #[test]
+    fn a_crashed_stems_export_is_swept_when_the_panel_opens() {
+        let dir = scratch("stale");
+        let stale = dir.join("untitled stems.part");
+        std::fs::create_dir_all(&stale).unwrap();
+        let stem = stale.join("01 synth.wav.part");
+        std::fs::write(&stem, b"half a stem").unwrap();
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        std::fs::File::options().write(true).open(&stem).unwrap().set_modified(old).unwrap();
+        std::fs::File::open(&stale).unwrap().set_modified(old).unwrap();
+        let live = dir.join("other stems 2.part");
+        std::fs::create_dir_all(&live).unwrap();
+        std::fs::write(live.join("01 a.wav.part"), b"being written").unwrap();
+        let mine = dir.join("mine.part");
+        std::fs::create_dir_all(&mine).unwrap();
+
+        let mut app = song_app(&dir, 1);
+        space(&mut app, 'b');
+        assert!(!stale.exists(), "the crashed export's .part folder was left");
+        assert!(live.exists(), "a .part folder being written was swept");
+        assert!(mine.exists(), "a folder that is not a stems .part was swept");
+    }
+
     /// Stems, the way a player asks: `files` to stems, Enter. A folder of
     /// the track's file and the mix's, the card fitting the smallest
     /// screen; a second export makes a second folder rather than writing
