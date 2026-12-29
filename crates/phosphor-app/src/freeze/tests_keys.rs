@@ -85,6 +85,24 @@ fn a_key_s_notes_and_patch_count_and_its_strip_does_not() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A step-sequenced kick keying a frozen bass: a step turned on is a new
+/// key, so the print moves.
+#[test]
+fn a_key_s_sequencer_steps_count_and_its_cursor_does_not() {
+    let (mut tracks, map, dir) = vocoded("sequencer");
+    tracks[1].sequencer = Some(Box::new(crate::sequencer::SequencerState::new(crate::state::InstrumentType::Synth)));
+    let at = |tracks: &[TrackState]| keys::print(tracks, 0, (&map, &ChordMap::EMPTY));
+    let before = at(&tracks);
+    let mut stepped = tracks.clone();
+    let sequencer = stepped[1].sequencer.as_deref_mut().unwrap();
+    let mut block = sequencer.pattern_at(0).clone();
+    block.lanes[0].steps[0].on = !block.lanes[0].steps[0].on;
+    sequencer.write_pattern(0, block);
+    assert_ne!(at(&stepped), before, "a key's sequencer step did not change the print");
+    assert_eq!(at(&tracks.clone()), before, "the same sequencer printed otherwise");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A key track that is frozen keys nothing, so its print is that it is
 /// frozen. When its own audio goes out of date it plays live and keys
 /// again — and the track keyed to it goes out of date with it.

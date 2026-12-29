@@ -211,10 +211,13 @@ impl Job {
                 // them there: nothing of them is kept, so they are not
                 // written.
                 let lead = frames_between(&self.tempo, 0, self.ranges[0].0, whole.sample_rate).max(0);
-                let channels = usize::from(whole.channels.max(1));
-                let from = (lead as usize * channels).min(whole.data.len());
-                let data = whole.data[from..].to_vec();
-                (Arc::new(SamplePcm { data, channels: whole.channels, sample_rate: whole.sample_rate }), lead)
+                // Cut in place — the render is this job's alone — so a long
+                // song's bounce never holds its audio twice.
+                let mut pcm = Arc::try_unwrap(whole).unwrap_or_else(|shared| (*shared).clone());
+                let channels = usize::from(pcm.channels.max(1));
+                let from = (lead as usize * channels).min(pcm.data.len());
+                pcm.data.drain(..from);
+                (Arc::new(pcm), lead)
             }
             (None, None) => return Err("nothing to bounce".into()),
         };

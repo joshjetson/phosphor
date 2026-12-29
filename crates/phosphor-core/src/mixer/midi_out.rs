@@ -163,22 +163,40 @@ pub fn pan_cc(pan: f32) -> u8 {
 }
 
 /// A routed track's fader and pan as CC 7 and CC 10, sent when either has
-/// moved since the last block — by the player, a lane or an LFO — and only
-/// then: the route's first block takes them in without a word, so opening
-/// a song or pressing play never changes the volume set on the synth. Two
-/// comparisons a block.
+/// moved since the last one sent — by the player, a lane or an LFO — and
+/// only then: the route's first block takes them in without a word, so
+/// opening a song or pressing play never changes the volume set on the
+/// synth. Each controller goes out at most once per [`MIX_GAP_US`], so a
+/// fast LFO cannot fill a five-pin cable, whose three bytes take a
+/// millisecond; a value held back is sent once the gap is up, so the last
+/// one always arrives. A few comparisons a block.
 fn send_mix(track: &mut AudioTrack, route: MidiRoute, out: &mut OutTx, block: &OutBlock) {
     let Some(gains) = track.lfos.last_gains() else { return };
-    let now = (volume_cc(gains.volume), pan_cc(gains.pan));
-    let Some(was) = track.midi_mix.replace(now) else { return };
+    let now = [volume_cc(gains.volume), pan_cc(gains.pan)];
+    let Some(sent) = track.midi_mix.as_mut() else {
+        track.midi_mix = Some(MixSent { value: now, at: [0; 2] });
+        return;
+    };
     let status = 0xB0 | route.channel;
     let at = block.at(0.0, route.latency_us);
-    if now.0 != was.0 {
-        out.push(OutEvent::bytes(at, route.port, &[status, 7, now.0]));
+    for (i, controller) in [7u8, 10].into_iter().enumerate() {
+        if now[i] != sent.value[i] && at.saturating_sub(sent.at[i]) >= MIX_GAP_US {
+            out.push(OutEvent::bytes(at, route.port, &[status, controller, now[i]]));
+            sent.value[i] = now[i];
+            sent.at[i] = at;
+        }
     }
-    if now.1 != was.1 {
-        out.push(OutEvent::bytes(at, route.port, &[status, 10, now.1]));
-    }
+}
+
+/// The least time between two sends of one controller, in microseconds:
+/// about what three bytes take on a five-pin MIDI cable.
+pub(super) const MIX_GAP_US: u64 = 1_000;
+
+/// The CC 7 and CC 10 a routed track last sent, and when.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct MixSent {
+    pub(super) value: [u8; 2],
+    pub(super) at: [u64; 2],
 }
 
 /// A route is going or changing: whatever it has sounding is cut at once,

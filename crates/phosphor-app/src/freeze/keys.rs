@@ -116,16 +116,32 @@ fn sound(print: &mut Print, track: &TrackState, chords: &ChordMap) {
     }
     print.saved(&crate::session::midi_fx_to_session(&track.midi_fx));
     if let Some(sampler) = track.sampler.as_deref() {
-        // Each sample by its file's name: a Save As moves the files into
-        // the new song's folder, which changes nothing anyone hears.
-        let mut saved = crate::sampler::session::SessionSampler::from_state(sampler);
-        let pads = saved.pads.iter_mut().chain(saved.zones.iter_mut().map(|zone| &mut zone.pad));
-        for layer in pads.flat_map(|pad| pad.layers.iter_mut()) {
-            let name = layer.path.rsplit(['/', '\\']).next().unwrap_or_default().to_string();
-            layer.path = name;
-        }
+        samples(print, crate::sampler::session::SessionSampler::from_state(sampler));
+    }
+    // A drum rack's own kit, its sounds as a sampler's are.
+    if let Some(kit) = track.user_kit() {
+        print.bytes(kit.name.as_bytes());
+        samples(print, crate::kits::SessionKit::from_kit(kit).sampler);
+    }
+    // A step sequencer's patterns and chain, in the session's form, less
+    // where the screen's cursor is and which pattern is playing this
+    // moment: moving either is no edit.
+    if let Some(sequencer) = track.sequencer.as_deref() {
+        let instrument = track.instrument_type.unwrap_or(crate::sequencer::DEFAULT_CHILD);
+        let mut saved = crate::sequencer::SessionSequencer::from_state(sequencer, instrument, &track.synth_params);
+        (saved.selected, saved.live, saved.lane, saved.step) = (0, 0, 0, 0);
         print.saved(&saved);
     }
+    // A wavetable synth's own tables and its drawn LFO curves.
+    print.saved(&crate::wavetable::saved::saved_tables(track));
+    if let Some(curves) = track.drawn_curves() {
+        print.saved(&crate::wavetable::saved::SavedCurves::from_curves(curves));
+    }
+    // A plugin's state is not printed: a plugin may write its state afresh
+    // — a timestamp, a counter, its own window's size — each time it is
+    // read, with nothing heard changing, and every key on a plugin would
+    // put its frozen tracks out of date for nothing. Its controls are the
+    // track's own synth params, printed above.
     print.debug(&track.follow);
     if track.hears_chords() {
         print.debug(chords);
@@ -164,6 +180,18 @@ fn sound(print: &mut Print, track: &TrackState, chords: &ChordMap) {
             }
         }
     }
+}
+
+/// A sampler's or a kit's sounds as the session saves them, each sample
+/// by its file's name: a Save As moves the files into the new song's
+/// folder, which changes nothing anyone hears.
+fn samples(print: &mut Print, mut saved: crate::sampler::session::SessionSampler) {
+    let pads = saved.pads.iter_mut().chain(saved.zones.iter_mut().map(|zone| &mut zone.pad));
+    for layer in pads.flat_map(|pad| pad.layers.iter_mut()) {
+        let name = layer.path.rsplit(['/', '\\']).next().unwrap_or_default().to_string();
+        layer.path = name;
+    }
+    print.saved(&saved);
 }
 
 /// Mark every frozen track whose keys sound other than they did when it
