@@ -99,12 +99,36 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
     // beats too when zoomed far enough in to aim at one. Bars are the
     // song's, so they renumber after a signature change.
     let cells_per_bar = (w as i64 / view.bars.max(1)).max(1);
-    let widest = format!("{}", view.first_bar + view.bars).len() as i64 + 1;
+    // The labels' spacing is worked from the bar's true width, a fraction
+    // of a cell when zoomed out: rounded up to a whole cell it said four
+    // bars had room for `105 ` where they had three and a half, and the
+    // numbers ran into each other — `105109`.
+    let bar_cells = w as f64 / view.bars.max(1) as f64;
+    let widest = format!("{}", view.first_bar + view.bars).len() as f64 + 1.0;
     let every = [1i64, 2, 4, 8, 16, 32, 64, 128]
         .into_iter()
-        .find(|&n| n * cells_per_bar >= widest)
+        .find(|&n| n as f64 * bar_cells >= widest)
         .unwrap_or(128);
     let show_beats = cells_per_bar >= 16;
+    // Snap off, or a grid chosen for the lanes, is said where the eye is
+    // while placing clips, for as long as it holds — a setting kept with
+    // the song is never a hidden mode. A click on "snap off" snaps again,
+    // as `#` does; one on the grid opens the list of grids. Auto, the
+    // grid every song starts with, follows the zoom and says nothing.
+    // On a narrow screen the short form — "#off", "1/8T" — so the bars
+    // under it stay readable; the playhead's ▼ and the brace's edges show
+    // through it wherever they fall.
+    let narrow = w < 70;
+    let tag = match (nav.clip_snap, nav.lane_grid) {
+        (false, _) => Some((if narrow { "#off".to_string() } else { " snap off ".to_string() }, SpaceAction::ToggleSnap, theme::rec_active_val())),
+        (true, Some(grid)) if narrow => Some((grid.label().to_string(), SpaceAction::LaneGrid, theme::amber_val())),
+        (true, Some(grid)) => Some((format!(" grid {} ", grid.label()), SpaceAction::LaneGrid, theme::amber_val())),
+        (true, None) => None,
+    }
+    .filter(|(words, ..)| w > words.chars().count());
+    // A bar number the tag would cover is left out rather than cut in two:
+    // `12` under the tag's edge read as a `1`, or as part of the tag.
+    let numbers_end = w - tag.as_ref().map_or(0, |(words, ..)| words.chars().count());
     let mut beat = 0;
     for_each_line(&view, map, show_beats, |tick, bar| {
         let label = match bar {
@@ -119,7 +143,9 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
         };
         let x = view.column(tick, w);
         if let (Some((text, style)), true) = (label, (0..w as i64).contains(&x)) {
-            put(&mut cells, x as usize, &text, style);
+            if x as usize + text.chars().count() <= numbers_end {
+                put(&mut cells, x as usize, &text, style);
+            }
         }
     });
 
@@ -172,22 +198,7 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
         *cell = (if cell.0 == ' ' { '\u{25BC}' } else { cell.0 }, theme::amber());
     }
 
-    // Snap off, or a grid chosen for the lanes, is said where the eye is
-    // while placing clips, for as long as it holds — a setting kept with
-    // the song is never a hidden mode. A click on "snap off" snaps again,
-    // as `#` does; one on the grid opens the list of grids. Auto, the
-    // grid every song starts with, follows the zoom and says nothing.
-    // On a narrow screen the short form — "#off", "1/8T" — so the bars
-    // under it stay readable; the playhead's ▼ and the brace's edges show
-    // through it wherever they fall.
-    let narrow = w < 70;
-    let tag = match (nav.clip_snap, nav.lane_grid) {
-        (false, _) => Some((if narrow { "#off".to_string() } else { " snap off ".to_string() }, SpaceAction::ToggleSnap, theme::rec_active_val())),
-        (true, Some(grid)) if narrow => Some((grid.label().to_string(), SpaceAction::LaneGrid, theme::amber_val())),
-        (true, Some(grid)) => Some((format!(" grid {} ", grid.label()), SpaceAction::LaneGrid, theme::amber_val())),
-        (true, None) => None,
-    };
-    if let Some((words, action, ground)) = tag.filter(|(words, ..)| w > words.chars().count()) {
+    if let Some((words, action, ground)) = tag {
         let n = words.chars().count();
         let style = Style::default().fg(theme::bg_val()).bg(ground).add_modifier(Modifier::BOLD);
         let playhead = playhead_column(&view, snap, w);

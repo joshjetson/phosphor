@@ -20,8 +20,9 @@ const COMP_HIGH_DB: f64 = 6.0;
 
 /// Input across and output up, −60 to +6 dB: the 1:1 line dotted, the
 /// threshold ruled, the curve from the compressor's own parameters, and
-/// the live input as a dot riding it.
-pub(crate) fn transfer(buf: &mut Buffer, area: Rect, params: &[f32], input_db: Option<f32>, ink: Color, hot: bool) {
+/// the live input as a dot riding it — makeup as heard, none from the
+/// automatic while another track is the key.
+pub(crate) fn transfer(buf: &mut Buffer, area: Rect, params: &[f32], input_db: Option<f32>, ink: Color, hot: bool, keyed: bool) {
     if too_small(area, 4, 1) {
         return;
     }
@@ -47,11 +48,11 @@ pub(crate) fn transfer(buf: &mut Buffer, area: Rect, params: &[f32], input_db: O
         }
         unity.blit(buf, plot_area.x, plot_area.y);
     }
-    let curve = |x: f64| Some(frac(static_output_of(params, db_at(x))));
+    let curve = |x: f64| Some(frac(static_output_of(params, db_at(x), keyed)));
     plot(buf, plot_area, &curve, Style::default().fg(if hot { accent } else { ink }), words.then(|| blend(theme::bg_val(), ink, 30)));
     if let Some(input) = input_db.filter(|db| db.is_finite() && f64::from(*db) >= COMP_LOW_DB) {
         let x = frac(f64::from(input));
-        marker(buf, plot_area, x, frac(static_output_of(params, f64::from(input))));
+        marker(buf, plot_area, x, frac(static_output_of(params, f64::from(input), keyed)));
     }
     if words {
         put_str(buf, plot_area.x, area.bottom() - 1, "in -60", theme::dim());
@@ -228,7 +229,7 @@ mod tests {
         let ink = Color::Rgb(90, 160, 170);
         for area in [Rect::new(0, 0, 30, 6), Rect::new(0, 0, 80, 14), Rect::new(0, 0, 10, 2), Rect::new(0, 0, 3, 1), Rect::new(0, 0, 0, 0)] {
             let mut buf = Buffer::empty(Rect::new(0, 0, 80, 14));
-            transfer(&mut buf, area, &params, Some(-9.0), ink, false);
+            transfer(&mut buf, area, &params, Some(-9.0), ink, false, false);
             gr_history(&mut buf, area, [0.0, 2.0, 6.0, 12.0, 30.0].into_iter(), 12.0);
             taps(&mut buf, area, 0.3, 0.5, true, 2.0, ink);
             decay_sketch(&mut buf, area, 0.02, 2.0, 0.5, 1.2, ink);

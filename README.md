@@ -466,7 +466,9 @@ a s d f g h j k l ; '     the white keys, a is middle C (C4)
 - `z` / `x` move an octave down / up, `c` / `v` step the velocity
   (1, 20, 40, 60, 80, 100, 127 — it starts at 100).
 - Record, keep (`Space+K`) and step-record work just as with a MIDI
-  keyboard. `u` is a note here, so `Backspace` undoes.
+  keyboard. `u` is a note here, so `Backspace` undoes. An armed track
+  (`r`) under the cursor is where the keys play and record, selected with
+  `Enter` or not; with nothing armed, the record switch says so.
 - `↑` / `↓` pick the previous / next track, and the keys play that one.
   `Space`, `Tab`, `+` / `-`, `Ctrl+S` still do what they always do; every
   other letter is a note or nothing.
@@ -1512,7 +1514,9 @@ anyway?" or "quit anyway?"; and just before you go back to an older one.
 
 **Going back.** `Space+U` lists them, newest first — `today 14:32 · auto`,
 `yesterday 23:05 · before Diva`. `j`/`k` to one, `Enter`, and `y` to "Go
-back to 14:32? Now is kept too". The song becomes that version, still under
+back to 14:32? Ctrl+S puts it over neon" (only `y` goes back; `Enter` and
+`Esc` leave the song alone). The song as it is now is kept too, and the
+song becomes that version, still under
 its own name and marked changed: `Ctrl+S` makes it the song, and the song as
 it was is in the list as `before restore`. Going back is not an undo step —
 it is a list of whole songs, and nothing in it is lost by choosing one.
@@ -1521,8 +1525,9 @@ it is a list of whole songs, and nothing in it is lost by choosing one.
 `neon.phos` keeps them in `neon.versions/`, each a whole `.phos` named for
 when and why — `2026-12-16 14.32.05 auto.phos`. They share the song's
 recordings rather than copying them, so they take little room, and saving
-never deletes audio a version still uses. Opening one from `Space+O` goes
-back to it the same way. A song you have never saved keeps its versions in
+never deletes audio a version still uses. In `Space+O` the song comes first
+— the cursor starts on it — and `neon.versions/ — older saves` comes last;
+opening a version from there goes back to it the same way. A song you have never saved keeps its versions in
 `<app dir>/autosave/` until its first save moves them in beside it.
 
 **What is kept.** The newest 20, and the last one of each day for two weeks.
@@ -1591,8 +1596,8 @@ cell per send, each under its return's letter — a small bar for how much,
 `··` when it is off. `h`/`l` to a send cell and its number shows (`A35`),
 and the bar at the bottom says which return it feeds. `Enter` holds it,
 then `h`/`l` turns it 1% at a time and `H`/`L` 10%. Or type the amount
-while it is held — `35` and `Enter` is 35% — or double-click the cell and
-type it. Drag the cell with the mouse to turn it. Sends read in percent:
+while it is held — `35` and `Enter` is 35%, and lets the cell go — or
+double-click the cell and type it. Drag the cell with the mouse to turn it. Sends read in percent:
 100% is the whole track and 50% is about −12 dB. A track that also sends
 to returns past B shows `+2` (or however many) at the end of the line:
 `Enter` or a click on it opens all its sends. A send follows the track's
@@ -3288,6 +3293,9 @@ longer ducks the bass. An ordinary synth track offers just the whole track.
   `pad gone · off` and the compressor rests. Pick another source, or
   undo and the pad comes back keyed.
 - Exports and freezes duck exactly as playback does.
+- With a source picked, the automatic makeup adds nothing (`makeup` reads
+  `0 dB  keyed: no auto`): a ducker turns the track down, not up. Turn the
+  `makeup` knob to set some yourself.
 
 ---
 

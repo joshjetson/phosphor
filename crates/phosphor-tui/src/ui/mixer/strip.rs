@@ -488,10 +488,14 @@ fn master_top(buf: &mut Buffer, area: Rect, ctx: &Ctx, rows: &Rows, shape: Shape
     ];
     let room = if shape.tall { 9 } else { 4 };
     let y = rows.eq;
-    put_str(buf, area.x, rows.switches, if shape.tall { "LUFS \u{00b7} GR" } else { "LUFS" }, theme::dim());
+    // A column of air after the master's rule, where the count of strips
+    // scrolled off to the right stands: beside it, `2LUFS` read as one
+    // word. The narrowest master still fits `TP -12.3` after it.
+    let x = area.x + 1;
+    put_str(buf, x, rows.switches, if shape.tall { "LUFS \u{00b7} GR" } else { "LUFS" }, theme::dim());
     for (i, (label, value, bold)) in lines.into_iter().take(room).enumerate() {
         let style = if bold { theme::normal().add_modifier(Modifier::BOLD) } else { theme::normal() };
-        put_str(buf, area.x, y + i as u16, label, theme::dim());
-        put_str(buf, area.x + 3, y + i as u16, &value, style);
+        put_str(buf, x, y + i as u16, label, theme::dim());
+        put_str(buf, x + 3, y + i as u16, &value, style);
     }
 }

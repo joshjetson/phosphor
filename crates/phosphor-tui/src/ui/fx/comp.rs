@@ -23,7 +23,7 @@ use super::*;
 use phosphor_app::fx::trail::GrTrail;
 use phosphor_core::fx::GrMeter;
 use phosphor_dsp::fx::compressor::{
-    auto_makeup_for, auto_release_of, character_name, matches_character, natural_param as comp_param,
+    auto_release_of, character_name, makeup_db_of, matches_character, natural_param as comp_param,
     ratio_label, sense_of, uses as comp_param_uses, AutoRelease, PARAM_ATTACK_MS,
     PARAM_AUTO_MAKEUP, PARAM_AUTO_RELEASE, PARAM_CHARACTER, PARAM_COUNT as COMP_PARAMS, PARAM_KNEE_DB,
     PARAM_MAKEUP_DB, PARAM_MIX as COMP_MIX, PARAM_RATIO, PARAM_RELEASE_MS, PARAM_SC_HPF_HZ, PARAM_SENSE,
@@ -182,14 +182,12 @@ pub(crate) fn comp_value(nav: &NavState, params: &[f32], row: usize) -> String {
             AutoRelease::Auto => "auto  100ms/12s".to_string(),
             AutoRelease::Auto2 => "auto 2  50ms/6s".to_string(),
         },
-        PARAM_MAKEUP_DB => {
-            if at(PARAM_AUTO_MAKEUP) >= 0.5 {
-                let db = auto_makeup_for(f64::from(at(PARAM_THRESHOLD_DB)), f64::from(at(PARAM_RATIO)) / 100.0);
-                format!("{db:+.1} dB  auto")
-            } else {
-                format!("{:+.1} dB", at(row))
-            }
-        }
+        PARAM_MAKEUP_DB => match (at(PARAM_AUTO_MAKEUP) >= 0.5, phosphor_app::sidechain::panel_keyed(nav)) {
+            // Another track is the key: the automatic has nothing to go on.
+            (true, true) => "0 dB  keyed: no auto".to_string(),
+            (true, false) => format!("{:+.1} dB  auto", makeup_db_of(params, false)),
+            (false, _) => format!("{:+.1} dB", at(row)),
+        },
         PARAM_AUTO_MAKEUP => if at(row) >= 0.5 { "on" } else { "off" }.to_string(),
         COMP_MIX => {
             let mix = at(row);
@@ -284,15 +282,15 @@ fn dot(params: &[f32], meter: &GrMeter) -> Option<f32> {
 }
 
 /// The compressor drawn small: its curve and the dot.
-pub(super) fn thumb(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color) {
+pub(super) fn thumb(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color, keyed: bool) {
     let input = fx.gr.as_deref().and_then(|m| dot(&fx.params, m));
-    transfer(buf, area, &fx.params, input, ink, false);
+    transfer(buf, area, &fx.params, input, ink, false, keyed);
 }
 
 /// The whole picture: the curve with its dot on the left, square where the
 /// room allows; beside it the reduction now and the levels in and out; under
 /// those the trail.
-fn picture(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color, hot: bool) {
+fn picture(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color, hot: bool, keyed: bool) {
     if area.width < 12 || area.height < 4 {
         return;
     }
@@ -301,7 +299,7 @@ fn picture(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color, hot: bool)
     // A cell is about twice as tall as it is wide, so twice the rows across
     // makes the curve's 1:1 line run at 45°.
     let curve_w = (area.height * 2 + 4).min(area.width / 2);
-    transfer(buf, Rect { width: curve_w, ..area }, params, input, ink, hot);
+    transfer(buf, Rect { width: curve_w, ..area }, params, input, ink, hot, keyed);
     let x = area.x + curve_w + 2;
     let w = area.right().saturating_sub(x);
     let Some(meter) = fx.gr.as_ref().filter(|_| w >= 16) else { return };
@@ -343,7 +341,8 @@ fn picture(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color, hot: bool)
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
     let cursor = nav.clip_view.fx.band.min(COMP_ROWS - 1);
-    let draw = |buf: &mut Buffer, r: Rect| picture(buf, r, slot, ink, false);
+    let keyed = phosphor_app::sidechain::panel_keyed(nav);
+    let draw = |buf: &mut Buffer, r: Rect| picture(buf, r, slot, ink, false, keyed);
     // The meter, live off the audio thread's atomics, on the line under the
     // readout: the whole point of looking at a compressor, so it stays when
     // the picture has gone for want of room.
@@ -375,7 +374,8 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
 /// The compressor's face: the picture, and its rows on two pages.
 pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
-    let draw = |buf: &mut Buffer, r: Rect| picture(buf, r, slot, ink, false);
+    let keyed = phosphor_app::sidechain::panel_keyed(nav);
+    let draw = |buf: &mut Buffer, r: Rect| picture(buf, r, slot, ink, false, keyed);
     render_list_face(
         frame,
         area,

@@ -4,7 +4,7 @@
 use super::*;
 
 use phosphor_dsp::fx::compressor::{
-    auto_makeup_for, auto_release_of, character_params, natural_param as comp_param, ratio_to_percent, AutoRelease,
+    auto_release_of, character_params, makeup_db_of, natural_param as comp_param, ratio_to_percent, AutoRelease,
     CHARACTER_COUNT, PARAM_ATTACK_MS, PARAM_AUTO_MAKEUP, PARAM_AUTO_RELEASE, PARAM_CHARACTER, PARAM_KNEE_DB,
     PARAM_MAKEUP_DB, PARAM_MIX as COMP_MIX, PARAM_RATIO, PARAM_RELEASE_MS, PARAM_SC_HPF_HZ, PARAM_SENSE,
     PARAM_THRESHOLD_DB, RATIO_STOPS, SC_HPF_MAX_HZ, SC_HPF_MIN_HZ,
@@ -115,7 +115,9 @@ impl App {
 
         // The two automatics hand their control back rather than refusing it.
         if control == PARAM_MAKEUP_DB && at(PARAM_AUTO_MAKEUP) >= 0.5 {
-            let seeded = auto_makeup_for(f64::from(at(PARAM_THRESHOLD_DB)), f64::from(at(PARAM_RATIO)) / 100.0) as f32;
+            // Seeded with what is heard, so taking it back never moves the
+            // level — none, while another track is the key.
+            let seeded = makeup_db_of(&params, phosphor_app::sidechain::panel_keyed(&self.nav)) as f32;
             self.set_fx_param_here(slot, PARAM_AUTO_MAKEUP, 0.0);
             self.set_fx_param_here(slot, PARAM_MAKEUP_DB, seeded);
             self.status_message =

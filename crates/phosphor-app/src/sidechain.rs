@@ -278,6 +278,26 @@ pub fn label(nav: &NavState, here: usize) -> String {
     }
 }
 
+/// Whether the strip at `here` is keyed by another track's signal as the
+/// engine runs it — not off, not fallen back to its own sound for a key
+/// track deleted, frozen or refused a tap. What the compressor's automatic
+/// makeup stands down for (see `phosphor_dsp::fx::compressor::makeup_db_of`),
+/// asked here so the panel reads what is heard.
+#[must_use]
+pub fn keyed_externally(nav: &NavState, here: usize) -> bool {
+    let Some(track) = nav.tracks.get(here).filter(|t| keys(t)) else { return false };
+    let Some(id) = track.key_source else { return false };
+    let Some(source) = nav.tracks.iter().find(|t| t.mixer_id == Some(id)) else { return false };
+    !is_frozen(nav, source) && track.key_pad.is_none_or(|pad| !has_pad(source, pad) || tap_refused(nav, here, id, pad).is_none())
+}
+
+/// [`keyed_externally`] for the compressor on the open panel: a loop's
+/// compressor keys off the loop, never another track.
+#[must_use]
+pub fn panel_keyed(nav: &NavState) -> bool {
+    nav.loop_fx().is_none() && keyed_externally(nav, nav.track_cursor)
+}
+
 /// Where the strip's key is in `choices`: the line to start the picker
 /// on, and where `h`/`l` steps from. A key that is not in the list — its
 /// track or pad gone — is "off".

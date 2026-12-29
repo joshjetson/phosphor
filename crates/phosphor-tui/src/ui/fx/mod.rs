@@ -255,7 +255,7 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
     let params = &fx.params;
     match fx.fx_type {
         FxType::Eq => eq::thumb(buf, area, params, f64::from(nav.sample_rate.max(8_000)), ink),
-        FxType::Compressor => comp::thumb(buf, area, fx, ink),
+        FxType::Compressor => comp::thumb(buf, area, fx, ink, phosphor_app::sidechain::panel_keyed(nav)),
         FxType::Delay => delay::picture(buf, area, params, f64::from(nav.tempo_bpm), ink),
         FxType::Reverb => reverb::picture(buf, area, params, ink),
         FxType::Tape => tape::picture(buf, area, params, ink),
