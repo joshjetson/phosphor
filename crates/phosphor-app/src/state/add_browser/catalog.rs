@@ -91,7 +91,7 @@ impl Pick {
             Self::Sound { instrument, .. } => match instrument {
                 InstrumentType::DrumRack => Family::Drums,
                 InstrumentType::Sampler => Family::Samplers,
-                InstrumentType::Sequencer => Family::Tracks,
+                InstrumentType::Sequencer | InstrumentType::External => Family::Tracks,
                 InstrumentType::Plugin(_) => Family::Plugins,
                 _ => Family::Synths,
             },
@@ -132,6 +132,7 @@ impl Pick {
                 format!("{} \u{b7} {}", instrument.label(), tidy(patch_name(instrument, patch).unwrap_or("?")))
             }
             Self::Sound { instrument: InstrumentType::Sequencer, .. } => "Step sequencer".to_string(),
+            Self::Sound { instrument: InstrumentType::External, .. } => "External synth (MIDI out)".to_string(),
             Self::Sound { instrument, .. } => instrument.label().into_owned(),
         }
     }
@@ -183,7 +184,13 @@ pub fn family_picks(family: Family) -> Vec<Pick> {
         Family::Synths => synths().map(Pick::instrument).collect(),
         Family::Drums => phosphor_dsp::drum_rack::knob_kits().map(Pick::kit).collect(),
         Family::Samplers => vec![Pick::instrument(InstrumentType::Sampler)],
-        Family::Tracks => vec![Pick::AudioTrack, Pick::instrument(InstrumentType::Sequencer), Pick::Group, Pick::Return],
+        Family::Tracks => vec![
+            Pick::AudioTrack,
+            Pick::instrument(InstrumentType::Sequencer),
+            Pick::instrument(InstrumentType::External),
+            Pick::Group,
+            Pick::Return,
+        ],
         Family::Recent | Family::Favourites | Family::Plugins => Vec::new(),
     }
 }
@@ -208,7 +215,7 @@ pub fn patch_count(instrument: InstrumentType) -> usize {
         InstrumentType::Teo5 => teo5::PROGRAM_COUNT,
         InstrumentType::DX7 => dx7::VOICE_COUNT,
         InstrumentType::DrumRack => drum_rack::knob_kits().count(),
-        InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::Plugin(_) => 0,
+        InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::External | InstrumentType::Plugin(_) => 0,
     }
 }
 

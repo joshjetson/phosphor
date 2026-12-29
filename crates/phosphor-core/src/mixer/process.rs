@@ -104,6 +104,7 @@ impl Mixer {
         growth::grow(self, num_frames);
 
         let playing = transport.is_playing();
+        let stopped = self.was_playing && !playing;
 
         // ── Key listen clears itself on a stop ──
         //
@@ -734,6 +735,20 @@ impl Mixer {
         // Return scratch buffers to self (no allocation, just moves)
         self.scratch_l = master_l;
         self.scratch_r = master_r;
+
+        // ── Out to hardware: the routed tracks and the clock. See
+        // `midi_out`. Nothing on a render, which has no ring.
+        let clock = clock_out::ClockBlock {
+            playing,
+            position: transport.position_exact(self.sample_rate),
+            ticks_per_frame: ticks_per_sample,
+            map: None,
+            frames: num_frames,
+            loop_region,
+            bpm,
+            sample_rate: self.sample_rate,
+        };
+        self.send_midi_out(clock, any_solo, (stopped, counting));
 
         // Mix metronome click into output (after tracks, so it's always
         // audible) — the count-in's own while one runs, see `count_in`.

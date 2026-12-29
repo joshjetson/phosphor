@@ -157,6 +157,8 @@ Tell us what you think, and what you're making, on
 [Using the mouse](#using-the-mouse--click-what-youd-press) ·
 [Make a beat with the mouse](#make-a-beat-with-the-mouse) ·
 [Plugging in MIDI gear](#plugging-in-midi-gear) ·
+[Hardware synths (MIDI out)](#playing-your-hardware-synths--midi-out) ·
+[MIDI clock](#midi-clock--drum-machines-in-time) ·
 [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) ·
 [No sound (WSL, servers)](#no-sound-or-nothing-moves-wsl-servers)
 
@@ -435,6 +437,49 @@ knobs and pads, nor the Phosphor Deck. The first time it happens the bar
 says which port repeats which, e.g. `MIDI: UMC404HD repeats Carbon49 ·
 copies ignored`. To stop the doubling at its source, unplug the extra MIDI
 cable or turn off the keyboard's MIDI out.
+
+### Playing your hardware synths — MIDI out
+
+A track can play a synth or drum machine over MIDI instead of a sound of
+its own: its clips, the keys you play, its arp and chord devices and its
+controller lanes (mod wheel, bend, aftertouch, CCs) all go out of a MIDI
+port, on the track's channel.
+
+1. `Space` then small `a`, the **Tracks** family, **External synth (MIDI
+   out)**, `Enter`.
+2. Its `[inst]` tab shows `EXTERNAL`: `Enter` on **port** lists your MIDI
+   outputs — pick the synth's. The track takes its name.
+3. `j`/`k` to **channel**, **bank** and **program**, `h`/`l` to set them
+   (`H`/`L` by more). The program goes out when you pick it, when the song
+   opens and when the synth is plugged in — never when you press play, so
+   an edit you made on the synth is safe.
+4. **latency** is how late the synth sounds. Phosphor sends its notes that
+   much early and holds the rest of the mix back to match, so it lands on
+   the beat with everything else.
+
+To hear the synth through Phosphor, plug its audio into input 1/2 and
+record it on an audio track. Stop, mute, a loop going round, a port or
+channel change and deleting the track end every note it sent, so nothing
+hangs; `Space+!` also sends all notes off on every channel. The port is
+saved by name: open the song with the synth unplugged and its `ext` tag
+shows red, and it plays again the moment you plug it in (first freeing any
+note the synth was left holding). Two interfaces of the same model show as
+`Name` and `Name (2)`. An audio export
+or a freeze can't include a synth in the room — record it to audio first;
+a MIDI file export has its notes. Everything you change undoes with `u`.
+
+### MIDI clock — drum machines in time
+
+`Space+G`, then `Tab` for the **MIDI** tab, lists your MIDI outputs. `j`/`k`
+to one and `Enter` to choose when it gets the clock: **off**, **while
+playing**, or **always** (also while stopped, so a synth's tempo-synced
+LFO and delay keep time). `h`/`l` move its offset by 0.1 ms (`H`/`L` by
+1 ms) for a box that follows a little late. Playing from bar 1 sends Start;
+from anywhere else, the song position and Continue. The clock follows tempo
+changes, and each time a loop goes round or you jump while playing it tells
+the drum machine where the song went (Stop, the position, Continue), so a
+three-bar loop or one from bar 5 keeps the machine on the right bar. These
+settings are kept for this computer, not in the song.
 
 ### Pressing a key harder — poly aftertouch
 
@@ -1414,7 +1459,8 @@ one place:
 
 - **The families**, down the left: **Recent**, **Favourites**, **Synths**,
   **Drums** (the drum kits, then the ones you saved yourself), **Samplers**, **Plugins** (your CLAP and VST3
-  instruments) and **Tracks** (an audio track, the step sequencer, a group).
+  instruments) and **Tracks** (an audio track, the step sequencer, an
+  external synth on MIDI, a group).
 - **The instruments** of the open family, in the middle. The synths are
   grouped by how they sound, each with its number of patches and a few words
   about it.
@@ -4920,7 +4966,8 @@ not selected.
 
 **Audio setup** — `Space+G` from anywhere: the input and output, the
 input's meters, the measured latency, `h`/`l` to nudge it, `t` for a test
-tone, `o` for where the cue (headphones) goes, `Esc` to close.
+tone, `o` for where the cue (headphones) goes, `Tab` for the MIDI tab
+(the MIDI clock), `Esc` to close.
 
 **Audio track (record a voice or a guitar)** — `Space` then small `a`, the **Tracks**
 family, `Enter` on **Audio track**, then `R` to record and `R` to stop. Loop passes stack as takes: lock the
@@ -5145,6 +5192,12 @@ the song goes to `~/Music/Phosphor/<song name>.wav`. `j`/`k` picks a row,
 or MIDI, the rate — and `Enter` on `to` picks the folder and name. `Esc`
 cancels a running export. Full section: [Export](#export--the-song-as-a-file).
 
+**External synth (MIDI out)** — `Space` then small `a`, **Tracks**,
+**External synth (MIDI out)**. On its `[inst]` tab `Enter` on **port**
+picks the synth's MIDI port; `j`/`k` and `h`/`l` set channel, bank,
+program and latency. Full section:
+[Hardware synths](#playing-your-hardware-synths--midi-out).
+
 **Import a MIDI file** — `Space+I` from anywhere: the list of `.mid` files,
 `j`/`k` to pick, `Enter` to bring its tracks into the song at the playhead's
 bar (`/` types a path). `u` takes the whole import back. `Space+O` on a
@@ -5293,6 +5346,10 @@ on — the one the brace is in, or the next one — whatever its length, and `a`
 wraps it around the whole song. While the editor is open the brace shows as a
 band down every track, exactly as wide as it is, so a thirty-second is as
 visible as thirty-two bars; `z` zooms the lanes to fit it.
+
+**MIDI clock (drum machines in time)** — `Space+G`, `Tab` to the MIDI
+tab, `j`/`k` to a port, `Enter` for off / while playing / always, `h`/`l`
+its offset. Full section: [MIDI clock](#midi-clock--drum-machines-in-time).
 
 **MIDI learn (your own controller)** — Point at a control (an instrument
 panel row, a plugin effect's panel row, a track's `vol` / `pan` / `snd`,
@@ -5752,7 +5809,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `m` | Toggle metronome |
 | `Space` `C` | Count-in — off, 1, 2 or 4 bars of click before recording; see [Count-in](#count-in--a-bar-of-click-before-you-record-spacec) |
 | `Space` `!` | Panic — kill all sound |
-| `Space` `a` | Add a track — the add browser: families (recent, favourites, synths, drum kits, samplers, plugins, audio track · sequencer · group), `l` for an instrument's patches, `/` searches every patch name, `Enter` adds after the track you are on; see [Adding a track](#adding-a-track--space-then-small-a) |
+| `Space` `a` | Add a track — the add browser: families (recent, favourites, synths, drum kits, samplers, plugins, audio track · sequencer · external synth · group), `l` for an instrument's patches, `/` searches every patch name, `Enter` adds after the track you are on; see [Adding a track](#adding-a-track--space-then-small-a) |
 | `Space` `s` | Save project — the save picker: the folder listed, a name line to type into |
 | `Space` `o` | Open project — a list of that same folder; `/` types a path instead. A `.mid` there opens as a new song. Asks first if the open song has unsaved changes |
 | `Space` `i` | Import — a `.wav` or `.mp3` as a clip on an audio track, or a `.mid` file's tracks into the song; see [Import a WAV or MP3](#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i) and [MIDI files](#midi-files--bring-a-song-in-send-one-out) |
@@ -5770,7 +5827,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Ctrl+K` | Keys — play the computer keyboard (a row of the menu, and works with it open); see [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
 | `Space` `b` (small b) | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
-| `Space` `g` | Audio setup — input, output, latency and its nudge, test tone; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) |
+| `Space` `g` | Audio & MIDI setup — input, output, latency and its nudge, test tone; `Tab` for the MIDI tab, where the MIDI clock goes; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) and [MIDI clock](#midi-clock--drum-machines-in-time) |
 | `Space` `t` | The ruler — song sections, tempo changes, time signatures and chords; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
 | `Space` `#` | Snap on or off for clips on the lanes, as `#` on the tracks pane; see [Snap](#snap--clips-on-the-grid-or-free-) |
 | `Space` `` ` `` | Grid — the list of grids clips snap to on the lanes: auto, bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T, 1/16T; see [Snap](#snap--clips-on-the-grid-or-free-) |

@@ -46,6 +46,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("t", "test tone on / off \u{00b7} esc closes"),
         Key("s", "scan for plugins again"),
         Key("o", "cue: off \u{00b7} outs 3/4 \u{00b7} split"),
+        Key("tab", "the MIDI tab: where the clock goes"),
         Note("The loop brace's y / x / p carry recordings, cut at"),
         Note("the brace; pasted audio replaces, never layers."),
         Note("Recordings are placed by the measured round trip;"),

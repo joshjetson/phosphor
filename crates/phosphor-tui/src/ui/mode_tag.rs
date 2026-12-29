@@ -92,8 +92,13 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         ("-- FIND --", theme::amber_bright())
     } else if nav.export.open {
         ("-- EXPORT --", theme::amber_bright())
+    } else if nav.audio_setup.open && nav.midi_out.setup_midi {
+        ("-- SETUP \u{b7} MIDI --", theme::amber_bright())
     } else if nav.audio_setup.open {
         ("-- AUDIO --", theme::amber_bright())
+    } else if nav.midi_out.chooser.is_some() && nav.current_track().is_some_and(|t| t.external_out().is_some()) {
+        // The port list has the keys until a port is picked or Esc.
+        ("-- MENU --", theme::amber_bright())
     } else if nav.versions.open {
         ("-- VERSIONS --", theme::amber_bright())
     } else if nav.history.open {

@@ -240,6 +240,8 @@ impl NavState {
             InstrumentType::Cs80 => "cs80".into(),
             InstrumentType::Wavetable => "wave".into(),
             InstrumentType::Sequencer => "seq".into(),
+            // Named after its port once one is picked.
+            InstrumentType::External => crate::midi_out::UNNAMED.into(),
         };
 
         let mut track = TrackState::new(&name, 0, true, TrackKind::Instrument, vec![]);
@@ -247,6 +249,9 @@ impl NavState {
         track.synth_params = crate::preset::defaults(instrument);
         if instrument == InstrumentType::Sampler {
             track.sampler = Some(Box::new(crate::sampler::SamplerState::new()));
+        }
+        if instrument == InstrumentType::External {
+            track.external = Some(crate::midi_out::External::default());
         }
         self.insert_new_track(track, mixer_id, handle);
     }

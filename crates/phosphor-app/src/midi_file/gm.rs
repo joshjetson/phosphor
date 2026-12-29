@@ -163,6 +163,7 @@ pub fn program_for(instrument: InstrumentType, params: &[f32]) -> u8 {
         | InstrumentType::Sampler
         | InstrumentType::DrumRack
         | InstrumentType::Sequencer
+        | InstrumentType::External
         | InstrumentType::Plugin(_) => 0,
     }
 }

@@ -285,8 +285,10 @@ pub(super) fn render_bottom_bar(
             Phase::Running(_) => vec![("esc","cancel")],
             Phase::Done(_) => vec![("enter","back"),("esc","close")],
         }
+    } else if nav.audio_setup.open && nav.midi_out.setup_midi {
+        vec![("jk","port"),("enter","clock"),("hl","offset"),("tab","audio"),("esc","close")]
     } else if nav.audio_setup.open {
-        vec![("hl","nudge"),("H/L","by 10"),("t","tone"),("esc","close"),("o","cue")]
+        vec![("hl","nudge"),("H/L","by 10"),("t","tone"),("esc","close"),("o","cue"),("tab","midi")]
     } else if nav.lfo.open.is_some_and(|open| open.held) {
         vec![("hl","turn"),("H/L","stride"),("esc","let go")]
     } else if nav.lfo.open.is_some() {
@@ -644,6 +646,14 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView if nav.clip_view.piano_roll.edit_mode =>
                 vec![("hjkl","note"),("enter","sel"),(",.","vel"),("m","mute"),
                      ("d","del"),("esc","exit"),("%","chance"),("<>","vel\u{00b1}")],
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.clip_tab == ClipTab::InstConfig
+                && nav.current_track().is_some_and(|t| t.external_out().is_some()) =>
+                if nav.midi_out.chooser.is_some() {
+                    vec![("jk","move"),("enter","pick"),("esc","back")]
+                } else {
+                    vec![("jk","field"),("hl","change"),("H/L","by more"),("enter","port list"),("spc !","panic"),("esc","back")]
+                },
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig
                 && nav.clip_view.synth_locked =>

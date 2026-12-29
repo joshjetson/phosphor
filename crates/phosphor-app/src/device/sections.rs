@@ -283,7 +283,11 @@ pub fn sections(instrument: InstrumentType) -> &'static [Section] {
         InstrumentType::B3 => B3,
         InstrumentType::Cs80 => CS80,
         InstrumentType::Wavetable => WAVETABLE,
-        InstrumentType::DrumRack | InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::Plugin(_) => &[],
+        InstrumentType::DrumRack
+        | InstrumentType::Sampler
+        | InstrumentType::Sequencer
+        | InstrumentType::External
+        | InstrumentType::Plugin(_) => &[],
     }
 }
 

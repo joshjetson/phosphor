@@ -65,6 +65,11 @@ impl Mixer {
             // its reset, so the book of them goes too: a key coming up
             // after the panic has nothing left to end.
             track.live.clear();
+            // A synth on the track's MIDI out is reset the only way it can
+            // be: whatever was sent to it is ended, and nothing still on
+            // its way is sent.
+            midi_out::cut(self.midi_out.as_mut(), track.midi_route);
+            track.midi_heard = false;
             // A panic is a hard cut, and an audio clip's is no exception:
             // the engine sends silence for the block the panic lands on —
             // the instruments' tails and the reverb's are cut the same

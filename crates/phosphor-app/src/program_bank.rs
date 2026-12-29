@@ -90,6 +90,7 @@ pub fn banks(instrument: InstrumentType) -> Option<&'static [usize]> {
         InstrumentType::DrumRack
         | InstrumentType::Sampler
         | InstrumentType::Sequencer
+        | InstrumentType::External
         | InstrumentType::Plugin(_) => return None,
     })
 }

@@ -350,7 +350,8 @@ mod tests {
         press(&mut app, KeyCode::Char('g'));
         assert!(app.nav.audio_setup.open, "Space G did not open the card");
         let shown = screen(&app, 100, 30);
-        assert!(shown.contains("audio setup") && shown.contains("latency"), "{shown}");
+        // The card has a MIDI tab beside its audio one now, and says so.
+        assert!(shown.contains("audio & MIDI setup") && shown.contains("latency"), "{shown}");
         assert!(shown.contains("-- AUDIO --"), "no mode tag");
         let _ = app.drain_mixer_commands();
         press(&mut app, KeyCode::Char('l'));

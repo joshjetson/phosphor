@@ -301,6 +301,10 @@ pub(crate) mod tests {
             MixerCommand::SetKeyPad { track_id, slot, pad, .. } => format!("SetKeyPad t{track_id} s{slot} {pad:?}"),
             MixerCommand::SetKeyListen { listen } => format!("SetKeyListen {listen:?}"),
             MixerCommand::SetTestTone { on } => format!("SetTestTone {on}"),
+            MixerCommand::SetMidiRoute { track_id, route } => format!("SetMidiRoute t{track_id} {route:?}"),
+            MixerCommand::SetClockOut { on, always } => format!("SetClockOut {on} {always}"),
+            MixerCommand::SetMidiOut(_) => "SetMidiOut".to_string(),
+            MixerCommand::MidiPanic => "MidiPanic".to_string(),
             MixerCommand::SetRecordTap { track_id, .. } => format!("SetRecordTap t{track_id}"),
             MixerCommand::SetCompensation(plan) => format!("SetCompensation total={}", plan.total),
             MixerCommand::SetFxParamRetimed { target, slot, param, value, plan } => {

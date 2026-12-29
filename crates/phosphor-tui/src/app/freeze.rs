@@ -15,6 +15,10 @@ use super::*;
 use crate::state::undo::UndoScope;
 
 /// What recording onto a frozen track is told.
+/// Why an external synth neither freezes nor bounces: its sound is the
+/// synth's, made in the room, and a render has no synth to play.
+pub(crate) const EXTERNAL_OFFLINE: &str = "an external synth can't render offline \u{b7} record it to audio";
+
 pub(crate) fn record_refusal(name: &str) -> String {
     format!("unfreeze '{name}' to record on it")
 }
@@ -68,6 +72,9 @@ impl App {
         }
         if track.instrument_type.is_none() {
             return self.flash("only instrument tracks freeze");
+        }
+        if track.external_out().is_some() {
+            return self.flash(EXTERNAL_OFFLINE);
         }
         if self.freeze_job.is_some() {
             return self.flash("a freeze is already running \u{00b7} esc on its row cancels it");

@@ -476,6 +476,27 @@ pub enum MixerCommand {
     SetTestTone {
         on: bool,
     },
+    /// Where a track's notes go out to a hardware synth, or `None` for
+    /// nowhere. See [`super::midi_out`].
+    SetMidiRoute {
+        track_id: usize,
+        route: Option<super::midi_out::MidiRoute>,
+    },
+    /// Whether the MIDI clock is sent, and whether it runs while the song
+    /// is stopped too. See [`super::clock_out`].
+    SetClockOut {
+        on: bool,
+        always: bool,
+    },
+    /// Where the MIDI out goes: the ring to the sender thread. Sent once
+    /// to the live engine, never to a render — an export plays no
+    /// hardware.
+    SetMidiOut(phosphor_midi::out::OutTx),
+    /// The panic key, for the synths on MIDI out: every note sent ended,
+    /// then all notes off and all sound off on every channel of every
+    /// port. Sent ahead of the engine's own panic, which stops do too —
+    /// a stop must not cut a note the player holds on a synth's own keys.
+    MidiPanic,
     /// Give the master the ring a recorded set leaves by — see
     /// [`crate::record_tap`]. Sent once, before the first set is recorded;
     /// it stays for the mixer's life, so starting and stopping a recording

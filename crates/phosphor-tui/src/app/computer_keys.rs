@@ -236,6 +236,8 @@ impl App {
         if let Ok(mut ring) = self.keys_ring.lock() {
             ring.push(message);
         }
+        // As a MIDI keyboard's key does: see `midi_in`.
+        phosphor_midi::out::sender::wake();
         self.handle_tap(Tap { message, deck: false, port: NO_PORT });
     }
 

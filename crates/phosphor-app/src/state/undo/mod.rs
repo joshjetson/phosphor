@@ -51,6 +51,9 @@ pub enum UndoGesture {
     MidiFxSlot { track_idx: usize, slot: usize },
     /// An instrument panel's controls.
     SynthPanel { track_idx: usize },
+    /// One row of an external synth's panel: walking its program up to
+    /// the one wanted is one step, and then its latency is another.
+    External { track_idx: usize, row: usize },
     /// A strip's fader.
     Fader { track_idx: usize },
     /// A strip's pan or one of its sends.

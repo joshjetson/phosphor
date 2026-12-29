@@ -171,6 +171,11 @@ fn restore_track(
     track.monitor = st.monitor;
     track.follow = phosphor_core::midi_fx::Follow::from_u8(st.follow);
     track.eq = crate::session::channel_eq::from_session(st.eq.as_ref());
+    // An external synth always has its settings, even one saved before it
+    // had a port picked.
+    if track.instrument_type == Some(crate::state::InstrumentType::External) {
+        track.external = Some(st.external.clone().unwrap_or_default());
+    }
 
     // A recording that resolves nowhere keeps its take and its clip with no
     // audio behind it — silent, drawn red, counted with the missing samples.

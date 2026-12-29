@@ -60,6 +60,8 @@ impl App {
             Some("a bounce is already running \u{00b7} esc on its row cancels it".to_string())
         } else if self.engine.transport.is_recording() {
             Some("stop recording first (spc+r) \u{00b7} then bounce".to_string())
+        } else if track.external_out().is_some() {
+            Some(super::freeze::EXTERNAL_OFFLINE.to_string())
         } else if self.session_path.is_none() {
             Some(phosphor_app::freeze::save_first("bounced"))
         } else {

@@ -47,6 +47,10 @@ pub fn build_plugin(instrument: InstrumentType) -> Box<dyn phosphor_plugin::Plug
         // Fresh, at the plugin's own defaults. A track's plugin is rebuilt
         // from its saved state by `engine_build::head` instead.
         InstrumentType::Plugin(id) => crate::plugins::build::instrument(id, None).engine,
+        // The synth is on the far end of a MIDI cable: the slot holds a
+        // silent stand-in, so the track is an instrument track like any
+        // other, and its events go out of the port (see `crate::midi_out`).
+        InstrumentType::External => Box::new(crate::plugins::missing::MissingInstrument),
     }
 }
 

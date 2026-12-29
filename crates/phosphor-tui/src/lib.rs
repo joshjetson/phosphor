@@ -103,6 +103,7 @@ mod test_automation_lanes;
 mod test_automation_record;
 #[cfg(test)]
 mod test_midi_learn;
+mod test_midi_out;
 #[cfg(test)]
 mod test_plugins;
 #[cfg(test)]

@@ -330,6 +330,11 @@ pub struct SessionTrack {
     /// before it existed. See [`channel_eq`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eq: Option<SessionEq>,
+    /// Where an external synth's notes go out. Absent on every other
+    /// track, which is every track written before they existed. See
+    /// [`crate::midi_out`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external: Option<crate::midi_out::External>,
 }
 
 fn yes() -> bool {
@@ -657,6 +662,7 @@ pub fn instrument_key(t: InstrumentType) -> Cow<'static, str> {
         InstrumentType::Cs80 => "cs80",
         InstrumentType::Wavetable => "wavetable",
         InstrumentType::Sequencer => "sequencer",
+        InstrumentType::External => "external",
     })
 }
 
@@ -684,6 +690,7 @@ fn string_to_instrument_type(s: &str) -> Option<InstrumentType> {
         "cs80" => Some(InstrumentType::Cs80),
         "wavetable" => Some(InstrumentType::Wavetable),
         "sequencer" => Some(InstrumentType::Sequencer),
+        "external" => Some(InstrumentType::External),
         _ => None,
     }
 }
@@ -841,6 +848,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             lfos: crate::lfo::session::to_session(track),
             automation: crate::envelope::session::to_session(track),
             eq: channel_eq::to_session(track.eq),
+            external: track.external_out().cloned(),
         });
     }
 
@@ -1201,6 +1209,7 @@ mod tests {
                     lfos: Vec::new(),
                     automation: Vec::new(),
                     eq: None,
+                    external: None,
                     clips: vec![
                         SessionClip {
                             start_tick: 0,
@@ -1328,10 +1337,11 @@ mod tests {
                 lfos: Vec::new(),
                 automation: Vec::new(),
                 eq: None,
+                external: None,
             }],
         };
         let json = serde_json::to_string_pretty(&session).unwrap();
-        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"key_pad\"", "\"wingman_track\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\"", "\"follow\"", "\"chords\""] {
+        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"key_pad\"", "\"wingman_track\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\"", "\"follow\"", "\"chords\"", "\"external\""] {
             assert!(
                 !json.contains(absent),
                 "an unused {absent} was written into the file:\n{json}"

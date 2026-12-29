@@ -136,6 +136,12 @@ pub struct AudioTrack {
     /// Boxed for the same reason: their cursors are a few kilobytes, made
     /// with the track off the audio thread and freed with it.
     pub(super) env: Box<envelopes::TrackEnvelopes>,
+    /// Where the track's notes go out to a hardware synth, if anywhere.
+    /// See [`midi_out`].
+    pub(super) midi_route: Option<midi_out::MidiRoute>,
+    /// Whether the routed track was heard last block, so going quiet —
+    /// a mute, another's solo — ends what it had sounding once.
+    pub(super) midi_heard: bool,
 }
 
 impl AudioTrack {
@@ -249,6 +255,8 @@ impl AudioTrack {
             pdc: None,
             lfos: Box::default(),
             env: Box::default(),
+            midi_route: None,
+            midi_heard: false,
         }
     }
 }

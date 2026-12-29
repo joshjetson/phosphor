@@ -600,6 +600,7 @@ mod help {
                 "instruments",
                 "plugins",
                 "controllers",
+                "external synths",
                 "presets & sessions",
                 "export",
                 "audio tracks",

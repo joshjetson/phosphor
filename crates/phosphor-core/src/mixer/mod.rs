@@ -182,6 +182,21 @@ pub struct Mixer {
     /// The callback being rendered: its clock, its tempo, and where the
     /// part in hand begins. See [`count_in`].
     callback: count_in::Callback,
+    /// Where MIDI to hardware goes: the ring to the sender thread. Only
+    /// the live engine is given one, so a render never plays a synth.
+    /// See [`midi_out`].
+    midi_out: Option<phosphor_midi::out::OutTx>,
+    /// The MIDI clock's state. See [`clock_out`].
+    midi_clock: clock_out::MidiClock,
+    /// The MIDI out's own book-keeping: the safety net and whether the
+    /// sender should stay awake. See [`midi_out::OutState`].
+    out_state: midi_out::OutState,
+    /// The blocks' true starts, the scheduler's jitter filtered out, for
+    /// stamping what goes out. See [`phosphor_midi::out::dll`].
+    out_clock: phosphor_midi::out::dll::BlockClock,
+    /// How long until the block being rendered is heard, as the device
+    /// last said: see [`Mixer::set_heard_in`].
+    heard_in: std::time::Duration,
 }
 
 /// The clips a track holds room for from the start. A busy song's track
@@ -365,7 +380,19 @@ impl Mixer {
             cue_r: vec![0.0; max_buffer_size],
             cue_frames: 0,
             callback: count_in::Callback::default(),
+            midi_out: None,
+            midi_clock: clock_out::MidiClock::default(),
+            out_state: midi_out::OutState::default(),
+            out_clock: phosphor_midi::out::dll::BlockClock::default(),
+            heard_in: std::time::Duration::ZERO,
         }
+    }
+
+    /// How long until the next block is heard — the device's word, from
+    /// its callback. What MIDI to hardware is stamped against, so a synth
+    /// sounds when the speakers do.
+    pub fn set_heard_in(&mut self, heard_in: std::time::Duration) {
+        self.heard_in = heard_in;
     }
 
     /// What the playground's players are doing, as the screen reads it.
@@ -600,6 +627,8 @@ impl Mixer {
 mod audio_clips;
 mod bus;
 mod clip_fades;
+mod clock_out;
+mod midi_out;
 mod command_cost;
 mod commands;
 mod count_in;
@@ -630,7 +659,9 @@ pub mod compensation;
 mod delay_line;
 mod growth;
 pub use compensation::{Compensation, Latencies, Replan, Retime, TrackLatency, RETIME_SECONDS};
+pub use clock_out::{song_position, TICKS_PER_CLOCK, TICKS_PER_SIXTEENTH};
 pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};
+pub use midi_out::MidiRoute;
 pub use protocol::{mixer_command_channel, MixerCommand, SamplerRange};
 pub use takes::{clip_snapshot_channel, RawTake, TakeSender, Takes};
 pub use shape::TrackShape;
@@ -664,6 +695,8 @@ mod tests_jump;
 mod tests_audio;
 #[cfg(test)]
 mod tests_fades;
+#[cfg(test)]
+mod tests_midi_out;
 #[cfg(test)]
 mod compensation_tests;
 #[cfg(test)]

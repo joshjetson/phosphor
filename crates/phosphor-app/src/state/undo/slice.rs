@@ -59,6 +59,9 @@ pub enum UndoScope {
     /// A track's name — the one field of a track that renames without
     /// touching anything the audio thread holds.
     TrackName { track_idx: usize },
+    /// An external synth's settings: its port, channel, program and
+    /// latency. See [`crate::midi_out`].
+    External { track_idx: usize },
     /// A track's automation lanes, whole: every point on every lane. The
     /// lanes are a few numbers a point, so a step copies them all, and an
     /// edit to one lane never has to know what the others hold.
@@ -188,6 +191,7 @@ pub enum StateSlice {
         content: Option<Box<crate::sequencer::SeqContent>>,
     },
     TrackName { track_idx: usize, name: String },
+    External { track_idx: usize, external: Option<crate::midi_out::External> },
     Tempo { map: std::sync::Arc<phosphor_core::tempo_map::TempoMap> },
     Arrangement {
         tracks: Vec<(usize, Vec<Clip>)>,
@@ -420,6 +424,10 @@ impl StateSlice {
                 track_idx,
                 name: nav.tracks.get(track_idx).map(|t| t.name.clone()).unwrap_or_default(),
             },
+            UndoScope::External { track_idx } => Self::External {
+                track_idx,
+                external: nav.tracks.get(track_idx).and_then(|t| t.external.clone()),
+            },
             UndoScope::Tempo => Self::Tempo { map: std::sync::Arc::clone(&nav.tempo) },
             UndoScope::LoopRange => Self::LoopRange {
                 start: nav.loop_editor.start,
@@ -452,6 +460,7 @@ impl StateSlice {
             }
             Self::SeqChild { track_idx, .. } => UndoScope::SeqChild { track_idx: *track_idx },
             Self::TrackName { track_idx, .. } => UndoScope::TrackName { track_idx: *track_idx },
+            Self::External { track_idx, .. } => UndoScope::External { track_idx: *track_idx },
             Self::Tempo { .. } => UndoScope::Tempo,
             Self::Arrangement { .. } => UndoScope::Arrangement,
             Self::Frozen { track_idx, .. } => UndoScope::Frozen { track_idx: *track_idx },
@@ -545,6 +554,9 @@ impl StateSlice {
                 Self::TrackName { track_idx: a, name: na },
                 Self::TrackName { track_idx: b, name: nb },
             ) => a == b && na == nb,
+            (Self::External { track_idx: a, external: ea }, Self::External { track_idx: b, external: eb }) => {
+                a == b && ea == eb
+            }
             (Self::Tempo { map: a }, Self::Tempo { map: b }) => a == b,
             (
                 Self::Arrangement { tracks: ta, map: ma, chords: ca, lanes: la },

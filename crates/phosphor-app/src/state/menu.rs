@@ -328,6 +328,11 @@ pub enum InstrumentType {
     Wavetable,
     /// The step sequencer. Not an instrument: it drives one.
     Sequencer,
+    /// A hardware synth on a MIDI port: the track plays nothing itself and
+    /// sends its notes out instead — see [`crate::midi_out`]. Never in
+    /// [`InstrumentType::ALL`]: it has no sound or patches of its own, and
+    /// is added from the browser's track family.
+    External,
     /// An installed plugin, or an instrument a newer Phosphor wrote into a
     /// session — see [`crate::plugins`]. Never in [`InstrumentType::ALL`]:
     /// the list of what is installed is the scan's, not this build's.
@@ -354,6 +359,7 @@ impl InstrumentType {
             Self::Cs80 => "CS-80",
             Self::Wavetable => "Wavetable",
             Self::Sequencer => "Step Sequencer",
+            Self::External => "External synth",
         })
     }
 
@@ -383,7 +389,7 @@ impl InstrumentType {
     /// the state the player gave it.
     #[must_use]
     pub const fn is_recordable_source(self) -> bool {
-        !matches!(self, Self::Sequencer | Self::Sampler | Self::Plugin(_))
+        !matches!(self, Self::Sequencer | Self::Sampler | Self::Plugin(_) | Self::External)
     }
 
     /// Whether picking this from the add-track menu builds a step sequencer
@@ -609,6 +615,9 @@ pub enum ConfirmKind {
     /// Exporting a song some of whose sounds did not load: their pads would
     /// be silent in the file.
     ExportMissingSounds,
+    /// Exporting a song with external synths: they play on the far end of
+    /// a cable, so the file has none of them.
+    ExportExternal,
     /// An export about to replace a file already in the folder.
     OverwriteExport,
     /// A plugin crashed Phosphor while loading, last run: load it anyway?
