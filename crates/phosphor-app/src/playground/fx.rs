@@ -122,7 +122,8 @@ impl PlaygroundState {
             return Err(format!("{}: chain full \u{b7} remove one first", slot.name));
         }
         let at = crate::fx::insert_position(&slot.fx, instance.fx_type);
-        slot.fx.insert(at, FxInstance { gr: None, ..instance });
+        // A loop's effects hear the loop: a copied slot's key stays behind.
+        slot.fx.insert(at, FxInstance { gr: None, key: crate::sidechain::SlotKey::default(), ..instance });
         self.reshape(index, out);
         Ok(at)
     }

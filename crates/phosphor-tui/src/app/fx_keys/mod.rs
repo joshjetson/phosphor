@@ -50,6 +50,7 @@ mod eq;
 mod limiter;
 mod pitch;
 mod reverb;
+mod slot_key;
 mod tape;
 mod time;
 mod vintage;

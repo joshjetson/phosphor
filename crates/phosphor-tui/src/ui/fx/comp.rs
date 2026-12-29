@@ -125,10 +125,11 @@ pub(crate) fn comp_why_not(nav: &NavState, row: usize) -> &'static str {
 /// [`phosphor_app::sidechain::label`].
 #[must_use]
 pub(crate) fn comp_key_label(nav: &NavState) -> String {
-    if nav.loop_fx().is_some() {
-        return "off".to_string();
+    match phosphor_app::sidechain::KeyAt::panel(nav) {
+        Some(at) => phosphor_app::sidechain::label(nav, at),
+        // A loop's compressor hears the loop.
+        None => "off".to_string(),
     }
-    phosphor_app::sidechain::label(nav, nav.track_cursor)
 }
 
 /// One row, in the unit a person reads it in.
@@ -213,12 +214,13 @@ pub(crate) fn comp_value(nav: &NavState, params: &[f32], row: usize) -> String {
     }
 }
 
-/// Whether the cursor track's key is being monitored in place of its own
+/// Whether this panel's key is being monitored in place of its track's
 /// output: the one row on this panel that changes what comes out of the
 /// speakers, drawn in the warning colour for the same reason the record
 /// light is.
 fn listening(nav: &NavState) -> bool {
-    nav.loop_fx().is_none() && nav.current_track().and_then(|t| t.mixer_id).is_some_and(|id| nav.key_listen == Some(id))
+    let here = phosphor_app::sidechain::KeyAt::panel(nav).and_then(|at| at.listen(nav));
+    here.is_some() && nav.key_listen == here
 }
 
 /// The line that always survives: what the row under the cursor is, in full,

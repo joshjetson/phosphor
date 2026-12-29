@@ -214,9 +214,10 @@ pub struct App {
     /// What the engine's tracks are built to: every track is built here,
     /// on this thread, and sent ready (see `send_built`).
     track_shape: phosphor_core::mixer::TrackShape,
-    /// The strips, by mixer id, whose sidechain names a pad that has gone
-    /// — said once, when it goes. See `App::watch_pad_keys`.
-    pads_gone: Vec<usize>,
+    /// The slots, by their strip's mixer id and their place in its chain,
+    /// whose sidechain names a pad that has gone — said once, when it
+    /// goes. See `App::watch_pad_keys`.
+    pads_gone: Vec<(usize, usize)>,
     /// Last saved/loaded file path for Ctrl+S quick save.
     pub(crate) session_path: Option<std::path::PathBuf>,
     /// The name a song with no file yet goes by — the MIDI file it was

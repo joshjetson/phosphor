@@ -64,7 +64,11 @@ impl App {
             Some(phosphor_app::freeze::save_first("bounced"))
         } else {
             // Replaced, the track would leave the key it gives gone.
-            let keyed = self.nav.tracks.iter().find(|t| in_place && track.mixer_id.is_some() && t.key_source == track.mixer_id);
+            let keyed = self
+                .nav
+                .tracks
+                .iter()
+                .find(|t| in_place && track.mixer_id.is_some_and(|id| phosphor_app::sidechain::keys_off(t, id)));
             keyed.map(|other| format!("'{}' keys off it \u{00b7} b bounces beside it", phosphor_app::state::elide_right(&other.name, 12)))
         };
         // The clips picked on this track — the cursor's and those marked

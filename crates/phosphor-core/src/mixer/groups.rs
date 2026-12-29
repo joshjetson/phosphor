@@ -191,15 +191,23 @@ mod tests {
     #[test]
     fn a_group_is_never_a_key() {
         let (mut mixer, tx, transport, _) = grouped();
-        tx.send(MixerCommand::SetKeySource { track_id: 0, source: Some(10) }).unwrap();
-        tx.send(MixerCommand::SetKeyListen { track: Some(0) }).unwrap();
+        // The key lives on a slot; a key listen resolves it whatever the
+        // slot's effect wants.
+        tx.send(MixerCommand::AddFx {
+            target: crate::fx::FxTarget::Track(0),
+            slot: 0,
+            effect: Box::new(crate::fx::Gain::at(0.0)),
+        })
+        .unwrap();
+        tx.send(MixerCommand::SetKeySource { track_id: 0, slot: 0, source: Some(10) }).unwrap();
+        tx.send(super::super::tests::listen(Some(0))).unwrap();
         let mut output = vec![0.0f32; 512];
         mixer.process(&mut output, &[], &transport);
         let track = mixer.tracks.iter().find(|t| t.id == 0).unwrap();
-        assert_eq!(track.key_from, None, "a track keyed off its group");
-        tx.send(MixerCommand::SetKeySource { track_id: 0, source: Some(1) }).unwrap();
+        assert!(!track.keyed, "a track keyed off its group");
+        tx.send(MixerCommand::SetKeySource { track_id: 0, slot: 0, source: Some(1) }).unwrap();
         mixer.process(&mut output, &[], &transport);
         let track = mixer.tracks.iter().find(|t| t.id == 0).unwrap();
-        assert!(track.key_from.is_some(), "a track could not key off another track");
+        assert!(track.keyed, "a track could not key off another track");
     }
 }

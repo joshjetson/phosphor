@@ -465,42 +465,54 @@ impl Mixer {
 
         // ── The sidechain keys ──
         //
-        // Resolved from the stored identity to a position every block,
-        // never cached: a track that has been deleted must fall back to
-        // the internal key *this* block rather than reading whatever now
-        // sits where it used to. A key that names this same track is no
-        // key at all. Monitoring the key needs it resolved whether or not
-        // anything in the chain asked for one — the point of the switch
-        // is to hear what a compressor *would* be keying off, including
-        // on a track that has not got one yet.
+        // Every slot's, resolved from the stored identity to a position
+        // every block, never cached: a track that has been deleted must
+        // fall back to the internal key *this* block rather than reading
+        // whatever now sits where it used to. A key that names this same
+        // track is no key at all. Monitoring a slot's key needs it resolved
+        // whether or not its effect asked for one — the point of the switch
+        // is to hear what a compressor *would* be keying off.
+        //
+        // At most six slots a track, each a walk of the track list only
+        // when it names a key: the cost the one key a track had before.
         //
         // Settled before any sound is made, because it decides which
         // strips can run alongside their own instrument.
         let key_listen = self.key_listen;
         for index in 0..self.tracks.len() {
             let track = &self.tracks[index];
-            let listening = key_listen == Some(track.id);
-            // A frozen track's inserts are in its frozen audio: there is
-            // nothing left on it to key.
-            let from = track
-                .key_source
-                .filter(|_| !track.is_frozen() && (track.chain.wants_key() || listening))
-                // A group is never a key: what a key reads is a track's own
-                // sound before its inserts, and a group's is its tracks' sum,
-                // which is not made until after every keyed strip has run —
-                // a key on one would read silence. The chain keys off its
-                // own track instead, as with a key whose track is gone.
-                //
-                // Nor is a frozen track: its sound before its inserts is
-                // gone, rendered into audio that is after them — keying off
-                // that would duck differently from the song as it was. The
-                // chain keys off its own track, and the front end says so.
-                .and_then(|id| {
-                    self.tracks.iter().position(|t| t.id == id && t.kind != TrackKind::Group && !t.is_frozen())
-                })
-                .filter(|&position| position != index);
+            let listened = inserts::listened_slot(key_listen, track.id);
+            let mut from = [None; MAX_FX_SLOTS];
+            for (at, slot) in track.chain.slots().enumerate() {
+                // A frozen track's inserts are in its frozen audio: there
+                // is nothing left on it to key.
+                from[at] = slot
+                    .key()
+                    .source()
+                    .filter(|_| !track.is_frozen() && (slot.effect().wants_key() || listened == Some(at)))
+                    // A group is never a key: what a key reads is a track's
+                    // own sound before its inserts, and a group's is its
+                    // tracks' sum, which is not made until after every
+                    // keyed strip has run — a key on one would read
+                    // silence. The slot keys off its own track instead, as
+                    // with a key whose track is gone.
+                    //
+                    // Nor is a frozen track: its sound before its inserts
+                    // is gone, rendered into audio that is after them —
+                    // keying off that would duck differently from the song
+                    // as it was. The slot keys off its own track, and the
+                    // front end says so.
+                    .and_then(|id| {
+                        self.tracks.iter().position(|t| t.id == id && t.kind != TrackKind::Group && !t.is_frozen())
+                    })
+                    .filter(|&position| position != index);
+            }
             let track = &mut self.tracks[index];
-            track.key_from = from;
+            for (slot, from) in track.chain.slots_mut().zip(from) {
+                slot.key.from = from;
+                slot.key.tap = None;
+            }
+            track.keyed = from.iter().any(Option::is_some);
             if track.work_l.len() < num_frames {
                 track.work_l.resize(num_frames, 0.0);
                 track.work_r.resize(num_frames, 0.0);
@@ -539,7 +551,7 @@ impl Mixer {
                 // group's wait for its children's sum.
                 if track.is_frozen() {
                     track.frozen_strip(num_frames, &context);
-                } else if track.key_from.is_none() && track.kind != TrackKind::Group {
+                } else if !track.keyed && track.kind != TrackKind::Group {
                     track.render_unkeyed_strip(num_frames, key_listen, &context);
                 }
             });
@@ -601,7 +613,7 @@ impl Mixer {
             // another track's instrument as well, so they wait until every
             // instrument is done — and when nothing is keyed, which is most
             // sessions, there is no second batch at all.
-            if tracks.iter().any(|t| t.key_from.is_some()) {
+            if tracks.iter().any(|t| t.keyed) {
                 let strips = inserts::Strips::new(tracks, num_frames, key_listen);
                 workers.for_each(strips.len(), &|index| {
                     if strips.keyed(index) {

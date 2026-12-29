@@ -211,8 +211,9 @@ impl Frozen {
 
 /// The song a freeze renders: the track alone at unity, centred, unmuted
 /// and in no group, with no sends and its channel EQ flat — the mixer's
-/// part goes on working live on the frozen sound — and the track its
-/// sidechain names, muted, so the key is the one it hears in the song.
+/// part goes on working live on the frozen sound — and every track its
+/// slots' sidechains name, muted, so each key is the one it hears in the
+/// song.
 ///
 /// A key track that is itself frozen — its audio good for `map` and
 /// `chords` — is left out: in the song the engine keys off a frozen track
@@ -236,7 +237,10 @@ pub fn stem(tracks: &[TrackState], index: usize, (map, chords): (&TempoMap, &Cho
     alone.automation.retain(|lane| !lane.param.is_strip());
     let mut stem = vec![alone];
     let plays_live = |t: &TrackState| t.frozen.as_ref().is_none_or(|f| f.audio_for(map, chords).is_err());
-    if let Some(key) = track.key_source.and_then(|id| tracks.iter().find(|t| t.mixer_id == Some(id))).filter(|t| plays_live(t)) {
+    // Every track a slot keys off — the voice a vocoder hears, the kick a
+    // ducker follows — plays along, muted: each slot hears its own key.
+    let keys = crate::sidechain::sources_of(track);
+    for key in keys.iter().filter_map(|&id| tracks.iter().find(|t| t.mixer_id == Some(id))).filter(|t| plays_live(t)) {
         let mut key = key.clone();
         key.muted = true;
         // Muted it stays: no mute lane of its own unmutes it.

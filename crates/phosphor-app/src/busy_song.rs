@@ -100,7 +100,7 @@ impl BusySong {
         }
 
         // A sidechain: track 4's compressor keys off track 0.
-        send(MixerCommand::SetKeySource { track_id: 4, source: Some(0) });
+        send(MixerCommand::SetKeySource { track_id: 4, slot: 0, source: Some(0) });
         // MIDI effects on two tracks.
         send(MixerCommand::AddMidiFx { track_id: 2, slot: 0, fx: Box::new(Arpeggiator::new()) });
         send(MixerCommand::AddMidiFx { track_id: 5, slot: 0, fx: Box::new(ChordDevice::new()) });
@@ -144,9 +144,9 @@ impl BusySong {
     fn script(&self, block: usize) -> Vec<MidiMessage> {
         let send = |cmd: MixerCommand| self.engine.send(cmd);
         match block {
-            100 => send(MixerCommand::SetKeyListen { track: Some(4) }),
+            100 => send(MixerCommand::SetKeyListen { listen: Some(phosphor_core::fx::KeyListen { track: 4, slot: 0 }) }),
             120 => send(MixerCommand::SetFxBypass { target: FxTarget::Track(0), slot: 1, bypass: true }),
-            200 => send(MixerCommand::SetKeyListen { track: None }),
+            200 => send(MixerCommand::SetKeyListen { listen: None }),
             250 => send(MixerCommand::SetFxBypass { target: FxTarget::Return(A), slot: 0, bypass: true }),
             260 => self.handles[8].config.muted.store(true, Ordering::Relaxed),
             300 => self.handles[9].config.soloed.store(true, Ordering::Relaxed),

@@ -13,7 +13,7 @@ pub(super) struct Pass<'a> {
     pub frames: usize,
     pub any_solo: bool,
     pub has_groups: bool,
-    pub key_listen: Option<usize>,
+    pub key_listen: Option<KeyListen>,
     pub context: &'a FxContext<'a>,
     /// Whether someone may be playing along: the live engine, with the
     /// transport stopped or recording. A track being played live is then

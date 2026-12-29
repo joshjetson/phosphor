@@ -284,6 +284,14 @@ fn a_frozen_track_goes_round_a_loop_exactly() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A compressor on `track` keyed off the track with mixer id `id`: the key
+/// is the slot's.
+fn key_off(track: &mut TrackState, id: usize, pad: Option<phosphor_plugin::pad_tap::PadRange>) {
+    let mut comp = FxInstance::new(FxType::Compressor, crate::fx::default_params(FxType::Compressor));
+    comp.key = crate::sidechain::SlotKey { source: Some(id), pad, source_name: None };
+    track.fx_chain.push(comp);
+}
+
 /// The stem is the track on its own at unity, and the track its key names,
 /// muted.
 #[test]
@@ -293,7 +301,7 @@ fn the_stem_is_the_track_alone_with_its_key() {
     kick.mixer_id = Some(7);
     kick.name = "kick".into();
     tracks.push(kick);
-    tracks[0].key_source = Some(7);
+    key_off(&mut tracks[0], 7, None);
     tracks[0].group = Some(3);
     let map = TempoMap::constant(12_000);
     let stem = stem(&tracks, 0, (&map, &ChordMap::EMPTY));
@@ -302,6 +310,27 @@ fn the_stem_is_the_track_alone_with_its_key() {
     assert_eq!((alone.volume, alone.pan, alone.sends, alone.group), (1.0, 0.0, [0.0; phosphor_core::fx::MAX_RETURNS], None));
     assert_eq!(key.name, "kick");
     assert!(key.muted);
+}
+
+/// Two slots keyed off two tracks bring both into the stem, each once:
+/// every slot hears its own key in the freeze as in the song.
+#[test]
+fn the_stem_brings_every_slot_s_key() {
+    let mut tracks = song(1);
+    for (id, name) in [(7, "kick"), (8, "voice")] {
+        let mut key = tracks[0].clone();
+        key.mixer_id = Some(id);
+        key.name = name.into();
+        tracks.push(key);
+    }
+    key_off(&mut tracks[0], 8, None);
+    key_off(&mut tracks[0], 7, None);
+    key_off(&mut tracks[0], 7, None);
+    let map = TempoMap::constant(12_000);
+    let stem = stem(&tracks, 0, (&map, &ChordMap::EMPTY));
+    let names: Vec<&str> = stem.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["synth", "voice", "kick"]);
+    assert!(stem[1..].iter().all(|t| t.muted));
 }
 
 /// **A key track that is frozen is left out of the stem**, as the song
@@ -318,8 +347,7 @@ fn a_frozen_key_track_is_left_out_of_the_stem() {
     let pcm = Arc::new(SamplePcm { data: vec![0.0; 4], channels: 2, sample_rate: RATE as f32 });
     kick.frozen = Some(Frozen::new(PathBuf::from("kick.wav"), Some(pcm), Arc::clone(&map), None));
     tracks.push(kick);
-    tracks[0].key_source = Some(7);
-    tracks[0].key_pad = Some(phosphor_plugin::pad_tap::PadRange::note(36));
+    key_off(&mut tracks[0], 7, Some(phosphor_plugin::pad_tap::PadRange::note(36)));
     let stem = stem(&tracks, 0, (&map, &ChordMap::EMPTY));
     assert_eq!(stem.len(), 1, "the frozen key track was rendered live into the stem");
     // Out of date, it plays live in the song, and so in the stem.

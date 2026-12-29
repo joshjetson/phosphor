@@ -241,14 +241,10 @@ impl App {
                 Some(saved) => self.restore_track_from_slice(*track_idx, saved),
                 None => self.remove_track(*track_idx),
             },
-            StateSlice::TrackFx { track_idx, chain, lfos, lanes, key } => {
+            StateSlice::TrackFx { track_idx, chain, lfos, lanes } => {
                 self.apply_fx_slice(*track_idx, chain);
                 self.apply_lfo_slice(*track_idx, lfos);
                 self.apply_lanes_slice(*track_idx, lanes);
-                let live = self.nav.tracks.get(*track_idx).map(|t| (t.key_source, t.key_pad));
-                if live.is_some_and(|live| live != *key) {
-                    self.write_key_source(*track_idx, key.0, key.1);
-                }
             }
             StateSlice::TrackAutomation { track_idx, lanes } => self.apply_lanes_slice(*track_idx, lanes),
             StateSlice::TrackMidiFx { track_idx, chain, follow } => {
@@ -411,6 +407,7 @@ impl App {
         if same_shape {
             let mut params = Vec::new();
             let mut switches = Vec::new();
+            let mut keys = Vec::new();
             if let Some(track) = self.nav.tracks.get(track_idx) {
                 for (slot, wanted) in chain.iter().enumerate() {
                     let current = &track.fx_chain[slot];
@@ -422,6 +419,10 @@ impl App {
                     if current.bypass != wanted.bypass {
                         switches.push((slot, wanted.bypass));
                     }
+                    // Each slot's key, its remembered name with it.
+                    if current.key != wanted.key {
+                        keys.push((slot, wanted.key.clone()));
+                    }
                 }
             }
             for (slot, param, value) in params {
@@ -429,6 +430,12 @@ impl App {
             }
             for (slot, bypass) in switches {
                 self.write_fx_bypass(track_idx, slot, bypass);
+            }
+            for (slot, key) in keys {
+                self.write_key_source(phosphor_app::sidechain::KeyAt { track: track_idx, slot }, key.source, key.pad);
+                if let Some(fx) = self.nav.tracks.get_mut(track_idx).and_then(|t| t.fx_chain.get_mut(slot)) {
+                    fx.key.source_name = key.source_name;
+                }
             }
             return;
         }
@@ -522,13 +529,8 @@ impl App {
         self.resolve_follows(final_idx);
         self.install_track(final_idx);
 
-        // Its own key first, then anyone who was keying off it.
-        if let Some(source) = saved.key_source {
-            let live = self.nav.tracks.iter().any(|t| t.mixer_id == Some(source));
-            if live {
-                self.write_key_source(final_idx, Some(source), saved.key_pad);
-            }
-        }
+        // Its own slots' keys came back with its chain; now anyone who was
+        // keying off it.
         self.reattach_dangling_keys(final_idx);
 
         dbg::system(&format!(
@@ -556,20 +558,16 @@ impl App {
             return;
         };
         let live: Vec<usize> = self.nav.tracks.iter().filter_map(|t| t.mixer_id).collect();
-        let repaired: Vec<usize> = self
-            .nav
-            .tracks
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| {
-                t.key_source.is_some_and(|id| !live.contains(&id))
-                    && t.key_source_name.as_deref() == Some(name.as_str())
-            })
-            .map(|(index, _)| index)
-            .collect();
-        for index in repaired {
-            let pad = self.nav.tracks[index].key_pad;
-            self.write_key_source(index, Some(restored_id), pad);
+        let mut repaired = Vec::new();
+        for (index, track) in self.nav.tracks.iter().enumerate() {
+            for (slot, key) in phosphor_app::sidechain::keys_of(track) {
+                if key.source.is_some_and(|id| !live.contains(&id)) && key.source_name.as_deref() == Some(name.as_str()) {
+                    repaired.push((phosphor_app::sidechain::KeyAt { track: index, slot }, key.pad));
+                }
+            }
+        }
+        for (at, pad) in repaired {
+            self.write_key_source(at, Some(restored_id), pad);
         }
         // A wingman that lit it lights it again, on the same terms: only
         // one whose source is gone, and only by the name it was chosen by.

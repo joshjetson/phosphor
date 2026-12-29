@@ -28,7 +28,6 @@ use std::sync::Arc;
 use phosphor_core::fx::{FxTarget, GrMeter};
 use phosphor_core::mixer::{Compensation, MixerCommand};
 use phosphor_dsp::fx::channel_eq::EqSettings;
-use phosphor_plugin::pad_tap::PadRange;
 
 use crate::plugins::latency;
 use phosphor_core::project::{TrackHandle, TrackKind};
@@ -180,6 +179,10 @@ pub fn chain(target: FxTarget, chain: &[FxInstance], out: &mut Commands) -> Chai
         if instance.bypass {
             out.push(MixerCommand::SetFxBypass { target, slot, bypass: true });
         }
+        // A slot's sidechain key goes with it: only a track's slots take one.
+        if let (FxTarget::Track(track_id), Some(_)) = (target, instance.key.source) {
+            sidechain_key(track_id, slot, &instance.key, out);
+        }
     }
     built
 }
@@ -254,11 +257,11 @@ fn fresh_eq(track: &TrackState, out: &mut Commands) {
     channel_eq(track, out);
 }
 
-/// Pan, every send, the sidechain key and the group it plays into.
+/// Pan, every send and the group it plays into. The sidechain keys are
+/// the slots', and go with the chain ([`chain`]).
 pub fn routing(track_id: usize, track: &TrackState, out: &mut Commands) {
     out.push(MixerCommand::SetPan { track_id, pan: track.pan });
     out.push(MixerCommand::SetSends { track_id, gains: track.sends });
-    key(track_id, track.key_source, track.key_pad, out);
     // A fresh strip plays to the master, so only a membership is news.
     if let Some(group) = track.group {
         out.push(MixerCommand::SetGroup { track_id, group: Some(group) });
@@ -392,7 +395,7 @@ pub fn sampler(track_id: usize, state: &SamplerState, out: &mut Commands) {
 /// Everything an instrument track carries after its `head`, in the order
 /// this module's header gives.
 ///
-/// The track's own `key_source` goes out with its routing. That is all an
+/// The slots' sidechain keys go out with the chain. That is all an
 /// offline build needs ([`song`]); the live load sets its tracks' keys only
 /// after building them, so it sends them in a pass of its own — [`keys`].
 pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
@@ -426,22 +429,23 @@ pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     built
 }
 
-/// Every sidechain key, once every track it could name exists.
+/// Every slot's sidechain key, once every track it could name exists.
 pub fn keys(tracks: &[TrackState], out: &mut Commands) {
     for track in tracks {
-        if let (Some(track_id), Some(source)) = (track.mixer_id, track.key_source) {
-            key(track_id, Some(source), track.key_pad, out);
+        let Some(track_id) = track.mixer_id else { continue };
+        for (slot, key) in crate::sidechain::keys_of(track).filter(|(_, key)| key.source.is_some()) {
+            sidechain_key(track_id, slot, key, out);
         }
     }
 }
 
-/// One track's sidechain key: the track it names, then the pad of that
+/// One slot's sidechain key: the track it names, then the pad of that
 /// track's instrument when it names one. The pad's buffers are built with
 /// the command (`TrackShape::built`), off the audio thread.
-pub fn key(track_id: usize, source: Option<usize>, pad: Option<PadRange>, out: &mut Commands) {
-    out.push(MixerCommand::SetKeySource { track_id, source });
-    if let Some(pad) = pad.filter(|_| source.is_some()) {
-        out.push(MixerCommand::SetKeyPad { track_id, pad: Some(pad), taps: None });
+pub fn sidechain_key(track_id: usize, slot: usize, key: &crate::sidechain::SlotKey, out: &mut Commands) {
+    out.push(MixerCommand::SetKeySource { track_id, slot, source: key.source });
+    if let Some(pad) = key.pad.filter(|_| key.source.is_some()) {
+        out.push(MixerCommand::SetKeyPad { track_id, slot, pad: Some(pad), taps: None });
     }
 }
 

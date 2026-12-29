@@ -174,7 +174,10 @@ mod tests {
         saving.create_instrument_track(InstrumentType::DX7); // the keyed track
         let keyed_index = saving.nav.track_cursor;
         let source_id = saving.nav.tracks[source_index].mixer_id.unwrap();
-        saving.nav.tracks[keyed_index].key_source = Some(source_id);
+        // A key is a slot's: the keyed track's compressor holds it.
+        let mut comp = FxInstance::new(FxType::Compressor, phosphor_app::fx::default_params(FxType::Compressor));
+        comp.key.source = Some(source_id);
+        saving.nav.tracks[keyed_index].fx_chain = vec![comp];
         saving.do_save(&path.to_string_lossy());
 
         let mut reopened = app();
@@ -188,18 +191,18 @@ mod tests {
         assert_eq!(tracks.len(), 2);
         let source_id = tracks[0].mixer_id.expect("the source has an id");
         assert_eq!(
-            tracks[1].key_source,
+            tracks[1].fx_chain[0].key.source,
             Some(source_id),
             "the key did not come back pointing at the first track"
         );
-        assert!(tracks[0].key_source.is_none());
+        assert!(phosphor_app::sidechain::sources_of(tracks[0]).is_empty());
 
         let keyed_id = tracks[1].mixer_id.unwrap();
         let commands = reopened.drain_mixer_commands();
         assert!(
             commands.iter().any(|c| matches!(
                 c,
-                MixerCommand::SetKeySource { track_id, source: Some(id) }
+                MixerCommand::SetKeySource { track_id, slot: 0, source: Some(id) }
                     if *track_id == keyed_id && *id == source_id
             )),
             "the audio thread was never told about the key"

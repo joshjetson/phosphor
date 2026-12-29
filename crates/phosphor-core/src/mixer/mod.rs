@@ -20,7 +20,8 @@ use phosphor_plugin::{MidiEvent, Plugin};
 use crate::clip::{ClipEvent, ClipSnapshot, MidiClip, RecordBuffer};
 use crate::engine::VuLevels;
 use crate::fx::{
-    pan_gains, Effect, FxChain, FxContext, FxScratch, FxTarget, GrBallistics, GrMeter, ReturnSlot, MAX_RETURNS,
+    pan_gains, ChainKeys, Effect, FxChain, FxContext, FxScratch, FxTarget, GrBallistics, GrMeter, KeyListen, ReturnSlot,
+    MAX_FX_SLOTS, MAX_RETURNS, NO_KEYS,
 };
 use crate::metronome::Metronome;
 use crate::parallel::{EachMut, Workers};
@@ -119,13 +120,13 @@ pub struct Mixer {
     /// The dry copy a bypass crossfade in the master's chain needs. Tracks
     /// and buses carry their own, so that their chains share nothing.
     fx_scratch: FxScratch,
-    /// The track whose sidechain key is being monitored in place of its own
-    /// output, if any.
+    /// The slot whose sidechain key is being monitored in place of its
+    /// track's own output, if any.
     ///
-    /// **One, and it is the type that says so.** An `Option<usize>` cannot
-    /// hold two, so "only one key listen at a time" is not a rule anybody has
-    /// to remember — setting a second one puts the first back by itself.
-    key_listen: Option<usize>,
+    /// **One, and it is the type that says so.** An `Option` cannot hold
+    /// two, so "only one key listen at a time" is not a rule anybody has to
+    /// remember — setting a second one puts the first back by itself.
+    key_listen: Option<KeyListen>,
     /// Whether the transport was rolling on the previous block, so that a
     /// stop can clear the key listen without the front end having to.
     was_playing: bool,
@@ -496,7 +497,7 @@ impl Mixer {
     /// The track whose key is being monitored, if any.
     #[must_use]
     pub fn key_listen(&self) -> Option<usize> {
-        self.key_listen
+        self.key_listen.map(|listen| listen.track)
     }
 
     /// The meter the master limiter publishes its gain reduction to.
@@ -542,6 +543,13 @@ impl Mixer {
             FxTarget::Return(slot) => Some(&mut self.returns[slot.index()].chain),
             FxTarget::Master => Some(&mut self.master_chain),
         }
+    }
+
+    /// The key of insert `slot` on track `track_id`, to set. Only a
+    /// track's slots take keys: a return's and the master's hear their own
+    /// sum.
+    fn slot_key(&mut self, track_id: usize, slot: usize) -> Option<&mut crate::fx::SlotKey> {
+        self.tracks.iter_mut().find(|t| t.id == track_id)?.chain.key_mut(slot)
     }
 
     /// Where a strip's channel processing goes: a track's, a group's or a

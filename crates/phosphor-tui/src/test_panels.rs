@@ -2095,9 +2095,11 @@ mod fx {
         to_comp_row(&mut app, COMP_ROW_KEY);
         assert_eq!(comp_key_label(&app.nav), "off");
 
+        // The key is the compressor's own, on its slot.
+        let key_of = |app: &App| app.nav.current_track().unwrap().fx_chain[0].key.source;
         press(&mut app, KeyCode::Char('l'));
         let source = app.nav.tracks[0].mixer_id;
-        assert_eq!(app.nav.current_track().unwrap().key_source, source);
+        assert_eq!(key_of(&app), source);
         assert_eq!(comp_key_label(&app.nav), "Kick");
         assert!(screen(&app, 140, 44).contains("Kick"));
 
@@ -2114,9 +2116,9 @@ mod fx {
         // The end of the list is the end of the list: there is one other
         // track, and a track cannot key off itself.
         press(&mut app, KeyCode::Char('l'));
-        assert_eq!(app.nav.current_track().unwrap().key_source, source);
+        assert_eq!(key_of(&app), source);
         press(&mut app, KeyCode::Char('h'));
-        assert_eq!(app.nav.current_track().unwrap().key_source, None);
+        assert_eq!(key_of(&app), None);
         assert_eq!(comp_key_label(&app.nav), "off");
     }
 
@@ -2129,7 +2131,8 @@ mod fx {
     fn key_listen_arms_from_the_panel_and_leaves_with_it() {
         use crate::ui::fx::COMP_ROW_KEY_LISTEN;
         let mut app = comp_app();
-        let here = app.nav.current_track().unwrap().mixer_id;
+        // The compressor's slot is what is listened to.
+        let here = app.nav.current_track().unwrap().mixer_id.map(|track| phosphor_core::fx::KeyListen { track, slot: 0 });
         to_comp_row(&mut app, COMP_ROW_KEY_LISTEN);
         assert_eq!(app.nav.key_listen, None);
 
@@ -2151,7 +2154,7 @@ mod fx {
         assert!(
             app.drain_mixer_commands()
                 .iter()
-                .any(|c| matches!(c, MixerCommand::SetKeyListen { track } if *track == here)),
+                .any(|c| matches!(c, MixerCommand::SetKeyListen { listen } if *listen == here)),
             "the key listen never reached the audio thread"
         );
 

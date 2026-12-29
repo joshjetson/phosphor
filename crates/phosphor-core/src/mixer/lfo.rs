@@ -323,10 +323,11 @@ impl TrackLfos {
         (chain, env): (&mut FxChain, &mut TrackEnvelopes),
         (work_l, work_r): (&mut [f32], &mut [f32]),
         scratch: &mut FxScratch,
+        keys: &ChainKeys<'_>,
         context: &FxContext<'_>,
     ) {
         let Some(clock) = self.clock.filter(|_| self.effects || env.steps_effects()) else {
-            return chain.process(work_l, work_r, context, scratch);
+            return chain.process_keyed(work_l, work_r, context, keys, scratch);
         };
         let frames = work_l.len();
         let seconds_per_frame = 1.0 / f64::from(context.sample_rate.max(1.0));
@@ -339,12 +340,9 @@ impl TrackLfos {
                     chain.modulate_parameter(slot, param, spec.value_at(spec.base, when));
                 }
             }
-            let ctx = FxContext {
-                key: context.key.map(|(l, r)| (&l[at..end], &r[at..end])),
-                transport: context.transport.ahead(at as f64 * seconds_per_frame),
-                ..*context
-            };
-            chain.process(&mut work_l[at..end], &mut work_r[at..end], &ctx, scratch);
+            let ctx = FxContext { transport: context.transport.ahead(at as f64 * seconds_per_frame), ..*context };
+            let step_keys = crate::fx::key_window(keys, at, end);
+            chain.process_keyed(&mut work_l[at..end], &mut work_r[at..end], &ctx, &step_keys, scratch);
         }
     }
 

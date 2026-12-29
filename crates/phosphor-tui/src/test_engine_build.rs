@@ -129,7 +129,8 @@ mod tests {
             track.midi_fx = vec![chord, arp];
             track.pan = -0.25;
             track.sends[..2].copy_from_slice(&[0.5, 0.25]);
-            track.key_source = drums_id;
+            // The compressor's own key.
+            track.fx_chain[1].key.source = drums_id;
             track.muted = true;
             track.volume = 0.5;
         }
@@ -292,12 +293,12 @@ mod tests {
                 let lanes = envelopes.as_ref().map_or(0, |e| e.lanes.len());
                 format!("SetEnvelopes t{track_id} {lanes}")
             }
-            MixerCommand::SetKeySource { track_id, source } => {
-                format!("SetKeySource t{track_id} {source:?}")
+            MixerCommand::SetKeySource { track_id, slot, source } => {
+                format!("SetKeySource t{track_id} s{slot} {source:?}")
             }
             // Its buffers are built on the way, the same pad either way.
-            MixerCommand::SetKeyPad { track_id, pad, .. } => format!("SetKeyPad t{track_id} {pad:?}"),
-            MixerCommand::SetKeyListen { track } => format!("SetKeyListen {track:?}"),
+            MixerCommand::SetKeyPad { track_id, slot, pad, .. } => format!("SetKeyPad t{track_id} s{slot} {pad:?}"),
+            MixerCommand::SetKeyListen { listen } => format!("SetKeyListen {listen:?}"),
             MixerCommand::SetTestTone { on } => format!("SetTestTone {on}"),
             MixerCommand::SetRecordTap { track_id, .. } => format!("SetRecordTap t{track_id}"),
             MixerCommand::SetCompensation(plan) => format!("SetCompensation total={}", plan.total),
@@ -339,9 +340,12 @@ mod tests {
         std::fs::remove_file(dir.join("gone.wav")).unwrap();
         let mut file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let tracks = file["tracks"].as_array_mut().unwrap();
+        // Every key — each on its slot — names a track one place further on.
         for track in tracks.iter_mut() {
-            if let Some(key) = track.get("key_track").and_then(serde_json::Value::as_u64) {
-                track["key_track"] = serde_json::Value::from(key + 1);
+            for fx in track.get_mut("fx").and_then(serde_json::Value::as_array_mut).into_iter().flatten() {
+                if let Some(key) = fx.get("key_track").and_then(serde_json::Value::as_u64) {
+                    fx["key_track"] = serde_json::Value::from(key + 1);
+                }
             }
         }
         let mut unknown = tracks[0].clone();
@@ -354,7 +358,7 @@ mod tests {
         app.do_load(&path.display().to_string());
         let got = listing(&app.drain_mixer_commands());
         assert!(got.contains("SetSamplerRange"), "the pads did not travel as a range");
-        assert!(got.contains("SetKeySource t0 Some("), "the key did not survive the hole");
+        assert!(got.contains("SetKeySource t0 s1 Some("), "the key did not survive the hole");
         hold_to(include_str!("fixtures/load_commands.txt"), &got, "load_commands.txt", &dir);
     }
 

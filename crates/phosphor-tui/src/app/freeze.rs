@@ -189,7 +189,7 @@ impl App {
         self.nav.commit_undo(before, "freeze");
         // A track keyed off this one heard its sound before its effects;
         // frozen, that is gone, and the engine keys it off its own sound.
-        let keyed = self.nav.tracks.iter().find(|t| t.key_source == Some(job.track_id)).map(|t| t.name.clone());
+        let keyed = self.nav.tracks.iter().find(|t| phosphor_app::sidechain::keys_off(t, job.track_id)).map(|t| t.name.clone());
         self.flash(match keyed {
             Some(other) => format!("{} frozen \u{00b7} '{other}' keys off its own sound till F unfreezes", job.name),
             None => format!("{} frozen \u{00b7} its instrument and effects rest \u{00b7} F unfreezes", job.name),

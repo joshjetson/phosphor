@@ -11,6 +11,7 @@ use super::fx_keys::comp::LOOP_KEY;
 use super::*;
 use crate::ui::fx::COMP_ROW_KEY;
 use crate::ui::hit::{Control, Target};
+use phosphor_app::sidechain::KeyAt;
 use phosphor_app::state::side_picker::SidePicker;
 
 impl App {
@@ -33,10 +34,10 @@ impl App {
         if !self.strip_takes_key() {
             return;
         }
-        let here = self.nav.track_cursor;
-        let choices = phosphor_app::sidechain::choices(&self.nav, here);
-        let at = phosphor_app::sidechain::position(&self.nav, here, &choices);
-        self.nav.side_picker = Some(SidePicker::new(here, choices, at));
+        let Some(at) = KeyAt::panel(&self.nav) else { return };
+        let choices = phosphor_app::sidechain::choices(&self.nav, at);
+        let line = phosphor_app::sidechain::position(&self.nav, at, &choices);
+        self.nav.side_picker = Some(SidePicker::new(at, choices, line));
     }
 
     /// One key while the picker is up; answers whether it took it. It
@@ -65,7 +66,7 @@ impl App {
         if let Some(why) = choice.refused {
             return self.flash(why);
         }
-        let (track, wingman) = (picker.track, picker.wingman);
+        let (track, wingman, at) = (picker.track, picker.wingman, picker.key_at());
         self.nav.side_picker = None;
         let (source, pad) = choice.source.map_or((None, None), |(id, pad)| (Some(id), pad));
         match wingman {
@@ -74,7 +75,7 @@ impl App {
                     self.set_wingman_source(track, slot, index);
                 }
             }
-            None => self.set_key(track, source, pad),
+            None => self.set_key(at, source, pad),
         }
     }
 
@@ -94,21 +95,24 @@ impl App {
     /// looked up on its own, and nothing is built unless one has just gone.
     pub(crate) fn watch_pad_keys(&mut self) {
         let nav = &self.nav;
-        let gone_at = |id: usize| {
-            let index = nav.tracks.iter().position(|t| t.mixer_id == Some(id))?;
-            phosphor_app::sidechain::gone_pad(nav, index)
+        // A gone pad is remembered by its strip's identity and its slot.
+        let gone_at = |(id, slot): (usize, usize)| {
+            let track = nav.tracks.iter().position(|t| t.mixer_id == Some(id))?;
+            phosphor_app::sidechain::gone_pad(nav, KeyAt { track, slot })
         };
         // Those that came back, or whose strip went, are forgotten.
-        self.pads_gone.retain(|&id| gone_at(id).is_some());
+        self.pads_gone.retain(|&here| gone_at(here).is_some());
         let mut news = None;
         for (index, track) in self.nav.tracks.iter().enumerate() {
-            let Some(id) = track.mixer_id.filter(|_| track.key_pad.is_some()) else { continue };
-            if self.pads_gone.contains(&id) {
-                continue;
-            }
-            if let Some(source) = phosphor_app::sidechain::gone_pad(&self.nav, index) {
-                news = Some(phosphor_app::sidechain::gone_message(source));
-                self.pads_gone.push(id);
+            let Some(id) = track.mixer_id else { continue };
+            for (slot, _) in phosphor_app::sidechain::keys_of(track).filter(|(_, key)| key.pad.is_some()) {
+                if self.pads_gone.contains(&(id, slot)) {
+                    continue;
+                }
+                if let Some(source) = phosphor_app::sidechain::gone_pad(&self.nav, KeyAt { track: index, slot }) {
+                    news = Some(phosphor_app::sidechain::gone_message(source));
+                    self.pads_gone.push((id, slot));
+                }
             }
         }
         if let Some(message) = news {

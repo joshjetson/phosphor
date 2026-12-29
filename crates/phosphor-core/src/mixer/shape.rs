@@ -74,8 +74,8 @@ impl TrackShape {
             }
             // A pad key brings the buffers its pad is rendered into, sized
             // to the engine's largest block.
-            MixerCommand::SetKeyPad { track_id, pad: Some(pad), taps: None } => {
-                MixerCommand::SetKeyPad { track_id, pad: Some(pad), taps: Some(Box::new(PadTaps::new(block))) }
+            MixerCommand::SetKeyPad { track_id, slot, pad: Some(pad), taps: None } => {
+                MixerCommand::SetKeyPad { track_id, slot, pad: Some(pad), taps: Some(Box::new(PadTaps::new(block))) }
             }
             other => other,
         }

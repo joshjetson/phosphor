@@ -613,20 +613,10 @@ impl App {
         //
         // Last, and in a pass of their own: a key names another track, and
         // until every track exists there is nothing to name.
-        for (track_id, key_id, pad) in phosphor_app::session_load::resolve_keys(&session, &created_ids) {
-            let key_name = self
-                .nav
-                .tracks
-                .iter()
-                .find(|t| t.mixer_id == Some(key_id))
-                .map(|t| t.name.clone());
-            if let Some(track) = self.nav.tracks.iter_mut().find(|t| t.mixer_id == Some(track_id)) {
-                track.key_source = Some(key_id);
-                track.key_pad = pad;
-                // Remembered so that a key whose track is deleted later in
-                // this session can still say which one it was.
-                track.key_source_name = key_name;
-            }
+        // Each on its own slot, its track's name remembered so a key whose
+        // track is deleted later in this session can still say which one.
+        for key in phosphor_app::session_load::resolve_keys(&session, &created_ids) {
+            phosphor_app::sidechain::put_key(&mut self.nav.tracks, key.track_id, key.slot, key.key_id, key.pad);
         }
         self.send_built(|out| engine_build::keys(&self.nav.tracks, out));
         // ...and each wingman's source, on the same terms.

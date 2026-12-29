@@ -189,10 +189,15 @@ pub struct FxInstance {
     /// A plugin's saved state, when this slot holds a plugin. `None` for the
     /// built-ins, whose `params` are the whole of them.
     pub plugin: Option<crate::plugins::PluginSlot>,
+    /// The other track this slot's effect listens to, when it takes a key
+    /// — the compressor's sidechain, the vocoder's voice. Each slot has its
+    /// own, so it moves, copies and undoes with the slot. See
+    /// [`crate::sidechain`].
+    pub key: crate::sidechain::SlotKey,
 }
 
 /// Two slots are the same slot when they hold the same effect at the same
-/// settings.
+/// settings, keyed off the same track.
 ///
 /// The meter is deliberately not part of it: it is a window onto the audio
 /// thread, not state, and two chains that differ only in which running
@@ -204,13 +209,14 @@ impl PartialEq for FxInstance {
             && self.bypass == other.bypass
             && self.params == other.params
             && self.plugin == other.plugin
+            && self.key == other.key
     }
 }
 
 impl FxInstance {
     #[must_use]
     pub fn new(fx_type: FxType, params: Vec<f32>) -> Self {
-        Self { fx_type, bypass: false, params, gr: None, plugin: None }
+        Self { fx_type, bypass: false, params, gr: None, plugin: None, key: crate::sidechain::SlotKey::default() }
     }
 
     /// The same slot, watching a meter.

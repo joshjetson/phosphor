@@ -5,6 +5,7 @@
 
 use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEventKind};
 
+use phosphor_app::sidechain::KeyAt;
 use phosphor_core::mixer::MixerCommand;
 use phosphor_plugin::pad_tap::PadRange;
 
@@ -54,9 +55,15 @@ fn drums_id(app: &App) -> usize {
     app.nav.tracks.iter().find(|t| t.name == "Drums").and_then(|t| t.mixer_id).unwrap()
 }
 
+/// The bass's compressor's key: the key is the slot's.
 fn key(app: &App) -> (Option<usize>, Option<PadRange>) {
-    let bass = app.nav.current_track().unwrap();
-    (bass.key_source, bass.key_pad)
+    let comp = &app.nav.current_track().unwrap().fx_chain[0];
+    (comp.key.source, comp.key.pad)
+}
+
+/// The bass's compressor, where its key lives.
+fn comp_at(app: &App) -> KeyAt {
+    KeyAt { track: app.nav.track_cursor, slot: 0 }
 }
 
 /// The picker's line for `label`.
@@ -200,7 +207,7 @@ fn a_pad_key_round_trips_and_is_sent_once() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("pads.phos");
     let mut saving = app();
-    let here = saving.nav.track_cursor;
+    let here = comp_at(&saving);
     let drums = drums_id(&saving);
     saving.set_key(here, Some(drums), Some(KICK));
     saving.do_save(&path.to_string_lossy());
@@ -209,7 +216,7 @@ fn a_pad_key_round_trips_and_is_sent_once() {
     let _ = reopened.drain_mixer_commands();
     reopened.do_load(&path.to_string_lossy());
     let bass = reopened.nav.tracks.iter().find(|t| t.name == "Bass").unwrap();
-    assert_eq!(bass.key_pad, Some(KICK), "the pad did not come back");
+    assert_eq!(bass.fx_chain[0].key.pad, Some(KICK), "the pad did not come back");
     let sent = reopened
         .drain_mixer_commands()
         .iter()
@@ -219,6 +226,55 @@ fn a_pad_key_round_trips_and_is_sent_once() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **One key per insert.** A second compressor on the strip starts with no
+/// key and takes one of its own; each undoes on its own; a copied slot
+/// brings its key, and a paste onto the track it keys off clears it and
+/// says so.
+#[test]
+fn two_slots_on_one_strip_keep_two_keys() {
+    let mut app = app();
+    let bass = app.nav.track_cursor;
+    let drums = drums_id(&app);
+    let lead = app.nav.tracks.iter().find(|t| t.name == "Lead").and_then(|t| t.mixer_id).unwrap();
+    let first = KeyAt { track: bass, slot: 0 };
+    app.set_key(first, Some(drums), Some(KICK));
+    let outcome = app.nav.add_fx(FxType::Compressor);
+    app.apply_fx_add(outcome);
+    let second = KeyAt { track: bass, slot: 1 };
+    let key_at = |app: &App, at: KeyAt| app.nav.tracks[at.track].fx_chain[at.slot].key.source;
+    assert_eq!(key_at(&app, second), None, "a new compressor took another slot's key");
+    let _ = app.drain_mixer_commands();
+    app.set_key(second, Some(lead), None);
+    assert_eq!((key_at(&app, first), key_at(&app, second)), (Some(drums), Some(lead)));
+    assert!(
+        app.drain_mixer_commands().iter().any(|c| matches!(c, MixerCommand::SetKeySource { slot: 1, source: Some(id), .. } if *id == lead)),
+        "the second slot's key never reached the engine"
+    );
+
+    // Undo takes back the second's key and leaves the first's.
+    press(&mut app, KeyCode::Char('u'));
+    assert_eq!((key_at(&app, first), key_at(&app, second)), (Some(drums), None));
+    press_ctrl(&mut app, 'r');
+    assert_eq!(key_at(&app, second), Some(lead));
+
+    // Copied onto the drums, the kick-keyed compressor would key off its
+    // own track: the paste clears that key and says so.
+    app.copy_fx(0);
+    app.nav.track_cursor = app.nav.tracks.iter().position(|t| t.mixer_id == Some(drums)).unwrap();
+    app.paste_fx(None);
+    let pasted = app.nav.current_track().unwrap().fx_chain.last().unwrap();
+    assert_eq!(pasted.fx_type, FxType::Compressor);
+    assert_eq!(pasted.key.source, None, "a strip was left keyed off itself");
+    let said = app.status_message.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
+    assert!(said.contains("cleared") && said.chars().count() <= 60, "{said:?}");
+
+    // ...and onto another track it keeps its key.
+    app.nav.track_cursor = app.nav.tracks.iter().position(|t| t.mixer_id == Some(lead)).unwrap();
+    app.paste_fx(None);
+    let pasted = app.nav.current_track().unwrap().fx_chain.last().unwrap();
+    assert_eq!((pasted.key.source, pasted.key.pad), (Some(drums), Some(KICK)), "a pasted slot lost its key");
+}
+
 /// **A pad that goes says so**, and its key is kept for the undo that
 /// brings the pad back.
 #[test]
@@ -226,7 +282,7 @@ fn a_gone_pad_says_so_once() {
     let mut app = app();
     let drums = drums_id(&app);
     // A pad that only a clip plays: its notes deleted, it is gone.
-    let here = app.nav.track_cursor;
+    let here = comp_at(&app);
     app.write_key_source(here, Some(drums), Some(PadRange::note(70)));
     app.watch_pad_keys();
     let said = app.status_message.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();

@@ -53,9 +53,9 @@ fn song(key: Option<Option<PadRange>>, ratio: f32) -> Song {
     comp[PARAM_AUTO_MAKEUP] = 0.0;
     comp[PARAM_MAKEUP_DB] = 0.0;
     bass.fx_chain = vec![FxInstance::new(FxType::Compressor, comp)];
+    // The key is the compressor slot's own.
     if let Some(pad) = key {
-        bass.key_source = Some(0);
-        bass.key_pad = pad;
+        bass.fx_chain[0].key = phosphor_app::sidechain::SlotKey { source: Some(0), pad, source_name: None };
     }
 
     let mut tracks = vec![drums, bass];
@@ -110,12 +110,52 @@ fn a_pad_key_is_saved_and_opened() {
     let transport = phosphor_core::transport::Transport::new(120.0);
     let nav = phosphor_app::state::NavState::new(song.tracks.clone());
     let file = phosphor_app::session::snapshot(&nav, &transport);
-    assert_eq!(file.tracks[1].key_track, Some(0));
-    assert_eq!(file.tracks[1].key_pad, Some([KICK, KICK]));
+    // Written on the slot it belongs to, not on the track.
+    assert_eq!(file.tracks[1].fx[0].key_track, Some(0));
+    assert_eq!(file.tracks[1].fx[0].key_pad, Some([KICK, KICK]));
+    assert_eq!(file.tracks[1].key_track, None);
     let keys = phosphor_app::session_load::resolve_keys(&file, &[Some(10), Some(11)]);
-    assert_eq!(keys, vec![(11, 10, Some(PadRange::note(KICK)))]);
+    let kick = phosphor_app::session_load::LoadedKey { track_id: 11, slot: 0, key_id: 10, pad: Some(PadRange::note(KICK)) };
+    assert_eq!(keys, vec![kick]);
 
     let whole = phosphor_app::state::NavState::new(self::song(Some(None), 100.0).tracks);
     let file = phosphor_app::session::snapshot(&whole, &transport);
-    assert_eq!(file.tracks[1].key_pad, None, "a whole-track key wrote a pad");
+    assert_eq!(file.tracks[1].fx[0].key_pad, None, "a whole-track key wrote a pad");
+}
+
+/// **A song saved while a track had one key opens with that key on every
+/// slot that listens to one**, so it renders sample for sample as it did:
+/// the old file's track-level key, moved where an old save put it.
+#[test]
+fn an_old_song_s_track_key_becomes_its_compressors_keys() {
+    let mut keyed = song(Some(Some(PadRange::note(KICK))), 100.0);
+    // A second compressor and an EQ on the bass: the old key reached both
+    // compressors, and the EQ never listened.
+    let second = keyed.tracks[1].fx_chain[0].clone();
+    keyed.tracks[1].fx_chain.push(FxInstance::new(FxType::Eq, phosphor_app::fx::default_params(FxType::Eq)));
+    keyed.tracks[1].fx_chain.push(second);
+    let transport = phosphor_core::transport::Transport::new(120.0);
+    let mut file = phosphor_app::session::snapshot(&phosphor_app::state::NavState::new(keyed.tracks.clone()), &transport);
+    // As a save from before keys were the slots' wrote it.
+    for fx in &mut file.tracks[1].fx {
+        fx.key_track = None;
+        fx.key_pad = None;
+    }
+    file.tracks[1].key_track = Some(0);
+    file.tracks[1].key_pad = Some([KICK, KICK]);
+    let keys = phosphor_app::session_load::resolve_keys(&file, &[Some(0), Some(1)]);
+    let slots: Vec<usize> = keys.iter().map(|k| k.slot).collect();
+    assert_eq!(slots, [0, 2], "the old key did not reach exactly the compressors");
+    assert!(keys.iter().all(|k| k.key_id == 0 && k.pad == Some(PadRange::note(KICK))));
+
+    // Opened, it renders exactly as the song it was saved from.
+    let restored = phosphor_app::session_load::restore(&file, std::path::Path::new("."));
+    let reopened = Song {
+        tracks: phosphor_app::session_load::song_tracks(&file, restored),
+        tempo: Arc::clone(&keyed.tempo),
+        chords: Arc::default(),
+    };
+    let (before, after) = (render(&keyed), render(&reopened));
+    assert_eq!(before.len(), after.len());
+    assert!(before.iter().zip(&after).all(|(a, b)| a.to_bits() == b.to_bits()), "the reopened old song sounds different");
 }

@@ -303,7 +303,7 @@ mod tests {
         let mut app = fx_app(&[FxType::Eq, FxType::Compressor]);
         let comp = app.nav.current_track().unwrap().fx_chain.iter().position(|fx| fx.fx_type == FxType::Compressor).unwrap();
         app.open_fx_panel(comp);
-        let id = app.nav.current_track().unwrap().mixer_id;
+        let id = app.nav.current_track().unwrap().mixer_id.map(|track| phosphor_core::fx::KeyListen { track, slot: comp });
         app.set_key_listen(id);
         assert!(app.nav.key_listen.is_some());
         press(&mut app, KeyCode::Char('{'));

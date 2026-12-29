@@ -29,7 +29,7 @@ mod stack;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub use slice::{SideKey, StateSlice, UndoScope};
+pub use slice::{StateSlice, UndoScope};
 pub use stack::UndoStack;
 
 use crate::state::NavState;

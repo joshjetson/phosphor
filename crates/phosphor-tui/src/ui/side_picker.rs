@@ -44,10 +44,10 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, picker: &SidePicker, hit
     let first = picker.cursor.saturating_sub(shown - 1).min(lines.saturating_sub(shown));
     let width = usize::from(inner.width);
     // The source in force, in the choices' own form: a wingman's track, or
-    // the sidechain's key and pad.
+    // the slot's key and pad.
     let current = nav.tracks.get(picker.track).map(|t| match picker.wingman {
         Some(slot) => t.midi_fx.get(slot).and_then(|s| s.source.as_ref()).map(|s| (s.id, None)),
-        None => t.key_source.map(|id| (id, t.key_pad)),
+        None => phosphor_app::sidechain::slot_key(nav, picker.key_at()).and_then(|key| Some((key.source?, key.pad))),
     });
     let mut drawn: Vec<Line> = Vec::with_capacity(shown + 1);
     for (i, choice) in picker.choices.iter().enumerate().skip(first).take(shown) {

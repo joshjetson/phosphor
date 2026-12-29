@@ -27,12 +27,12 @@ fn rig(instrument: Box<dyn Plugin + Send>, pad: Option<PadRange>, copy: bool) ->
     tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle }).unwrap();
     tx.send(MixerCommand::SetInstrument { track_id: 0, instrument }).unwrap();
     let _keyed = add_fixed_track(&tx, 1, 0.0);
-    if copy {
-        tx.send(MixerCommand::AddFx { target: FxTarget::Track(1), slot: 0, effect: Box::new(KeyCopy) }).unwrap();
-    }
-    tx.send(MixerCommand::SetKeySource { track_id: 1, source: Some(0) }).unwrap();
+    // The key is the slot's: without the copier, a unity gain holds it.
+    let effect: Box<dyn Effect> = if copy { Box::new(KeyCopy) } else { Box::new(crate::fx::Gain::at(0.0)) };
+    tx.send(MixerCommand::AddFx { target: FxTarget::Track(1), slot: 0, effect }).unwrap();
+    tx.send(MixerCommand::SetKeySource { track_id: 1, slot: 0, source: Some(0) }).unwrap();
     if pad.is_some() {
-        tx.send(MixerCommand::SetKeyPad { track_id: 1, pad, taps: None }).unwrap();
+        tx.send(MixerCommand::SetKeyPad { track_id: 1, slot: 0, pad, taps: None }).unwrap();
     }
     apply_all(&mut mixer);
     (mixer, tx, transport)
@@ -122,7 +122,7 @@ fn a_sampler_pad_key_hears_its_own_sample() {
 fn key_listen_plays_the_pad_alone() {
     let kick = Some(PadRange::note(KICK));
     let (mut mixer, tx, transport) = rig(Box::new(DrumRack::new()), kick, false);
-    tx.send(MixerCommand::SetKeyListen { track: Some(1) }).unwrap();
+    tx.send(super::tests::listen(Some(1))).unwrap();
     apply_all(&mut mixer);
     let heard = play(&mut mixer, &transport, &[KICK, SNARE], 6);
     let (mut mixer, _tx, transport) = rig(Box::new(DrumRack::new()), kick, true);
@@ -143,16 +143,30 @@ fn taps_cost_nothing_until_a_pad_is_asked_for() {
     let _ = play(&mut mixer, &transport, &[KICK], 2);
     assert!(mixer.tracks[0].pad_taps.is_none(), "a whole-track key gave its track taps");
 
-    tx.send(MixerCommand::SetKeyPad { track_id: 1, pad: Some(PadRange::note(KICK)), taps: None }).unwrap();
+    tx.send(MixerCommand::SetKeyPad { track_id: 1, slot: 0, pad: Some(PadRange::note(KICK)), taps: None }).unwrap();
     apply_all(&mut mixer);
     let _ = play(&mut mixer, &transport, &[KICK], 2);
     assert!(mixer.tracks[0].pad_taps.as_ref().is_some_and(|t| !t.is_empty()), "the pad key was not served");
 
-    tx.send(MixerCommand::SetKeySource { track_id: 1, source: Some(0) }).unwrap();
+    tx.send(MixerCommand::SetKeySource { track_id: 1, slot: 0, source: Some(0) }).unwrap();
     apply_all(&mut mixer);
     let _ = play(&mut mixer, &transport, &[], 1);
     assert!(mixer.tracks[0].pad_taps.is_none(), "a gone pad key's taps were kept");
-    assert!(mixer.tracks[1].spare_taps.is_none(), "a gone pad key's spare was kept");
+    assert!(mixer.tracks[1].chain.slot(0).unwrap().key().spare.is_none(), "a gone pad key's spare was kept");
+}
+
+/// **A slot taken out takes its pad key's buffers home.** Its spare goes
+/// back to be freed off the audio thread, and its source's taps with it
+/// once nothing names them.
+#[test]
+fn a_removed_slot_hands_its_pad_buffers_back() {
+    let (mut mixer, tx, transport) = rig(Box::new(DrumRack::new()), Some(PadRange::note(KICK)), true);
+    let _ = play(&mut mixer, &transport, &[KICK], 2);
+    assert!(mixer.tracks[0].pad_taps.is_some(), "the pad key was not served");
+    tx.send(MixerCommand::RemoveFx { target: FxTarget::Track(1), slot: 0 }).unwrap();
+    apply_all(&mut mixer);
+    let _ = play(&mut mixer, &transport, &[], 1);
+    assert!(mixer.tracks[0].pad_taps.is_none(), "a removed slot's pad taps were kept");
 }
 
 /// A pad key whose track is deleted falls back to the keyed track's own
