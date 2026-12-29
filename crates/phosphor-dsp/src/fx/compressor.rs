@@ -3115,6 +3115,54 @@ mod tests {
         assert!((own - 10.8).abs() < 0.01, "self-keyed, the automatic is {own:+.2} dB");
     }
 
+    /// An old keyed song's automatic makeup, kept as the manual makeup the
+    /// old rule gave (`sidechain::keep_old_keyed_makeup` on loading), plays
+    /// as the old rule did — measured against a compressor made to run the
+    /// old rule exactly, its makeup the automatic's own `f64`. Not to the
+    /// bit: the manual makeup is kept as an `f32`, which moves the gain by
+    /// under half a part in ten million, so about a quarter of the samples
+    /// land one step of the last bit away — 138 dB under full scale.
+    #[test]
+    fn an_old_keyed_makeup_kept_as_manual_plays_as_it_did() {
+        let mut params = default_natural_params();
+        params[PARAM_THRESHOLD_DB] = -24.0;
+        params[PARAM_RATIO] = ratio_to_percent(10.0);
+        let old_db = makeup_db_of(&params, false);
+        let mut kept = params;
+        kept[PARAM_AUTO_MAKEUP] = 0.0;
+        kept[PARAM_MAKEUP_DB] = old_db as f32;
+
+        let (mut old, mut new) = (comp(), comp());
+        old.set_params(&params);
+        new.set_params(&kept);
+        let silence = [0.0f32; 64];
+        for c in [&mut old, &mut new] {
+            let (mut l, mut r) = ([0.0f32; 64], [0.0f32; 64]);
+            c.process(&mut l, &mut r, Some((&silence, &silence)));
+        }
+        // The old rule: keyed, and the automatic in force regardless.
+        old.makeup.set(old_db);
+        old.makeup.snap();
+        new.makeup.snap();
+
+        let (mut worst, mut differ) = (0.0f32, 0usize);
+        for block in 0..200 {
+            let input: Vec<f32> = (0..256).map(|i| 0.3 * ((block * 256 + i) as f32 * 0.031).sin()).collect();
+            let key: Vec<f32> = (0..256).map(|i| if (block * 256 + i) % 11_025 < 2_000 { 0.8 } else { 0.0 }).collect();
+            let (mut ol, mut or) = (input.clone(), input.clone());
+            let (mut nl, mut nr) = (input.clone(), input);
+            old.process(&mut ol, &mut or, Some((&key, &key)));
+            new.process(&mut nl, &mut nr, Some((&key, &key)));
+            for (a, b) in ol.iter().zip(&nl) {
+                worst = worst.max((a - b).abs());
+                differ += usize::from(a != b);
+            }
+        }
+        assert!(worst <= 1.2e-7, "the kept makeup plays {worst} away from the old rule ({differ} samples differ)");
+        // And it is the old sound, not the new rule's: that was 10.8 dB down.
+        assert!(old_db > 10.0);
+    }
+
     /// **The ratio law is linear in slope**, and both ends of it are exact.
     #[test]
     fn the_ratio_law_is_linear_in_slope() {

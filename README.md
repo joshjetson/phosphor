@@ -3295,7 +3295,8 @@ longer ducks the bass. An ordinary synth track offers just the whole track.
 - Exports and freezes duck exactly as playback does.
 - With a source picked, the automatic makeup adds nothing (`makeup` reads
   `0 dB  keyed: no auto`): a ducker turns the track down, not up. Turn the
-  `makeup` knob to set some yourself.
+  `makeup` knob to set some yourself. A song saved before this keeps the
+  makeup it had, as a manual setting, so it plays at the level you left it.
 
 ---
 

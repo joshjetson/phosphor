@@ -1013,6 +1013,55 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
+    /// **A keyed song saved before the automatic makeup rested keeps its
+    /// level.** Its file has no `keyed_makeup_rests`; opening it turns the
+    /// automatic makeup into the manual makeup the old rule gave, so it
+    /// plays as it did rather than 10 dB quieter. The same song saved now
+    /// carries the marker and keeps the new rule: 0 dB while keyed.
+    #[test]
+    fn an_old_keyed_song_keeps_its_makeup_and_a_new_one_rests() {
+        use phosphor_dsp::fx::compressor::{auto_makeup_on, makeup_db_of, PARAM_AUTO_MAKEUP, PARAM_MAKEUP_DB};
+        let dir = std::env::temp_dir().join(format!("phosphor-comp-{}-keyedmakeup", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (new_path, old_path) = (dir.join("new.phos"), dir.join("old.phos"));
+        let config = EngineConfig { buffer_size: BLOCK as u32, sample_rate: SAMPLE_RATE };
+
+        let mut saving = App::new(config, false, false);
+        saving.create_instrument_track(InstrumentType::Synth);
+        let source_id = saving.nav.tracks[saving.nav.track_cursor].mixer_id.unwrap();
+        saving.create_instrument_track(InstrumentType::DX7);
+        let keyed = saving.nav.track_cursor;
+        let outcome = saving.nav.add_fx(FxType::Compressor);
+        let slot = match &outcome {
+            phosphor_app::state::FxAdd::Added { slot, .. } => *slot,
+            _ => panic!("the compressor did not go in"),
+        };
+        saving.apply_fx_add(outcome);
+        saving.set_fx_param(keyed, slot, PARAM_THRESHOLD_DB, -24.0);
+        saving.set_fx_param(keyed, slot, PARAM_RATIO, ratio_to_percent(10.0));
+        saving.set_key(keyed, Some(source_id), None);
+        assert!(saving.do_save(&new_path.to_string_lossy()));
+        let text = std::fs::read_to_string(&new_path).unwrap();
+        assert!(text.contains("\"keyed_makeup_rests\": true"), "a new keyed song does not say so");
+        std::fs::write(&old_path, text.replace("\"keyed_makeup_rests\": true", "\"keyed_makeup_rests\": false")).unwrap();
+
+        let open = |path: &std::path::Path| {
+            let mut app = App::new(config, false, false);
+            app.do_load(&path.to_string_lossy());
+            let track = app.nav.tracks.iter().find(|t| t.key_source.is_some()).expect("the keyed track").clone();
+            track.fx_chain[0].params.clone()
+        };
+        let now = open(&new_path);
+        assert!(auto_makeup_on(&now), "a new song's automatic makeup was taken away");
+        assert_eq!(makeup_db_of(&now, true), 0.0, "a new keyed song makes up");
+
+        let old = open(&old_path);
+        assert!(!auto_makeup_on(&old), "an old keyed song's makeup was left on the automatic");
+        assert_eq!(old[PARAM_AUTO_MAKEUP], 0.0);
+        assert!((old[PARAM_MAKEUP_DB] - 10.8).abs() < 1.0e-5, "the old makeup was not kept: {}", old[PARAM_MAKEUP_DB]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// **A session written before the compressor existed still opens**, and
     /// its tracks are byte for byte what they were.
     #[test]

@@ -12,6 +12,7 @@
 
 use phosphor_core::project::TrackKind;
 use phosphor_dsp::drum_rack::{DrumKit, DrumRole};
+use phosphor_dsp::fx::compressor;
 use phosphor_plugin::pad_tap::{PadRange, MAX_PAD_TAPS};
 
 use crate::sampler::{MapMode, SamplerState, PAD_BASE_NOTE};
@@ -296,6 +297,29 @@ pub fn keyed_externally(nav: &NavState, here: usize) -> bool {
 #[must_use]
 pub fn panel_keyed(nav: &NavState) -> bool {
     nav.loop_fx().is_none() && keyed_externally(nav, nav.track_cursor)
+}
+
+/// Whether a compressor in `chain` has its makeup on the automatic.
+#[must_use]
+pub fn has_auto_makeup(chain: &[crate::state::FxInstance]) -> bool {
+    chain.iter().any(|fx| fx.fx_type == crate::state::FxType::Compressor && compressor::auto_makeup_on(&fx.params))
+}
+
+/// A keyed song saved before the automatic makeup rested while keyed:
+/// each compressor's automatic makeup becomes the manual makeup the old
+/// rule gave for its threshold and ratio, so the song plays as it was
+/// left rather than up to 10 dB quieter. New settings follow the new rule.
+pub fn keep_old_keyed_makeup(chain: &mut [crate::state::FxInstance]) {
+    for fx in chain.iter_mut().filter(|fx| fx.fx_type == crate::state::FxType::Compressor) {
+        if !compressor::auto_makeup_on(&fx.params) {
+            continue;
+        }
+        let old = compressor::makeup_db_of(&fx.params, false) as f32;
+        if fx.params.len() > compressor::PARAM_AUTO_MAKEUP.max(compressor::PARAM_MAKEUP_DB) {
+            fx.params[compressor::PARAM_AUTO_MAKEUP] = 0.0;
+            fx.params[compressor::PARAM_MAKEUP_DB] = old;
+        }
+    }
 }
 
 /// Where the strip's key is in `choices`: the line to start the picker

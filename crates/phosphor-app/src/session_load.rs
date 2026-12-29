@@ -69,6 +69,9 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
     let mut wavs = crate::sampler::wav::WavCache::new();
     for st in &file.tracks {
         let mut track = restore_track(st, session_dir, &mut wavs, &mut restored);
+        if st.key_track.is_some() && !st.keyed_makeup_rests {
+            crate::sidechain::keep_old_keyed_makeup(&mut track.fx_chain);
+        }
         if let Some(stored) = st.frozen.as_deref() {
             // Rendered through other tempos than the song's: it stays out
             // of date, and plays live, as it did when it was saved.

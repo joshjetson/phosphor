@@ -267,6 +267,14 @@ pub struct SessionTrack {
     /// before pad keys has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_pad: Option<[u8; 2]>,
+    /// Written on a keyed track whose compressor's automatic makeup rests
+    /// while another track is the key — the rule since it stopped boosting
+    /// a ducker by up to 10 dB. Absent on every keyed song saved before
+    /// that: on loading one, an automatic makeup becomes the manual makeup
+    /// the old rule gave, so the song sounds as it was left. See
+    /// [`crate::sidechain::keep_old_keyed_makeup`].
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keyed_makeup_rests: bool,
     /// The plugin this track's `instrument_type: "plugin"` is, and its saved
     /// state. Absent on every other track — see [`crate::plugins::session`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -778,6 +786,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             sends: returns::sends_to_session(track),
             key_track: track.key_source.and_then(position_of),
             key_pad: track.key_source.and_then(position_of).and(track.key_pad).map(|pad| [pad.lo, pad.hi]),
+            keyed_makeup_rests: track.key_source.and_then(position_of).is_some()
+                && crate::sidechain::has_auto_makeup(&track.fx_chain),
             // `/` between the parts on every host, like every sidecar path.
             frozen: track.frozen.as_ref().map(|f| crate::sampler::session::portable_path(&f.path)),
             frozen_map: track
@@ -1148,6 +1158,7 @@ mod tests {
                     sends: Vec::new(),
                     key_track: Some(1),
                     key_pad: Some([36, 36]),
+                    keyed_makeup_rests: true,
                     plugin: None,
                     frozen: None,
                     frozen_map: None,
@@ -1273,6 +1284,7 @@ mod tests {
                 sends: Vec::new(),
                 key_track: None,
                 key_pad: None,
+                keyed_makeup_rests: false,
                 plugin: None,
                 frozen: None,
                 frozen_map: None,
