@@ -243,6 +243,7 @@ mod tests {
                 phosphor_app::state::FxAdd::NotBuilt(_) => panic!("the compressor is not built"),
                 phosphor_app::state::FxAdd::ChainFull => panic!("the chain was full"),
                 phosphor_app::state::FxAdd::Nothing => panic!("no strip under the cursor"),
+                phosphor_app::state::FxAdd::Refused(why) => panic!("refused: {why}"),
             };
             self.app.apply_fx_add(outcome);
             slot

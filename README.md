@@ -3788,6 +3788,9 @@ the right lights on `s` and `t` sounds.
 | `voicdb` | Mixes in some of your plain voice |
 | `out` | The level. The vocoder follows how loud you sing, so a quiet mic wants this turned up |
 
+A vocoder goes on a synth track or a mic's audio track. A group, a return
+or the master can't take a voice, so they refuse one and say so.
+
 **On the mic's own track** a vocoder needs no synth at all: it starts as
 the robot, singing your words on one note (`note`), and `follow` or
 `tuned` makes it sing at your own pitch.

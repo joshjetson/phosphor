@@ -24,6 +24,8 @@ pub enum FxAdd {
     NotBuilt(FxType),
     /// No strip under the cursor, or one the mixer has never been told about.
     Nothing,
+    /// The effect cannot work on this strip, and why, in a player's words.
+    Refused(&'static str),
 }
 
 impl NavState {
@@ -340,6 +342,9 @@ impl NavState {
         let Some(track) = self.current_track() else {
             return FxAdd::Nothing;
         };
+        if let Some(why) = crate::fx::vocoder::refused_on(track, fx_type) {
+            return FxAdd::Refused(why);
+        }
         if track.fx_chain.len() >= phosphor_core::fx::MAX_FX_SLOTS {
             return FxAdd::ChainFull;
         }

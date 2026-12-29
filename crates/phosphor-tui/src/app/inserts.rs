@@ -98,6 +98,7 @@ impl App {
                 Some(id) => plugin_failed(id),
                 None => format!("{} is not built yet", fx_type.label()),
             },
+            FxAdd::Refused(why) => why.to_string(),
             FxAdd::Nothing => return,
         };
         crate::debug_log::log("FX", &message);
