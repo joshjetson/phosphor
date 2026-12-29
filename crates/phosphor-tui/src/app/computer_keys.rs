@@ -104,7 +104,7 @@ impl App {
                 let velocity = keys.step_velocity(at == NOTES + 3);
                 self.flash(format!("velocity {velocity}"));
             }
-            (KeyCode::Char('r'), None) => {
+            (KeyCode::Char(c), None) if c == keys.learn_key => {
                 self.release_computer_keys();
                 self.nav.computer_keys.learning = Some(String::new());
                 self.flash(self.nav.computer_keys.learn_prompt());
@@ -129,6 +129,10 @@ impl App {
         self.cancel_learn();
         self.nav.space_menu.open = false;
         let keys = &mut self.nav.computer_keys;
+        // Each time, so switching the input source between is followed.
+        if let Some(typed) = crate::typing_layout::ask() {
+            keys.follow(&typed);
+        }
         keys.on = true;
         keys.releases = crate::console::report_key_releases(true);
         let words = format!(
