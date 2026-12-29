@@ -43,7 +43,7 @@ impl crate::state::NavState {
         let Some(track) = self.tracks.get(track_idx) else { return Vec::new() };
         let follow = self.print_follow(track);
         if !rack.iter().any(MidiFxInstance::is_active) && follow == Follow::Off {
-            return clip.tiled_notes().collect();
+            return clip.tile(&clip.heard_notes()).collect();
         }
         let events = render_clip_through_rack(
             clip,
@@ -266,6 +266,7 @@ mod render_tests {
             audio: None,
             loop_ticks: None,
             link: None,
+            groove: None,
         }
     }
 

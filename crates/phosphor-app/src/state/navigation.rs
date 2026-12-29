@@ -41,6 +41,7 @@ impl NavState {
             'd' => Some(SpaceAction::Delete),
             'e' => Some(SpaceAction::EditMode),
             'q' => Some(SpaceAction::Quantize),
+            ';' => Some(SpaceAction::Groove),
             'w' => Some(SpaceAction::Presets),
             'f' => Some(SpaceAction::Fingers),
             'x' => Some(SpaceAction::Playground),

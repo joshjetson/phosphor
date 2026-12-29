@@ -207,3 +207,9 @@ lane_edit_key	Char('Z')	let through to the lanes' zoom out: not a key of the lan
 lane_picker_key	Backspace	a letter of the picker's find taken back: needs a keyboard, as the find does
 lane_picker_key	Char('N')	the picker's find back a match: needs a keyboard, as the find does
 handle_vocoder_panel_keys	Char('f')	the vocoder's hold: its hold row on the panel turns it from the deck too
+note_tool_key	Char(';')	the groove card: editing a clip's feel at the roll needs a keyboard, as the roll's other tools do
+note_tool_key	Char('?')	the notes menu: every item is a roll key or card; also a right-click on the grid
+note_tool_key	Char('E')	legato: a note edit at the roll, which needs a keyboard
+note_tool_key	Char('F')	fit to scale: a note edit at the roll, which needs a keyboard
+note_tool_key	Char('Q')	quantize: a note edit at the roll; also Space+Q and the notes menu
+note_tool_key	Ctrl+Char('d')	duplicate the highlight: alias of D, as other programs have it

@@ -115,6 +115,7 @@ mod tests {
             audio: None,
             loop_ticks: looped,
             link: None,
+            groove: None,
         }
     }
 

@@ -155,6 +155,16 @@ pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavStat
                     spans.push(Span::styled(format!(" \u{00B7} linked \u{00d7}{}", copies + 1), theme::normal()));
                 }
             }
+            // A grooved clip says so, and a click on the words opens the
+            // groove card, as `;` does.
+            let narrow = area.width < 90;
+            let groove = c.playing_groove().filter(|_| on_roll);
+            if let Some(words) = groove.and_then(|g| phosphor_app::state::groove::groove_words(&g, nav.tempo.bpm_at(c.start_tick), narrow)) {
+                let x = spans.iter().map(Span::width).sum::<usize>() as u16 + 3;
+                let rect = Rect::new(area.x.saturating_add(x), area.y, words.chars().count() as u16, 1).intersection(area);
+                hits.add(rect, Target::Key(crossterm::event::KeyCode::Char(';'), crossterm::event::KeyModifiers::NONE));
+                spans.push(Span::styled(format!(" \u{00B7} {words}"), theme::amber()));
+            }
             if nav.clip_view.piano_roll.edit_mode {
                 let sub = match nav.clip_view.piano_roll.edit_sub {
                     crate::state::EditSubMode::Navigate => "nav",

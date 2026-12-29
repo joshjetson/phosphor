@@ -248,8 +248,17 @@ pub(super) fn render_bottom_bar(
         footer(nav.file_picker.footer())
     } else if nav.preset_modal.open {
         footer(super::overlays::PRESET_KEYS)
+    } else if let Some(open) = nav.note_card.as_ref() {
+        // A note tool's card: the same keys on every one, and the
+        // groove's print.
+        // The way out early, so 60 columns keep it.
+        let mut keys = vec![("esc","back"),("enter","keep"),("jk","row"),("hl","change"),("H/L","more"),("spc","play")];
+        if open.card == phosphor_app::state::note_card::Card::Groove {
+            keys.insert(2, ("c", "write in"));
+        }
+        keys
     } else if !nav.space_menu.open
-        && (nav.quantize_modal.open || nav.prog_editor.open || nav.midi_learn.list_open
+        && (nav.prog_editor.open || nav.midi_learn.list_open
             || nav.fx_menu.open || nav.plugin_browser().is_some())
     {
         vec![("esc","close")]
@@ -708,6 +717,11 @@ pub(super) fn render_bottom_bar(
                     vec![("kj","draw"),("hl","col"),("esc","close"),("[]","lane"),("A","notes"),
                          ("K/J","stride"),("r","ramp"),("d","clear")]
                 },
+            // A highlight: the tools that act on it, the way out first.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.piano_roll.has_highlights() =>
+                vec![("esc","drop"),("Q","quant"),(";","groove"),("D","dup"),("t","chop"),("F","fit"),
+                     ("?","more"),("hjkl","move"),("enter","stretch"),("d","del")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll => {
                 // The fold early, so the smallest terminal still shows it —
                 // a folded roll must always say how to unfold — and the
@@ -715,7 +729,7 @@ pub(super) fn render_bottom_bar(
                 // The zoom next: a long clip is the reason to look down here.
                 let mut keys = vec![("hl","col"),("z/Z","zoom"),("H/L","highlight"),
                      ("f", if nav.clip_view.piano_roll.folded { "unfold" } else { "fold" }),
-                     ("w","whole"),("()","clip"),("G","bar"),
+                     ("?","tools"),("w","whole"),("()","clip"),("G","bar"),
                      ("d","del hl"),("A","lane"),(",.","vel"),("1-9","jump"),("enter","sel")];
                 if nav.clip_view.piano_roll.snap_enabled {
                     keys.push(("#", "snap off"));

@@ -49,7 +49,8 @@
     "i": "import — the picker lists .wav, .mp3 and .mid files: a .mid's tracks join the song at the playhead's bar; a .wav or .mp3 becomes an audio clip (see audio_import); one undo step either way",
     "d": "delete selected track/clip",
     "e": "enter edit mode (piano roll)",
-    "q": "quantize notes to grid",
+    ";": "the groove card for the clip in the roll, as ; there — see note_tools",
+    "q": "the quantize card for the clip in the roll: the highlight, or the whole clip — see quantize_modal",
     "w": "write/recall instrument presets",
     "bounce row": "the sheet's bounce row (trk): Enter on it bounces the track the cursor is on to audio on a new track under it, the original muted — the same as b on the tracks pane (see tracks_pane.not_selected.b). No letter after Space: Space then capital B does nothing, so a Shift slip on the way to export (small b) can never bounce and mute a track",
     "v": "cycle color theme",
@@ -404,7 +405,8 @@
     "_framing": "opening a clip frames the view on its notes, so you start on the music",
     "g": "jump the cursor to the playhead's column, landing on a sounding note there when one exists",
     "f": "fold the rows to the song key: only the key's notes, plus any row holding a note (named in red when outside the key) — j/k then step by scale degree and n draws on scale rows; f again unfolds; needs a key, refused on drum and pad tracks; view only, not saved or undone",
-    "#": "the roll's snap on / off (the snap row of [settings]): on, moved notes land on the grid and a note edge dragged with the mouse lands on the nearest grid line; off, notes and edges go where placed — a move keeps a note's offset from the grid, an edge lands on the cell it is dropped on, z for finer"
+    "#": "the roll's snap on / off (the snap row of [settings]): on, moved notes land on the grid and a note edge dragged with the mouse lands on the nearest grid line; off, notes and edges go where placed — a move keeps a note's offset from the grid, an edge lands on the cell it is dropped on, z for finer",
+    "Q ; D t F E ?": "the note tools — quantize, groove, duplicate, chop, fit to scale, legato, the notes menu; { } with a highlight move it an octave; see note_tools"
   },
   "piano_roll_highlight_locked": {
     "description": "After highlighting notes and pressing Enter, h/l/H/L stretch the group.",
@@ -462,14 +464,31 @@
       "%": "chance of the whole selection one step down the ladder"
     },
     "velocity_display": "notes render brighter the harder they were hit, so dynamics are visible at a glance",
-    "m": "toggle mute on the selection or cursor note — a muted note stays in the clip (drawn dark, struck through) but produces no sound; one undo step"
+    "m": "toggle mute on the selection or cursor note — a muted note stays in the clip (drawn dark, struck through) but produces no sound; one undo step",
+    "tools": "Q ; D t F E ? and { } work here as in browsing, on the selected notes (none selected: the whole clip; t with none: the cursor's note at the grid line nearest its middle) — see note_tools"
   },
   "quantize_modal": {
-    "description": "Space+Q opens quantize modal when a clip is selected.",
-    "j/k": "navigate rows (grid, strength, apply)",
-    "h/l": "adjust selected value (grid resolution or strength %)",
-    "Enter": "apply quantize (when on apply button)",
-    "Esc": "close modal"
+    "description": "Space+Q opens the quantize card (-- QUANTIZE --) over the right of the roll, on the highlight or the edit-mode selection, else the whole clip; it is one of the note tool cards — see note_tools.cards",
+    "rows": "grid (1/2 1/4 1/8 1/16 1/32 1/4T 1/8T 1/16T, opening on the roll's grid) · swing 50-75, the second line of each pair late (— on a triplet grid) · strength 0-100% in 5s · ends keep / snap · apply",
+    "j/k": "the row",
+    "h/l": "change it; H/L by more: strength by 25, swing to the MPC's next 50 54 58 62 66 71 75",
+    "Enter": "keep it, from any row — one undo step",
+    "Esc": "put the notes back as they were",
+    "played": "each note remembers where it was played (saved in the song), so a softer quantize later works from the take and strength 0 gives the take back; a recorded take remembers too, record quantize included"
+  },
+  "note_tools": {
+    "description": "the piano roll's tools — on the highlight (or the edit-mode selection, spc+e), else on the whole clip; each one undo step, linked copies changed with it",
+    "Q": "quantize with the quantize card's last settings (spc q opens the card)",
+    ";": "the groove card (-- GROOVE --): the clip plays swung — swing 50-75 on 1/16 or 1/8 (H/L the MPC's steps) and a push of ±30 ms, ahead of the beat or laid back; the notes stay on the grid; playback, export, freeze and MIDI export all play it; c writes it into the notes and turns it off; saved with the clip; the roll's header says swing 62 1/16 +8ms (sw62 narrow), a click on it opens the card; recording into a swung clip keeps each note where it was heard",
+    "{ / }": "with a highlight: the notes an octave down / up (without one: the cursor an octave)",
+    "j/k folded": "with the rows folded (f) and a highlight: the notes a step of the song key down / up, a note off the key onto it",
+    "F": "fit to scale: each note to the nearest note of the scale in force where it starts — the chord track's chord, else the song key; ties go down; drum rows refuse; no key or chords refuses",
+    "D": "duplicate the highlight right after its columns (Ctrl+D the same), the highlight moving onto the copy so D D D lays a run; a copy past the clip's end grows the clip to the bar when nothing is in the way (not a looped or linked clip); a copy on a note of its key and tick is that note",
+    "t": "chop: with a highlight, every note cut at every line of the roll's grid; without one, the note under the cursor cut at the cursor's column",
+    "E": "legato: each note held to the next later start among the target — a chord's notes all to the next chord — lengthening or trimming; the last keeps its length",
+    "?": "the notes menu (-- MENU --), also a right-click on the roll's empty grid (inside the highlight: about it; elsewhere: the whole clip); a right-click on a note still deletes it",
+    "cards": "invert… (pivot middle / cursor row · in the scale / semitones) · strum… (ms each note 1-100, default 15 · low up / high down; notes within a 32nd are a chord; ends stay) · humanize… (timing ±0-50 ms default 10 · velocity ±0-40 default 8; one random draw a card, the amounts scale it) · velocity… (set as played / 1-127 · scale 25-200%) · overlaps… (per key / to one line, the top note of a chord the line) · select by… (the cursor's key · velocity at least · every nth from the first, second…: the highlight then holds just them); j/k row, h/l change, H/L more, Enter keeps from any row, Esc puts back, Space plays; the clip plays the card's result while it is up",
+    "menu_only": "glue (touching or overlapping notes of one key joined, the first's velocity) · reverse (the highlight's columns played backwards) · played timing back (a quantize of nothing of the way)"
   },
   "audio_tracks": {
     "description": "Space then small a, Audio track: a track that records the interface's input. Made armed on in1. Every armed audio track records when R starts a take; loop passes stack as takes on one clip, newest on top. Takes are 24-bit WAVs in <song>.samples beside the song once it is saved. A missing file keeps its clip, silent and red.",
@@ -967,6 +986,7 @@
     "program": "an instrument's patch control, the bank row over it, or a bank knob (the [inst] tab's panel and face, and the [synth] column): next bank L · previous bank H (the stride, keeping the place in the bank) · next patch in bank l · previous patch in bank h (round inside the bank) · pick bank… dbl-click (asks for a bank by its name — A2, 3, M — on the bank row, or on the bank knob of a Prophet-6, TEO-5 or DX7); dim where the instrument has one bank",
     "ruler": "the bar numbers (the brace and the sections' names on them too), about the bar right-clicked: loop this bar spc l (the brace on that bar, the loop on, the brace's editor focused as Space L focuses it) · add section here a · song ends here e (the ruler opened on that bar's sections row, as Space T, and its own a or e pressed; add section here is dim where one starts) · snap # · grid `",
     "roll": "the piano roll's overview strip: zoom in z · zoom out Z · whole clip or highlight w · go to bar… G · go to playhead g · previous clip ( · next clip ) — each runs the roll's key",
+    "notes": "the piano roll's notes (? in the roll, or a right-click on its empty grid), about the highlight or the whole clip: quantize Q · quantize… spc q · played timing back · groove… ; · octave up } · octave down { · fit to scale F · invert… · duplicate D · chop t · glue · legato E · reverse · strum… · overlaps… · humanize… · velocity… · select by… — see note_tools",
     "take": "a take's row in a comp's take lanes (-- TAKES --), its cursor put on that take at the pointer's grid line: this take whole w · swipe from here enter · this take over the brace t (dim when the brace is off the comp) · hear it alone s · print the comp c · delete take… d — each the take lanes' own key; see comping",
     "ruler rows": "the ruler's strip rows (Space T), about the bar right-clicked, the cursor put there first: tempo row — tempo here… a · ramp to the next r · delete change… d; time sig row — time sig here… a · delete change… d; chord row — chord here… a · progression… P · track follows chords f · delete chord… d; each the row's own key, dim where that key would refuse (nothing to delete, nothing to ramp to, a track that cannot follow); the sections row has the bar numbers' menu",
     "mac": "on macOS a Ctrl+click is the right-click: on a header or the bar numbers it opens the menu at once; on a clip or an empty lane when the button comes up where it went down, or a cell beside it on its row, so a Ctrl+drag still copies a clip and draws a box; Shift+click or Option+click adds a clip to the selection or takes it away there, whichever the terminal passes through (many keep one for selecting text; the box drag and H/L/J/K always work); Ctrl+click elsewhere. Only if the terminal passes Ctrl+click through: iTerm2's Settings > Pointer > General > '^-Click reported to apps, does not open menu'; Terminal.app may open its own menu. Over SSH the rule is the host computer's",

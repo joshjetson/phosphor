@@ -599,6 +599,7 @@ mod tests {
                     muted: false,
                     chance: 100,
                     pressure: NotePressure::NONE,
+                    played: phosphor_core::clip::Played::NONE,
                 })
                 .collect();
             // Inside the clip, so the engine's own trim at the clip's end

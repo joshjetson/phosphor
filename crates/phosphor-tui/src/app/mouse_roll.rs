@@ -81,9 +81,19 @@ impl App {
             }
             Target::RollCell { col, pitch } => {
                 self.point_roll(usize::from(col), pitch);
-                self.nav.clip_view.piano_roll.clear_all_highlights();
-                if right && focused {
-                    self.take_hold(target, event, cell);
+                // A right-click inside the highlight is about it; anywhere
+                // else, about the whole clip, as every editor's is.
+                let pr = &self.nav.clip_view.piano_roll;
+                let inside = pr.has_highlights()
+                    && (pr.highlight_range().is_none() || pr.is_highlighted(usize::from(col)))
+                    && (pr.row_highlight_range().is_none() || pr.is_row_highlighted(pitch));
+                if !(right && inside) {
+                    self.nav.clip_view.piano_roll.clear_all_highlights();
+                }
+                if right {
+                    // Dragged, it erases the notes it crosses; let go
+                    // where it was pressed, it is the notes menu.
+                    self.take_hold(target, event, cell).menu = true;
                 } else if event.modifiers.intersects(BOX_SELECT) {
                     self.band_roll(cell, cell);
                     if focused {

@@ -1,6 +1,6 @@
 //! Menu state — FxMenu, InstrumentModal, the preset browser and the
 //! confirm modal. The space menu is `space_menu`, help is `help`, the text
-//! field is `input_modal`, quantize is `quantize_modal`.
+//! field is `input_modal`, quantize is a `note_card`.
 
 use std::borrow::Cow;
 

@@ -68,7 +68,8 @@ mod tests {
 
         // Played off the grid, quantized back onto it.
         app.nav.tracks[ti].clips[0].notes[0].start_tick = 1010;
-        app.apply_quantize(GridResolution::Quarter, 100);
+        app.nav.card_settings.quantize = phosphor_app::note_tools::Quantize::of_grid(GridResolution::Quarter);
+        app.quantize_now();
         assert_eq!(pressure(&app, ti), vec![(960, 62, 20), (1200, 62, 80)], "a quantize left the pressure behind");
 
         // The end pulled in past a point: it stops playing, and comes back

@@ -585,6 +585,7 @@ mod help {
                 "tracks",
                 "clips",
                 "piano roll",
+                "note tools",
                 "step sequencer",
                 "chance",
                 "fingers",

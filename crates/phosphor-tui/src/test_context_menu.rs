@@ -523,6 +523,10 @@ fn every_item_is_in_the_help_controls_and_readme() {
             assert!(help.contains(word) && help.contains(key), "help lacks {label} {key}");
             assert!(controls.contains(word) && controls.contains(key), "controls.json lacks {label} {key}");
             assert!(section.contains(word), "the README section lacks {label}");
+            // A tool only the menu runs has no key to name.
+            if key.is_empty() {
+                continue;
+            }
             // The README writes Space out, and a double click in words.
             let key = key.replace("spc ", "space ").to_lowercase();
             let said = section.contains(&format!("`{key}`"))

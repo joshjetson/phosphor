@@ -37,6 +37,7 @@ pub(crate) fn app() -> App {
             audio: None,
             loop_ticks: None,
             link: None,
+            groove: None,
         });
     }
     app.create_instrument_track(InstrumentType::Synth);

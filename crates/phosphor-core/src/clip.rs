@@ -287,6 +287,30 @@ pub struct NoteSnapshot {
     /// — part of the note, so it goes wherever the note goes. See
     /// [`crate::note_pressure`].
     pub pressure: NotePressure,
+    /// Where the note was played, as how far from where it is now — what
+    /// quantize aims from, so quantizing again at a softer strength works
+    /// from the performance, not from the last quantize. Zero on a note
+    /// quantize never moved. It rides with the note through a move or a
+    /// paste.
+    pub played: Played,
+}
+
+/// A note's played start and end, each as ticks from where the note
+/// starts and ends now. See [`NoteSnapshot::played`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Played {
+    pub start: i32,
+    pub end: i32,
+}
+
+impl Played {
+    /// A note where it was played.
+    pub const NONE: Self = Self { start: 0, end: 0 };
+
+    #[must_use]
+    pub fn is_none(&self) -> bool {
+        *self == Self::NONE
+    }
 }
 
 impl NoteSnapshot {
@@ -302,7 +326,32 @@ impl NoteSnapshot {
             muted: false,
             chance: crate::chance::ALWAYS,
             pressure: NotePressure::NONE,
+            played: Played::NONE,
         }
+    }
+
+    /// The tick the note was played at — where quantize aims from.
+    #[must_use]
+    pub fn played_start(&self) -> i64 {
+        self.start_tick + i64::from(self.played.start)
+    }
+
+    /// The tick just past where the note was played to.
+    #[must_use]
+    pub fn played_end(&self) -> i64 {
+        self.end_tick() + i64::from(self.played.end)
+    }
+
+    /// Put the note at `start` for `duration`, remembering where it was
+    /// played: the played edges stay where they were in time.
+    pub fn place_keeping_played(&mut self, start: i64, duration: i64) {
+        let (played_start, played_end) = (self.played_start(), self.played_end());
+        self.start_tick = start;
+        self.duration_ticks = duration.max(1);
+        self.played = Played {
+            start: (played_start - start).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+            end: (played_end - self.end_tick()).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        };
     }
 
     /// Move the note's front edge to `start`, its end where it was, and
@@ -313,6 +362,9 @@ impl NoteSnapshot {
         self.pressure = self.pressure.shifted(self.start_tick - start);
         self.start_tick = start;
         self.duration_ticks = end - start;
+        // A front set by hand, or by a cut, is where the note starts now:
+        // nothing earlier for quantize to go back to.
+        self.played.start = 0;
     }
 
     /// Where the note starts as a fraction of the clip — the screen's ruler.

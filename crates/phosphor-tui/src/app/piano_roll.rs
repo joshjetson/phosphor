@@ -342,7 +342,7 @@ impl App {
 
     /// After an edit moved or stretched `chosen`: they are what the
     /// highlight, as it now stands, holds.
-    fn carry_chosen(&mut self, chosen: &[usize]) {
+    pub(crate) fn carry_chosen(&mut self, chosen: &[usize]) {
         let Some(clip) = self.nav.active_clip() else { return };
         let placed: Vec<_> = chosen.iter().filter_map(|&i| clip.notes.get(i).map(|n| (i, n.note, n.start_tick))).collect();
         self.nav.clip_view.piano_roll.carry(placed);
@@ -608,56 +608,6 @@ impl App {
             self.commit_viewed_track(undo_before, "move notes");
             self.send_clip_update();
             dbg::system(&format!("piano roll: moved highlighted notes steps={} semi={}", grid_steps, semitones));
-        }
-    }
-
-    pub(crate) fn apply_quantize(&mut self, grid: crate::state::GridResolution, strength: u8) {
-        use crate::debug_log as dbg;
-        let undo_before = self.checkpoint_viewed_track();
-        let strength_frac = strength as f64 / 100.0;
-
-        let mut touched = 0usize;
-        if let Some(clip) = self.nav.active_clip_mut() {
-            let len = clip.content_ticks();
-            for note in clip.notes.iter_mut() {
-                let snapped = grid.snap_ticks(note.start_tick, Transport::PPQ);
-                if snapped != note.start_tick {
-                    touched += 1;
-                    // Clamp to keep the note within the clip bounds. Without
-                    // this, a note near the end snaps to the clip's end and
-                    // vanishes from the piano roll while still playing.
-                    // Invariant: start + duration <= length.
-                    let moved = note.start_tick
-                        + (((snapped - note.start_tick) as f64) * strength_frac).round() as i64;
-                    note.start_tick = moved.clamp(0, (len - note.duration_ticks).max(0));
-                }
-            }
-            if touched > 0 {
-                // Quantize pulls neighbours onto the same grid line; two
-                // copies of one pitch on one line are one note that plays
-                // twice as loud and can only be deleted twice. Keep the
-                // harder hit.
-                clip.notes.sort_by(|a, b| {
-                    a.note
-                        .cmp(&b.note)
-                        .then(a.start_tick.cmp(&b.start_tick))
-                        .then(b.velocity.cmp(&a.velocity))
-                });
-                clip.notes.dedup_by(|a, b| a.note == b.note && a.start_tick == b.start_tick);
-            }
-        }
-
-        if touched > 0 {
-            let count = touched;
-            self.commit_viewed_track(undo_before, "quantize");
-            self.send_clip_update();
-            dbg::system(&format!("quantized {} notes to {} at {}%", count, grid.label(), strength));
-            self.status_message = Some((
-                format!("{count} note{} quantized", if count == 1 { "" } else { "s" }),
-                std::time::Instant::now(),
-            ));
-        } else {
-            self.status_message = Some(("notes already quantized".into(), std::time::Instant::now()));
         }
     }
 }

@@ -46,10 +46,17 @@ impl Clip {
     /// The one tiling every reader shares. Allocates nothing, so the
     /// timeline can draw from it every frame.
     pub fn tiled_notes(&self) -> impl Iterator<Item = NoteSnapshot> + '_ {
+        self.tile(&self.notes)
+    }
+
+    /// `notes`, of this clip's content, laid across its span as
+    /// [`Self::tiled_notes`] lays its own — for the notes as its groove
+    /// plays them.
+    pub(crate) fn tile<'a>(&'a self, notes: &'a [NoteSnapshot]) -> impl Iterator<Item = NoteSnapshot> + 'a {
         let (len, period, rounds) = self.rounds();
         let looped = self.loop_ticks.is_some();
         (0..rounds).flat_map(move |round| {
-            self.notes.iter().filter_map(move |n| {
+            notes.iter().filter_map(move |n| {
                 if !looped {
                     return Some(n.clone());
                 }

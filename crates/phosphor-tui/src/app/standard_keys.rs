@@ -119,7 +119,7 @@ impl App {
             && !nav.confirm_modal.open
             && !nav.instrument_modal.open
             && !nav.fx_menu.open
-            && !nav.quantize_modal.open
+            && nav.note_card.is_none()
             && !nav.preset_modal.open
             && !nav.midi_learn.list_open
             && !nav.versions.open

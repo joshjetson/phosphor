@@ -37,6 +37,7 @@ mod tests {
                 audio: None,
                 loop_ticks: None,
                 link: None,
+                groove: None,
             });
         }
     }

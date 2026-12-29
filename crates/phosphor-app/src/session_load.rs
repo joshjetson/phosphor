@@ -213,6 +213,8 @@ fn restore_track(
                     sc.audio.is_none() && (shortest..=sc.length_ticks).contains(&period)
                 }),
                 link: sc.link,
+                // An audio clip has no notes to swing.
+                groove: sc.groove.as_ref().filter(|_| sc.audio.is_none()).and_then(session::SessionGroove::to_groove),
             }
         })
         .collect();

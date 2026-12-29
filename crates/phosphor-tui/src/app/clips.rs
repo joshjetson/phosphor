@@ -302,5 +302,6 @@ fn empty_clip(start_tick: i64, length_ticks: i64) -> crate::state::Clip {
         audio: None,
         loop_ticks: None,
         link: None,
+        groove: None,
     }
 }

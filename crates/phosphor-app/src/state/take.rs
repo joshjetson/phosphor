@@ -61,15 +61,19 @@ impl NavState {
         // way in, before the player ever sees them — and two hits pulled
         // onto the same line collapse to the harder one, the same rule the
         // editor's quantize obeys.
+        //
+        // Played against a grooved clip, the take is first taken back
+        // through its groove, so the clip plays it where it was heard —
+        // and a record quantize then snaps it to the swung grid. Each
+        // note keeps where it was played, for a softer quantize later.
         let mut snap = snap;
+        let groove = self.take_groove(track_idx, &snap);
+        if let Some(g) = groove {
+            super::groove::unswing(&g, &mut snap.notes, snap.start_tick);
+        }
         if let Some(grid) = self.clip_view.piano_roll.record_quantize {
-            let ppq = phosphor_core::transport::Transport::PPQ;
-            for n in &mut snap.notes {
-                n.start_tick = grid
-                    .snap_ticks(n.start_tick, ppq)
-                    .clamp(0, (snap.length_ticks - n.duration_ticks).max(0));
-            }
-            Clip::dedup_strikes(&mut snap.notes);
+            let all: Vec<usize> = (0..snap.notes.len()).collect();
+            crate::note_tools::quantize(&mut snap.notes, &all, crate::note_tools::Quantize::of_grid(grid), snap.length_ticks);
         }
 
         // Every accepted commit is one take on the undo stack — the layer
@@ -100,15 +104,7 @@ impl NavState {
             // half an older clip merges the whole clip, because two clips on
             // the same bars is the one thing the timeline never holds; the
             // move, stretch and paste operations all enforce the same law.
-            // A clip that starts within a beat of the take counts as touched
-            // even if it does not quite reach it, so a take and its own clip
-            // from the previous pass cannot drift apart over a rounding gap.
-            let touches = |c: &Clip| {
-                let c_end = c.start_tick + c.length_ticks;
-                let overlaps = c.start_tick < snap_end && snap.start_tick < c_end;
-                let close = (c.start_tick - snap.start_tick).abs() <= ppq;
-                overlaps || close
-            };
+            let touches = |c: &Clip| super::groove::take_touches(c, &snap);
             // A take onto one looped clip and nothing else folds into its
             // loop, the clip starting where it did — when it starts in the
             // clip, or within the same beat's grace `touches` gives. One
@@ -151,7 +147,12 @@ impl NavState {
                     c.number, c.start_tick, c.start_tick + c.length_ticks,
                     union_start, union_end
                 );
-                for mut n in c.notes.clone() {
+                // Merged into the groove they all play, the notes stay as
+                // drawn; merged straight, each clip's are written in as
+                // they were heard. Either way the clip sounds as they did.
+                let notes = if groove.is_some() { std::borrow::Cow::Borrowed(c.notes.as_slice()) } else { c.heard_notes() };
+                for n in notes.iter() {
+                    let mut n = n.clone();
                     n.start_tick += c.start_tick - union_start;
                     all_notes.push(n);
                 }
@@ -197,6 +198,7 @@ impl NavState {
                 audio: None,
                 loop_ticks: fold_into.map(|(_, period)| period),
                 link: into.filter(|&(_, span, _)| span == (union_start, union_len)).map(|(.., id)| id),
+                groove,
             });
             if let Some(clip) = track.clips.last_mut() {
                 clip.fold_in(take_notes, take_controls);

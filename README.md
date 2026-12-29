@@ -184,6 +184,7 @@ Tell us what you think, and what you're making, on
 [Euclidean rhythms](#euclidean-rhythms--spread-hits-evenly-with-one-knob) ·
 [Chance](#chance--notes-that-sometimes-play) ·
 [Velocity lane](#velocity-lane--how-hard-each-note-plays) ·
+[Note tools](#note-tools--quantize-swing-groove-legato-strum-q--) ·
 [Chord track](#chord-track--chords-the-other-tracks-can-follow) ·
 [Chordulator](#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss) ·
 [Tonnetz](#tonnetz--walk-from-chord-to-chord-one-key-a-move) ·
@@ -1449,7 +1450,9 @@ program with `program` — stepping the program stays in its bank (see
 - Instrument config tab for deeper parameter access
 - Piano roll with horizontal scroll, playhead, column/row highlighting
 - Note-level edit mode with per-note select, move, transpose, and stretch
-- Variable-strength quantize (25–100%) with grid resolution selection
+- Quantize with strength, swing and note ends, remembering the played timing;
+  a swing groove per clip; legato, chop, strum, humanize, fit to scale and
+  more ([Note tools](#note-tools--quantize-swing-groove-legato-strum-q--))
 - Clip locking with move, stretch, trim, and collision detection
 - Transport with BPM, loop region, metronome, recording
 - Send A/B buses and master track
@@ -2085,6 +2088,7 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | The ruler's chords row | chord here… `a`, progression… `P`, track follows chords `f`, delete chord… `d` |
 | An instrument's patch, or the bank over it | next bank `L`, previous bank `H`, next patch in bank `l`, previous patch in bank `h`, pick bank… (double-click: type its name, like `A2`) |
 | The strip over the piano roll | zoom in `z`, zoom out `Z`, whole clip or highlight `w`, go to bar… `G`, go to playhead `g`, previous clip `(`, next clip `)` |
+| The piano roll's empty grid (or `?` in the roll) | quantize `Q`, quantize… `Space q`, played timing back, groove… `;`, octave up `}`, octave down `{`, fit to scale `F`, invert…, duplicate `D`, chop `t`, glue, legato `E`, reverse, strum…, overlaps…, humanize…, velocity…, select by… — see [Note tools](#note-tools--quantize-swing-groove-legato-strum-q--) |
 | A take's row in the take lanes (`e`) | this take whole `w`, swipe from here `enter`, this take over the brace `t`, hear it alone `s`, print the comp `c`, delete take… `d` |
 
 Right-clicking a clip that isn't selected selects it. Right-clicking one of
@@ -2308,6 +2312,56 @@ brighter the harder they are, and you can change it three ways.
 `[`/`]` switch the same lane to the mod wheel, pitch bend or aftertouch
 (see Controller lanes). Each ride of the keys, each drag and each ramp is one
 `u`. What you set is what plays, in the song and in an export.
+
+---
+
+## Note tools — quantize, swing, groove, legato, strum (`Q`, `;`, `?`)
+
+The tools you reach for every day in the piano roll. Each one works on the
+notes you've highlighted (`H`/`L`, `Shift`+`j`/`k`) or picked in note
+editing (`Space` `e`) — or, with nothing picked, on the whole clip. Each is
+one `u` to undo.
+
+**Quantize.** `Q` pulls the notes onto the grid with your last settings.
+`Space` `q` opens the quantize card: the grid (1/2 down to 1/32, and the
+triplets), **swing** (50 is straight; `H`/`L` jump through the MPC's 54,
+58, 62, 66 and 71), **strength** (how far of the way each note moves) and
+whether the note **ends** snap too. The notes move as you turn the knobs,
+so you hear it first; `Enter` keeps it, `Esc` puts everything back.
+
+Every note remembers where you actually played it. So if 100% sounds too
+stiff, quantize again at 70% — it works from your playing, not from the
+last quantize — and 0% (or **played timing back** in the menu) gives you
+the take exactly as you played it. Recorded takes remember too, even with
+record quantize on.
+
+**Groove — swing the whole clip.** `;` opens the groove card. Set a swing
+(on 1/16 or 1/8) and a push of up to 30 ms, ahead of the beat or laid
+back. The notes stay where you drew them on the grid; the clip *plays*
+swung — and exports, freezes and MIDI files play it the same. The header
+over the roll says `swing 62 1/16`; click it to change it. In the card,
+`c` writes the groove into the notes for good. Record over a swung clip
+and your notes play back exactly where you played them.
+
+**Pitch.** With a highlight, `{` and `}` move the notes an octave. With the
+rows folded to the song key (`f`), `j`/`k` move them a step of the key.
+`F` fits every note to the scale: the nearest note of the key — or of the
+chord on the chord track where that note starts.
+
+**Time.** `D` (or `Ctrl`+`D`) copies the highlight right after itself and
+moves the highlight onto the copy, so `D` `D` `D` lays out a run. `t` chops
+the highlighted notes at the grid (no highlight: the note under the cursor,
+at the cursor). `E` is legato: each note held until the next one starts —
+all of a chord's notes to the next chord.
+
+**The notes menu.** `?` in the roll, or a right-click on its empty grid,
+lists every tool. Besides the ones above it has **glue** (join notes of
+one key that touch), **reverse**, **invert** (upside down, in the key),
+**strum** (roll a chord, a few milliseconds a note), **overlaps** (cut
+notes that overlap, per key or down to one line), **humanize** (nudge the
+timing and velocity a little, like real hands), **velocity** (set or
+scale) and **select by** (just the notes on one key, the loud ones, or
+every second, third… note). A right-click on a note still deletes it.
 
 ---
 
@@ -5404,6 +5458,11 @@ again, `Enter` keeps it. See
 panel, effects, mix and clips all copy to a fresh track directly below,
 unarmed. One `u` removes it.
 
+**Duplicate notes** — Open the piano roll, highlight the notes (`H`/`L`),
+press `D` (or `Ctrl+D`): a copy right after them, the highlight on the
+copy, so `D` again makes another. See
+[Note tools](#note-tools--quantize-swing-groove-legato-strum-q--).
+
 **Draw an LFO's shape (Wavetable)** — Select the Wavetable's track,
 `Space+3`, `Tab` until `[inst]`, `v` for the panel, `]` to an LFO's page,
 `e`: `h`/`l` pick a point, `Enter` holds it and `h`/`l`/`j`/`k` move it,
@@ -5499,6 +5558,10 @@ remembered per drill, per key, per hand.
 the song key's notes keep a row (and any row that holds a note, named in
 red). `f` again unfolds. Needs a key — see Key.
 
+**Fit notes to the key** — Open the piano roll, highlight the notes (or
+none, for the whole clip), press `F`: each to the nearest note of the key,
+or of the chord on the chord track where it starts.
+
 **Follow the chords** — Select an instrument track, `h`/`l` to the cell
 after the arm switch (`fol`), `Enter` steps off → scale → chords →
 voicing. `c` on the `[trk fx]` tab prints the followed notes into the clip.
@@ -5518,6 +5581,14 @@ loop brace's own grid is `g` inside the loop editor (see Loop).
 
 **Group tracks** — In the tracks pane, `Shift+J`/`Shift+K` select a run of
 tracks, `g` groups them under one fader, `f` folds the group, `G` ungroups.
+
+**Groove (swing a clip)** — Open the piano roll, press `;`: swing on 1/16
+or 1/8 and a push in milliseconds; the clip plays it, the notes stay put.
+`c` in the card writes it into the notes.
+
+**Humanize, strum, legato, glue, reverse, invert** — Open the piano roll,
+highlight the notes, press `?` (or right-click the empty grid) for the
+notes menu. Legato is `E` and chop is `t` straight from the roll.
 
 **Help** — `Space+H` from anywhere. `j`/`k` picks a topic, `Enter` opens
 it, `Esc` closes.
@@ -5764,10 +5835,16 @@ that exact voicing lands in the row. `[`/`]` browse your saved library,
 `n` names the progression, `s` saves it, `Enter` loads it into the device,
 `Esc` closes.
 
-**Quantize** — Open the piano roll on the clip, then `Space+Q`: `j`/`k`
-between grid, strength (25–100%) and apply, `h`/`l` adjusts, `Enter` on
-apply commits. To quantize *as you record*, set record quantize in the
-`[settings]` tab.
+**Quantize** — Open the piano roll on the clip, highlight the notes (or
+none, for the whole clip) and press `Q`; or `Space+Q` for the card: `j`/`k`
+between grid, swing, strength (0–100%) and ends, `h`/`l` adjusts (`H`/`L`
+by more), `Enter` keeps it from any row, `Esc` puts the notes back. To
+quantize *as you record*, set record quantize in the `[settings]` tab. See
+[Note tools](#note-tools--quantize-swing-groove-legato-strum-q--).
+
+**Swing / groove** — In the piano roll, `;`: swing on 1/16 or 1/8 and a
+push in milliseconds, played by the clip without moving its notes; `c` in
+the card writes it in.
 
 **Quit** — `q` in the tracks or transport pane, or `Ctrl+C` where there is
 nothing to copy: it asks `Quit Phosphor?  y/n`. With changes since the song
@@ -6085,7 +6162,8 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `i` | Import — a `.wav` or `.mp3` as a clip on an audio track, or a `.mid` file's tracks into the song; see [Import a WAV or MP3](#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i) and [MIDI files](#midi-files--bring-a-song-in-send-one-out) |
 | `Space` `d` | Delete selected track/clip (with confirmation) |
 | `Space` `e` | Enter edit mode (note-level piano roll editing) |
-| `Space` `q` | Quantize notes to grid |
+| `Space` `;` | The groove card for the clip in the piano roll: swing and push, played without moving the notes |
+| `Space` `q` | The quantize card for the highlight or the clip — see [Note tools](#note-tools--quantize-swing-groove-legato-strum-q--) |
 | `Space` `w` | Instrument presets — save / load / delete |
 | `Space`, then `Enter` on **bounce** | Bounce the track you're on to audio on a new track, the original muted — the same as `b` on its row. It has no letter after `Space`, so a slip on the way to export can't bounce; see [Bounce](#bounce--a-track-to-audio) |
 | `Space` `v` | Cycle color theme |
@@ -6743,16 +6821,17 @@ Note-level editing. Where the Right Left Trick operates on whole columns, edit m
 
 ### Quantize (Space+Q)
 
-Opens a modal that snaps the selected clip's notes to the grid. Requires a selected clip.
+Opens the quantize card over the right of the roll, for the highlighted notes or, with none, the whole clip. `Q` in the roll quantizes straight away with the card's last settings.
 
 | Key | Action |
 |-----|--------|
-| `j` / `k` | Move between rows (grid, strength, apply) |
-| `h` / `l` | Adjust the selected value |
-| `Enter` | Apply quantize (when on the apply button) |
-| `Esc` | Close without applying |
+| `j` / `k` | Move between rows (grid, swing, strength, ends, apply) |
+| `h` / `l` | Change the row; `H` / `L` by more (strength by 25, swing to the next MPC step) |
+| `Enter` | Keep it, from any row |
+| `Esc` | Put the notes back as they were |
+| `Space` | Play or stop, to hear it |
 
-Strength runs from 25% to 100%. At 100% notes land exactly on the grid; below that they move proportionally toward it, so you can tighten a performance without flattening its feel. Quantize is a single undoable action — `u` restores the original positions.
+Strength runs from 0% to 100%. At 100% notes land exactly on the grid; below that they move part of the way, so you can tighten a performance without flattening its feel. Each note remembers where it was played, so quantizing again at another strength works from your playing, and 0% gives the take back. Quantize is a single undoable action — `u` restores the original positions.
 
 ### Export panel — Space then small b
 

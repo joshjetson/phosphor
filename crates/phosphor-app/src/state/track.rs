@@ -44,6 +44,11 @@ pub struct Clip {
     /// to one is made to all. `None` on a clip of its own — and a group
     /// down to one clip is one of its own too. See [`super::clip_link`].
     pub link: Option<u32>,
+    /// The swing and push the clip plays with (`;` in the roll): played,
+    /// never written, so the notes stay on the grid they were drawn on.
+    /// Part of the clip's music, like its loop: a copy plays the same
+    /// groove. `None` plays straight. See [`super::groove`].
+    pub groove: Option<phosphor_core::groove::Groove>,
 }
 
 impl Clip {
@@ -68,6 +73,7 @@ impl Clip {
             audio: None,
             loop_ticks: None,
             link: None,
+            groove: None,
         }
     }
 
@@ -147,7 +153,13 @@ impl Clip {
         // Tiled when the clip loops: every repeat is in the events, so the
         // audio thread, a render and a file all play them without knowing
         // a loop exists.
-        let notes: Vec<NoteSnapshot> = self.tiled_notes().collect();
+        // Swung by the groove before they are tiled, so every time round
+        // a loop swings alike — see `groove`.
+        let swung = self.grooved_notes();
+        let notes: Vec<NoteSnapshot> = match &swung {
+            Some(swung) => self.tile(swung).collect(),
+            None => self.tiled_notes().collect(),
+        };
         let mut events = NoteSnapshot::to_clip_events(&notes, self.length_ticks);
         events.extend(self.tiled_controls());
         sort_clip_events(&mut events);

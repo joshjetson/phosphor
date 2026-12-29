@@ -311,23 +311,9 @@ impl App {
             return;
         }
 
-        if self.nav.quantize_modal.open {
-            match key.code {
-                KeyCode::Esc => { self.nav.quantize_modal.close(); }
-                KeyCode::Char('j') | KeyCode::Down => { self.nav.quantize_modal.move_down(); }
-                KeyCode::Char('k') | KeyCode::Up => { self.nav.quantize_modal.move_up(); }
-                KeyCode::Char('h') | KeyCode::Left => { self.nav.quantize_modal.adjust(-1); }
-                KeyCode::Char('l') | KeyCode::Right => { self.nav.quantize_modal.adjust(1); }
-                KeyCode::Enter => {
-                    if self.nav.quantize_modal.cursor == 2 {
-                        let grid = self.nav.quantize_modal.grid;
-                        let strength = self.nav.quantize_modal.strength;
-                        self.nav.quantize_modal.close();
-                        self.apply_quantize(grid, strength);
-                    }
-                }
-                _ => {}
-            }
+        // A note tool's card has every key while it is up — see
+        // `note_tools`.
+        if self.card_key(key) {
             return;
         }
 
@@ -1479,6 +1465,11 @@ impl App {
                 if self.roll_nav_key(key) {
                     return;
                 }
+                // Quantize, groove, duplicate, chop, fit, legato, the notes
+                // menu — see `note_tools`.
+                if self.note_tool_key(key) {
+                    return;
+                }
 
                 // Shift and ←/→ highlight as H and L do; Shift and ↑/↓
                 // already do as J and K.
@@ -1504,8 +1495,10 @@ impl App {
                     KeyCode::Char('j') | KeyCode::Down => {
                         let has_highlights = self.nav.clip_view.piano_roll.has_highlights();
                         if has_highlights {
-                            // Move highlighted notes down by 1 semitone
-                            self.move_highlighted_notes(0, -1);
+                            // Down a semitone — folded, a step of the key.
+                            if !self.notes_by_scale_step(false) {
+                                self.move_highlighted_notes(0, -1);
+                            }
                         } else {
                             self.nav.clip_view.piano_roll.move_down();
                         }
@@ -1513,8 +1506,10 @@ impl App {
                     KeyCode::Char('k') | KeyCode::Up => {
                         let has_highlights = self.nav.clip_view.piano_roll.has_highlights();
                         if has_highlights {
-                            // Move highlighted notes up by 1 semitone
-                            self.move_highlighted_notes(0, 1);
+                            // Up a semitone — folded, a step of the key.
+                            if !self.notes_by_scale_step(true) {
+                                self.move_highlighted_notes(0, 1);
+                            }
                         } else {
                             self.nav.clip_view.piano_roll.move_up();
                         }

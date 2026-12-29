@@ -146,7 +146,7 @@ impl Screen {
 pub fn screen(nav: &NavState) -> Screen {
     if nav.whats_new.open
         || nav.confirm_modal.open
-        || nav.quantize_modal.open
+        || nav.note_card.is_some()
         || nav.space_menu.open
         || nav.input_modal.open
         || nav.file_picker.open
