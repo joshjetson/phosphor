@@ -2694,7 +2694,8 @@ Fade a vocal in, let a drum loop die away, or blend one take into the next.
 `Backspace` clears the fade you are on. `F` on a locked clip is the quick
 way: it fades to the playhead from whichever end is nearer. With snap off
 (`#`), the keys move a fade by a column. The bottom bar says each fade in
-beats and in milliseconds.
+bars and beats (`1¾ beats`, `2 bars ½ beat`) and in milliseconds or
+seconds.
 
 **With the mouse,** lock the clip (`Enter`), then drag its top corner
 sideways. Once a fade is there, its handle stays on the top cell where the
@@ -2707,7 +2708,8 @@ sounds blend over a beat, centred on the join; `H`/`L` (or `h`/`l` on the
 right clip) and the handle on the join make it longer or shorter. A
 crossfade plays a little of the sound each clip hides past its edge, so
 the clips need some: trim the clip first if it says `no audio past the
-edges`. The two halves of one recording cut with the razor already join
+edges`. It grows only as far as that hidden audio reaches (sixteen beats
+at most); there it stops and says `longest fade`. The two halves of one recording cut with the razor already join
 seamlessly and need none. Pull the clips apart and the crossfade becomes a
 plain fade-in.
 
