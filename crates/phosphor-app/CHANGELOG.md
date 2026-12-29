@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.171 — Stems, and bounce in place
+
+Export stems: in the export panel (Space then small b) set files to stems, and every track you can hear gets its own WAV — each group as one file, each return something sends to, and Master.wav with the whole mix — all starting on the same frame and the same length, so they line up in any DAW. They land in a new folder each time, never over an old one, and Esc leaves nothing behind. Stems are taken after each track's own effects and fader, without the master's chain (Master.wav has it).
+
+Bounce in place: b on the tracks pane turns a track into audio on a new track right below it, taking over its fader, pan, sends, EQ and automation; the original is muted, not removed. On picked clips only those clips are bounced. B asks, then replaces the track with its audio. One u brings everything back. Also: a file dropped on Phosphor on Windows now imports.
+
 ## 0.3.170 — Bring in your audio
 
 Drop a WAV or an MP3 on the window, or press Space then small i (or I on the tracks pane), and it lands on an audio track at the playhead: on the audio track under the cursor if there's room, or on a new track named after the file. It never covers a clip that's already there. A file at another sample rate is converted once with a clean, high-quality converter, long files come in on their own with a progress line while the song keeps playing (Esc stops it and leaves nothing behind), and the song keeps its own copy, so your original file is never touched. A drum loop that is clearly a loop comes in synced to the song; a vocal or a pad plays as it is (w syncs it later). The whole import is one u. A WAV that was cut short or written as a stream brings in what's there and says so, and a recording cut short by a crash now opens and says so instead of going missing.
