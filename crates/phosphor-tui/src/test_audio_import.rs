@@ -4,7 +4,7 @@
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use crossterm::event::KeyCode;
 
@@ -18,16 +18,18 @@ pub(crate) mod tests {
 
     const BAR: i64 = Transport::PPQ * 4;
 
-    fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("phosphor-import-ui-{}-{tag}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    /// A folder of the test's own, gone when the test is.
+    fn scratch(tag: &str) -> phosphor_app::paths::ScratchDir {
+        phosphor_app::paths::ScratchDir::new(&format!("phosphor-import-ui-{tag}"))
     }
 
+    /// An app browsing `dir`, its song named there — so the copies an
+    /// import makes go into `dir` too, and leave with it, rather than into
+    /// the run's scratch folder.
     fn app_in(dir: &Path) -> App {
         let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 44_100 }, false, false);
         app.browse_sessions = Some(dir.to_path_buf());
+        app.set_session_path(Some(dir.join("song.phos")));
         app
     }
 
@@ -247,6 +249,35 @@ pub(crate) mod tests {
         let said: String = gone.live_status().unwrap_or_default().chars().take(60).collect();
         assert!(said.contains("missing"), "the open said nothing a narrow bar shows: {said}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A copy a crash cut short opens playing what was there — and the open
+    /// says so in a line a 60-column bar shows whole, where it used to go
+    /// red and now would only be quieter.
+    #[test]
+    fn a_cut_short_copy_says_so_when_the_song_opens() {
+        let dir = scratch("cut-open");
+        let source = dir.join("drums.wav");
+        write_loop(&source, 44_100, 2, 120.0, 8.0);
+        let mut app = app_in(&dir);
+        app.create_audio_track();
+        app.do_import(&source.display().to_string());
+        finish_import(&mut app);
+        let song = dir.join("song.phos");
+        assert!(app.do_save(&song.display().to_string()));
+        let track = audio_tracks(&app)[0];
+        let copy = dir.join(&app.nav.tracks[track].clips[0].audio.as_ref().unwrap().takes[0].path);
+        let name = copy.file_name().unwrap().to_string_lossy().into_owned();
+        let bytes = std::fs::read(&copy).unwrap();
+        std::fs::write(&copy, &bytes[..bytes.len() / 2]).unwrap();
+
+        let mut opened = app_in(&dir);
+        opened.do_load(&song.display().to_string());
+        let said = opened.live_status().unwrap_or_default().to_string();
+        assert_eq!(said, format!("{name} is cut short \u{b7} it plays what was there"));
+        assert!(said.chars().count() <= 60);
+        let clip = &opened.nav.tracks[audio_tracks(&opened)[0]].clips[0];
+        assert!(!clip.audio.as_ref().unwrap().is_missing(), "what was there did not come in");
     }
 
     /// Esc while a long file converts stops it: nothing lands, nothing is

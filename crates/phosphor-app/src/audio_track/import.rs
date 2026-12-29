@@ -438,11 +438,9 @@ mod tests {
     use super::*;
     use crate::audio_file::PartFile;
 
-    fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("phosphor-import-{}-{tag}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    /// A folder of the test's own, gone when the test is.
+    fn scratch(tag: &str) -> crate::paths::ScratchDir {
+        crate::paths::ScratchDir::new(&format!("phosphor-import-{tag}"))
     }
 
     /// A click every beat at 120 bpm over a tone, `seconds` long: what

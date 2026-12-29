@@ -25,12 +25,9 @@ mod tests {
         App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false)
     }
 
-    fn scratch(tag: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("phosphor-build-{}-{tag}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    /// A folder of the test's own, gone when the test is.
+    fn scratch(tag: &str) -> phosphor_app::paths::ScratchDir {
+        phosphor_app::paths::ScratchDir::new(&format!("phosphor-build-{tag}"))
     }
 
     fn write_wav(path: &std::path::Path, frames: usize) {
@@ -466,9 +463,10 @@ mod tests {
     /// same function, and the two are the same samples.
     #[test]
     fn an_export_with_a_stretched_loop_is_what_playback_plays() {
+        // The pad names the file where it is, so it is kept until the song
+        // has been opened again — and gone with the test.
+        let dir = scratch("loop");
         export_matches_playback("playback-stretch", |source| {
-            let dir = std::env::temp_dir().join(format!("phosphor-build-{}-loop", std::process::id()));
-            std::fs::create_dir_all(&dir).unwrap();
             let wav = dir.join("break 100bpm.wav");
             let beat = 44_100.0 * 60.0 / 100.0;
             let spec = hound::WavSpec { channels: 1, sample_rate: 44_100, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
@@ -497,8 +495,9 @@ mod tests {
     fn an_export_with_imported_audio_is_what_playback_plays() {
         use crate::test_audio_import::tests::{finish_import, write_loop};
         export_matches_playback("playback-import", |source| {
-            let dir = std::env::temp_dir().join(format!("phosphor-build-{}-import", std::process::id()));
-            std::fs::create_dir_all(&dir).unwrap();
+            // The files to bring in: the song keeps its own copies, so
+            // they can go with the closure.
+            let dir = scratch("import-sources");
             let drums = dir.join("drums_100bpm.wav");
             write_loop(&drums, 48_000, 2, 100.0, 8.0);
             let voice = dir.join("voice.wav");
@@ -1085,7 +1084,9 @@ mod tests {
     #[test]
     fn an_export_of_everything_is_what_playback_plays() {
         let name = "playback-everything";
-        let session = std::env::temp_dir().join(format!("phosphor-build-{}-{name}", std::process::id())).join("rich.phos");
+        // The song file export_matches_playback writes into its scratch
+        // folder.
+        let session = std::env::temp_dir().join(format!("phosphor-build-{name}-{}", std::process::id())).join("rich.phos");
         export_matches_playback(name, |source| everything(source, &session));
     }
 

@@ -583,6 +583,7 @@ impl App {
         let missing_tables = restored.missing_tables;
         let unknown = restored.unknown;
         let restored_frozen_missing = restored.missing_frozen;
+        let cut_short = restored.cut_short_words();
         // The mixer id each saved track ended up with, in the file's own
         // order. Sidechain keys are stored as a position in that list, so
         // this is what turns them back into the identity the audio thread
@@ -719,8 +720,15 @@ impl App {
         // A retired kit, with nothing louder to say, has the whole line:
         // that the song opened is plain from the screen, and which kit went
         // where is what the player needs, inside a 60-column terminal.
-        let line = match retired {
-            Some(retired) if note.is_empty() => {
+        let line = match (cut_short, retired) {
+            // A recording that plays shorter than it was made has the whole
+            // line when nothing louder is wrong: it used to show red, and a
+            // quiet difference is one a player would never find.
+            (Some(cut), _) if note.is_empty() => {
+                crate::debug_log::system(&format!("session load: {cut}"));
+                format!("{cut}{howl}")
+            }
+            (_, Some(retired)) if note.is_empty() => {
                 crate::debug_log::system(&format!("session load: {retired}"));
                 format!("{retired}{howl}")
             }
