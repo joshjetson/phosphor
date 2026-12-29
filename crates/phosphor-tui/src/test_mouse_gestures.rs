@@ -276,7 +276,10 @@ fn another_key_mid_drag_keeps_it() {
     let to = beats_along(&app, from.0, 4);
     hold(&mut app, from, (to, from.1), KeyModifiers::NONE);
     press(&mut app, KeyCode::Char('j'));
-    assert_eq!(clip(&app), (3 * BAR, BAR));
+    // j on a selected track moves to the next track now; the clip it put
+    // down stays on its own.
+    let c = &app.nav.tracks[track].clips[0];
+    assert_eq!((c.start_tick, c.length_ticks), (3 * BAR, BAR));
     assert_eq!(steps(&app), 1);
 }
 

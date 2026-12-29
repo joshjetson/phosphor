@@ -25,8 +25,12 @@ impl App {
         // A key or a click is a hand on a knob: what it turns may be
         // recorded, at the moment it arrived.
         self.open_input(phosphor_midi::clock::now_micros());
+        // Only a key that means the same on its own: the second key of a
+        // Space-menu or effect-menu chord means something else once the
+        // menu is shut, and is never played again.
+        let alone = !self.nav.space_menu.open && !self.nav.fx_menu.open;
         self.key_in_hand = match &event {
-            Event::Key(key) if key.kind != KeyEventKind::Release => Some(*key),
+            Event::Key(key) if key.kind != KeyEventKind::Release && alone => Some(*key),
             _ => None,
         };
         self.take_event(event);
