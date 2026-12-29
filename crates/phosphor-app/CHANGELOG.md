@@ -5,6 +5,14 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.176 — Comping and punch-in
+
+Punch: the loop brace is the punch range. Turn on the punch cell beside rec (or Space then |), pick 0, 1 or 2 bars of pre-roll, and R starts the song before the brace and records only inside it. Audio punches cross smoothly into the take underneath at both edges, which is kept, and you hear the old take right up to the brace; MIDI punches merge or replace only the notes inside.
+
+Comping: loop-record a few passes, hold the clip and press e to see every take on its own row. Swipe across a take — with the keys or the mouse — and that take plays for that stretch, with a smooth crossfade at every switch; t puts a take over the brace, w takes it whole, s lets you hear one alone. c prints the comp as a new take in the background (Esc cancels). Every take is kept until you delete it, and your own razor cuts stay where you made them.
+
+A take now replaces only the bars it was recorded on, so stopping part-way through a pass no longer silences the rest of the bar.
+
 ## 0.3.175 — Fixes from a second round of full songs
 
 - A frozen track keyed off another (a vocoder's voice, a ducking compressor's kick) goes out of date — red, playing live — when that key track changes, so it never plays stale words or ducking.
