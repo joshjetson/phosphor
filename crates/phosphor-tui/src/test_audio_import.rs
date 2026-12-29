@@ -157,6 +157,29 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// On a frozen track `I` still opens the list — an import goes on a
+    /// new track and never touches the frozen one — rather than asking to
+    /// unfreeze it.
+    #[test]
+    fn i_on_a_frozen_track_opens_the_list() {
+        let dir = scratch("frozen");
+        let mut app = app_in(&dir);
+        app.create_instrument_track(InstrumentType::Synth);
+        let track = app.nav.track_cursor;
+        app.nav.tracks[track].frozen = Some(phosphor_app::freeze::Frozen {
+            path: "song.samples/freeze/synth.wav".into(),
+            pcm: None,
+            map: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::default()),
+            chords: None,
+            sounds_until: 0.0,
+        });
+        app.nav.track_selected = false;
+        press_shift(&mut app, 'I');
+        assert!(!app.nav.confirm_modal.open, "I asked to unfreeze the track");
+        assert!(app.nav.file_picker.open && app.nav.file_picker.purpose == PickerPurpose::Import);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// An import never cuts a clip that is there: one in the way sends it
     /// to a new track, and the bar says why.
     #[test]
@@ -218,7 +241,10 @@ pub(crate) mod tests {
         let clip = &gone.nav.tracks[track].clips[0];
         assert!(clip.audio.as_ref().unwrap().is_missing());
         assert_eq!((clip.start_tick, clip.length_ticks), (0, reopened.nav.tracks[audio_tracks(&reopened)[0]].clips[0].length_ticks));
-        assert!(gone.live_status().is_some_and(|s| s.contains("missing")), "the open said nothing");
+        // Said before the song's folder, so a long path cannot push it off
+        // the bar of a 60-column terminal.
+        let said: String = gone.live_status().unwrap_or_default().chars().take(60).collect();
+        assert!(said.contains("missing"), "the open said nothing a narrow bar shows: {said}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
