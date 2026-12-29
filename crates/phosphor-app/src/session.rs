@@ -304,6 +304,12 @@ pub struct SessionTrack {
     /// there was one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frozen_key: Option<crate::chords::SessionKey>,
+    /// What the frozen audio's sidechain keys sounded like when it was
+    /// rendered, as `freeze::keys` prints them — so a key track edited
+    /// since leaves the audio out of date across a save. Absent on a track
+    /// keyed off nothing, and on every track not frozen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen_keys: Option<u64>,
     /// An audio track's input, as `InputChoice::to_u8`. Absent at input 1,
     /// which is every other track.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
@@ -842,6 +848,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
                 .map(|f| SessionTempoMap::timing(&f.map)),
             frozen_chords: frozen_harmony.map(|names| names.to_session()),
             frozen_key: frozen_harmony.and_then(|names| names.key()).map(|key| key.to_session()),
+            frozen_keys: track.frozen.as_ref().and_then(|f| f.keys),
             input: track.input.to_u8(),
             monitor: track.monitor,
             follow: track.follow.to_u8(),
@@ -1203,6 +1210,7 @@ mod tests {
                     frozen_map: None,
                     frozen_chords: None,
                     frozen_key: None,
+                    frozen_keys: None,
                     input: 0,
                     monitor: true,
                     follow: 2,
@@ -1331,6 +1339,7 @@ mod tests {
                 frozen_map: None,
                     frozen_chords: None,
                     frozen_key: None,
+                    frozen_keys: None,
                 input: 0,
                 monitor: true,
                 follow: 0,

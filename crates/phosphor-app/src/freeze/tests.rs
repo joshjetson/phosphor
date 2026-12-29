@@ -5,10 +5,10 @@ use crate::state::{initial_tracks, Clip, FxInstance, FxType, InstrumentType};
 use phosphor_core::clip::NoteSnapshot;
 use phosphor_core::project::TrackKind;
 
-const RATE: u32 = 48_000;
-const BAR: i64 = 4 * phosphor_core::transport::Transport::PPQ;
+pub(super) const RATE: u32 = 48_000;
+pub(super) const BAR: i64 = 4 * phosphor_core::transport::Transport::PPQ;
 
-fn scratch(tag: &str) -> PathBuf {
+pub(super) fn scratch(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("phosphor-freeze-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -17,7 +17,7 @@ fn scratch(tag: &str) -> PathBuf {
 
 /// A synth playing a chord a bar for `bars` bars through a delay, its fader
 /// down and panned, sending to the reverb — then the buses and the master.
-fn song(bars: i64) -> Vec<TrackState> {
+pub(super) fn song(bars: i64) -> Vec<TrackState> {
     let mut synth = TrackState::new("synth", 0, false, TrackKind::Instrument, Vec::new());
     synth.mixer_id = Some(0);
     synth.instrument_type = Some(InstrumentType::Synth);
@@ -39,7 +39,7 @@ fn song(bars: i64) -> Vec<TrackState> {
     tracks
 }
 
-fn render_all(tracks: Vec<TrackState>, map: &Arc<TempoMap>, end: i64) -> Vec<f32> {
+pub(super) fn render_all(tracks: Vec<TrackState>, map: &Arc<TempoMap>, end: i64) -> Vec<f32> {
     render_span(tracks, map, Span { start: 0, end, tail: false })
 }
 
@@ -60,7 +60,7 @@ const FADE: usize = (RATE as usize * 5).div_ceil(1000);
 
 /// The first sample at which `a` and `b` differ, outside the stretches in
 /// `edges` (first and last frame, either side of a fade).
-fn differs(a: &[f32], b: &[f32], edges: &[(usize, usize)]) -> Option<usize> {
+pub(super) fn differs(a: &[f32], b: &[f32], edges: &[(usize, usize)]) -> Option<usize> {
     let skip = |i: usize| edges.iter().any(|&(from, to)| (from..to).contains(&(i / 2)));
     a.iter().zip(b).enumerate().find(|&(i, (x, y))| !skip(i) && x.to_bits() != y.to_bits()).map(|(i, _)| i)
 }
@@ -326,7 +326,7 @@ fn a_frozen_track_goes_round_a_loop_exactly() {
 
 /// A compressor on `track` keyed off the track with mixer id `id`: the key
 /// is the slot's.
-fn key_off(track: &mut TrackState, id: usize, pad: Option<phosphor_plugin::pad_tap::PadRange>) {
+pub(super) fn key_off(track: &mut TrackState, id: usize, pad: Option<phosphor_plugin::pad_tap::PadRange>) {
     let mut comp = FxInstance::new(FxType::Compressor, crate::fx::default_params(FxType::Compressor));
     comp.key = crate::sidechain::SlotKey { source: Some(id), pad, source_name: None };
     track.fx_chain.push(comp);

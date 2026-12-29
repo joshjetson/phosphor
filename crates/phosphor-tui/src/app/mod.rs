@@ -338,6 +338,9 @@ pub struct App {
     pub(crate) bounce_job: Option<bounce::BounceJob>,
     /// The tracks, by mixer id, the engine is playing frozen audio for.
     pub(crate) engine_frozen: engine_build::FrozenHeld,
+    /// The song's edit id when frozen tracks' keys were last looked at:
+    /// an edit anywhere may have changed what one of them keys off.
+    pub(crate) frozen_keys_seen: u64,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
@@ -881,6 +884,7 @@ impl App {
             freeze_job: None,
             bounce_job: None,
             engine_frozen: Vec::new(),
+            frozen_keys_seen: 0,
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),

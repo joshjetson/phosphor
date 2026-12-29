@@ -19,6 +19,8 @@ mod test_player_folder;
 #[cfg(test)]
 mod test_freeze;
 #[cfg(test)]
+mod test_freeze_keys;
+#[cfg(test)]
 mod test_bounce;
 #[cfg(test)]
 mod test_euclid;

@@ -175,6 +175,8 @@ pub(crate) mod tests {
             map: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::default()),
             chords: None,
             sounds_until: 0.0,
+            keys: None,
+            keys_changed: false,
         });
         app.nav.track_selected = false;
         press_shift(&mut app, 'I');

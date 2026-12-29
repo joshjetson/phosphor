@@ -432,6 +432,8 @@ fn j_and_k_take_a_held_clip_to_another_track() {
         map: std::sync::Arc::clone(&lanes.app.nav.tempo),
         chords: None,
         sounds_until: 0.0,
+        keys: None,
+        keys_changed: false,
     });
     lanes.hold(a, 0);
     press_shift(&mut lanes.app, if a < b { 'J' } else { 'K' });

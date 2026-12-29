@@ -393,6 +393,8 @@ mod tests {
             map: Arc::new(tempo.clone()),
             chords: None,
             sounds_until: 0.0,
+            keys: None,
+            keys_changed: false,
         });
         assert_eq!(missing_plugins(std::slice::from_ref(&track), &tempo, &ChordMap::EMPTY), 0);
     }

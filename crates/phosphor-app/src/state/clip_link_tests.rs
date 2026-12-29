@@ -125,6 +125,8 @@ fn a_copy_on_a_frozen_track_refuses_the_edit_naming_it() {
         map: std::sync::Arc::clone(&nav.tempo),
         chords: None,
         sounds_until: 0.0,
+        keys: None,
+        keys_changed: false,
     });
     assert_eq!(nav.frozen_copy(0, 0), Some("Keys"));
     assert_eq!(nav.link_room(0, 0, 0, 2 * BAR).unwrap_err(), LinkBlock::Frozen("Keys".into()));
@@ -260,6 +262,8 @@ fn a_take_onto_a_copy_with_a_frozen_copy_says_which_track() {
         map: std::sync::Arc::clone(&nav.tempo),
         chords: None,
         sounds_until: 0.0,
+        keys: None,
+        keys_changed: false,
     });
     nav.land_take(take(1, 4 * BAR, BAR, vec![NoteSnapshot::new(72, 100, 0, BEAT)]));
     let words = nav.take_left_link.clone().unwrap();

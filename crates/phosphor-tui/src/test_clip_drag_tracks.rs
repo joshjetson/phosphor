@@ -127,6 +127,8 @@ impl Song {
             map: Arc::clone(&self.app.nav.tempo),
             chords: None,
             sounds_until: 0.0,
+            keys: None,
+            keys_changed: false,
         });
     }
 }
