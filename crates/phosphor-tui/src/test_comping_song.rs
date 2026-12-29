@@ -191,7 +191,11 @@ mod tests {
                     .clips
                     .iter()
                     .map(|c| {
-                        let audio = c.audio.as_ref().map(|a| (a.takes.iter().map(|k| k.path.clone()).collect::<Vec<_>>(), a.active, a.trim, a.fades));
+                        // A path is the same file whichever separator it
+                        // is written with: Windows keeps `\` in memory and
+                        // the song file stores the portable `/`.
+                        let portable = |p: &std::path::Path| p.display().to_string().replace('\\', "/");
+                        let audio = c.audio.as_ref().map(|a| (a.takes.iter().map(|k| portable(k.path.as_ref())).collect::<Vec<_>>(), a.active, a.trim, a.fades));
                         let notes: Vec<_> = c.notes.iter().map(|n| (n.note, n.start_tick, n.duration_ticks)).collect();
                         format!("{}+{} {notes:?} {audio:?}", c.start_tick, c.length_ticks)
                     })
