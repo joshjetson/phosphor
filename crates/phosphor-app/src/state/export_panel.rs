@@ -306,6 +306,13 @@ pub fn missing_sounds(tracks: &[TrackState]) -> usize {
     layers + recordings
 }
 
+/// External synths heard in the song: they play on the far end of a cable,
+/// so an audio file cannot have them. A MIDI file has their notes.
+#[must_use]
+pub fn external_synths(tracks: &[TrackState]) -> usize {
+    tracks.iter().filter(|t| t.external_out().is_some() && !t.muted).count()
+}
+
 /// Plugins the song names that will not load, and so are not in an export:
 /// an instrument's track is silent, an effect's sound passes it by. Both
 /// are drawn red. A track playing frozen audio that is up to date does not

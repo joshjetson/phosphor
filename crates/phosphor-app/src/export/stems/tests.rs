@@ -112,6 +112,18 @@ fn the_plan_is_every_heard_strip_into_the_master() {
     assert_eq!(names, ["01 keys"]);
 }
 
+/// An external synth plays in the room, never in a render: its strip
+/// gets no stem, though it has clips — a file of silence would only look
+/// like a mistake.
+#[test]
+fn an_external_synth_gets_no_stem() {
+    let mut tracks = song();
+    tracks[0].instrument_type = Some(InstrumentType::External);
+    tracks[0].external = Some(crate::midi_out::External::default());
+    let names: Vec<String> = plan(&nav(tracks)).into_iter().map(|f| f.name).collect();
+    assert_eq!(names, ["01 keys", "B dly"], "an external synth got a stem");
+}
+
 /// The stems promise: laid side by side at unity they add up to the mix
 /// before the master — here the master has no inserts and the mix stays
 /// under the limiter, so to `Master.wav` itself. Every file starts on the

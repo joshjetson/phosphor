@@ -1852,7 +1852,8 @@ master's effects and its limiter — `Master.wav` has them — so the stems
 added together are the mix before the master.
 
 - A muted track, group or return gets no file. With a solo on, only the
-  soloed tracks do (and the returns). A track with nothing on it gets none.
+  soloed tracks do (and the returns). A track with nothing on it gets none,
+  and nor does an external synth: it plays in the room, not in the file.
 - An existing folder is never touched: the next one is `<song> stems 2/`,
   and the `to` row shows which before you press `Enter`.
 - One render makes them all, with one progress bar. `Esc` cancels and
@@ -5937,7 +5938,9 @@ The same list, with a name line:
 | `Esc` | Cancel the save — nothing is written |
 
 The file goes into **the folder on the screen**. Walk into `ideas/` and the
-save lands in `ideas/`; the header is not decoration.
+save lands in `ideas/`; the header is not decoration. With a song open, the
+list starts in that song's own folder, beside the file its name means — even
+after Space+I walked to a folder of sounds.
 
 `.phos` is added for you and shown dim after the cursor, so what you type
 lands in front of it. Type `myjam`, get `myjam.phos`.
@@ -6177,8 +6180,8 @@ in a mix.
 | `J` / `K` | Move clip to the track below / above |
 | `H` / `Shift+Left` | Shrink clip (right edge moves left) |
 | `L` / `Shift+Right` | Extend clip (right edge moves right) |
-| `Ctrl+H` / `Ctrl+Left` | Trim left edge (start moves right) |
-| `Ctrl+L` / `Ctrl+Right` | Extend left edge (start moves left) |
+| `Ctrl+H` / `Ctrl+Left` | Extend left edge (start moves left) |
+| `Ctrl+L` / `Ctrl+Right` | Trim left edge (start moves right) |
 | `y` | Yank (copy) clip |
 | `p` | Paste clip after current clip |
 | `P` | Paste clip to same position on another track |

@@ -184,7 +184,7 @@
       "h/l": "move clip left/right a grid step (passes over other clips; stops at bar 1: clip 2 is at the song's start)",
       "J/K": "move it to the track below / above (Shift+↓/↑ too), at the same place, stepping over tracks that cannot hold it (buses, groups, the other kind); a frozen track asks first",
       "Shift+H/L": "shrink/extend right edge a grid step (never shorter than a step; a clip already shorter keeps its length)",
-      "Ctrl+H/L": "trim/extend left edge a grid step",
+      "Ctrl+H/L": "extend/trim left edge a grid step (the start moves left / right)",
       "y": "yank clip",
       "p": "paste after (covers what is there, as on the tracks)",
       "P": "paste to track",

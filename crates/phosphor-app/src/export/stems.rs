@@ -46,11 +46,14 @@ pub struct StemFile {
 }
 
 /// Whether a strip has anything to play: a clip that sounds, a pattern
-/// chain that runs, or frozen audio.
+/// chain that runs, or frozen audio. An external synth's notes sound in
+/// the room, never in a render — the export asks about that before it
+/// starts — so its strip would only ever be a silent file.
 fn has_music(track: &TrackState) -> bool {
-    track.clips.iter().any(crate::state::Clip::sounds)
-        || track.sequencer.as_deref().is_some_and(crate::sequencer::SequencerState::is_playing)
-        || track.frozen.is_some()
+    track.external_out().is_none()
+        && (track.clips.iter().any(crate::state::Clip::sounds)
+            || track.sequencer.as_deref().is_some_and(crate::sequencer::SequencerState::is_playing)
+            || track.frozen.is_some())
 }
 
 /// The stems of the song `nav` holds, in the order of its rows: every
@@ -60,24 +63,34 @@ fn has_music(track: &TrackState) -> bool {
 #[must_use]
 pub fn plan(nav: &NavState) -> Vec<StemFile> {
     let tracks = &nav.tracks;
+    // Whether the strip at `row` makes a sound of its own to render. A
+    // group's music is its tracks'.
+    let plays = |row: usize| {
+        let track = &tracks[row];
+        match (track.kind, track.mixer_id) {
+            (TrackKind::Instrument | TrackKind::Audio, _) => has_music(track),
+            (TrackKind::Group, Some(id)) => tracks[row + 1..].iter().take_while(|t| t.group == Some(id)).any(has_music),
+            _ => false,
+        }
+    };
     let mut files = Vec::new();
     for (row, track) in tracks.iter().enumerate() {
         let Some(id) = track.mixer_id else { continue };
-        let music = match track.kind {
-            TrackKind::Instrument | TrackKind::Audio => track.group.is_none() && has_music(track),
-            // A group's music is its tracks'.
-            TrackKind::Group => tracks[row + 1..].iter().take_while(|t| t.group == Some(id)).any(has_music),
-            TrackKind::Return(_) | TrackKind::Master => false,
-        };
+        // A grouped track is in its group's file.
+        let music = track.group.is_none() && plays(row);
         if music && heard(tracks, row) {
             let number = files.len() + 1;
             files.push(StemFile { stem: Stem::Strip(id), name: format!("{number:02} {}", file_name(&track.name)) });
         }
     }
     for (row, slot) in nav.returns() {
-        // Fed by something heard: a return only muted tracks send to is
-        // silent, and a silent file of it would only puzzle.
-        let fed = tracks.iter().enumerate().any(|(feeder, t)| crate::state::returns::feeds(t, slot) && heard(tracks, feeder));
+        // Fed by something heard that plays: a return only muted tracks,
+        // or tracks with nothing to render, send to is silent, and a
+        // silent file of it would only puzzle.
+        let fed = tracks
+            .iter()
+            .enumerate()
+            .any(|(feeder, t)| crate::state::returns::feeds(t, slot) && heard(tracks, feeder) && plays(feeder));
         if tracks[row].muted || !fed {
             continue;
         }

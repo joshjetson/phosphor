@@ -104,6 +104,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// After a bounce, and after its undo and redo, the roll shows the
+    /// track the cursor is on — not the track that was last in the list,
+    /// where the new track was made before it moved under its source.
+    #[test]
+    fn the_roll_shows_the_bounced_track_not_the_last_one() {
+        let dir = scratch("roll");
+        let mut app = song(&dir);
+        app.create_instrument_track(InstrumentType::Synth);
+        let last = app.nav.track_cursor;
+        app.nav.tracks[last].clips.push(Clip::of_notes(0, 3840, vec![NoteSnapshot::new(48, 100, 0, 960)]));
+        app.resync_track_clips_to_audio(last, 0);
+        app.nav.track_selected = false;
+        app.nav.focused_pane = Pane::Tracks;
+        app.nav.track_cursor = 0;
+        press(&mut app, KeyCode::Char('b'));
+        wait(&mut app);
+        let shown = |app: &App| app.nav.clip_view_target.map(|(t, _)| t);
+        assert_eq!(app.nav.tracks[app.nav.track_cursor].name, "synth-au");
+        assert_eq!(shown(&app), Some(app.nav.track_cursor), "the roll shows another track than the cursor's");
+        press(&mut app, KeyCode::Char('u'));
+        press_ctrl(&mut app, 'r');
+        assert_eq!(shown(&app), Some(app.nav.track_cursor), "after redo the roll shows another track than the cursor's");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// B asks, then the track is its audio; u brings the instrument back.
     #[test]
     fn capital_b_bounces_in_place() {

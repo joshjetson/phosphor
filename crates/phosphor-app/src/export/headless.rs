@@ -90,6 +90,10 @@ pub fn export(
             "{plugins} plugin(s) are missing \u{00b7} the export plays without them (their instruments silent)"
         ));
     }
+    let external = crate::state::export_panel::external_synths(&song.tracks);
+    if external > 0 && settings.format.is_audio() {
+        say(&format!("{external} external synth(s) play in the room, not in the file \u{00b7} record them to audio first"));
+    }
     // "The song's" rate is the one it was last played at, saved with it —
     // so this renders the very file the export panel would.
     let job = Job::new(song, &settings, file.transport.sample_rate, brace_ticks, request.out).map_err(|refused| {

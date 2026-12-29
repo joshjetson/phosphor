@@ -101,7 +101,12 @@ impl App {
     /// change it, and could not see what was already in there to avoid
     /// naming over it.
     pub(crate) fn open_save_picker(&mut self) {
-        let dir = self.projects_dir();
+        // An open song is saved beside itself unless the player walks
+        // elsewhere: the name offered below is its own, and Enter on it must
+        // write over that file — not a copy in whatever folder an import
+        // was last browsed in.
+        let own = self.session_path.as_deref().and_then(std::path::Path::parent).filter(|d| d.is_dir());
+        let dir = own.map_or_else(|| self.projects_dir(), std::path::Path::to_path_buf);
         crate::debug_log::user(&format!("file picker: saving into {}", dir.display()));
         self.nav.file_picker.show(PickerPurpose::SaveSession, dir, None);
         // When a session is already open, its name is offered in the line:

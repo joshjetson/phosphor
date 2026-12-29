@@ -137,9 +137,7 @@ impl App {
         if let Err(refused) = Job::check(&self.nav.tracks, &self.nav.tempo, settings, self.nav.sample_rate, brace) {
             return self.flash(refused.sentence());
         }
-        // An external synth is on the far end of a cable: an audio file
-        // cannot have it. A MIDI file has its notes like any track's.
-        let external = self.nav.tracks.iter().filter(|t| t.external_out().is_some() && !t.muted).count();
+        let external = export_panel::external_synths(&self.nav.tracks);
         if external > 0 && self.nav.export.settings.format.is_audio() {
             let synths = if external == 1 { "1 external synth isn't" } else { "external synths aren't" };
             let question = format!("{synths} in the file \u{b7} export anyway?  y/n");
