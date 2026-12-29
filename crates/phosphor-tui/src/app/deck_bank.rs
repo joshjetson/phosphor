@@ -110,7 +110,7 @@ impl App {
     /// panel is a list.
     fn effect_pages(&self) -> Vec<Vec<Knob>> {
         use crate::ui::fx::comp_row_name;
-        use phosphor_dsp::fx::{delay, limiter, pitch, reverb, tape, time_processor, vintage_sampler};
+        use phosphor_dsp::fx::{delay, limiter, pitch, reverb, saturator, tape, time_processor, vintage_sampler};
         let rows = |count: usize, name: &dyn Fn(usize) -> &'static str| {
             paged((0..count).map(|i| knob(name(i), Ctl::FxRow(i))).collect())
         };
@@ -128,12 +128,19 @@ impl App {
             }),
             Some(FxType::PitchShifter) => rows(pitch::PARAM_COUNT, &|i| pitch::natural_param(i).map_or("", |p| p.name)),
             Some(FxType::Limiter) => rows(limiter::PARAM_COUNT, &|i| limiter::natural_param(i).map_or("", |p| p.name)),
+            Some(FxType::Saturator) => rows(saturator::PARAM_COUNT, &|i| saturator::natural_param(i).map_or("", |p| p.name)),
             Some(FxType::Compressor) => rows(crate::ui::fx::COMP_ROWS, &comp_row_name),
             // In the order its panel reads, the key row among the voice's.
             Some(FxType::Vocoder) => {
                 use crate::ui::fx::{voc_row_name, VOC_LIST_ORDER, VOC_ROWS};
                 let params = self.fx_params().unwrap_or_default();
                 paged((0..VOC_ROWS).map(|at| VOC_LIST_ORDER.row(at)).map(|i| knob(voc_row_name(params, i), Ctl::FxRow(i))).collect())
+            }
+            Some(FxType::Gate) => rows(crate::ui::fx::GATE_ROWS, &crate::ui::fx::gate_row_name),
+            Some(FxType::Utility) => rows(phosphor_dsp::fx::utility::PARAM_COUNT, &crate::ui::fx::utility_row_name),
+            Some(FxType::Filter) => {
+                use crate::ui::fx::{filter_row_name, FILTER_LIST_ORDER, FILTER_ROWS};
+                paged((0..FILTER_ROWS).map(|at| FILTER_LIST_ORDER.row(at)).map(|i| knob(filter_row_name(i), Ctl::FxRow(i))).collect())
             }
             Some(_) => {
                 let mut pages: Vec<Vec<Knob>> = (0..FxView::TRIM)

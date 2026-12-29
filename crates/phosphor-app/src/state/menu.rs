@@ -10,11 +10,11 @@ use crate::plugins::PluginId;
 
 /// The effects a player can put in an insert slot.
 ///
-/// Nine built in, and only the nine that exist. The list used to carry a
-/// gate and a limiter that were never built; a menu entry for a thing that
-/// does nothing is worse than no entry, because the player spends the next
-/// minute wondering what they did wrong. The limiter here now is a real
-/// one. The safety limiter on the master is not in here: it is not a slot,
+/// Only the ones that exist. The list used to carry a gate and a limiter
+/// that were never built; a menu entry for a thing that does nothing is
+/// worse than no entry, because the player spends the next minute wondering
+/// what they did wrong. Both here now are real ones. The safety
+/// limiter on the master is not in here: it is not a slot,
 /// it cannot be moved, and framing it as an effect invites someone to try
 /// to delete it.
 ///
@@ -33,6 +33,10 @@ pub enum FxType {
     PitchShifter,
     Limiter,
     Vocoder,
+    Filter,
+    Saturator,
+    Gate,
+    Utility,
     Plugin(PluginId),
 }
 
@@ -50,6 +54,10 @@ impl FxType {
             Self::PitchShifter => "pitch shifter 1",
             Self::Limiter => "limiter",
             Self::Vocoder => "vocoder",
+            Self::Filter => "filter",
+            Self::Saturator => "saturator",
+            Self::Gate => "gate",
+            Self::Utility => "utility",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::name(id)),
         })
     }
@@ -68,6 +76,10 @@ impl FxType {
             Self::PitchShifter => "pit",
             Self::Limiter => "lim",
             Self::Vocoder => "voc",
+            Self::Filter => "flt",
+            Self::Saturator => "sat",
+            Self::Gate => "gat",
+            Self::Utility => "utl",
             Self::Plugin(id) => {
                 return Cow::Owned(crate::plugins::name(id).to_lowercase().chars().take(3).collect())
             }
@@ -94,6 +106,10 @@ impl FxType {
             Self::PitchShifter => "pitch-shifter-1",
             Self::Limiter => "limiter",
             Self::Vocoder => "vocoder",
+            Self::Filter => "filter",
+            Self::Saturator => "saturator",
+            Self::Gate => "gate",
+            Self::Utility => "utility",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::session::foreign_key(id)),
         })
     }
@@ -123,21 +139,33 @@ impl FxType {
     /// engineer puts on a chain, after any plugin: it holds the line for
     /// everything before it. The vocoder comes first of all: it makes the
     /// sound the rest of the chain shapes — the voice the EQ brightens and
-    /// the ducker pumps. Ranks are only ever compared, never saved, so
-    /// they renumber freely.
+    /// the ducker pumps — save the gate, which cleans the source before
+    /// anything is made of it, as it sits first on a console's channel.
+    /// The saturator follows the dynamics, as a drive
+    /// pedal after a compressor does, and leads the sampled and taped
+    /// colour. The filter comes after the colour, where a filter
+    /// pedal sits: what it sweeps is the sound as it has been made, drive
+    /// and tape included, before the modulation and the space. The
+    /// utility is the last trim before the limiter, after any plugin: the
+    /// gain staging and the image the limiter is handed. Ranks are only
+    /// ever compared, never saved, so they renumber freely.
     pub fn canonical_rank(self) -> u8 {
         match self {
-            Self::Vocoder => 0,
-            Self::Eq => 1,
-            Self::Compressor => 2,
-            Self::VintageSampler => 3,
-            Self::Tape => 4,
-            Self::TimeProcessor => 5,
-            Self::PitchShifter => 6,
-            Self::Delay => 7,
-            Self::Reverb => 8,
-            Self::Plugin(_) => 9,
-            Self::Limiter => 10,
+            Self::Gate => 0,
+            Self::Vocoder => 1,
+            Self::Eq => 2,
+            Self::Compressor => 3,
+            Self::Saturator => 4,
+            Self::VintageSampler => 5,
+            Self::Tape => 6,
+            Self::Filter => 7,
+            Self::TimeProcessor => 8,
+            Self::PitchShifter => 9,
+            Self::Delay => 10,
+            Self::Reverb => 11,
+            Self::Plugin(_) => 12,
+            Self::Utility => 13,
+            Self::Limiter => 14,
         }
     }
 
@@ -163,6 +191,10 @@ impl FxType {
         Self::PitchShifter,
         Self::Limiter,
         Self::Vocoder,
+        Self::Filter,
+        Self::Saturator,
+        Self::Gate,
+        Self::Utility,
     ];
 }
 

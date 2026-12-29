@@ -37,7 +37,7 @@ use crate::meter::interpolate::{dot, kaiser, largest_gain, phases, History};
 use crate::meter::true_peak::{meter_phases, PHASES, TAPS as METER_TAPS};
 
 use super::params::DETECT_DELAY;
-use super::window::MinDeque;
+use crate::min_deque::MinDeque;
 
 /// The long filter's taps a phase.
 const LONG: usize = 128;

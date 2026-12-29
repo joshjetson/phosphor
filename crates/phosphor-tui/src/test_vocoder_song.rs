@@ -14,16 +14,16 @@ pub(crate) mod tests {
 
     use crate::app::App;
 
-    const RATE: u32 = 44_100;
-    const BEAT: i64 = phosphor_core::transport::Transport::PPQ;
-    const BAR: i64 = 4 * BEAT;
-    const BARS: i64 = 4;
+    pub(crate) const RATE: u32 = 44_100;
+    pub(crate) const BEAT: i64 = phosphor_core::transport::Transport::PPQ;
+    pub(crate) const BAR: i64 = 4 * BEAT;
+    pub(crate) const BARS: i64 = 4;
     /// The kick's note on the Drum Rack.
-    const KICK: u8 = 36;
+    pub(crate) const KICK: u8 = 36;
 
     /// A voice-like recording: a 140 Hz buzz in syllables three times a
     /// second, gliding a little, as a sung line does.
-    fn write_voice(path: &std::path::Path, seconds: f64) {
+    pub(crate) fn write_voice(path: &std::path::Path, seconds: f64) {
         let spec = hound::WavSpec { channels: 1, sample_rate: RATE, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
         let mut w = hound::WavWriter::create(path, spec).unwrap();
         let mut phase = 0.0f64;
@@ -37,12 +37,12 @@ pub(crate) mod tests {
         w.finalize().unwrap();
     }
 
-    fn notes(notes: &[(u8, i64, i64)]) -> Vec<NoteSnapshot> {
+    pub(crate) fn notes(notes: &[(u8, i64, i64)]) -> Vec<NoteSnapshot> {
         notes.iter().map(|&(note, start, len)| NoteSnapshot::new(note, 100, start, len)).collect()
     }
 
     /// A new instrument track called `name`, playing `clip` every bar.
-    fn track(app: &mut App, instrument: InstrumentType, name: &str, bar: impl Fn(i64) -> Vec<NoteSnapshot>) -> usize {
+    pub(crate) fn track(app: &mut App, instrument: InstrumentType, name: &str, bar: impl Fn(i64) -> Vec<NoteSnapshot>) -> usize {
         app.create_instrument_track(instrument);
         let index = app.nav.track_cursor;
         let t = &mut app.nav.tracks[index];
@@ -102,7 +102,7 @@ pub(crate) mod tests {
         (path, lead)
     }
 
-    fn render_song(song: &Song) -> Vec<f32> {
+    pub(crate) fn render_song(song: &Song) -> Vec<f32> {
         let mut out = Vec::new();
         render::render(song, Span { start: 0, end: BARS * BAR, tail: false }, RATE, 1, &Progress::default(), |b| {
             out.extend_from_slice(b);
@@ -112,7 +112,7 @@ pub(crate) mod tests {
         out
     }
 
-    fn opened(path: &std::path::Path) -> App {
+    pub(crate) fn opened(path: &std::path::Path) -> App {
         let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: RATE }, false, false);
         app.do_load(&path.display().to_string());
         crate::test_support::settle_stretch(&mut app);

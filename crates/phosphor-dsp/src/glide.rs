@@ -11,6 +11,52 @@ pub(crate) const SMOOTH_SECONDS: f64 = 0.015;
 /// nothing gives nothing rather than a millionth of something.
 const SMOOTH_SNAP: f64 = 1.0e-6;
 
+/// A control that arrives exactly, in a fixed time, from wherever it was:
+/// a straight line to each new target, `samples` long. For a stage that
+/// must land on its identity value to the bit so it can step out of the
+/// path — a one-pole only approaches, and a fixed-step ramp takes longer
+/// the further it goes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Ramp {
+    pub(crate) value: f64,
+    target: f64,
+    step: f64,
+}
+
+impl Ramp {
+    pub(crate) const fn at(value: f64) -> Self {
+        Self { value, target: value, step: 0.0 }
+    }
+
+    /// Head for `target`, arriving in `samples`.
+    pub(crate) fn aim(&mut self, target: f64, samples: f64) {
+        if target != self.target {
+            self.target = target;
+            self.step = (target - self.value).abs() / samples.max(1.0);
+        }
+    }
+
+    /// Straight there.
+    pub(crate) fn snap(&mut self) {
+        self.value = self.target;
+    }
+
+    /// Whether it has arrived.
+    pub(crate) fn settled(&self) -> bool {
+        self.value == self.target
+    }
+
+    #[inline]
+    pub(crate) fn next(&mut self) -> f64 {
+        if self.value < self.target {
+            self.value = (self.value + self.step).min(self.target);
+        } else if self.value > self.target {
+            self.value = (self.value - self.step).max(self.target);
+        }
+        self.value
+    }
+}
+
 /// A one-pole smoother chasing a target.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Smoother {

@@ -139,6 +139,10 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
             },
             Style::default().fg(theme::rec_active_val()).bg(theme::bg_val()).add_modifier(Modifier::BOLD),
         )
+    } else if gate_listen(nav) {
+        // The gate's listen plays its key in place of the track: the
+        // limiter's kind of switch, said the same way.
+        ("-- LISTEN: KEY --", Style::default().fg(theme::rec_active_val()).bg(theme::bg_val()).add_modifier(Modifier::BOLD))
     } else if nav.master.mono {
         // The mono check is key listen's kind of switch — it changes what
         // the speakers play, not the song — and as easy to forget on.
@@ -272,6 +276,13 @@ fn limiter_listen(nav: &NavState) -> Option<phosphor_dsp::fx::limiter::Listen> {
     let slot = nav.fx_chain_here().get(nav.clip_view.fx.slot?)?;
     let listen = (slot.fx_type == phosphor_app::state::FxType::Limiter).then(|| crate::ui::fx::limiter_listening(slot))?;
     (listen != phosphor_dsp::fx::limiter::Listen::Off).then_some(listen)
+}
+
+/// Whether the open gate is playing its key.
+fn gate_listen(nav: &NavState) -> bool {
+    nav.clip_view.fx.slot
+        .and_then(|slot| nav.fx_chain_here().get(slot))
+        .is_some_and(|slot| slot.fx_type == phosphor_app::state::FxType::Gate && crate::ui::fx::gate_listening(slot))
 }
 
 /// The wavetable synth's modulation gestures, each its own grammar: the

@@ -66,12 +66,18 @@ impl App {
         let label = sidechain::label(&self.nav, at);
         let fx = self.nav.tracks.get(at.track).and_then(|t| t.fx_chain.get(at.slot));
         let vocoder_role = fx.filter(|fx| fx.fx_type == crate::state::FxType::Vocoder).map(|fx| role_of(&fx.params));
+        let filter = fx.is_some_and(|fx| fx.fx_type == crate::state::FxType::Filter);
+        let gate = fx.is_some_and(|fx| fx.fx_type == crate::state::FxType::Gate);
         // The source's name gives way so the line fits the narrowest bar.
         let named = |before: &str, after: &str| {
             let room = 60usize.saturating_sub(before.chars().count() + after.chars().count());
             format!("{before}{}{after}", phosphor_app::state::elide_right(&label, room))
         };
         match (vocoder_role, set) {
+            (None, true) if filter => named("key \u{25B8} ", " \u{b7} it opens the filter"),
+            (None, false) if filter => "key off \u{b7} the filter follows this track".to_string(),
+            (None, true) if gate => named("key \u{25B8} ", " \u{b7} it opens the gate"),
+            (None, false) if gate => "key off \u{b7} the gate hears this track".to_string(),
             (Some(Role::Key), true) => named("voice \u{25B8} ", " \u{b7} play notes and sing"),
             (Some(Role::Key), false) => "no voice \u{b7} this track plays dry".to_string(),
             (Some(Role::Track), true) => named("carrier \u{25B8} ", " \u{b7} the voice shapes it"),

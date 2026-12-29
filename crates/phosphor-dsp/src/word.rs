@@ -14,6 +14,13 @@
 /// instruments do.
 #[must_use]
 pub(crate) fn quantize(x: f64, bits: u32) -> f64 {
-    let steps = f64::from(1u32 << (bits - 1));
+    quantize_steps(x, f64::from(1u32 << (bits - 1)))
+}
+
+/// `x` rounded to a grid of `steps` levels a unit, clipped at the word's
+/// ends: [`quantize`] for a word of any size, whole bits or not — a
+/// bit-crusher's depth swept smoothly passes through the fractions.
+#[must_use]
+pub(crate) fn quantize_steps(x: f64, steps: f64) -> f64 {
     (x * steps).round().clamp(-steps, steps - 1.0) / steps
 }

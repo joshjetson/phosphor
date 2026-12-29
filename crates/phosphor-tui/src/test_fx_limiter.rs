@@ -100,7 +100,7 @@ mod tests {
         let track = rig.app.nav.track_cursor;
         let slot = rig.add_fx(track, FxType::Limiter);
         open_panel(&mut rig, slot);
-        rig.app.enforce_limiter_listen();
+        rig.app.enforce_fx_listen();
         assert_eq!(monitor(&rig, track, slot), LISTEN_WATCHED, "an open panel does not measure");
         rig.app.nav.clip_view.fx.band = LIMITER_ROW_LISTEN;
         press(&mut rig.app, KeyCode::Enter);
@@ -109,7 +109,7 @@ mod tests {
         press(&mut rig.app, KeyCode::Enter);
         assert_eq!(monitor(&rig, track, slot), LISTEN_DELTA | LISTEN_WATCHED);
         rig.app.close_fx_panel();
-        rig.app.enforce_limiter_listen();
+        rig.app.enforce_fx_listen();
         assert_eq!(monitor(&rig, track, slot), 0, "listening outlived the panel");
 
         open_panel(&mut rig, slot);

@@ -21,7 +21,7 @@
 use crate::glide::Smoother;
 use crate::oversample::{LinearPhase, LinearPhaseWide, Oversampler};
 
-use super::line::FrameDelay;
+use crate::frame_delay::FrameDelay;
 use super::params::CLIP_DELAY;
 
 /// How long turning the clipper on or off crosses over.

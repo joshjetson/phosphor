@@ -159,6 +159,31 @@ fn kaiser(n: usize, beta: f64) -> Vec<f64> {
         .collect()
 }
 
+/// Three seconds of what an insert effect is put on, at `fs`: two seconds
+/// of a chord of saws with a little noise under it, at a mix level (peaks
+/// near −12 dBFS), then a second of silence for the tail to die in. What
+/// the effects' sound checks play through every sound.
+pub(crate) fn chord_program(fs: f64) -> Vec<f32> {
+    let n = 3 * fs as usize;
+    (0..n)
+        .map(|i| {
+            if i >= 2 * fs as usize {
+                return 0.0;
+            }
+            let t = i as f64 / fs;
+            let saw = |hz: f64| 2.0 * (hz * t).fract() - 1.0;
+            let chord = (saw(110.0) + saw(164.8) + saw(220.0) + saw(277.2)) / 4.0;
+            (0.22 * chord + 0.02 * crate::noise::white_noise(i as u64)) as f32
+        })
+        .collect()
+}
+
+/// How loud a stretch is in four places across the band, in dB: what
+/// tells two of an effect's sounds apart.
+pub(crate) fn band_print(x: &[f32], fs: f64) -> [f64; 4] {
+    [150.0, 600.0, 2_400.0, 8_000.0].map(|hz| 20.0 * (tone_amplitude(x, hz, fs) + 1.0e-9).log10())
+}
+
 /// How much of a track sits at one rate, by a single DFT bin.
 pub(crate) fn track_component(track: &[f64], hz: f64, fs: f64) -> f64 {
     let n = track.len();

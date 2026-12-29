@@ -113,6 +113,14 @@ fn a_loop_refuses_the_effects_that_delay() {
         assert!(pg.slots[circle].fx.is_empty() && out.is_empty());
     }
     assert_eq!(super::latent_refused(FxType::Limiter), "limiter goes on a track \u{b7} loops can't keep its delay");
+    // A quarter of a millisecond is no delay against the beat: a loop
+    // takes the saturator and the vintage sampler as it always took the
+    // sampler.
+    for fx_type in [FxType::Saturator, FxType::VintageSampler] {
+        let mut pg = PlaygroundState::default();
+        let circle = read_slot(&mut pg);
+        assert!(pg.add_fx(circle, fx_type, &mut Commands::new()).is_ok(), "{fx_type:?}");
+    }
 }
 
 /// `B`: the whole chain out, then back in.

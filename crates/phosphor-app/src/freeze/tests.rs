@@ -105,6 +105,10 @@ fn a_frozen_track_through_the_vintage_sampler_plays_what_it_played_live() {
     let session = dir.join("song.phos");
     let map = Arc::new(TempoMap::constant(12_000));
     let mut tracks = song(2);
+    // No send, as with the pitch shifter: the sampler declares a delay, so
+    // a live render starts that many frames in and the reverb's slow
+    // modulation has run further by its first frame.
+    tracks[0].sends = [0.0; phosphor_core::fx::MAX_RETURNS];
     let mut params = crate::fx::default_params(FxType::VintageSampler);
     params[PARAM_BANDWIDTH_HZ] = 7_300.0;
     params[PARAM_INPUT_DB] = 9.0;

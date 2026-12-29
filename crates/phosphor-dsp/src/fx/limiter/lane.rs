@@ -5,7 +5,8 @@ use super::params::{look_max, seconds_to_samples, REACH};
 use super::release::Release;
 use super::smooth::{split, BoxAverage};
 use super::styles::Style;
-use super::window::{GainRing, MinDeque};
+use super::window::GainRing;
+use crate::min_deque::MinDeque;
 
 /// The backing-off every gain under one gets, so that the rounding of a
 /// division and a multiply cannot land a sample a hair over the line (the

@@ -428,6 +428,53 @@ vocoder chorus switch
 vocoder voicdb linear
 vocoder mix linear
 vocoder out linear
+filter sound switch
+filter cutoff log
+filter res linear
+filter drive linear
+filter type switch
+filter lfo linear
+filter rate log
+filter phase linear
+filter wave switch
+filter sync switch
+filter div switch
+filter env linear
+filter attack log
+filter releas log
+filter mix linear
+filter output linear
+saturator sound switch
+saturator drive linear
+saturator bias linear
+saturator tone linear
+saturator mode switch
+saturator auto switch
+saturator bits linear
+saturator rate log
+saturator mix linear
+saturator output linear
+gate sound switch
+gate thresh linear
+gate return linear
+gate range linear
+gate flip switch
+gate attack log
+gate hold linear
+gate releas log
+gate ahead switch
+gate hp log
+gate lp log
+utility gain linear
+utility pan linear
+utility law switch
+utility width linear
+utility bass log
+utility mono switch
+utility chans switch
+utility inv l switch
+utility inv r switch
+utility dc switch
 ";
 
 #[test]

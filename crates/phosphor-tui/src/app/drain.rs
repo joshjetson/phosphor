@@ -70,7 +70,7 @@ impl App {
         // here rather than a clear on each of the half-dozen ways out of a
         // panel — see `App::enforce_key_listen`.
         self.enforce_key_listen();
-        self.enforce_limiter_listen();
+        self.enforce_fx_listen();
         self.watch_pad_keys();
         self.enforce_key_lock();
         // The rows the roll draws, so its cursor scrolls the view where

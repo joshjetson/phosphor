@@ -171,6 +171,10 @@ Tell us what you think, and what you're making, on
 [Pitch Shifter 1](#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down) ·
 [Limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over) ·
 [Vocoder](#vocoder--plug-in-a-mic-and-make-the-synth-talk) ·
+[Filter](#filter--sweep-it-wobble-it-let-the-kick-open-it) ·
+[Saturator](#saturator--warmth-grit-and-fuzz-at-the-same-loudness) ·
+[Gate](#gate--cut-the-spill-and-the-hum-or-key-a-snare-off-the-kick) ·
+[Utility](#utility--gain-width-mono-bass-and-phase) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
 [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) ·
 [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
@@ -3629,8 +3633,10 @@ Tips: turn `bw` down to 7.5k for a dusty, old-record top; turn `input` up
 for crunch; put it on a drum bus at a 50% `mix` for parallel grit. The word
 is always 12 bits — that is the sound, so there is no bit-depth knob.
 
-Settings save with the song, copy with the chain, and freeze and export
-exactly as you hear them.
+The converter holds the sound back a sixth of a millisecond; the rest of
+the mix is held back to match, bypassed or not, so a dry copy of the
+track beside it stays in step. Settings save with the song, copy with the
+chain, and freeze and export exactly as you hear them.
 
 ---
 
@@ -3898,6 +3904,138 @@ freeze and export exactly as you hear them. An export or a freeze hears
 what is recorded, not the mic: record your voice on the `voice` track
 (`R`) first, or the synth exports as silent as it is with nobody singing. On an M1 Max one vocoder
 takes about 1% of a core.
+
+---
+
+## Filter — sweep it, wobble it, let the kick open it
+
+The filter every dance record is built on: pull the top off a pad and
+bring it back over sixteen bars, wobble a bass in time, or let the kick
+open a chord.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
+   **filter** and `Enter`.
+2. It starts **open** — a 24 dB low-pass at 20 kHz — so nothing changes
+   until you turn it. `j` to `cutoff` and hold `h` until you hear it.
+3. Or pick a whole move from `sound` (`h`/`l` on the title row).
+
+| Row | What it does |
+|-----|--------------|
+| `sound` | 9 ready-made moves: *open*, *slow sweep*, *wobble 1/8*, *auto wah*, *telephone*, *underwater*, *hp pump 1/4*, *s&h burble*, *key opens* |
+| `cutoff` | Where it cuts, 20 Hz to 20 kHz: a semitone a press, an octave with `H`/`L` |
+| `res` | Resonance. Past 93% it rings on its own, in tune with the cutoff, and the knob turns red |
+| `drive` | Pushes the sound into the filter harder: grit and a fatter resonance, at the same loudness |
+| `type` | `lp`, `hp` and `bp` at 12 or 24 dB, `notch`, `peak`, and `ladder` (the analog four-pole) |
+| `lfo`, `rate`, `phase` | Sweeps the cutoff up and down, up to 4 octaves. `phase` sends left and right opposite ways for a wide sweep |
+| `wave`, `sync`, `div` | The LFO's shape (sine, triangle, saws, square, s&h). `sync on` locks it to the song: `div` picks 1/16 to 8 bars |
+| `env`, `attack`, `releas` | Opens the filter as the sound gets louder (or closes it, below zero), up to 8 octaves |
+| `key` | What the envelope listens to: this track, or another — `Enter` picks one. Key it to the kick and every kick opens it |
+| `mix`, `output` | Blend with the dry sound, and the level |
+
+**Automate it.** Every knob takes an automation lane (`A` on the tracks
+pane, then `c` on the lane to pick `fx 1 flt · cutoff`) or an LFO (`~`):
+draw the cutoff down over the intro. A synced LFO starts where the song
+is, so it lands on the beat in playback and in an export alike.
+
+The cutoff glides sample by sample, so even the fastest sweep never
+crackles. It adds no delay. Settings save with the song, copy with the
+chain, and freeze and export exactly as you hear them. On an M1 Max one
+filter takes under 2% of a core.
+
+---
+
+## Saturator — warmth, grit and fuzz at the same loudness
+
+From the faint warmth of tape to a fuzz pedal, a wavefolder or an 8-bit
+crunch — and never just louder: the automatic gain keeps the level where
+it was, so what you hear when you turn the drive up is the colour.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
+   **saturator** and `Enter`. It starts as a tube, 6 dB in.
+2. Turn `drive` and watch the curve bend and the heat lights climb.
+3. Or pick a setting from `sound` (`h`/`l` on the title row).
+
+| Row | What it does |
+|-----|--------------|
+| `sound` | 10 ready-made settings: *tube glow*, *warm tape*, *console*, *hot transistor*, *fuzz box*, *wavefolder*, *radio*, *8-bit*, *lo-fi 12*, *smash* |
+| `drive` | How hard the sound hits the curve, 0 to 36 dB |
+| `bias` | Pushes the sound off centre for a richer, even-harmonic grit |
+| `tone` | Tilts the result darker (down) or brighter (up) |
+| `mode` | `tape` (gentle), `tube` (warm, uneven), `transistor` (firmer), `fuzz` (square and buzzy), `fold` (folds back on itself as you drive it) |
+| `auto` | On: the same loudness at any drive. Off: louder as you drive, as on the hardware |
+| `bits`, `rate` | The crush, with any mode: a shorter word and a slower sample rate. At the top (24 bits, 48k) they are off |
+| `mix`, `output` | Blend with the dry sound (in time with it, so no thinning), and the level |
+
+The curves run at four times the rate with a method that keeps the harsh
+"folded back" tones out, so even a fuzz stays clean at the top: on a
+5 kHz tone everything folded back stays more than 75 dB down up to
+24 dB of drive. The crush's grit is on purpose, and it is in tune: it
+samples on an exact clock, as a real old sampler does. Its four-times
+rate holds the sound back a quarter of a millisecond; the rest of the
+mix is held back to match, bypassed or not, so a dry copy of the track
+beside it stays in step. Loops take it too. On an M1 Max one saturator
+takes 1.5 to 2.5% of a core.
+
+---
+
+## Gate — cut the spill and the hum, or key a snare off the kick
+
+A gate lets sound through only while it is loud enough: the hi-hat
+leaking into the snare mic goes, so does the amp's hum between phrases.
+Flipped, it ducks instead. Key it to another track and that track opens
+it — a pad that only sounds on the kick.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
+   **gate** and `Enter`. It lands first in the chain.
+2. Play, and bring `thresh` up until the bar's lit part only crosses the
+   bright line on the notes you want. The light says `open` or `shut`.
+3. Or pick a job from `sound` (`h`/`l` on the title row).
+
+| Row | What it does |
+|-----|--------------|
+| `sound` | 8 ready-made jobs: *drums*, *kick*, *snare*, *toms long*, *big gate*, *vocal soft*, *guitar hum*, *duck* |
+| `thresh` | The level that opens it |
+| `return` | How far under `thresh` it shuts (the dotted line), so a fading note crosses once instead of rattling |
+| `range` | How far it closes: `shut` at the bottom, or a gentle dip (−15 dB) for vocals |
+| `flip` | `gate`, or `duck`: quieter while the key plays |
+| `attack`, `hold`, `releas` | How fast it opens, how long it stays open after the sound drops, how long it takes to close |
+| `ahead` | Looks ahead 1 to 10 ms so a drum's first click comes through whole; the rest of the mix waits for it, in time |
+| `hp`, `lp` | Filter what the gate *listens to* (not what you hear): `lp` 200 on a kick, `hp` 150 on a snare to ignore the kick |
+| `key` | What opens it: this track, or another — `Enter` picks one |
+| `listen` | `Enter` plays what the gate hears, filter and all, to set `hp` and `lp` by ear. Off when you leave the panel, never saved |
+
+**Snare keyed off the kick:** on the snare track add a gate, `Enter` on
+`key` and pick the kick track. Now the snare only sounds when the kick
+does — the classic tight, programmed feel.
+
+Opening and closing never click, and a slow note crossing the threshold
+opens and closes once. Settings save with the song and export exactly as
+you hear them.
+
+---
+
+## Utility — gain, width, mono bass and phase
+
+The small jobs every mix needs: trim a track, make a pad wider, put the
+bass in the middle, flip a microphone's phase. It does nothing at all
+until you turn something — not even the last bit of a sample changes.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
+   **utility** and `Enter`. It lands last, just before a limiter.
+2. `j`/`k` to a control, `h`/`l` to turn it.
+
+| Row | What it does |
+|-----|--------------|
+| `gain` | Up or down 36 dB |
+| `pan`, `law` | Moves the sound left or right. `balance` turns the far side down; `-3 dB` (like the track's own pan) and `-6 dB` lift the near side. The centre is untouched in every law |
+| `width` | 0% is mono, 100% as it was, 200% twice as wide |
+| `bass`, `mono` | `mono on` puts everything under `bass` (120 Hz to start) in the middle, so the low end is solid in a club and on one speaker. Only the stereo difference is filtered: a bass that was already centred is untouched |
+| `chans` | `stereo`, `left` or `right` on both sides, or `swap` |
+| `inv l`, `inv r` | Flip one side's phase (a mic wired backwards, two mics fighting) |
+| `dc` | Takes away a DC offset |
+
+Every change glides or crosses over, so nothing clicks, and a control
+turned back to where it started takes its stage out again.
 
 ---
 
@@ -6209,7 +6347,7 @@ every change reaches the audio thread at once.
 Six insert slots on every track, every bus and the master. The `[trk fx]` tab
 is the chain; `Enter` on a slot opens that effect's panel in the wide pane
 beside it. Adding an effect drops it at its canonical place in the chain
-(`vocoder → EQ → comp → vintage sampler → tape → time processor → pitch shifter → delay → reverb → plugins → limiter`) and never moves what
+(`gate → vocoder → EQ → comp → saturator → vintage sampler → tape → filter → time processor → pitch shifter → delay → reverb → plugins → utility → limiter`) and never moves what
 is already there.
 
 | Key | Where | Action |
@@ -6247,7 +6385,7 @@ Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 a stride. A control the band type does not use — a bell has no slope, a matched
 shelf no Q — is greyed and will not move.
 
-**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter and vocoder panels** are
+**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder, filter, saturator, gate and utility panels** are
 columns of knobs rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
 holding is what stops `j`/`k` walking off the control being turned. Beside

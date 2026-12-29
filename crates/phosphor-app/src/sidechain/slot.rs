@@ -63,10 +63,11 @@ impl KeyAt {
 
 /// Whether an effect listens to a key: what the key row of its panel sets
 /// — the compressor's sidechain, the vocoder's voice (or, on the mic's own
-/// track, its carrier).
+/// track, its carrier), what the filter's envelope follows, what opens the
+/// gate.
 #[must_use]
 pub fn takes_key(fx_type: FxType) -> bool {
-    matches!(fx_type, FxType::Compressor | FxType::Vocoder)
+    matches!(fx_type, FxType::Compressor | FxType::Vocoder | FxType::Filter | FxType::Gate)
 }
 
 /// The key of the slot at `at`, when that slot takes one.

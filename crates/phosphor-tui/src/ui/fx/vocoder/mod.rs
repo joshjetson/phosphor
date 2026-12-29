@@ -208,18 +208,6 @@ pub(super) fn short(params: &[f32], control: usize) -> String {
     }
 }
 
-/// A time the way a person reads it: tenths under ten milliseconds,
-/// seconds from one.
-fn milliseconds(ms: f32) -> String {
-    if ms >= 1000.0 {
-        format!("{:.1} s", ms / 1000.0)
-    } else if ms < 10.0 {
-        format!("{ms:.1} ms")
-    } else {
-        format!("{ms:.0} ms")
-    }
-}
-
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color, hits: &mut HitMap) {
     if panel::fits(area) {
         return panel::render(frame, area, nav, (slot, index), ink, hits);
