@@ -77,7 +77,7 @@ pub fn param_names(instrument: InstrumentType) -> Names {
         InstrumentType::Wavetable => &phosphor_dsp::wavetable::PARAM_NAMES,
         // Nothing to save: a sequencer track's presets are its child's, and
         // its own settings are pattern data in the session.
-        InstrumentType::Sequencer => &[],
+        InstrumentType::Sequencer | InstrumentType::External => &[],
         InstrumentType::Plugin(id) => {
             return crate::plugins::layout(id)
                 .map_or(Names::Builtin(&[]), |layout| Names::Plugin(Arc::clone(&layout.names)));

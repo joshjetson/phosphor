@@ -73,6 +73,8 @@ mod master;
 mod midi_files;
 mod midi_learn;
 mod midi_learn_apply;
+pub(crate) mod midi_out;
+mod external_keys;
 mod mixer_keys;
 mod mixer_ops;
 mod motion;
@@ -210,6 +212,9 @@ pub struct App {
     pub(crate) live_sent: Vec<[u8; 3]>,
     /// The deck's lights, when there is MIDI at all. `None` when MIDI is off.
     pub(crate) deck_out: Option<crate::deck_out::DeckOut>,
+    /// MIDI out to external synths and the clock: the ports and what was
+    /// last sent. `None` without MIDI. See [`midi_out`].
+    pub(crate) midi_out: Option<midi_out::MidiOut>,
     next_track_id: usize,
     /// Recorded passes from the engine, committed as they are received.
     clip_rx: phosphor_core::mixer::Takes,
@@ -775,7 +780,17 @@ impl App {
             // Which devices this player looks at as panels rather than faces.
             let views = phosphor_app::config::read(phosphor_app::device::VIEWS_PREF);
             nav.device_views = phosphor_app::device::DeviceViews::from_pref(views.as_ref());
+            // Where the MIDI clock goes is how this studio is wired.
+            nav.midi_out.clock = midi_out::clock_prefs();
         }
+        // MIDI out: the sender thread, and its ring handed to the engine.
+        // Only the live engine is given one, so a render never plays a
+        // synth.
+        let midi_out = enable_midi.then(|| {
+            let (out, tx) = midi_out::MidiOut::start();
+            let _ = mixer_tx.send(MixerCommand::SetMidiOut(tx));
+            out
+        });
         // The UI reads the limiter's gain reduction the same way it reads a
         // track's meter: through a handle onto audio-thread state.
         nav.limiter_gr = limiter_gr.clone();
@@ -821,6 +836,7 @@ impl App {
             #[cfg(test)]
             live_sent: Vec::new(),
             deck_out: enable_midi.then(crate::deck_out::DeckOut::start),
+            midi_out,
             next_track_id: 0,
             clip_rx,
             track_shape: phosphor_core::mixer::TrackShape::new(config.sample_rate, max_buffer_frames),
@@ -1169,6 +1185,7 @@ impl App {
                 self.flash(format!("MIDI: {words}"));
             }
             self.refresh_deck_lights();
+            self.poll_midi_out();
             self.poll_step_record();
             self.tick_computer_keys();
             // A start or a stop with nothing played across it still begins

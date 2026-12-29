@@ -179,6 +179,13 @@ fn instrument_card(instrument: InstrumentType) -> Card {
             "64 voices",
             "beats of every era",
         ),
+        I::External => card(
+            "your hardware synth on MIDI",
+            "A track that plays a synth or drum machine on a MIDI port: pick the port and channel, and its notes go out.",
+            &["midi", "hardware", "external", "out"],
+            "the synth's own",
+            "a Juno, a Prophet, a TR-8 or a groovebox played from your clips and arps",
+        ),
         I::Plugin(_) => card("", "", &[], "", ""),
     }
 }

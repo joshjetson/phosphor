@@ -59,7 +59,7 @@
     "x": "the playground — circles to launch, two decks to mix (see playground); spc+x again goes back",
     "c": "MIDI map — what your controller's knobs and pads do",
     "b": "export — the song as a wav, mp3 or midi file, or stems: a file for each track, group and return beside the mix (opens on ▶ export, so Space then small b, Enter exports again)",
-    "g": "audio setup — the input and output, the input's meters, the measured latency and its nudge, a test tone",
+    "g": "audio & MIDI setup — the input and output, the input's meters, the measured latency and its nudge, a test tone; Tab for the MIDI tab (where the MIDI clock goes)",
     "t": "the ruler — song sections, tempo changes, time signatures and the chord track above the tracks; Space T again closes it",
     "u": "saved versions — the song's kept copies, newest first (every 5 min of changes, each save's old file, before a plugin loads, what quit/open anyway let go); j/k move, Enter asks Go back to 14:32? Now is kept too  y/n, Esc closes, Space Z switches to the undo history. Kept beside the song in <song>.versions/",
     "z": "undo history — every undo step, newest first; Enter moves the song to that step; Space Z again closes it, Space U switches to the saved versions",
@@ -511,7 +511,23 @@
     "t": "test tone on/off (440 Hz in both speakers; closing the card stops it)",
     "s": "scan for plugins again — the same scan as the rescan row of the plugin list; the plugins row shows its progress",
     "o": "the playground's cue (headphones): off / outputs 3/4 (a device with 4+ outputs; the main stays on 1/2) / split (left ear cue, right ear main, both mono) — kept for this machine",
-    "Esc / q / g": "close (Esc stops a running plugin scan first)"
+    "Esc / q / g": "close (Esc stops a running plugin scan first)",
+    "Tab": "the MIDI tab and back: every MIDI output port and where the clock goes (mode tag -- SETUP · MIDI --)",
+    "MIDI tab j/k": "pick a port",
+    "MIDI tab Enter": "its clock: off / while playing (Start, Stop, Continue and song position too) / always (ticking while stopped, for tempo-synced LFOs and delays) — kept for this machine in config.json",
+    "MIDI tab h/l": "its clock offset by 0.1 ms (positive sends it earlier, for a device that follows late) — H/L by 1 ms, up to 50 ms either way",
+    "MIDI tab clock": "24 ticks a beat, following the tempo map; Start from bar 1, else song position then Continue; nothing extra at a loop's wrap; none during a count-in; a port not plugged in keeps its setting, red"
+  },
+  "external_synth": {
+    "description": "Space+a, Tracks, External synth (MIDI out): a track that plays a hardware synth on a MIDI port — its clips, live keys, MIDI effects' output and controller lanes, on its own channel. Its [inst] tab is the panel below (EXTERNAL · port).",
+    "j/k": "a row: port, channel, bank msb, bank lsb, program, latency",
+    "h/l": "change the row (channel 1-16; bank none/0-127; program none/1-128; latency 0.1 ms) — H/L by more; each run of presses is one undo step",
+    "Enter on port": "the port list (-- MENU --): (none), every MIDI output (the deck's dim), the track's own port red if unplugged; j/k, Enter picks (one undo step; the track takes the port's name), Esc backs out",
+    "program": "bank and program go out when picked, when the song opens and when the synth is plugged in — never on play",
+    "latency": "how late the synth sounds: positive sends its notes earlier and holds the rest of the mix back to match; negative sends them later",
+    "stuck notes": "stop, mute, another's solo, a loop's wrap, a port or channel change and deleting the track end every note sent (with the pedal up and the bend centred); Space+! also sends all notes off and all sound off on every channel of every port",
+    "missing port": "kept by name in the song; the track's ext tag and its port show red and it sends nothing until the port is back",
+    "offline": "freeze and bounce refuse it, and an audio export asks first: the synth is in the room, not in the file — record it on an audio track; a MIDI file export has its notes"
   },
   "export_panel": {
     "description": "Space then small b opens the export panel, on ▶ export, with the settings and file name this song last exported with — they are saved in the session.",

@@ -344,7 +344,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+x", "playground","circles to launch, two decks to mix"),
     ("spc+=", "scope",     "the mix as a vectorscope and a spectrum"),
     // SETUP
-    ("spc+g", "audio",     "input, latency, test tone"),
+    ("spc+g", "audio",     "input, latency, tone, midi clock"),
     ("spc+c", "midi map",  "what your controller's knobs do"),
     ("spc+v", "vibe",      "the next colour theme"),
     ("spc+*", "motion",    "sparks and glow while playing: off, calm, full"),

@@ -22,7 +22,7 @@ use crate::clip::MidiClip;
 /// the last block.
 #[derive(Debug, Default)]
 pub(crate) struct Sounding {
-    keys: [u128; 16],
+    keys: phosphor_midi::book::NoteBook,
     /// Set by every command that changes the track's clips.
     pub(crate) edited: bool,
 }
@@ -31,12 +31,7 @@ impl Sounding {
     /// A clip event that went to the instrument: a strike enters the book,
     /// an off leaves it.
     pub(crate) fn note(&mut self, status: u8, key: u8, velocity: u8) {
-        let (channel, bit) = (usize::from(status & 0x0F), 1u128 << (key & 0x7F));
-        match status & 0xF0 {
-            0x90 if velocity > 0 => self.keys[channel] |= bit,
-            0x80 | 0x90 => self.keys[channel] &= !bit,
-            _ => {}
-        }
+        self.keys.note(status, key, velocity);
     }
 
     /// End every sounding note: a stop, a jump, the loop's wrap.
@@ -61,17 +56,13 @@ impl Sounding {
     /// forget it. Never past the list's room: the list is the track's own,
     /// sized off the audio thread.
     fn release(&mut self, offset: u32, out: &mut Vec<MidiEvent>, mut orphan: impl FnMut(u8, u8) -> bool) {
-        for (channel, keys) in self.keys.iter_mut().enumerate() {
-            let mut left = *keys;
-            while left != 0 {
-                let key = left.trailing_zeros() as u8;
-                left &= left - 1;
-                if out.len() < out.capacity() && orphan(channel as u8, key) {
-                    out.push(MidiEvent { sample_offset: offset, status: 0x80 | channel as u8, data1: key, data2: 0 });
-                    *keys &= !(1u128 << key);
-                }
+        self.keys.release(|channel, key| {
+            let end = out.len() < out.capacity() && orphan(channel, key);
+            if end {
+                out.push(MidiEvent { sample_offset: offset, status: 0x80 | channel, data1: key, data2: 0 });
             }
-        }
+            end
+        });
     }
 }
 

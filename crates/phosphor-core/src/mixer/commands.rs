@@ -137,6 +137,7 @@ impl Mixer {
             MixerCommand::RemoveTrack { track_id } => {
                 if let Some(at) = self.tracks.iter().position(|t| t.id == track_id) {
                     let track = self.tracks.remove(at);
+                    midi_out::cut(self.midi_out.as_mut(), track.midi_route);
                     if track.kind == TrackKind::Instrument {
                         self.clip_tx.remove_track();
                     }
@@ -543,6 +544,26 @@ impl Mixer {
             MixerCommand::SetTestTone { on } => {
                 self.test_tone = on.then(test_tone::TestTone::default);
             }
+            MixerCommand::SetMidiRoute { track_id, route } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    let old = std::mem::replace(&mut track.midi_route, route);
+                    // A move to another port or channel leaves nothing
+                    // sounding where it was; a latency turned changes no
+                    // note.
+                    if old.map(|r| (r.port, r.channel)) != route.map(|r| (r.port, r.channel)) {
+                        midi_out::cut(self.midi_out.as_mut(), old);
+                        track.midi_heard = false;
+                    }
+                }
+            }
+            MixerCommand::SetClockOut { on, always } => {
+                self.midi_clock.on = on;
+                self.midi_clock.always = always;
+            }
+            // Sent once, before any MIDI goes out: a second would free the
+            // first ring here, on the audio thread.
+            MixerCommand::SetMidiOut(out) => self.midi_out = Some(out),
+            MixerCommand::MidiPanic => midi_out::panic(self.midi_out.as_mut()),
             MixerCommand::SetSetTap(tap) => {
                 if let Some(gone) = self.set_tap.replace(tap) {
                     self.retire(Retired::Tap(gone));

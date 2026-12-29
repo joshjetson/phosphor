@@ -67,7 +67,8 @@ pub(crate) fn selectors(instrument: InstrumentType) -> &'static [usize] {
         InstrumentType::DrumRack => &[drum_rack::P_KIT],
         // No factory set: the sampler plays what it is given, the sequencer
         // has no panel of its own, and a plugin's presets are its own.
-        InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::Plugin(_) => &[],
+        // An external synth's programs are the synth's own.
+        InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::External | InstrumentType::Plugin(_) => &[],
     }
 }
 
@@ -186,7 +187,7 @@ pub fn name(instrument: InstrumentType, index: usize) -> Option<&'static str> {
         InstrumentType::DX7 => (index < dx7::VOICE_COUNT).then(|| dx7::voice_name(index)),
         InstrumentType::Prophet6 => (index < prophet6::PROGRAM_COUNT).then(|| prophet6::program_name(index)),
         InstrumentType::Teo5 => (index < teo5::PROGRAM_COUNT).then(|| teo5::program_name(index)),
-        InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::Plugin(_) => None,
+        InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::External | InstrumentType::Plugin(_) => None,
     }
 }
 

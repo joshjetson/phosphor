@@ -510,6 +510,8 @@ impl App {
         let mut playground = engine_build::Commands::new();
         self.nav.playground.stop_all(&mut playground);
         self.send_built(|out| out.extend(playground));
+        // Ahead of the engine's own panic, which drains it first.
+        self.midi_out_panic();
         self.engine.panic();
     }
 

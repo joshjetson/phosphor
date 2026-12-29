@@ -11,6 +11,8 @@ readme = "../../README.md"
 midir.workspace = true
 wmidi.workspace = true
 ringbuf.workspace = true
+crossbeam-channel.workspace = true
+audio_thread_priority.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 

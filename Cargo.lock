@@ -3335,6 +3335,8 @@ name = "phosphor-midi"
 version = "0.3.171"
 dependencies = [
  "anyhow",
+ "audio_thread_priority",
+ "crossbeam-channel",
  "midir",
  "proptest",
  "ringbuf",

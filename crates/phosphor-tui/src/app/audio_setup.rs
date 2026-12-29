@@ -276,7 +276,18 @@ impl App {
     /// The card's keys: the nudge, the tone, a plugin scan, and out. Closing it stops the
     /// tone — a tone left sounding under the song is nobody's intention.
     pub(crate) fn handle_audio_setup_keys(&mut self, key: crossterm::event::KeyEvent) {
-        match capital(key, Arrows::Across).code {
+        let key = capital(key, Arrows::Across);
+        if key.code == KeyCode::Tab || key.code == KeyCode::BackTab {
+            self.nav.midi_out.setup_midi = !self.nav.midi_out.setup_midi;
+            if self.nav.midi_out.setup_midi {
+                self.rescan_midi_out();
+            }
+            return;
+        }
+        if self.nav.midi_out.setup_midi && self.midi_setup_keys(key.code) {
+            return;
+        }
+        match key.code {
             // A scan started here is stopped here first, as in the list.
             KeyCode::Esc if self.plugin_scan.is_some() => {
                 if let Some((scanning, _)) = &self.plugin_scan {
@@ -299,6 +310,40 @@ impl App {
             KeyCode::Char('o') => self.step_cue_output(),
             _ => {}
         }
+    }
+
+    /// The setup card's MIDI tab: j/k a port, Enter its clock (off, while
+    /// playing, always), h/l its offset (H/L by a millisecond). Answers
+    /// whether the key was one of these; Esc and the rest are the card's.
+    fn midi_setup_keys(&mut self, code: KeyCode) -> bool {
+        let rows = self.nav.midi_out.setup_ports().len();
+        let row = self.nav.midi_out.setup_row.min(rows.saturating_sub(1));
+        let port = self.nav.midi_out.setup_port();
+        match code {
+            KeyCode::Char('j') | KeyCode::Down => self.nav.midi_out.setup_row = (row + 1).min(rows.saturating_sub(1)),
+            KeyCode::Char('k') | KeyCode::Up => self.nav.midi_out.setup_row = row.saturating_sub(1),
+            KeyCode::Enter | KeyCode::Char('c') => {
+                let Some(port) = port else { return true };
+                let mode = self.nav.midi_out.clock.cycle(&port, false);
+                self.save_clock_prefs();
+                let words = phosphor_app::midi_out::clock::mode_label(mode);
+                self.flash(format!("clock to {port}: {words}"));
+            }
+            KeyCode::Char('h' | 'l' | 'H' | 'L') | KeyCode::Left | KeyCode::Right => {
+                let Some(port) = port else { return true };
+                let up = matches!(code, KeyCode::Char('l' | 'L') | KeyCode::Right);
+                let big = matches!(code, KeyCode::Char('H' | 'L'));
+                if self.nav.midi_out.clock.of(&port).mode == phosphor_midi::out::schedule::ClockMode::Off {
+                    self.flash("turn its clock on first \u{b7} enter");
+                } else if self.nav.midi_out.clock.step_offset(&port, up, big) {
+                    self.save_clock_prefs();
+                    let tenths = self.nav.midi_out.clock.of(&port).offset_us / 100;
+                    self.flash(format!("clock offset {}", phosphor_app::midi_out::field::latency_words(tenths as i16)));
+                }
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// The playground's cue to its next route, kept for this machine.

@@ -281,6 +281,9 @@ pub struct TrackState {
     /// on a track, a group or a return. Flat until the player turns it.
     /// See [`super::channel_eq`].
     pub eq: phosphor_dsp::fx::channel_eq::EqSettings,
+    /// Where an external-synth track's notes go out — see
+    /// [`crate::midi_out`]. `None` on every other track.
+    pub external: Option<crate::midi_out::External>,
 }
 
 impl TrackState {
@@ -385,7 +388,14 @@ impl TrackState {
             lfos: crate::lfo::Lfos::default(),
             automation: crate::envelope::Lanes::default(),
             eq: phosphor_dsp::fx::channel_eq::EqSettings::FLAT,
+            external: None,
         }
+    }
+
+    /// Where this track's notes go out, when it is an external synth.
+    #[must_use]
+    pub fn external_out(&self) -> Option<&crate::midi_out::External> {
+        self.external.as_ref().filter(|_| self.instrument_type == Some(super::InstrumentType::External))
     }
 
     /// The inserts changed order: the LFOs and the automation lanes on
@@ -535,6 +545,7 @@ impl TrackState {
         self.follow = saved.follow;
         self.lfos = saved.lfos;
         self.automation = saved.automation.clone();
+        self.external = saved.external.clone();
         self.sync_to_audio();
     }
 

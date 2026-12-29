@@ -98,6 +98,7 @@ impl App {
             ConfirmKind::ForgetMidiMapping => self.forget_midi_row(),
             ConfirmKind::RemoveLfo => self.remove_lfo_asked(),
             ConfirmKind::ExportMissingSounds => self.export_past_missing_sounds(),
+            ConfirmKind::ExportExternal => self.export_past_external(),
             ConfirmKind::OverwriteExport => self.start_export(),
             ConfirmKind::LoadCrashedPlugin => self.release_crashed_plugin(),
             ConfirmKind::OpenCrashCopy => self.open_crash_copy(),
@@ -165,6 +166,7 @@ impl App {
             | ConfirmKind::ForgetMidiMapping
             | ConfirmKind::RemoveLfo
             | ConfirmKind::ExportMissingSounds
+            | ConfirmKind::ExportExternal
             | ConfirmKind::OverwriteExport
             | ConfirmKind::LoadCrashedPlugin
             | ConfirmKind::OpenCrashCopy

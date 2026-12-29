@@ -399,6 +399,7 @@ impl EngineAudio {
             if let Some(input) = self.input.as_mut() {
                 input.pop_block(mixer.input_block(num_frames), self.heard_in);
             }
+            mixer.set_heard_in(self.heard_in);
             mixer.process(output, &self.midi_scratch, transport);
             // Advance transport after processing (so playback reads the
             // pre-advance position), through the song's tempo map.

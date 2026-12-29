@@ -20,6 +20,10 @@ pub(super) struct Callback {
     pub(super) micros: u64,
     /// The tempo the count is measured and burned at, in BPM × 100.
     pub(super) centibpm: u32,
+    /// When the callback's first frame is heard, in microseconds on the
+    /// MIDI clock: what MIDI to hardware is stamped against. See
+    /// [`super::midi_out`].
+    pub(super) out_micros: f64,
 }
 
 impl Callback {
@@ -41,8 +45,20 @@ impl Mixer {
     /// with the count, where it was played; the input is moved up for the
     /// take's part, so an audio take starts on the downbeat too.
     pub fn process(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport) {
+        self.process_at(output, midi_messages, transport, phosphor_midi::clock::now_micros());
+    }
+
+    /// [`Mixer::process`] with the clock read given, `micros`: the tests'
+    /// way of running blocks at a steady pace faster than real time.
+    pub(super) fn process_at(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport, micros: u64) {
         let frames = output.len() / 2;
-        self.callback = Callback { at: 0, micros: phosphor_midi::clock::now_micros(), centibpm: transport.tempo_centi() };
+        // Heard no sooner than one block on: the device's word when it
+        // gives one, and a block when it gives none — the silent clock
+        // renders each block as it begins.
+        let block = std::time::Duration::from_micros(frames as u64 * 1_000_000 / u64::from(self.sample_rate.max(1)));
+        let heard = self.out_clock.block(micros, frames, self.sample_rate) as f64
+            + self.heard_in.max(block).as_micros() as f64;
+        self.callback = Callback { at: 0, micros, centibpm: transport.tempo_centi(), out_micros: heard };
         let lead = transport
             .count_in_frames_left(self.sample_rate, self.callback.centibpm)
             .map_or(frames, |f| f.min(frames as u64) as usize);

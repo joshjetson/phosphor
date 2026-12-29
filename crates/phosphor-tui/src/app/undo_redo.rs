@@ -349,6 +349,13 @@ impl App {
                     track.name = name.clone();
                 }
             }
+            // The engine's route and the synth's program follow on the next
+            // frame, as after any change: see `midi_out`.
+            StateSlice::External { track_idx, external } => {
+                if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
+                    track.external = external.clone();
+                }
+            }
             StateSlice::Tempo { map } => {
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();

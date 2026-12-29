@@ -165,7 +165,11 @@ pub fn of_mirror(tracks: &[TrackState], map: &TempoMap, chords: &ChordMap, rate:
     for track in tracks {
         let instrument = track.plugin.as_ref().and_then(|p| p.live);
         let keys = track.fx_chain.iter().map(|slot| slot.plugin.as_ref().and_then(|p| p.live));
-        gather.strip(track, path(instrument, &track.fx_chain, keys, rate));
+        // A hardware synth that sounds late is a late path like a plugin's,
+        // so the rest of the mix waits for it. Only here, for the live mix:
+        // a render has no synth on the end of a cable to wait for.
+        let hardware = track.external_out().map_or(0, |e| e.hold_back(rate));
+        gather.strip(track, path(instrument, &track.fx_chain, keys, rate) + hardware);
     }
     gather.finish()
 }

@@ -32,6 +32,7 @@ handle_add_browser_key	Ctrl+Char('k')	moving while typing a search: the deck's N
 handle_add_browser_key	Ctrl+Char('n')	moving while typing a search: the deck's NAVIGATE moves anyway
 handle_add_browser_key	Ctrl+Char('p')	moving while typing a search: the deck's NAVIGATE moves anyway
 handle_audio_setup_keys	Char('q')	alias of Esc: BACK does the same
+external_keys	Char('q')	alias of Esc: BACK does the same
 handle_chop_keys	Char('q')	alias of Esc: BACK does the same
 handle_clip_view_keys	Char('0')	jump shortcut: the arrows reach the same place
 handle_clip_view_keys	Char('5')	jump shortcut: the arrows reach the same place

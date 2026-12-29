@@ -99,6 +99,10 @@ impl App {
     pub(crate) fn handle_inst_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
         // Shift and ←/→ are H and L, the stride.
         let key = capital(key, Arrows::Across);
+        // An external synth's panel is its port and program, not knobs.
+        if self.external_keys(key) {
+            return;
+        }
         // The CS-80's channel keys, on its panel and its face alike; so are
         // the wavetable synth's modulation keys, which a held control
         // leaves alone.

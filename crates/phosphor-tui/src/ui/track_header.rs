@@ -375,6 +375,17 @@ impl Cells {
                 },
             ));
         }
+        // An external synth says so, and says it red while its port is not
+        // there — no port picked, or the synth unplugged — so a track that
+        // is silent for that reason does not look like one that is quiet.
+        if let Some(ext) = track.external_out() {
+            let style = if nav.midi_out.is_open(&ext.port) {
+                Style::default().fg(theme::dim_color(tc, 60)).bg(theme::bg_val())
+            } else {
+                Style::default().fg(theme::rec_active_val()).bg(theme::bg_val())
+            };
+            marks.push(Span::styled(" ext", style));
+        }
         if track.sequencer.as_deref().is_some_and(|s| s.is_playing()) {
             let doubled = !track.clips.is_empty();
             marks.push(Span::styled(

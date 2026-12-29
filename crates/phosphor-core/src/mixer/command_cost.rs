@@ -120,6 +120,12 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // A frozen track's audio arrives built; this stores one pointer.
         | MixerCommand::SetFrozen { .. }
         | MixerCommand::SetTestTone { .. }
+        // A route is three fields and at most one push onto a ring; the
+        // clock is two flags; the ring arrives built.
+        | MixerCommand::SetMidiRoute { .. }
+        | MixerCommand::SetClockOut { .. }
+        | MixerCommand::SetMidiOut(_)
+        | MixerCommand::MidiPanic
         // A tap moves in by value, as a track's does; a start or a stop is
         // a flag and a mark.
         | MixerCommand::SetSetTap(_)
