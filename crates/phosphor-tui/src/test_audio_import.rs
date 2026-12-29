@@ -312,7 +312,14 @@ pub(crate) mod tests {
         let mut app = app_in(&dir);
         app.create_audio_track();
         let track = audio_tracks(&app)[0];
-        let dropped = file.display().to_string().replace(' ', "\\ ");
+        // As each platform's terminals drop a path with a space in it:
+        // escaped on macOS and Linux, quoted on Windows, where a backslash
+        // is the path's own separator.
+        let dropped = if cfg!(windows) {
+            format!("\"{}\"", file.display())
+        } else {
+            file.display().to_string().replace(' ', "\\ ")
+        };
         app.take_paste(&format!("{dropped} "));
         finish_import(&mut app);
         assert_eq!(app.nav.tracks[track].clips.len(), 1, "the drop did not import");

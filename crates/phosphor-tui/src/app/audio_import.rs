@@ -286,6 +286,8 @@ pub(crate) fn dropped_files(text: &str) -> Option<Vec<PathBuf>> {
 
 /// The words of `text` the way a shell splits them: spaces between, a
 /// backslash keeping the next character, quotes keeping what is in them.
+/// On Windows a backslash is the path's own separator, so it is kept as it
+/// is — terminals there quote a dropped path with spaces instead.
 /// A `file://` URL — what some terminals drop — is its path. `None` when a
 /// quote is left open.
 fn shell_words(text: &str) -> Option<Vec<String>> {
@@ -302,7 +304,7 @@ fn shell_words(text: &str) -> Option<Vec<String>> {
                 quote = Some(c);
                 started = true;
             }
-            (None, '\\') => {
+            (None, '\\') if !cfg!(windows) => {
                 word.extend(chars.next());
                 started = true;
             }
@@ -334,7 +336,15 @@ mod tests {
     #[test]
     fn a_dropped_path_reads_the_way_a_shell_reads_it() {
         assert_eq!(shell_words("/a/b.wav").unwrap(), ["/a/b.wav"]);
-        assert_eq!(shell_words(r"/My\ Music/a\ b.wav /c.mp3").unwrap(), ["/My Music/a b.wav", "/c.mp3"]);
+        if cfg!(windows) {
+            // The separator survives, and a quoted path keeps its spaces.
+            assert_eq!(
+                shell_words(r#"C:\Music\beat.wav "C:\My Music\a b.wav""#).unwrap(),
+                [r"C:\Music\beat.wav", r"C:\My Music\a b.wav"]
+            );
+        } else {
+            assert_eq!(shell_words(r"/My\ Music/a\ b.wav /c.mp3").unwrap(), ["/My Music/a b.wav", "/c.mp3"]);
+        }
         assert_eq!(shell_words("'/My Music/a b.wav' \"/c d.mid\"").unwrap(), ["/My Music/a b.wav", "/c d.mid"]);
         assert_eq!(shell_words("file:///tmp/x.wav").unwrap(), ["/tmp/x.wav"]);
         assert!(shell_words("'/open").is_none());
