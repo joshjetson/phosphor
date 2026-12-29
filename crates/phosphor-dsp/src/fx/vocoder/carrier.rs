@@ -9,8 +9,10 @@
 //!   breath, a 20 ms glide between pitches.
 //! * `tuned` — `follow` snapped to the nearest semitone: the sung robot.
 //!
-//! Each sits at about −12 dBFS RMS, a typical patch's level, so the
-//! vocoder is as loud on its own carrier as on a synth. The detector costs
+//! Each sits at about −18 dBFS RMS, a patch gain-staged as the house's
+//! instruments are (peaks near −12 dBFS), so the vocoder is about as loud
+//! on its own carrier as on a synth (measured over every sound: within
+//! 2 dB of `plain` on such a saw chord). The detector costs
 //! a pitch only while a following carrier is chosen.
 
 use crate::blit::BlitOsc;
@@ -19,8 +21,8 @@ use crate::pitch_detect::PitchDetector;
 
 use super::params::Carrier;
 
-/// The carriers' level: −12 dBFS RMS for the saw and for the noise.
-const LEVEL: f64 = 0.4;
+/// The carriers' level: −18 dBFS RMS for the saw and for the noise.
+const LEVEL: f64 = 0.2;
 
 /// How much of the narrow pulse is in the robot.
 const PULSE: f64 = 0.1;

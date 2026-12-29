@@ -35,8 +35,10 @@ mod sends;
 mod tape;
 mod time;
 mod vintage;
+mod vocoder;
 
 pub(crate) use pitch::pitch_why_not;
+pub(crate) use vocoder::{vocoder_hints, voc_row_live, voc_row_name, voc_why_not, VOC_LIST_ORDER, VOC_ROWS, VOC_ROW_KEY};
 pub(crate) use time::time_why_not;
 pub(crate) use limiter::{listening as limiter_listening, LIMITER_ROWS, LIMITER_ROW_LISTEN};
 #[cfg(test)]
@@ -269,6 +271,7 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
         FxType::TimeProcessor => time::picture(buf, area, fx, ink),
         FxType::PitchShifter => pitch::picture(buf, area, fx, ink),
         FxType::Limiter => limiter::picture(buf, area, fx, ink),
+        FxType::Vocoder => vocoder::picture(buf, area, fx, ink),
         FxType::Plugin(_) => {}
     }
 }
@@ -290,6 +293,7 @@ pub(crate) fn row_reading(nav: &NavState, fx: &FxInstance, row: usize, value: f3
         FxType::TimeProcessor => time::value(&params, row),
         FxType::PitchShifter => pitch::value(&params, row),
         FxType::Limiter => limiter::value(&params, row),
+        FxType::Vocoder => vocoder::value(nav, &params, row),
         FxType::Eq | FxType::Plugin(_) => return None,
     })
 }
@@ -312,6 +316,7 @@ pub(crate) fn open_row_name(nav: &NavState, row: usize) -> Option<String> {
         FxType::PitchShifter => phosphor_dsp::fx::pitch::natural_param(row)?.name,
         FxType::Limiter => Some(limiter::row_name(row)).filter(|name| !name.is_empty())?,
         FxType::Compressor => comp_row_name(row),
+        FxType::Vocoder => Some(voc_row_name(&fx.params, row)).filter(|name| !name.is_empty())?,
         FxType::Plugin(id) => return Some(phosphor_app::plugins::layout(id)?.params.get(row)?.name.clone()),
         FxType::Eq => return None,
     };
@@ -367,6 +372,7 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
         FxType::TimeProcessor => time::render(frame, area, nav, slot, index, ink, hits),
         FxType::PitchShifter => pitch::render(frame, area, nav, slot, index, ink, hits),
         FxType::Limiter => limiter::render(frame, area, nav, slot, index, ink, hits),
+        FxType::Vocoder => vocoder::render(frame, area, nav, slot, index, ink, hits),
         // A plugin is a track's: one a hand-edited song put on a loop
         // passes the loop through.
         FxType::Plugin(_) if nav.loop_fx().is_some() => frame.render_widget(

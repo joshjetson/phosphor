@@ -1,6 +1,6 @@
-//! UI rendering: the source picker — the compressor's sidechain key or a
-//! wingman's track — a box in the middle of the screen over the panel that
-//! opened it.
+//! UI rendering: the source picker — the compressor's sidechain key, the
+//! vocoder's voice (or its carrier), or a wingman's track — a box in the
+//! middle of the screen over the panel that opened it.
 //!
 //! One line a source: for the sidechain `off`, each track by name, and
 //! under a drum kit or a sampler its pads, indented; for a wingman, the
@@ -29,14 +29,20 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, picker: &SidePicker, hit
     let rect = Rect::new(area.x + (area.width - w) / 2, area.y + (room.saturating_sub(h)) / 2, w, h);
     hits.add(rect, Target::Cover);
     frame.render_widget(Clear, rect);
+    // Named for what the key is to the slot that takes it.
+    let at = picker.key_at();
+    let vocoder = nav.tracks.get(at.track).and_then(|t| t.fx_chain.get(at.slot)).filter(|fx| fx.fx_type == crate::state::FxType::Vocoder);
+    let title = match (picker.wingman, vocoder) {
+        (Some(_), _) => " wingman source ",
+        (None, Some(fx)) if phosphor_dsp::fx::vocoder::role_of(&fx.params) == phosphor_dsp::fx::vocoder::Role::Key => " voice ",
+        (None, Some(_)) => " carrier ",
+        (None, None) => " sidechain source ",
+    };
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
         .borders(ratatui::widgets::Borders::ALL)
         .border_style(theme::border_style())
-        .title(Line::from(Span::styled(
-            if picker.wingman.is_some() { " wingman source " } else { " sidechain source " },
-            theme::amber_bright(),
-        )));
+        .title(Line::from(Span::styled(title, theme::amber_bright())));
     frame.render_widget(block, rect);
 
     let inner = Rect::new(rect.x + 1, rect.y + 1, rect.width.saturating_sub(2), rect.height.saturating_sub(2));

@@ -9,7 +9,7 @@
 
 use super::fx_keys::comp::LOOP_KEY;
 use super::*;
-use crate::ui::fx::COMP_ROW_KEY;
+use crate::ui::fx::{COMP_ROW_KEY, VOC_ROW_KEY};
 use crate::ui::hit::{Control, Target};
 use phosphor_app::sidechain::KeyAt;
 use phosphor_app::state::side_picker::SidePicker;
@@ -126,15 +126,19 @@ impl App {
         if self.open_wingman_slot().is_some() {
             return target == Target::Control(Control::Fx(0));
         }
-        target == Target::Control(Control::Fx(COMP_ROW_KEY))
-            && self.nav.loop_fx().is_none()
-            && self
-                .nav
-                .clip_view
-                .fx
-                .slot
-                .and_then(|slot| self.nav.fx_chain_here().get(slot))
-                .is_some_and(|fx| fx.fx_type == crate::state::FxType::Compressor)
+        // The key row of whichever effect takes one: the compressor's
+        // source, the vocoder's voice or carrier.
+        let row = match self.open_fx_type() {
+            Some(crate::state::FxType::Compressor) => COMP_ROW_KEY,
+            // Only while its key is heard: a built-in carrier needs none.
+            Some(crate::state::FxType::Vocoder)
+                if self.fx_params().is_some_and(|p| crate::ui::fx::voc_row_live(&self.nav, p, VOC_ROW_KEY)) =>
+            {
+                VOC_ROW_KEY
+            }
+            _ => return false,
+        };
+        target == Target::Control(Control::Fx(row)) && self.nav.loop_fx().is_none()
     }
 
     /// A press on the source row let go where it was pressed: the picker,

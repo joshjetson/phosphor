@@ -216,6 +216,46 @@ fn a_frozen_track_through_the_limiter_plays_what_it_played_live() {
     }
 }
 
+/// A synth through a vocoder, sung by another track muted as the setup
+/// leaves a voice, freezes to what it played live, sample for sample: the
+/// stem brings the voice with it, and the frozen synth plays the vocoder
+/// baked in while the voice plays on muted.
+#[test]
+fn a_frozen_track_through_the_vocoder_plays_what_it_played_live() {
+    let dir = scratch("vocoder");
+    let session = dir.join("song.phos");
+    let map = Arc::new(TempoMap::constant(12_000));
+    let mut tracks = song(2);
+    tracks[0].sends = [0.0; phosphor_core::fx::MAX_RETURNS];
+    let mut voice = tracks[0].clone();
+    (voice.mixer_id, voice.name, voice.muted) = (Some(7), "voice".into(), true);
+    voice.fx_chain.clear();
+    // An octave over the synth, so every band the voice fills the synth
+    // has something in to shape.
+    for clip in &mut voice.clips {
+        clip.notes.iter_mut().for_each(|n| n.note += 12);
+    }
+    tracks.push(voice);
+    let dry = render_all(tracks.clone(), &map, 2 * BAR);
+    let mut vocoder = FxInstance::new(FxType::Vocoder, crate::fx::default_params(FxType::Vocoder));
+    vocoder.key = crate::sidechain::SlotKey { source: Some(7), pad: None, source_name: None };
+    tracks[0].fx_chain.push(vocoder);
+    let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    let live = render_all(tracks.clone(), &map, 2 * BAR);
+    assert!(differs(&live, &dry, &[]).is_some(), "the vocoder changed nothing");
+    let mut frozen_tracks = tracks;
+    frozen_tracks[0].frozen = Some(frozen);
+    frozen_tracks[0].fx_chain.clear();
+    let played = render_all(frozen_tracks, &map, 2 * BAR);
+    // A vocoder follows its voice's level, and this voice is a synth well
+    // under a sung one's: the bar for "sounding" is lower than the others'.
+    let loud = live.iter().filter(|s| s.abs() > 0.001).count();
+    assert!(loud > live.len() / 10, "the song is mostly silence: {loud} of {} sound", live.len());
+    let first = differs(&live, &played, &[]);
+    assert_eq!(first, None, "the frozen track left the live one at sample {first:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An export that rings out: the song stops at its end and the frozen
 /// track's delay rings on exactly as the live one does, rather than being
 /// cut by the stop's fade.

@@ -7,15 +7,19 @@
 //! pair, so a steady harmonic has no ripple to put back into the gain —
 //! and the band is lifted towards the loudest band's level:
 //!
-//! `gain_b = (c_max / max(c_b, c_max·10^(−24/20)))^even`
+//! `lift_b = (c_max / max(c_b, c_max·10^(−24/20)))^even`
 //!
-//! At 100% every carrier band stands at the loudest one's level and the
-//! output's tilt follows the voice (measured: within half a dB an octave);
-//! at 0% the carrier's own colour shows, the classic sound. The lift stops
-//! at +24 dB, so a sparse carrier — one sine — cannot raise its own noise
-//! floor to the level of a band. Relative to the loudest band rather than
-//! to a fixed level, so the synth's own volume still sets how loud the
-//! vocoder is, as players expect.
+//! and every band then scaled back by one factor, `n`, so the carrier's
+//! power across the bands is what it was: `gain_b = n·lift_b` with
+//! `n = √(Σc_b² / Σ(c_b·lift_b)²)`. At 100% every carrier band stands at
+//! one level and the output's tilt follows the voice (measured: within
+//! half a dB an octave); at 0% the carrier's own colour shows, the classic
+//! sound. The lift stops at +24 dB, so a sparse carrier — one sine —
+//! cannot raise its own noise floor to the level of a band. Relative to
+//! the carrier's own bands rather than to a fixed level, and power kept,
+//! so the synth's own volume still sets how loud the vocoder is, as
+//! players expect, and turning `even` reshapes the tone without making it
+//! louder.
 //!
 //! # Never louder than the law
 //!
@@ -23,9 +27,9 @@
 //! fall over 30 ms. The law itself is worked out once a control step and
 //! ramped across it — a power a band per step, not per sample — and, every
 //! sample, a band whose level has risen since the step is held down by the
-//! rise, `gain · min(1, c_step/c_now)`: never more than the law would give
-//! at the level as it stands (for any `even` up to one, `(c_step/c_now)^even`
-//! is at least `c_step/c_now`). So a note's onset, or a change of carrier,
+//! rise, `gain · min(1, c_step/c_now)`, never under `n`: never more than the
+//! law would give at the level as it stands (for any `even` up to one,
+//! `(c_step/c_now)^even` is at least `c_step/c_now`). So a note's onset, or a change of carrier,
 //! is never lifted before its band has sounded, even for a moment; the
 //! next step puts the gain back on the law.
 
@@ -52,6 +56,9 @@ pub(super) struct Evenness {
     step: [f32; MAX_BANDS],
     target: [f32; MAX_BANDS],
     gain: [f32; MAX_BANDS],
+    /// What the step's lift is scaled back by to keep the carrier's power:
+    /// the loudest band's gain.
+    norm: f32,
     fall: f32,
 }
 
@@ -64,6 +71,7 @@ impl Evenness {
             step: [0.0; MAX_BANDS],
             target: [1.0; MAX_BANDS],
             gain: [1.0; MAX_BANDS],
+            norm: 1.0,
             fall: one_pole(FALL_S, fs),
         }
     }
@@ -81,9 +89,20 @@ impl Evenness {
         let loudest = self.carrier[..bands].iter().fold(0.0f32, |m, &c| m.max(c));
         let per = 1.0 / steps.max(1) as f32;
         let floor = loudest * FLOOR;
+        let lifting = even > 0.0 && loudest >= SILENT;
+        let (mut before, mut after) = (0.0f32, 0.0f32);
         for b in 0..bands {
+            self.target[b] = if lifting { (loudest / self.carrier[b].max(floor)).powf(even) } else { 1.0 };
+            before += self.carrier[b] * self.carrier[b];
+            after += (self.carrier[b] * self.target[b]).powi(2);
+        }
+        // The lift reshapes the carrier without making it louder: every
+        // band is scaled back by what the lift added to its power, so the
+        // synth's own level still sets the vocoder's, at any `even`.
+        self.norm = if lifting && after > 0.0 { (before / after).sqrt() } else { 1.0 };
+        for b in 0..bands {
+            self.target[b] *= self.norm;
             self.ramp[b] = self.gain[b];
-            self.target[b] = if even <= 0.0 || loudest < SILENT { 1.0 } else { (loudest / self.carrier[b].max(floor)).powf(even) };
             self.step[b] = (self.target[b] - self.ramp[b]) * per;
             self.planned_at[b] = self.carrier[b];
         }
@@ -104,9 +123,11 @@ impl Evenness {
             let ramp = if step >= 0.0 { ramp.min(target) } else { ramp.max(target) };
             self.ramp[b] = ramp;
             // A lifted band, held down by its rise since the step — never
-            // under one, which the law never is.
+            // under what the law gives the loudest band, which no band's
+            // law is under.
+            let norm = self.norm;
             let held = ramp * if c > self.planned_at[b] { self.planned_at[b] / c } else { 1.0 };
-            self.gain[b] = if ramp > 1.0 { held.max(1.0) } else { ramp };
+            self.gain[b] = if ramp > norm { held.max(norm) } else { ramp };
         }
     }
 
@@ -133,25 +154,28 @@ mod tests {
     use super::*;
 
     /// The lift: every band brought to the loudest at 100%, a quiet band
-    /// lifted at most 24 dB, nothing at 0% — and a band that rises between
-    /// steps is never lifted past the law at its new level.
+    /// lifted at most 24 dB against it, the carrier's power kept, nothing
+    /// at 0% — and a band that rises between steps is never lifted past the
+    /// law at its new level.
     #[test]
     fn the_lift_follows_the_law() {
         let mut even = Evenness::new(48_000.0);
         let mut i = [0.0f32; MAX_BANDS];
         let q = [0.0f32; MAX_BANDS];
-        (i[0], i[1], i[2]) = (1.0, 0.1, 1.0e-4);
+        (i[0], i[1], i[2], i[3]) = (1.0, 0.1, 1.0e-4, 0.5);
         even.follow(&i, &q, 4);
         even.plan(1.0, 4, 1);
         even.follow(&i, &q, 4);
         let g = *even.gains();
-        assert!((g[0] - 1.0).abs() < 1e-4 && (g[1] - 10.0).abs() < 1e-2, "{g:?}");
-        assert!((g[2] - 1.0 / FLOOR).abs() < 0.01 * g[2], "the lift went past 24 dB: {}", g[2]);
+        assert!((g[1] / g[0] - 10.0).abs() < 1e-2, "{g:?}");
+        assert!((g[2] / g[0] - 1.0 / FLOOR).abs() < 0.01 / FLOOR, "the lift went past 24 dB: {}", g[2] / g[0]);
+        let power = |gains: &[f32]| (0..4).map(|b| (i[b] * gains[b]).powi(2)).sum::<f32>();
+        assert!((power(&g) / power(&[1.0; 4]) - 1.0).abs() < 1e-3, "the lift changed the carrier's power");
         // Band 1 jumps to the loudest's level mid-step: its gain falls at
-        // once to what the law gives there, one.
+        // once to what the law gives there, the loudest band's.
         i[1] = 1.0;
         even.follow(&i, &q, 4);
-        assert!(even.gains()[1] <= 1.0 + 1e-4, "a rising band was lifted past the law: {}", even.gains()[1]);
+        assert!(even.gains()[1] <= g[0] + 1e-4, "a rising band was lifted past the law: {}", even.gains()[1]);
         even.plan(0.0, 4, 1);
         even.follow(&i, &q, 4);
         assert!(even.gains()[..4].iter().all(|&g| g == 1.0));

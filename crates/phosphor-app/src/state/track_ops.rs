@@ -371,13 +371,22 @@ impl NavState {
                 effect.set_parameter(index, params[index]);
             }
         }
-        // The meter is taken from the effect that is about to be sent, not
+        // A vocoder's voice is the key on a synth's track and the track
+        // itself on an audio track, where a carrier of its own talks at once.
+        if fx_type == FxType::Vocoder {
+            for (index, value) in crate::fx::vocoder::roles_for(track.kind) {
+                params[index] = value;
+                effect.set_parameter(index, value);
+            }
+        }
+        // The meters are taken from the effect that is about to be sent, not
         // from a fresh one: the panel has to be watching the compressor that
         // is in the signal path, not a twin of it.
-        let meter = effect.gr_meter();
+        let meters = crate::state::Meters::of(effect.as_ref());
 
         if let Some(track) = self.current_track_mut() {
-            let mut instance = FxInstance::new(fx_type, params).with_meter(meter);
+            let mut instance = FxInstance::new(fx_type, params);
+            instance.watch(meters);
             // New: nothing has told it a panel, so its panel is what it holds.
             crate::plugins::build::attach_effect(&mut instance, key, false);
             track.fx_chain.insert(slot, instance);

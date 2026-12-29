@@ -30,8 +30,9 @@ pub(super) const ANALYSIS_WIDEN: f64 = 1.2;
 /// multiplied by, before the square root of the band count that keeps the
 /// level the same at every count. Calibrated so the default sound, a
 /// −18 dBFS RMS voice and a −12 dBFS saw, comes out within 3 LU of the
-/// saw (see the tests).
-pub(super) const OUTPUT_REFERENCE: f32 = 1.45;
+/// saw (see the tests); measured on the carrier as `even` leaves it, its
+/// power kept (see `even`).
+pub(super) const OUTPUT_REFERENCE: f32 = 2.4;
 
 /// How close two band designs have to be to count as the same, as a
 /// fraction: a glide's last steps redesign nothing.
@@ -131,7 +132,11 @@ impl BandSet {
     /// The bands moved to these settings, redesigning only what changed:
     /// once a control step, and nothing at all once a glide has landed.
     pub(super) fn retune(&mut self, (low, high, width): (f64, f64, f64), (shift, spread): (f64, f64), fs: f64) {
-        let moved = |a: f64, b: f64| !((a - b).abs() <= SAME * b.abs());
+        // A NaN anywhere counts as moved, so a bad value is redesigned
+        // away rather than kept.
+        let moved = |a: f64, b: f64| {
+            !matches!((a - b).abs().partial_cmp(&(SAME * b.abs())), Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal))
+        };
         let (l0, h0, w0) = self.designed;
         let range = moved(low, l0) || moved(high, h0);
         if range {
@@ -209,11 +214,12 @@ impl BandSet {
         self.even.follow(&self.ci, &self.cq, lanes);
         let gains = self.even.gains();
         let (mut left, mut right) = (0.0f32, 0.0f32);
-        for b in 0..lanes {
-            let y = self.applied[b] * gains[b] * self.ci[b];
-            left += y * self.to_left[b];
-            right += y * self.to_right[b];
-            self.peak[b] = self.peak[b].max(self.applied[b]);
+        let lanes = self.applied[..lanes].iter().zip(gains).zip(&self.ci).zip(self.to_left.iter().zip(&self.to_right));
+        for ((((&applied, &gain), &carrier), (&to_left, &to_right)), peak) in lanes.zip(self.peak.iter_mut()) {
+            let y = applied * gain * carrier;
+            left += y * to_left;
+            right += y * to_right;
+            *peak = peak.max(applied);
         }
         (left, right)
     }

@@ -117,6 +117,7 @@ impl App {
             ConfirmKind::AimLimiter => self.start_aim(),
             ConfirmKind::AimSquashed => self.apply_pending_aim(),
             ConfirmKind::ClearLanePoints => self.clear_lane_points_asked(),
+            ConfirmKind::VoiceTrack => self.accept_voice_offer(),
         }
     }
 
@@ -184,7 +185,8 @@ impl App {
             | ConfirmKind::DeleteReturn
             | ConfirmKind::AimLimiter
             | ConfirmKind::AimSquashed
-            | ConfirmKind::ClearLanePoints => {}
+            | ConfirmKind::ClearLanePoints
+            | ConfirmKind::VoiceTrack => {}
         }
     }
 

@@ -69,6 +69,7 @@ mod tests;
 mod unvoiced;
 mod voice;
 
+pub use layout::centres;
 pub use params::*;
 pub use sounds::{matches_sound, recall, Sound, SOUNDS};
 

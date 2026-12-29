@@ -55,12 +55,25 @@ impl App {
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: at.track });
         self.write_key_source(at, source, pad);
         self.nav.commit_undo(before, "sidechain source");
+        let words = self.key_set_words(at, source.is_some());
+        self.flash(words);
+    }
+
+    /// What a key just set says, in the words of the effect it keys: a
+    /// compressor ducks to it, a vocoder sings with it or plays it.
+    fn key_set_words(&self, at: KeyAt, set: bool) -> String {
+        use phosphor_dsp::fx::vocoder::{role_of, Role};
         let label = sidechain::label(&self.nav, at);
-        self.flash(if source.is_some() {
-            format!("sidechain \u{25B8} {label} ducks this track")
-        } else {
-            "sidechain off \u{b7} the compressor hears this track".to_string()
-        });
+        let fx = self.nav.tracks.get(at.track).and_then(|t| t.fx_chain.get(at.slot));
+        let vocoder_role = fx.filter(|fx| fx.fx_type == crate::state::FxType::Vocoder).map(|fx| role_of(&fx.params));
+        match (vocoder_role, set) {
+            (Some(Role::Key), true) => format!("voice \u{25B8} {label} \u{b7} play notes and sing"),
+            (Some(Role::Key), false) => "no voice \u{b7} this track plays dry".to_string(),
+            (Some(Role::Track), true) => format!("carrier \u{25B8} {label} \u{b7} the voice shapes it"),
+            (Some(Role::Track), false) => "no carrier \u{b7} the voice passes dry".to_string(),
+            (None, true) => format!("sidechain \u{25B8} {label} ducks this track"),
+            (None, false) => "sidechain off \u{b7} the compressor hears this track".to_string(),
+        }
     }
 
     /// [`Self::set_key`] without the undo step or the words: what undo, a

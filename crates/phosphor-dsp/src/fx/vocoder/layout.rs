@@ -22,6 +22,14 @@ pub(super) fn erbs_hz(erb: f64) -> f64 {
     (10f64.powf(erb / 21.4) - 1.0) * 1000.0 / 4.37
 }
 
+/// Where each of `bands` bands from `low` to `high` hertz is centred, in
+/// hertz: what a face labels its bars with. The bank's own layout, so the
+/// labels can never drift from the filters.
+#[must_use]
+pub fn centres(bands: usize, low: f64, high: f64) -> [f64; MAX_BANDS] {
+    Layout::new(bands, low, high).centre
+}
+
 /// One band layout: its count, and each band's centre and edges.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Layout {

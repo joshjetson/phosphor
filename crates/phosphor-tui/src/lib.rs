@@ -70,6 +70,9 @@ mod test_fx_time;
 #[cfg(test)]
 mod test_fx_vintage;
 #[cfg(test)]
+mod test_vocoder;
+#[cfg(test)]
+mod test_vocoder_song;#[cfg(test)]
 mod test_keys;
 #[cfg(test)]
 mod test_kits;

@@ -303,6 +303,18 @@ impl NavState {
         self.undo_stack.fold_since(mark)
     }
 
+    /// The newest step taken back off the history without undoing it, when
+    /// it is the step called `label`: for a change that a question asked
+    /// straight after grows into a bigger one — a vocoder, then the voice
+    /// track for it — whose one step is pushed in its place, so one `u`
+    /// takes back both. Answers the step's `before`.
+    pub fn reclaim_newest_step(&mut self, label: &'static str) -> Option<StateSlice> {
+        if self.undo_stack.done().last()?.label != label {
+            return None;
+        }
+        self.undo_stack.pop_undo().map(|step| step.before)
+    }
+
     /// Whether the newest step's `after` is still what the song holds:
     /// nothing has changed what it covers since, by any road — the test a
     /// gesture worked out afresh from its start (a held clip's run of

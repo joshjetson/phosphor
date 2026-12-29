@@ -111,6 +111,14 @@ impl Engine {
         self.mixer.panic();
     }
 
+    /// The next block's interface input, inputs 1 and 2 interleaved, to
+    /// fill before [`Engine::block`] — what an armed audio track hears.
+    /// Test-only, like [`Engine::queued`].
+    #[cfg(any(test, feature = "test-introspection"))]
+    pub fn input_block(&mut self, frames: usize) -> &mut [f32] {
+        self.mixer.input_block(frames)
+    }
+
     /// The master limiter out — see [`Mixer::without_limiter`].
     pub fn without_limiter(&mut self) {
         self.mixer.without_limiter();

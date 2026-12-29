@@ -4,7 +4,8 @@
 //! Recalling one writes the bands, the voice's times, the tone and the
 //! spread — not the gate, which belongs to the room the mic is in, nor the
 //! dry voice, the mix and the output, which are the player's gain
-//! staging, nor the voice's role. The carrier is written only by a sound
+//! staging, nor the voice's role, nor the hold, which is a hand on the
+//! panel (`f`) rather than a setting. The carrier is written only by a sound
 //! whose whole point is a carrier of its own (`robot`, `singing robot`,
 //! `whisper`); every other leaves it where it is, so a sound never takes
 //! the synth away from the player playing it. Like the compressor's
@@ -31,7 +32,6 @@ pub struct Sound {
     sibilance: f32,
     sib_gate: bool,
     formant: f32,
-    hold: bool,
     noise: f32,
     spread: f32,
     chorus: f32,
@@ -54,7 +54,6 @@ const PLAIN: Sound = Sound {
     sibilance: 50.0,
     sib_gate: true,
     formant: 0.0,
-    hold: false,
     noise: 0.0,
     spread: 50.0,
     chorus: 0.0,
@@ -212,7 +211,6 @@ pub const SOUNDS: [Sound; 15] = [
         even: 40.0,
         hiss: 0.0,
         sibilance: 0.0,
-        hold: true,
         chorus: 1.0,
         ..PLAIN
     },
@@ -233,10 +231,13 @@ pub const SOUNDS: [Sound; 15] = [
     },
 ];
 
+/// One control and the value a sound gives it.
+type Setting = (usize, f32);
+
 impl Sound {
     /// Every control this sound sets, with its value: the carrier and the
     /// robot's note only when the sound has its own.
-    fn settings(&self) -> ([(usize, f32); 15], [Option<(usize, f32)>; 2]) {
+    fn settings(&self) -> ([Setting; 14], [Option<Setting>; 2]) {
         let switch = |on: bool| f32::from(u8::from(on));
         (
             [
@@ -251,7 +252,6 @@ impl Sound {
                 (PARAM_SIBILANCE, self.sibilance),
                 (PARAM_SIB_GATE, switch(self.sib_gate)),
                 (PARAM_FORMANT, self.formant),
-                (PARAM_HOLD, switch(self.hold)),
                 (PARAM_NOISE, self.noise),
                 (PARAM_SPREAD, self.spread),
                 (PARAM_CHORUS, self.chorus),

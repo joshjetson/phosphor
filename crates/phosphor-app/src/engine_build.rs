@@ -25,7 +25,7 @@
 
 use std::sync::Arc;
 
-use phosphor_core::fx::{FxTarget, GrMeter};
+use phosphor_core::fx::FxTarget;
 use phosphor_core::mixer::{Compensation, MixerCommand};
 use phosphor_dsp::fx::channel_eq::EqSettings;
 
@@ -51,7 +51,7 @@ pub type Commands = Vec<MixerCommand>;
 #[derive(Default)]
 pub struct ChainBuilt {
     /// One per slot, in slot order.
-    pub meters: Vec<Option<Arc<GrMeter>>>,
+    pub meters: Vec<crate::state::Meters>,
     /// One per slot: the key of a plugin's live half, for the mirror to
     /// read its state back from.
     pub keys: Vec<Option<u64>>,
@@ -173,7 +173,7 @@ pub fn chain(target: FxTarget, chain: &[FxInstance], out: &mut Commands) -> Chai
             },
         };
         let slot = built.meters.len();
-        built.meters.push(effect.gr_meter());
+        built.meters.push(crate::state::Meters::of(effect.as_ref()));
         built.keys.push(key);
         out.push(MixerCommand::AddFx { target, slot, effect });
         if instance.bypass {

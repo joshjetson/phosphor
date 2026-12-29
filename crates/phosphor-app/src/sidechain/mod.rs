@@ -146,10 +146,16 @@ pub fn label(nav: &NavState, at: KeyAt) -> String {
         };
     };
     let whole = &source.name;
+    // What the slot does with no key: a compressor hears its own track, a
+    // vocoder has no voice and passes its sound on dry.
+    let fallback = match nav.tracks.get(at.track).and_then(|t| t.fx_chain.get(at.slot)).map(|fx| fx.fx_type) {
+        Some(crate::state::FxType::Vocoder) => "dry",
+        _ => "own sound",
+    };
     // A frozen track's own sound is gone into its frozen audio: the engine
     // keys this slot off its own track until it is unfrozen.
     if is_frozen(nav, source) {
-        return format!("{} (frozen \u{00b7} own sound)", source.name);
+        return format!("{} (frozen \u{00b7} {fallback})", source.name);
     }
     match key.pad {
         None => whole.clone(),
@@ -157,8 +163,8 @@ pub fn label(nav: &NavState, at: KeyAt) -> String {
             // The engine could not give it a tap: it keys off its own
             // track, and says so rather than naming a pad it is not hearing.
             Some(name) => match tap_refused(nav, at, id, pad) {
-                Some(OVERLAPS) => format!("{whole} \u{00b7} {name} \u{00b7} overlaps \u{00b7} own sound"),
-                Some(_) => format!("{whole} \u{00b7} {name} \u{00b7} too many pads \u{00b7} own sound"),
+                Some(OVERLAPS) => format!("{whole} \u{00b7} {name} \u{00b7} overlaps \u{00b7} {fallback}"),
+                Some(_) => format!("{whole} \u{00b7} {name} \u{00b7} too many pads \u{00b7} {fallback}"),
                 None => format!("{whole} \u{00b7} {name}"),
             },
             // Its tap plays nothing now, so the compressor rests.

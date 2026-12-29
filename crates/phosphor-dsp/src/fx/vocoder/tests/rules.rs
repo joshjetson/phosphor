@@ -16,7 +16,7 @@ fn material(frames: usize) -> (Vec<f32>, Vec<f32>) {
 #[test]
 fn any_block_size_is_the_same_render() {
     let (voice, carrier) = material(60_000);
-    for index in 0..SOUNDS.len() {
+    for (index, sound) in SOUNDS.iter().enumerate() {
         let render = |blocks: &[usize]| {
             let mut v = vocoder(&[]);
             let mut params = default_natural_params();
@@ -41,7 +41,7 @@ fn any_block_size_is_the_same_render() {
         for blocks in [&[32usize][..], &[64], &[1, 7, 128, 33, 500, 2]] {
             let other = render(blocks);
             let same = reference.0.iter().zip(&other.0).chain(reference.1.iter().zip(&other.1)).all(|(a, b)| a.to_bits() == b.to_bits());
-            assert!(same, "{} differs at blocks {blocks:?}", SOUNDS[index].name);
+            assert!(same, "{} differs at blocks {blocks:?}", sound.name);
         }
     }
 }

@@ -52,11 +52,10 @@ impl FormantMap {
     pub(super) fn apply(&mut self, levels: &[f32; MAX_BANDS], out: &mut [f32; MAX_BANDS], bands: usize, lanes: usize) {
         self.padded[1..=bands].copy_from_slice(&levels[..bands]);
         self.padded[bands + 1] = 0.0;
-        for b in 0..bands {
-            let at = usize::from(self.from[b]);
-            let w = self.weight[b];
+        for ((out, &from), &w) in out[..bands].iter_mut().zip(&self.from).zip(&self.weight) {
+            let at = usize::from(from);
             let low = self.padded[at];
-            out[b] = if w == 0.0 { low } else { low + w * (self.padded[(at + 1).min(bands + 1)] - low) };
+            *out = if w == 0.0 { low } else { low + w * (self.padded[(at + 1).min(bands + 1)] - low) };
         }
         for o in &mut out[bands..lanes] {
             *o = 0.0;

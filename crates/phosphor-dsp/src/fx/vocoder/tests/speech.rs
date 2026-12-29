@@ -57,7 +57,7 @@ pub(super) fn sentence() -> Vec<f32> {
     let mut glottis = BlitOsc::new(FS);
     let mut tilt = OnePole::default();
     let tilt_a = OnePole::coefficient(300.0, FS);
-    let mut noise = Noise::new(0x5bee_c4);
+    let mut noise = Noise::new(0x005b_eec4);
     let mut formants = [Svf::new(); 3];
     let mut shaper = Svf::new();
     let mut previous = [500.0, 1_500.0, 2_500.0];

@@ -21,11 +21,13 @@
 
 use std::sync::Arc;
 
+mod band_meter;
 mod gain;
 mod key;
 mod meter;
 mod slot;
 
+pub use band_meter::{BandBlock, BandFlags, BandMeter, BAND_FLOOR_DB, BAND_LANES};
 pub use gain::Gain;
 pub use key::{window as key_window, ChainKeys, KeyListen, KeySignal, SlotKey, NO_KEYS};
 pub use meter::{GrBallistics, GrMeter};
@@ -303,6 +305,13 @@ pub trait Effect: Send {
     /// effect it is holding. The `Arc` is cloned once when the effect is
     /// built, never while audio is running.
     fn gr_meter(&self) -> Option<Arc<GrMeter>> {
+        None
+    }
+
+    /// The meter this effect publishes a level a band to, if it is a
+    /// filter bank with bands to show — the vocoder. Cloned once when the
+    /// effect is built, as [`Effect::gr_meter`] is.
+    fn band_meter(&self) -> Option<Arc<BandMeter>> {
         None
     }
 

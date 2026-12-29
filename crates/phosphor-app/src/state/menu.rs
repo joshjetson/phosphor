@@ -32,6 +32,7 @@ pub enum FxType {
     TimeProcessor,
     PitchShifter,
     Limiter,
+    Vocoder,
     Plugin(PluginId),
 }
 
@@ -48,6 +49,7 @@ impl FxType {
             Self::TimeProcessor => "time processor 1",
             Self::PitchShifter => "pitch shifter 1",
             Self::Limiter => "limiter",
+            Self::Vocoder => "vocoder",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::name(id)),
         })
     }
@@ -65,6 +67,7 @@ impl FxType {
             Self::TimeProcessor => "tp1",
             Self::PitchShifter => "pit",
             Self::Limiter => "lim",
+            Self::Vocoder => "voc",
             Self::Plugin(id) => {
                 return Cow::Owned(crate::plugins::name(id).to_lowercase().chars().take(3).collect())
             }
@@ -90,6 +93,7 @@ impl FxType {
             Self::TimeProcessor => "time-processor-1",
             Self::PitchShifter => "pitch-shifter-1",
             Self::Limiter => "limiter",
+            Self::Vocoder => "vocoder",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::session::foreign_key(id)),
         })
     }
@@ -117,10 +121,13 @@ impl FxType {
     /// comes before the echoes, so a delay repeats the shifted note rather
     /// than shifting its own repeats. The limiter is the last thing an
     /// engineer puts on a chain, after any plugin: it holds the line for
-    /// everything before it. Ranks are only ever compared, never saved, so
+    /// everything before it. The vocoder comes first of all: it makes the
+    /// sound the rest of the chain shapes — the voice the EQ brightens and
+    /// the ducker pumps. Ranks are only ever compared, never saved, so
     /// they renumber freely.
     pub fn canonical_rank(self) -> u8 {
         match self {
+            Self::Vocoder => 0,
             Self::Eq => 1,
             Self::Compressor => 2,
             Self::VintageSampler => 3,
@@ -155,6 +162,7 @@ impl FxType {
         Self::TimeProcessor,
         Self::PitchShifter,
         Self::Limiter,
+        Self::Vocoder,
     ];
 }
 
@@ -186,6 +194,10 @@ pub struct FxInstance {
     /// copied, pasted or reloaded points at the effect that is actually in the
     /// signal path rather than at the one it was cloned from.
     pub gr: Option<std::sync::Arc<phosphor_core::fx::GrMeter>>,
+    /// The band meter this slot's effect publishes to, when it is a filter
+    /// bank with bands to show — the vocoder. A window like `gr`, attached
+    /// the same way (see [`Meters`]).
+    pub bands: Option<std::sync::Arc<phosphor_core::fx::BandMeter>>,
     /// A plugin's saved state, when this slot holds a plugin. `None` for the
     /// built-ins, whose `params` are the whole of them.
     pub plugin: Option<crate::plugins::PluginSlot>,
@@ -213,20 +225,32 @@ impl PartialEq for FxInstance {
     }
 }
 
+/// The windows onto the audio thread a slot's effect publishes to: its
+/// gain reduction and its bands. Taken from the effect that goes into the
+/// signal path, never from a twin of it.
+#[derive(Clone, Default)]
+pub struct Meters {
+    pub gr: Option<std::sync::Arc<phosphor_core::fx::GrMeter>>,
+    pub bands: Option<std::sync::Arc<phosphor_core::fx::BandMeter>>,
+}
+
+impl Meters {
+    #[must_use]
+    pub fn of(effect: &dyn phosphor_core::fx::Effect) -> Self {
+        Self { gr: effect.gr_meter(), bands: effect.band_meter() }
+    }
+}
+
 impl FxInstance {
     #[must_use]
     pub fn new(fx_type: FxType, params: Vec<f32>) -> Self {
-        Self { fx_type, bypass: false, params, gr: None, plugin: None, key: crate::sidechain::SlotKey::default() }
+        Self { fx_type, bypass: false, params, gr: None, bands: None, plugin: None, key: crate::sidechain::SlotKey::default() }
     }
 
-    /// The same slot, watching a meter.
-    #[must_use]
-    pub fn with_meter(
-        mut self,
-        meter: Option<std::sync::Arc<phosphor_core::fx::GrMeter>>,
-    ) -> Self {
-        self.gr = meter;
-        self
+    /// Watch the meters of the effect in the signal path for this slot.
+    pub fn watch(&mut self, meters: Meters) {
+        self.gr = meters.gr;
+        self.bands = meters.bands;
     }
 
     /// What the strip shows for this slot: `eq`, or `eq \u{00b7}` when it is
@@ -641,6 +665,11 @@ pub enum ConfirmKind {
     /// or the whole lane. Undoable, and asked about: a drawn curve is work,
     /// and one point goes with `d` without a word.
     ClearLanePoints,
+    /// A vocoder just put on a synth track, with nothing to sing into it:
+    /// a voice track on input 1 added and keyed to it, or the armed audio
+    /// track already there used. Either answer leaves the vocoder in; yes
+    /// makes the two one undo step.
+    VoiceTrack,
 }
 
 #[derive(Debug)]

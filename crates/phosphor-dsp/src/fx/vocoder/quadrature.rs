@@ -57,7 +57,7 @@ fn order_for(depth: f64, q: f64) -> usize {
     let p = 10f64.powf(-depth / 10.0);
     let a = p / (1.0 - p);
     let mut order = ((a * a / 16.0).ln() / q.ln()).ceil() as usize;
-    if order % 2 == 0 {
+    if order.is_multiple_of(2) {
         order += 1;
     }
     order.max(3)

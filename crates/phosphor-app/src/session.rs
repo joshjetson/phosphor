@@ -486,6 +486,7 @@ pub fn chain_from_session(stored: &[SessionFx]) -> (Vec<FxInstance>, usize) {
                 // Attached when the chain reaches the audio thread, which is
                 // where the effect that owns the meter is actually built.
                 gr: None,
+                bands: None,
                 plugin,
                 // Set once every track it can name exists: see
                 // [`crate::session_load::resolve_keys`].

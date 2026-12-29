@@ -124,6 +124,7 @@ mod deck_lights;
 mod deck_tracks;
 mod midi_fx_ops;
 mod tonnetz_keys;
+mod vocoder_setup;
 mod practice_ops;
 mod mouse_playground;
 mod playground_canvas;
@@ -289,6 +290,9 @@ pub struct App {
     /// that was named — not whatever the picker's name line says a moment
     /// later.
     pub(crate) pending_save: Option<std::path::PathBuf>,
+    /// The new vocoder the voice question is about, while it is up. See
+    /// `vocoder_setup`.
+    pub(crate) voice_offer: Option<vocoder_setup::VoiceOffer>,
     /// The export rendering on its own thread, while one is. See `export`.
     pub(crate) export_job: Option<export::ExportJob>,
     /// The plugin scan running on its own thread, while one is, and whether
@@ -840,6 +844,7 @@ impl App {
             audio_import: audio_import::AudioImport::default(),
             screen_w: 80,
             pending_save: None,
+            voice_offer: None,
             export_job: None,
             plugin_scan: None,
             crashed_plugin: None,

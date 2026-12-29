@@ -6,6 +6,7 @@ mod cost;
 mod engine;
 mod level;
 mod rules;
+mod sounds;
 mod speech;
 mod words;
 
