@@ -5,6 +5,19 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.169 — Quieter on the CPU, cleaner synths, and fixes from full songs
+
+An idle Phosphor no longer burns your computer: a song sitting stopped used two to three whole processor cores, and now uses about a tenth of one — cooler, quieter fans and longer battery, and far better on a Raspberry Pi. Busy songs are as quick as before and use about a third less processor.
+
+Every synth now has a coupling on its output that removes a constant offset some patches carried (791 notes across the banks, the DX7 worst) — it takes nothing you can hear off even a 30 Hz sub.
+
+Fixes found by making whole songs:
+- Space+O starts on the song itself and lists its older saves last, and going back to one asks plainly first, so a habit of Enter, Enter can't land you in an old version.
+- Typing a send value and moving on keeps what you typed.
+- The track you picked with Enter records, wherever the cursor wanders; the bar says which track records when it isn't the one under the cursor.
+- A compressor keyed by another track no longer adds automatic makeup gain (up to 10 dB) — songs saved before keep the makeup they had, so they sound as you left them.
+- Unfreezing gives back the record arm; the tracks pane fills the room when the clip view closes; clip numbers stay in order after a section swap; zoomed-out ruler numbers no longer run together; new tracks start at exactly −2 dB.
+
 ## 0.3.168 — Wingman
 
 Laying a bass line or a melody over chords you played earlier? Add wingman to the track you're playing (fx menu, MIDI) and pick the chord track it follows: as the song plays, the chord's keys light up beside your piano roll in their own colour, the chord's name shows with the next one a beat ahead ("Cm7 → F9"), and the keys you press that the chords are playing get a mark — a dot for the same key, a ring for the same note in another octave. It lights what you hear, not just what was written: a pitch shifter on the chord track, its automation and LFOs, the chord devices and the instrument's own octave or transpose all count, and an arpeggiated chord still shows the chord. Enter or a click on its source row picks the track from a list.
