@@ -85,7 +85,6 @@ pub fn named_by(song: &Path) -> Vec<PathBuf> {
 /// versions: a recording or an import made since the song was last saved,
 /// which a Save As to a new name may take along rather than copy. A song
 /// whose file will not read claims everything, and nothing is taken.
-#[must_use]
 pub fn unclaimed_beside(song: &Path) -> impl Fn(&Path) -> bool {
     let sidecar = crate::sampler::sidecar::sidecar_dir(song);
     let base = crate::session_load::session_dir(song);
