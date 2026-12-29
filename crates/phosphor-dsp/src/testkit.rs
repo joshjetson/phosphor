@@ -149,6 +149,7 @@ pub(crate) fn dc_db(x: &[f32]) -> f64 {
 
 /// A Kaiser window of `n` points.
 fn kaiser(n: usize, beta: f64) -> Vec<f64> {
+    use crate::resample::bessel_i0;
     let norm = bessel_i0(beta);
     (0..n)
         .map(|i| {
@@ -156,21 +157,6 @@ fn kaiser(n: usize, beta: f64) -> Vec<f64> {
             bessel_i0(beta * (1.0 - r * r).max(0.0).sqrt()) / norm
         })
         .collect()
-}
-
-/// The modified Bessel function of the first kind, order zero, by its
-/// series, which converges fast for the arguments a window uses.
-fn bessel_i0(x: f64) -> f64 {
-    let (mut sum, mut term) = (1.0f64, 1.0f64);
-    let quarter = x * x / 4.0;
-    for k in 1..200 {
-        term *= quarter / (k * k) as f64;
-        sum += term;
-        if term < sum * 1.0e-17 {
-            break;
-        }
-    }
-    sum
 }
 
 /// How much of a track sits at one rate, by a single DFT bin.

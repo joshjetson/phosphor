@@ -253,8 +253,9 @@ impl App {
             }
             KeyCode::Esc | KeyCode::Tab | KeyCode::BackTab
             | KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => true,
-            // `t` only turns razor mode on: a cut asks for itself.
-            KeyCode::Char(c) => "hjklHLmsrRFgGfJKzZ[]qDnyY0123456789t".contains(c),
+            // `t` only turns razor mode on: a cut asks for itself. `I`
+            // imports, and an import never lands on a frozen track.
+            KeyCode::Char(c) => "hjklHLmsrRFgGfJKzZ[]qDnyY0123456789tI".contains(c),
             _ => false,
         }
     }

@@ -107,6 +107,9 @@ pub struct Guess {
     /// starts unsynced.
     pub is_loop: bool,
     pub source: Source,
+    /// A hit for every beat or more, on the grid at `bpm`: a beat rather
+    /// than a held sound — see [`auto_sync`].
+    pub percussive: bool,
 }
 
 /// The guess for `region` of `pcm`, loaded from a file whose stem is
@@ -124,35 +127,69 @@ pub fn guess(
     if seconds <= 0.0 {
         return None;
     }
-    let words = name_tempos(name);
-    if let Some(bpm) = words.tagged {
-        let is_loop = bars_near(bpm, seconds, quarters_per_bar, SNAP).is_some();
-        return Some(Guess { bpm, is_loop, source: Source::Name });
-    }
-    if let Some(bpm) = words.bare.into_iter().find(|&bpm| bars_near(bpm, seconds, quarters_per_bar, NAME_AGREES).is_some()) {
-        return Some(Guess { bpm, is_loop: true, source: Source::Name });
-    }
-    // The hits are listened to once: for the beat they repeat at, and for
+    // The hits are listened to once: for the beat they repeat at, for
     // where they fall — what a length that fits whole bars is checked
-    // against, and what finds the tempo when no length fits.
+    // against, and what finds the tempo when no length fits — and for
+    // whether the sound is a beat at all.
     let curve = (seconds <= BEAT_LONGEST).then(|| OnsetCurve::analyse(pcm, start, end, Band::Full));
     let heard = curve.as_ref().and_then(|c| beat_of(c, pcm.sample_rate, song_bpm));
     let rate = f64::from(pcm.sample_rate.max(1.0));
     let hits: Vec<f64> = curve.map_or_else(Vec::new, |c| {
         c.pick(pcm, DEFAULT_SENSITIVITY).iter().map(|m| m.frame.saturating_sub(start) as f64 / rate).collect()
     });
+    let percussive = |bpm: f64| percussive(bpm, seconds, &hits);
+    let words = name_tempos(name);
+    if let Some(bpm) = words.tagged {
+        let is_loop = bars_near(bpm, seconds, quarters_per_bar, SNAP).is_some();
+        return Some(Guess { bpm, is_loop, source: Source::Name, percussive: percussive(bpm) });
+    }
+    if let Some(bpm) = words.bare.into_iter().find(|&bpm| bars_near(bpm, seconds, quarters_per_bar, NAME_AGREES).is_some()) {
+        return Some(Guess { bpm, is_loop: true, source: Source::Name, percussive: percussive(bpm) });
+    }
     let fits = |bpm: f64| {
         heard.is_none_or(|beat| [beat, beat * 2.0, beat / 2.0].iter().any(|b| apart(bpm, *b) < AGREES))
             && on_grid(bpm, &hits)
     };
     if let Some(bpm) = whole_bars(seconds, quarters_per_bar, song_bpm, fits) {
-        return Some(Guess { bpm, is_loop: true, source: Source::Bars });
+        return Some(Guess { bpm, is_loop: true, source: Source::Bars, percussive: percussive(bpm) });
     }
     let beat = heard?;
     Some(match bars_near(beat, seconds, quarters_per_bar, SNAP) {
-        Some(bars) => Guess { bpm: tempo_of(bars, seconds, quarters_per_bar), is_loop: true, source: Source::Beat },
-        None => Guess { bpm: (beat * 10.0).round() / 10.0, is_loop: false, source: Source::Beat },
+        Some(bars) => {
+            let bpm = tempo_of(bars, seconds, quarters_per_bar);
+            Guess { bpm, is_loop: true, source: Source::Beat, percussive: percussive(bpm) }
+        }
+        None => {
+            let bpm = (beat * 10.0).round() / 10.0;
+            Guess { bpm, is_loop: false, source: Source::Beat, percussive: percussive(bpm) }
+        }
     })
+}
+
+/// Whether a sound of `seconds` with `hits` is a beat at `bpm`: a hit for
+/// every beat it lasts, or more, and the hits on its grid. A pad, a riser
+/// or a held vocal has a few — where it starts, where a chord changes —
+/// and a length that happens to be whole bars does not make it a loop.
+fn percussive(bpm: f64, seconds: f64, hits: &[f64]) -> bool {
+    let beats = seconds * bpm / 60.0;
+    !hits.is_empty() && hits.len() as f64 >= beats && on_grid(bpm, hits)
+}
+
+/// How a sound brought onto the timeline starts following the tempo, from
+/// its guess — sync only when it is plainly a loop. A name that says its
+/// tempo is the maker's word: it follows, by `beats` when it is a beat and
+/// `smooth` when it is held, tonal material. A length that is whole bars
+/// is only a loop when the hits say so too, and then it is a beat. Anything
+/// else plays as it is; its tempo stays known, so `w` syncs it from the
+/// right one.
+#[must_use]
+pub fn auto_sync(guess: &Guess) -> super::SyncMode {
+    use super::SyncMode;
+    match (guess.is_loop, guess.source, guess.percussive) {
+        (true, _, true) => SyncMode::Beats,
+        (true, Source::Name, false) => SyncMode::Smooth,
+        _ => SyncMode::Off,
+    }
 }
 
 /// The tempo that makes `seconds` exactly `bars` bars.
@@ -348,6 +385,22 @@ mod tests {
 
     fn tempos(name: &str) -> NameTempos {
         name_tempos(name)
+    }
+
+    /// What comes onto the timeline synced: a drum loop, by `beats`; an
+    /// eight-second pad — four bars at 120 to the frame — plays as it is,
+    /// never sliced; the same pad named for its tempo follows, by `smooth`.
+    #[test]
+    fn only_a_plain_loop_syncs_on_its_own_and_a_pad_is_never_sliced() {
+        use super::super::SyncMode;
+        let drums = loop_at(120.0, 2, SR);
+        let g = guess("break", &drums, (0, drums.frames()), 4.0, 120.0).unwrap();
+        assert_eq!(auto_sync(&g), SyncMode::Beats, "{g:?}");
+        let pad = crate::sampler::chop::testkit::sine(220.0, 8.0, SR);
+        let g = guess("pad", &pad, (0, pad.frames()), 4.0, 120.0);
+        assert!(g.is_none_or(|g| auto_sync(&g) == SyncMode::Off), "{g:?}");
+        let g = guess("pad 120bpm", &pad, (0, pad.frames()), 4.0, 120.0).unwrap();
+        assert_eq!(auto_sync(&g), SyncMode::Smooth, "{g:?}");
     }
 
     #[test]

@@ -218,7 +218,7 @@ impl OpenTake {
         rate: u32,
         latency: Option<u64>,
     ) -> (Self, Option<io::Error>) {
-        let path = free_name(folder);
+        let path = claim_name(folder).unwrap_or_else(|_| free_name(folder));
         let (file, error) = match WavFile::create(&path, rate, channels, Depth::Int24) {
             Ok(file) => (Some(file), None),
             Err(e) => (None, Some(e)),
@@ -306,13 +306,39 @@ fn refused(track_id: usize, error: &io::Error) -> Event {
 /// step's take whose file a save swept still names it — nor by a saved
 /// version of the song.
 pub(crate) fn free_name(folder: &Path) -> PathBuf {
+    free_name_as(folder, NAME)
+}
+
+/// [`free_name`] for names beginning `stem` — `import-<n>.wav` for the
+/// song's copy of an imported file.
+pub(crate) fn free_name_as(folder: &Path, stem: &str) -> PathBuf {
     let versions = crate::versions::audio::named_beside(folder);
     (1u32..)
-        .map(|n| folder.join(format!("{NAME}-{n}.wav")))
+        .map(|n| folder.join(format!("{stem}-{n}.wav")))
         .find(|p| {
             !p.exists() && !crate::audio_file::part_path(p).exists() && !super::files::in_use(p) && !versions.contains(p)
         })
-        .unwrap_or_else(|| folder.join(format!("{NAME}.wav")))
+        .unwrap_or_else(|| folder.join(format!("{stem}.wav")))
+}
+
+/// [`free_name`], claimed: its `.part` made at once, so a take starting on
+/// this thread and an import copying on another never choose one name
+/// between them (see [`crate::audio_file::reserve`]). A name taken in the
+/// instant between the look and the claim is passed over for the next.
+pub(crate) fn claim_name(folder: &Path) -> io::Result<PathBuf> {
+    claim_name_as(folder, NAME)
+}
+
+/// [`claim_name`] for names beginning `stem`.
+pub(crate) fn claim_name_as(folder: &Path, stem: &str) -> io::Result<PathBuf> {
+    for _ in 0..64 {
+        let path = free_name_as(folder, stem);
+        match crate::audio_file::reserve(&path) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            claimed => return claimed.map(|()| path),
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free name for a recording"))
 }
 
 /// One audio track's ring, read into takes.

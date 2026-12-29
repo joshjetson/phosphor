@@ -489,6 +489,39 @@ mod tests {
         });
     }
 
+    /// The same, with files imported the way a player brings them in: a
+    /// drum loop at 48 kHz that syncs by `beats`, a voice at 96 kHz that
+    /// plays as it is, and an MP3 — each converted to the song's rate,
+    /// copied into its folder, saved and opened again.
+    #[test]
+    fn an_export_with_imported_audio_is_what_playback_plays() {
+        use crate::test_audio_import::tests::{finish_import, write_loop};
+        export_matches_playback("playback-import", |source| {
+            let dir = std::env::temp_dir().join(format!("phosphor-build-{}-import", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let drums = dir.join("drums_100bpm.wav");
+            write_loop(&drums, 48_000, 2, 100.0, 8.0);
+            let voice = dir.join("voice.wav");
+            write_loop(&voice, 96_000, 1, 77.0, 5.0);
+            let mp3 = dir.join("hook.mp3");
+            let mut file = phosphor_app::export::mp3::Mp3File::create(&mp3, 44_100, 192, "hook").unwrap();
+            let tone: Vec<f32> = (0..44_100 * 2).flat_map(|i| {
+                let s = 0.3 * (i as f32 * 0.03).sin();
+                [s, -s]
+            }).collect();
+            file.write(&tone).unwrap();
+            file.close().and_then(phosphor_app::audio_file::PartFile::commit).unwrap();
+            source.import_audio_files(vec![drums]);
+            finish_import(source);
+            let synced = source.nav.tracks.iter().flat_map(|t| &t.clips).filter_map(|c| c.audio.as_ref()).any(|a| a.sync == phosphor_app::stretch::SyncMode::Beats);
+            assert!(synced, "the loop did not import synced");
+            source.import_audio_files(vec![voice, mp3]);
+            finish_import(source);
+            let imported = source.nav.tracks.iter().filter(|t| t.kind == phosphor_core::project::TrackKind::Audio).count();
+            assert_eq!(imported, 4, "the recording's track and three imports");
+        });
+    }
+
     /// The same, for a song with automation: a fader ramp and a cutoff
     /// sweep on the synth, a bent pan lane and an effect's lane on the
     /// recording, a mute lane switching a track off and on, and a fader

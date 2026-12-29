@@ -12,11 +12,18 @@ use super::*;
 /// successfully, which is the whole family of defect this work is about. So
 /// the name comes first and the folder follows it.
 fn where_it_went(path: &std::path::Path) -> String {
+    where_it_went_saying(path, "")
+}
+
+/// [`where_it_went`] with `said` after the file's name and before its
+/// folder: the folder is the longest part and the least news, so a
+/// warning goes ahead of it and is never the part a narrow bar cuts off.
+fn where_it_went_saying(path: &std::path::Path, said: &str) -> String {
     match (path.file_name(), path.parent()) {
         (Some(name), Some(dir)) if !dir.as_os_str().is_empty() => {
-            format!("{} \u{00b7} in {}", name.to_string_lossy(), dir.display())
+            format!("{}{said} \u{00b7} in {}", name.to_string_lossy(), dir.display())
         }
-        _ => path.display().to_string(),
+        _ => format!("{}{said}", path.display()),
     }
 }
 
@@ -260,8 +267,10 @@ impl App {
         // A freeze still rendering is of a track about to stop existing:
         // stopped, and its part file with it, before the song goes.
         self.abandon_freeze();
-        // So is a table being imported onto one of its tracks.
+        // So is a table being imported onto one of its tracks, and a file
+        // on its way into it.
         self.abandon_table_import();
+        self.abandon_audio_import();
 
         // Stop the transport before touching any session state. If playback
         // or recording was rolling, the audio thread keeps advancing the
@@ -723,7 +732,7 @@ impl App {
                 crate::debug_log::system(&format!("session load: {retired}"));
                 format!("{retired}{howl}")
             }
-            _ => format!("opened: {}{note}{howl}", where_it_went(path)),
+            _ => format!("opened: {}", where_it_went_saying(path, &format!("{note}{howl}"))),
         };
         self.status_message = Some((line, std::time::Instant::now()));
     }

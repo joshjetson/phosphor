@@ -88,9 +88,10 @@ mod tests {
 
         space(&mut app, 'i');
         assert!(app.nav.file_picker.open);
-        assert_eq!(app.nav.file_picker.purpose, PickerPurpose::ImportMidi);
+        assert_eq!(app.nav.file_picker.purpose, PickerPurpose::Import);
         let files: Vec<&str> = app.nav.file_picker.entries.iter().filter(|e| !e.is_dir).map(|e| e.name.as_str()).collect();
-        assert_eq!(files, vec!["tune.mid"]);
+        // An audio file imports too, as a clip; a project does not.
+        assert_eq!(files, vec!["kick.wav", "tune.mid"]);
         app.nav.file_picker.focus_named("tune.mid");
         press(&mut app, KeyCode::Enter);
 
@@ -142,7 +143,7 @@ mod tests {
         let mut app = app_in(&dir);
         space(&mut app, 'i');
         press(&mut app, KeyCode::Char('/'));
-        assert_eq!(app.nav.input_modal.kind, InputModalKind::MidiPath);
+        assert_eq!(app.nav.input_modal.kind, InputModalKind::ImportPath);
         for _ in 0..400 {
             press(&mut app, KeyCode::Backspace);
         }

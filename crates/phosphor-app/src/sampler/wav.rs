@@ -32,31 +32,158 @@ pub fn load_wav(path: &Path) -> Result<Arc<SamplePcm>, String> {
 /// is a whole take of a song, where a pad is a sound. See
 /// [`crate::audio_track::MAX_FRAMES`].
 pub fn load_wav_up_to(path: &Path, max_frames: u32) -> Result<Arc<SamplePcm>, String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("{}: {}", path.display(), reason(e.into())))?;
+    let len = file.metadata().ok().map(|m| m.len());
+    let read = read_wav(std::io::BufReader::new(file), path, max_frames, len)?;
+    if read.cut_short {
+        tracing::warn!("{}: the file is cut short — read what was there", path.display());
+    }
+    Ok(read.pcm)
+}
+
+/// A WAV decoded, and whether it stopped before its header said it would.
+#[derive(Debug)]
+pub struct Decoded {
+    pub pcm: Arc<SamplePcm>,
+    /// The file ends before the sound its header promises: a recording a
+    /// crash or a full disk cut off, or a copy that did not finish. What
+    /// was there is in `pcm`.
+    pub cut_short: bool,
+}
+
+/// What a WAV's header says, and what its length leaves room for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WavShape {
+    pub rate: u32,
+    /// Every channel the file holds; two at most are read.
+    pub channels: u16,
+    /// The frames there are: the header's count, or as many as the file's
+    /// length holds when that is fewer — a file cut short, or one written
+    /// as a stream whose sizes were never filled in (`0xFFFFFFFF`).
+    pub frames: u64,
+    /// The frames the header claims, true or not.
+    pub claimed: u64,
+}
+
+/// The bytes ahead of the sound in the plainest WAV. A fuller header only
+/// makes the frames the length leaves room for a few fewer.
+const PLAIN_HEADER: u64 = 44;
+
+impl WavShape {
+    fn of(spec: hound::WavSpec, claimed: u32, len: Option<u64>) -> Self {
+        let block = u64::from(spec.channels.max(1)) * u64::from(spec.bits_per_sample.div_ceil(8).max(1));
+        let room = len.map_or(u64::MAX, |len| len.saturating_sub(PLAIN_HEADER) / block);
+        Self { rate: spec.sample_rate, channels: spec.channels, frames: u64::from(claimed).min(room), claimed: u64::from(claimed) }
+    }
+}
+
+/// The shape of the WAV at `path`, from its header alone — what a caller
+/// can refuse a file by before reading a byte of its sound.
+pub fn wav_shape(path: &Path) -> Result<WavShape, String> {
     let shown = path.display();
-    let mut reader =
-        hound::WavReader::open(path).map_err(|e| format!("{shown}: {}", reason(e)))?;
+    let file = std::fs::File::open(path).map_err(|e| format!("{shown}: {}", reason(e.into())))?;
+    let len = file.metadata().ok().map(|m| m.len());
+    let source = honest_sizes(std::io::BufReader::new(file), len).map_err(|e| format!("{shown}: {}", reason(e.into())))?;
+    let reader = hound::WavReader::new(source).map_err(|e| format!("{shown}: {}", reason(e)))?;
+    Ok(WavShape::of(reader.spec(), reader.duration(), len))
+}
+
+/// How much of a WAV's opening is looked through for its sizes.
+const HEAD: u64 = 64 << 10;
+
+/// The size a stream writes into a WAV's header when it cannot know how
+/// long the file will be, and leaves there.
+const UNFILLED: u32 = u32::MAX;
+
+/// A WAV read with the sizes a stream left unfilled put right from the
+/// file's `len`: the whole file's, and its sound's — what lets a file
+/// recorded as a stream be read to its end rather than refused.
+fn honest_sizes<R: std::io::Read>(mut source: R, len: Option<u64>) -> std::io::Result<std::io::Chain<std::io::Cursor<Vec<u8>>, R>> {
+    use std::io::Read;
+    let mut head = Vec::new();
+    source.by_ref().take(HEAD).read_to_end(&mut head)?;
+    if let Some(len) = len {
+        mend_sizes(&mut head, len);
+    }
+    Ok(std::io::Cursor::new(head).chain(source))
+}
+
+/// [`honest_sizes`]'s mending, in the opening bytes `head` of a file `len`
+/// long. Only the unfilled sizes are touched: a size that runs past the
+/// end of a file cut short is left to say so.
+fn mend_sizes(head: &mut [u8], len: u64) {
+    let word = |head: &[u8], at: usize| head.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    if head.get(0..4) != Some(b"RIFF") || head.get(8..12) != Some(b"WAVE") {
+        return;
+    }
+    if word(head, 4) == Some(UNFILLED) {
+        let whole = len.saturating_sub(8).min(u64::from(UNFILLED - 1)) as u32;
+        head[4..8].copy_from_slice(&whole.to_le_bytes());
+    }
+    let (mut at, mut block) = (12usize, 1u64);
+    while let (Some(id), Some(size)) = (head.get(at..at + 4).map(<[u8]>::to_vec), word(head, at + 4)) {
+        if id == b"fmt " {
+            if let Some(b) = head.get(at + 20..at + 22) {
+                block = u64::from(u16::from_le_bytes([b[0], b[1]])).max(1);
+            }
+        }
+        if id == b"data" {
+            if size == UNFILLED {
+                let room = len.saturating_sub(at as u64 + 8) / block * block;
+                let room = room.min(u64::from(UNFILLED - 1)) as u32;
+                head[at + 4..at + 8].copy_from_slice(&room.to_le_bytes());
+            }
+            return;
+        }
+        let next = (at as u64 + 8 + u64::from(size) + u64::from(size & 1)) as usize;
+        if next <= at {
+            return;
+        }
+        at = next;
+    }
+}
+
+/// [`load_wav_up_to`] from a reader already open on the file at `path`,
+/// `len` bytes long when that is known — the audio import reads through
+/// one that watches how far it has got. A file that ends early gives what
+/// it has.
+pub fn read_wav(source: impl std::io::Read, path: &Path, max_frames: u32, len: Option<u64>) -> Result<Decoded, String> {
+    let shown = path.display();
+    let source = honest_sizes(source, len).map_err(|e| format!("{shown}: {}", reason(e.into())))?;
+    let mut reader = hound::WavReader::new(source).map_err(|e| format!("{shown}: {}", reason(e)))?;
     let spec = reader.spec();
     if spec.channels == 0 {
         return Err(format!("{shown}: no channels"));
     }
-    if reader.duration() > max_frames {
-        let minutes = max_frames / 48_000 / 60;
+    let claimed = reader.duration();
+    let shape = WavShape::of(spec, claimed, len);
+    if shape.frames > u64::from(max_frames) {
+        // The ceiling is frames, which is memory: at the file's own rate.
+        let minutes = max_frames / spec.sample_rate.max(1) / 60;
         return Err(format!("{shown}: over {minutes} minutes — too long to open"));
     }
 
     let channels = usize::from(spec.channels);
     let keep = channels.min(2);
-    let frames = reader.duration() as usize;
-    let mut data = Vec::with_capacity(frames * keep);
+    let mut data = Vec::with_capacity(shape.frames as usize * keep);
 
     // hound yields samples interleaved; fold every frame down to the
     // first two channels. The scale for ints is 2^(bits-1): 16-bit says
     // 32768, 24-bit says 8388608, and a full-scale negative sample maps
-    // to exactly -1.0.
+    // to exactly -1.0. The end of the file before the end of the sound is
+    // where the reading stops, not an error: what was there is kept.
+    let mut ended_early = false;
     match spec.sample_format {
         hound::SampleFormat::Float => {
             for (i, s) in reader.samples::<f32>().enumerate() {
-                let s = s.map_err(|e| format!("{shown}: {}", reason(e)))?;
+                let s = match s {
+                    Ok(s) => s,
+                    Err(e) if is_end(&e) => {
+                        ended_early = true;
+                        break;
+                    }
+                    Err(e) => return Err(format!("{shown}: {}", reason(e))),
+                };
                 if i % channels < keep {
                     // A float file can carry NaN or infinity, and one such
                     // sample is enough to latch the engine's DC blocker and
@@ -69,22 +196,40 @@ pub fn load_wav_up_to(path: &Path, max_frames: u32) -> Result<Arc<SamplePcm>, St
         hound::SampleFormat::Int => {
             let scale = 1.0 / (1i64 << (spec.bits_per_sample - 1)) as f32;
             for (i, s) in reader.samples::<i32>().enumerate() {
-                let s = s.map_err(|e| format!("{shown}: {}", reason(e)))?;
+                let s = match s {
+                    Ok(s) => s,
+                    Err(e) if is_end(&e) => {
+                        ended_early = true;
+                        break;
+                    }
+                    Err(e) => return Err(format!("{shown}: {}", reason(e))),
+                };
                 if i % channels < keep {
                     data.push(s as f32 * scale);
                 }
             }
         }
     }
+    // A frame the end cut through is not a frame.
+    data.truncate(data.len() / keep * keep);
 
     if data.is_empty() {
         return Err(format!("{shown}: no audio in the file"));
     }
-    Ok(Arc::new(SamplePcm {
-        data,
-        channels: keep as u16,
-        sample_rate: spec.sample_rate as f32,
-    }))
+    Ok(Decoded {
+        pcm: Arc::new(SamplePcm { data, channels: keep as u16, sample_rate: spec.sample_rate as f32 }),
+        cut_short: ended_early,
+    })
+}
+
+/// Whether hound stopped because the file ran out.
+fn is_end(e: &hound::Error) -> bool {
+    match e {
+        // hound says it in words of its own, under another kind.
+        hound::Error::IoError(io) => io.kind() == std::io::ErrorKind::UnexpectedEof || io.to_string().contains("enough bytes"),
+        hound::Error::FormatError(words) => words.contains("enough bytes"),
+        _ => false,
+    }
 }
 
 /// Decode each file once, however many layers name it.

@@ -25,7 +25,7 @@ pub const MAX_FRAMES: usize = 48_000 * 60 * 60;
 
 /// The largest MP3 file opened: an hour at 320 kbps and some, so the
 /// length check is made before a byte is decoded.
-const MAX_BYTES: u64 = 160 << 20;
+pub const MAX_BYTES: u64 = 160 << 20;
 
 /// How much of the file is handed to the decoder at a time. The decode is
 /// streamed — read a piece, take the frames it completes — so what is held

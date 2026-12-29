@@ -45,7 +45,7 @@
     "a": "add a track — opens the add browser (-- ADD --, see add_browser): families, instruments, their patches, a card; Enter adds after the track you are on",
     "s": "save project (save as, always) — opens the save picker: the folder listed, a name line to type into",
     "o": "open project — opens the file picker on that same folder; a .mid there opens as a new, untitled song (ctrl+s offers its name). Asks first when the open song has unsaved changes",
-    "i": "import a MIDI file — its tracks join the song at the playhead's bar, as one undo step",
+    "i": "import — the picker lists .wav, .mp3 and .mid files: a .mid's tracks join the song at the playhead's bar; a .wav or .mp3 becomes an audio clip (see audio_import); one undo step either way",
     "d": "delete selected track/clip",
     "e": "enter edit mode (piano roll)",
     "q": "quantize notes to grid",
@@ -112,10 +112,10 @@
     "window": "plugin windows do not open; the panel is the plugin"
   },
   "file_picker": {
-    "description": "the little file tree, opened by space+o (open a project, or a .mid as a new song), space+i (import a .mid into the song), space+s and first-time ctrl+s (save a project), and a on a sampler pad (load a sound). One folder at a time, listed: no recursive search, no preview, and selecting a row plays nothing. Projects open AND save in one folder — <app dir>/sessions, which is ~/.phosphor/sessions on macOS and Linux and %APPDATA%\\phosphor\\sessions on Windows, whatever directory you started phosphor from; sounds open on <app dir>/samples.",
-    "listing": "folders first, then files, each half alphabetical and case-insensitive · dot-prefixed names are skipped · files are filtered by what the picker is for (.phos and .mid for opening, .mid and .midi for importing, .wav for sounds, either case) and folders are ALWAYS shown, so you can walk anywhere from where it opened",
+    "description": "the little file tree, opened by space+o (open a project, or a .mid as a new song), space+i and I on the tracks (import a .wav or .mp3 as a clip, or a .mid into the song), space+s and first-time ctrl+s (save a project), and a on a sampler pad (load a sound). One folder at a time, listed: no recursive search, no preview, and selecting a row plays nothing. Projects open AND save in one folder — <app dir>/sessions, which is ~/.phosphor/sessions on macOS and Linux and %APPDATA%\\phosphor\\sessions on Windows, whatever directory you started phosphor from; sounds open on <app dir>/samples.",
+    "listing": "folders first, then files, each half alphabetical and case-insensitive · dot-prefixed names are skipped · files are filtered by what the picker is for (.phos and .mid for opening, .mid, .midi, .wav and .mp3 for importing, .wav for sounds, either case) and folders are ALWAYS shown, so you can walk anywhere from where it opened",
     "j/k": "move the cursor (arrows too, and ctrl+n / ctrl+p) — while nothing has been typed, and never in the save picker, where every letter is part of the name",
-    "Enter": "a folder: walk into it · a file: open it (a project, or a .mid as a new song), import it (space+i) or land it on the pad (a sound)",
+    "Enter": "a folder: walk into it · a file: open it (a project, or a .mid as a new song), import it (space+i: an audio file as a clip, a .mid's tracks) or land it on the pad (a sound)",
     "h": "up one folder (left arrow too) — stops at the top of the filesystem and says so. In the save picker it is a letter; the left arrow and backspace-on-an-empty-name do the walking",
     "g/G": "top / bottom of the list (open and sample pickers)",
     "typing": "letters, digits, space, . - and _ narrow the list live (case-insensitive substring); backspace widens it again. From the first letter typed, j/k/h/g/G are letters and the arrows move the cursor — the footer changes to say so. Backspace on an empty filter goes up a folder",
@@ -146,7 +146,8 @@
       "f": "fold the group's tracks out of sight, and back (saved with the song, not an undo step)",
       "F": "freeze the track: rendered on its own thread from bar 1 to the song's end and its tail, into <song>.samples/freeze/; the track then plays that audio with its instrument and inserts resting, its fader, pan, mute, solo and sends live; the row says frz (red when the audio is missing or the tempo changed since: it plays live). F on a frozen track unfreezes it. Esc on that track's row while a freeze renders asks whether to cancel it (elsewhere Esc does what it always does). A track keyed from a frozen track hears its frozen sound; frozen tracks ring out on export. The song must be saved first",
       "q": "quit (asks first over unsaved changes)",
-      "A": "show or hide the automation lanes: a lane row under every track, instrument, audio or group (see timeline_automation)"
+      "A": "show or hide the automation lanes: a lane row under every track, instrument, audio or group (see timeline_automation)",
+      "I": "import — the Space+I picker (.wav, .mp3, .mid); an audio file lands at the playhead on this audio track, or a new one below (see audio_import); selected or not"
     },
     "selected": {
       "h/l": "navigate elements (label→fx→vol→mute→solo→arm→clips)",
@@ -472,6 +473,16 @@
     "< / > · { / } · 0-9": "the clip's own tempo: by 1, halved / doubled, typed",
     "i": "monitoring on/off",
     "u_while_recording": "throws the pass in progress away and keeps recording"
+  },
+  "audio_import": {
+    "description": "Space+I, or I on the tracks pane, then Enter on a .wav or .mp3 — or drop files on the terminal window (each its own new track): the file becomes an audio clip. WAV 8-32 bit any rate, MP3 (gapless); .flac .aif .aiff .ogg .m4a .opus say they can't be read yet; up to an hour (a ceiling of an hour of frames at 48 kHz, counted before and after the conversion, checked from the header before a byte is read: longer than an hour at 48k · split it first); more than two channels keep the first two; a WAV cut short imports what is there and says the file was cut short; one written as a stream (sizes 0xFFFFFFFF) imports to its end.",
+    "where": "on the grid at or before the playhead (exactly at it with snap off); on the cursor's audio track when it is not frozen and nothing covers those bars, else on a new audio track just below (into its group), named after the file (8 chars), not armed, monitoring off, the input not opened; never cuts or stacks on a clip",
+    "tempo": "the tempo guess (name, whole bars, the beat) syncs only a plain loop: a name that says its bpm follows by beats when it is a beat (a hit a beat or more, on the grid) and by smooth when it is held, tonal material; a beat that is whole bars follows by beats; its clip is its bars at the song's tempo. Anything else — an 8 s pad that is 4 bars at 120 included — plays as is for its length in time, the guessed tempo kept for w; the song's tempo is never changed",
+    "reading": "on its own thread: reading, converting (a file at another rate than the song's, with a band-limited sinc, once) and copying, each with a percentage on the bottom bar (importing vox.mp3 · 44.1k to 48k 43% · esc stops); Esc stops it and nothing is added or kept; the song plays on; refused while recording (stop recording first (spc+r) · then import) and while another import runs",
+    "copy": "the song's own copy, import-N.wav in <song>.samples, or the scratch folder before the first save (the save moves it in): a WAV at the song's rate whose header is true byte for byte, a converted file (written to disk as it converts, so the file's sound and the converted one are never in memory together) or an MP3 as 32-bit float; held from the moment its name is claimed, so a save meanwhile never sweeps it; a save sweeps the .part a crashed import left, never a recording's; the player's file is only read",
+    "undo": "one step: the clip, or the new track(s) with it; redo brings it back without reading the file; the clip moves, trims, copies (y/p), razors and syncs like any audio clip",
+    "words": "imported break · 2 bars at 92, synced · w · imported vox · 1:42, plays as is · w syncs · … · on a new track (let go first when the line is full) · the file was cut short (kept before the key) · imported 3 files on 3 new tracks; shortened to the bar's room beside its mode tag, 43 columns in a 60-column terminal, the w key always kept",
+    "paste": "the terminal hands a paste over whole (bracketed paste): a paste naming only existing .wav/.mp3/.mid files (a space as \\ , quotes, file://) imports when no text field is up (or the import picker is, which it answers); anything else is typed key by key, as before"
   },
   "audio_setup": {
     "description": "Space+G: the input and output devices, the input's two meters, the measured round trip and the nudge, how late plugins make the mix (the delay row, shown when they do), the plugin scan, a test tone.",

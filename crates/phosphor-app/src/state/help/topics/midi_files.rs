@@ -8,6 +8,8 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
     summary: "import and export .mid files",
     body: &[
         Key("spc+i", "import a .mid: its tracks join the song"),
+        Note("The same list brings in .wav and .mp3 files as"),
+        Note("audio clips: see the audio tracks card."),
         Key("spc+o", "on a .mid: open it as a new song"),
         Key("u", "undo the whole import, in one step"),
         Key("spc+b", "format: midi \u{2014} the song as a .mid"),

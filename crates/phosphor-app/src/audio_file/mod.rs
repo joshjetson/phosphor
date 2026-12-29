@@ -14,9 +14,9 @@ use std::sync::Arc;
 
 use phosphor_plugin::sample::SamplePcm;
 
-pub use part::{free_space, part_path, PartFile};
+pub use part::{copy_whole, free_space, part_path, reserve, PartFile};
 pub use phosphor_core::safe_file::sync_folder;
-pub use wav::{is_full, wav_bytes, Depth, WavFile, WAV_MOST_BYTES};
+pub use wav::{is_full, wav_bytes, write_pcm, Depth, WavFile, WAV_MOST_BYTES};
 
 /// Whether `path` names an MP3, by its extension in any case.
 #[must_use]
@@ -32,5 +32,17 @@ pub fn load_sound(path: &Path) -> Result<Arc<SamplePcm>, String> {
         mp3::load_mp3(path)
     } else {
         crate::sampler::wav::load_wav(path)
+    }
+}
+
+/// [`load_sound`] from a reader already open on the file `path` names,
+/// `len` bytes long — the path says which decoder, and is what the error
+/// begins with — a WAV held to `max_frames`, an MP3 to its own hour.
+pub fn read_sound(source: impl std::io::Read, path: &Path, max_frames: u32, len: Option<u64>) -> Result<crate::sampler::wav::Decoded, String> {
+    if is_mp3(path) {
+        let pcm = mp3::decode(source).map_err(|why| format!("{}: {why}", path.display()))?;
+        Ok(crate::sampler::wav::Decoded { pcm, cut_short: false })
+    } else {
+        crate::sampler::wav::read_wav(source, path, max_frames, len)
     }
 }

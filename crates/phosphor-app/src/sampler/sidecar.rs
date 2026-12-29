@@ -174,14 +174,7 @@ pub(crate) fn move_file(from: &Path, to: &Path) -> Result<(), String> {
 /// Copy a finished file, whole or not at all — through a `.part` like every
 /// file written here.
 fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
-    let copy = || -> std::io::Result<()> {
-        let (part, mut file) = crate::audio_file::PartFile::create(to)?;
-        std::io::copy(&mut std::fs::File::open(from)?, &mut file)?;
-        file.sync_all()?;
-        drop(file);
-        part.commit().map(drop)
-    };
-    copy().map_err(|e| format!("{}: {e}", to.display()))
+    crate::audio_file::copy_whole(from, to, &mut |_| true).map(drop).map_err(|e| format!("{}: {e}", to.display()))
 }
 
 /// Write every take that has no file yet, and give each one its path.
@@ -365,12 +358,25 @@ pub(crate) fn sweep(dir: &Path, kept: &[std::ffi::OsString], ours: impl Fn(&str)
 /// this module does not choose, so it is compared whole rather than guessed
 /// at. Eighty-eight string comparisons, once per save.
 fn is_take_name(name: &str) -> bool {
+    let numbered = |stem: &str, word: &str| {
+        stem.strip_prefix(word)
+            .and_then(|rest| rest.strip_prefix('-'))
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    };
+    // The song's copy of an imported file, `import-<n>.wav` — and the
+    // `.part` of one whose import stopped with the program: a copy of a
+    // file the player still has, never the only one, so a half of it
+    // left by a crash is ours to clear. A recording's `.part` is not
+    // matched: a take a crash cut short may be the only one there is.
+    let import = crate::audio_track::import::NAME;
+    if let Some(stem) = name.strip_suffix(".wav.part").or_else(|| name.strip_suffix(".wav")) {
+        if numbered(stem, import) {
+            return true;
+        }
+    }
     let Some(stem) = name.strip_suffix(".wav") else { return false };
     // An audio track's recording: `audio-<n>`.
-    let recording = stem
-        .strip_prefix(crate::audio_track::recorder::NAME)
-        .and_then(|rest| rest.strip_prefix('-'))
-        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    let recording = numbered(stem, crate::audio_track::recorder::NAME);
     recording || (0..NUM_PADS).any(|pad| {
         let label = SamplerState::pad_label(pad).replace('#', "s");
         stem.strip_prefix(&label)
@@ -419,14 +425,9 @@ pub(crate) fn free_file(dir: &Path, stem: &str) -> PathBuf {
 /// Write PCM as a WAV of `depth`, whole or not there. Shared with the
 /// frozen tracks' audio (`crate::freeze`).
 pub(crate) fn write_wav(path: &Path, pcm: &SamplePcm, depth: crate::audio_file::Depth) -> Result<(), String> {
-    use crate::audio_file::WavFile;
-    let shown = |e: std::io::Error| format!("{}: {e}", path.display());
-    let rate = pcm.sample_rate.max(1.0) as u32;
     // Whole or not there, so a save that fails half way leaves no truncated
     // take behind for the next open to trip on.
-    let mut file = WavFile::create(path, rate, pcm.channels.max(1), depth).map_err(shown)?;
-    file.write(&pcm.data).map_err(shown)?;
-    file.close().and_then(crate::audio_file::PartFile::commit).map(drop).map_err(shown)
+    crate::audio_file::write_pcm(path, pcm, depth, &mut |_| true).map(drop).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Where to look for a layer's audio when a session is opened.
@@ -803,6 +804,31 @@ mod tests {
         assert!(dir.join(&kept.takes[0].path).exists(), "a recording the song names was swept");
         assert!(!orphan.exists(), "the orphan recording survived");
         assert!(dir.join(&kit.pads[0].layers[0].path).exists(), "the pad's take was swept");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A save sweeps the half-written copy an import a crash stopped left
+    /// behind — the player still has the file it came from — but never a
+    /// recording's `.part`, which a crash may have left as the only take,
+    /// and never the `.part` of a copy being written now.
+    #[test]
+    fn a_stale_import_part_is_swept_and_a_recordings_is_kept() {
+        let dir = scratch("parts");
+        let session = dir.join("song.phos");
+        let home = sidecar_dir(&session);
+        std::fs::create_dir_all(&home).unwrap();
+        for name in ["import-2.wav.part", "audio-3.wav.part", "import-4.wav.part", "import-5.wav"] {
+            std::fs::write(home.join(name), b"half").unwrap();
+        }
+        let writing = Arc::new(SamplePcm { data: Vec::new(), channels: 1, sample_rate: 1.0 });
+        crate::audio_track::files::note(&home.join("import-4.wav.part"), &writing);
+        let swept = prune_takes(&session, std::iter::empty(), [Path::new("song.samples/import-5.wav")]);
+        assert_eq!(swept, 1);
+        assert!(!home.join("import-2.wav.part").exists(), "a stale import's part stayed");
+        assert!(home.join("audio-3.wav.part").exists(), "a recording's part was swept");
+        assert!(home.join("import-4.wav.part").exists(), "a copy being written was swept");
+        assert!(home.join("import-5.wav").exists(), "a copy the song names was swept");
+        drop(writing);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

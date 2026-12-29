@@ -3,12 +3,14 @@
 //!
 //! An audio track is an ordinary track strip — inserts, fader, pan, sends,
 //! meters, solo and mute — with recordings on its clips instead of notes
-//! and no instrument in its slot. The engine side reads the clips in
+//! and no instrument in its slot. A WAV or MP3 imported onto one
+//! ([`import`]) becomes a recording like any other. The engine side reads the clips in
 //! `phosphor_core::mixer` (its `audio_clips`); what a clip holds is
 //! [`crate::state::AudioClip`]; this module is everything else the
 //! application knows about them.
 
 pub mod files;
+pub mod import;
 pub mod peaks;
 pub mod pins;
 pub mod recorder;

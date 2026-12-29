@@ -15,8 +15,9 @@ pub enum PickerPurpose {
     /// as a new song.
     #[default]
     OpenSession,
-    /// Space+I: the answer is a MIDI file whose tracks join the song.
-    ImportMidi,
+    /// Space+I, and `I` on the tracks: the answer is a file to bring into
+    /// the song — a MIDI file's tracks, or a WAV or MP3 as an audio clip.
+    Import,
     /// `a` on the sampler: the answer is a sound for the pad under the
     /// caret.
     LoadSample,
@@ -44,7 +45,7 @@ impl PickerPurpose {
     pub const fn extension(self) -> &'static str {
         match self {
             Self::OpenSession | Self::SaveSession => crate::paths::SESSION_EXT,
-            Self::ImportMidi => crate::midi_file::EXTENSIONS[0],
+            Self::Import => crate::midi_file::EXTENSIONS[0],
             Self::LoadSample | Self::ChopSample | Self::Loop | Self::ImportTable(_) => "wav",
             Self::Export(format) => format.extension(),
         }
@@ -55,7 +56,7 @@ impl PickerPurpose {
     pub const fn dot_extension(self) -> &'static str {
         match self {
             Self::OpenSession | Self::SaveSession => crate::paths::SESSION_DOT_EXT,
-            Self::ImportMidi => crate::midi_file::DOT_EXTENSION,
+            Self::Import => crate::midi_file::DOT_EXTENSION,
             Self::LoadSample | Self::ChopSample | Self::Loop | Self::ImportTable(_) => ".wav",
             Self::Export(format) => format.dot_extension(),
         }
@@ -75,12 +76,12 @@ impl PickerPurpose {
     /// Whether this purpose is about a song rather than a sound.
     ///
     /// Which of the two folders the picker is remembered in hangs off this:
-    /// opening, saving and importing a MIDI file share a folder — songs
-    /// live together, and Space+O lists the same MIDI files — and the
-    /// sampler keeps its own.
+    /// opening, saving and importing share a folder — songs live together,
+    /// and Space+O lists the same MIDI files — and the sampler keeps its
+    /// own.
     #[must_use]
     pub const fn is_session(self) -> bool {
-        matches!(self, Self::OpenSession | Self::SaveSession | Self::ImportMidi)
+        matches!(self, Self::OpenSession | Self::SaveSession | Self::Import)
     }
 
     /// Whether typing goes into a name rather than into the filter.
@@ -96,13 +97,13 @@ impl PickerPurpose {
     /// for that reason reads as a picker that cannot see the folder.
     ///
     /// Opening lists MIDI files beside the projects, since one opens as a
-    /// new song; importing lists only those.
+    /// new song; importing lists those and the audio files it can read.
     #[must_use]
     pub fn shows(self, name: &str) -> bool {
         let path = Path::new(name);
         match self {
             Self::OpenSession => self.has_extension(path) || crate::midi_file::is_midi_path(path),
-            Self::ImportMidi => crate::midi_file::is_midi_path(path),
+            Self::Import => crate::midi_file::is_midi_path(path) || crate::audio_track::import::can_read(path),
             Self::Loop => self.has_extension(path) || crate::audio_file::is_mp3(path),
             Self::ImportTable(_) => {
                 self.has_extension(path)
@@ -122,7 +123,7 @@ impl PickerPurpose {
     pub const fn title(self) -> &'static str {
         match self {
             Self::OpenSession => "open project",
-            Self::ImportMidi => "import midi",
+            Self::Import => "import audio or midi",
             Self::LoadSample => "load sample",
             Self::ChopSample => "chop a recording",
             Self::Loop => "a loop for a circle",
@@ -138,7 +139,7 @@ impl PickerPurpose {
     pub const fn empty_words(self) -> &'static str {
         match self {
             Self::OpenSession => "no projects yet \u{00b7} ctrl+s saves your first one here",
-            Self::ImportMidi => "no .mid files here \u{00b7} h goes up, / types a path",
+            Self::Import => "no .wav, .mp3 or .mid here \u{00b7} h goes up, / types a path",
             Self::LoadSample | Self::ChopSample => {
                 "drop .wav files in this folder, or press / to type a path"
             }

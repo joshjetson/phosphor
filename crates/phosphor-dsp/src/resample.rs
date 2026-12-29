@@ -1,0 +1,397 @@
+//! Sample-rate conversion, offline: a recording at one rate made into the
+//! same sound at another, before it is ever played.
+//!
+//! An audio file imported into a song at another rate than the engine's is
+//! converted once, here, so the mixer then reads it sample for sample. The
+//! mixer's own reader (`SamplePcm::read_cubic`) can play any rate in real
+//! time, and does for a song opened on a machine at another rate — but a
+//! cubic is not a filter. Measured: going down from 96 kHz it folds a
+//! 27 kHz tone back into the band at full level (every other sample, kept),
+//! and going up from 44.1 kHz to 96 it leaves an image of a 15 kHz tone only
+//! 14 dB under it. Done once and offline, the conversion can afford a real
+//! filter: here the same two are 105 and 118 dB down.
+//!
+//! # The filter
+//!
+//! Band-limited interpolation, the way Julius Smith's resampler does it:
+//! every output frame is the input under a windowed sinc centred on the
+//! instant it falls at, the sinc cut at the lower of the two Nyquists. A
+//! Kaiser window of β 10 over 40 zero crossings each side gives a stopband
+//! 100 dB down and a transition 8 % of the lower rate wide, centred on its
+//! Nyquist — flat to 20 kHz at 44.1 kHz, and nothing below 20 kHz aliased or
+//! imaged by more than the stopband.
+//!
+//! Two rates whose ratio is a fraction of small terms — 44.1 to 48 is
+//! 147 / 160, 96 to 48 is 2 / 1 — put every output frame at one of a few
+//! hundred places between two input frames, so the weights of each place
+//! are worked out once and every frame after that is multiplies and adds:
+//! five minutes of stereo at 44.1 kHz goes to 48 in under a second on an
+//! M-series Mac. A pair whose fraction has too many places for their
+//! weights to fit in [`MOST_WEIGHTS`] — a 192 kHz file into a 47 999 Hz
+//! song — reads the kernel from a table of [`RESOLUTION`] points per zero
+//! crossing instead, between its points by a straight line: the same
+//! filter, a few times slower.
+//!
+//! Each output frame is placed by exact integer arithmetic on the two
+//! rates, so a long file does not drift: frame `n` of the output is the
+//! instant `n · from / to` of the input, to the last frame of an hour.
+//! Outside the recording is silence, so the head and tail ring no more than
+//! the filter's own length into it.
+
+use std::sync::OnceLock;
+
+use phosphor_plugin::sample::SamplePcm;
+
+/// Zero crossings of the sinc on each side of its centre, at the lower of
+/// the two rates.
+const ZERO_CROSSINGS: usize = 40;
+
+/// The Kaiser window's β: 0.1102 · (100 − 8.7), a 100 dB stopband.
+const BETA: f64 = 10.06;
+
+/// Kernel points per zero crossing, for the table a pair of rates with
+/// too many places reads. The straight line between two of them is off by
+/// under a part in 10⁷ of the kernel's height — far under the stopband,
+/// summed over every tap.
+const RESOLUTION: usize = 4096;
+
+/// The most weights worked out ahead for one conversion: 16 MB of them.
+const MOST_WEIGHTS: usize = 1 << 22;
+
+/// Output frames between two looks at `keep_going`.
+const CHUNK: usize = 4096;
+
+/// `pcm` at `to` frames a second. `keep_going` hears the fraction done now
+/// and then; answering `false` abandons the conversion and the answer is
+/// `None`. At its own rate already, the recording comes back as it is.
+#[must_use]
+pub fn convert(pcm: &SamplePcm, to: u32, keep_going: &mut dyn FnMut(f32) -> bool) -> Option<SamplePcm> {
+    let from = pcm.sample_rate.round().max(0.0) as u32;
+    if from == to || from == 0 || to == 0 || pcm.frames() == 0 {
+        return Some(SamplePcm { sample_rate: to as f32, ..pcm.clone() });
+    }
+    let mut data = Vec::with_capacity(frames_at(pcm.frames(), from, to) as usize * usize::from(pcm.channels.clamp(1, 2)));
+    let done = convert_into(pcm, to, &mut |chunk, done| {
+        data.extend_from_slice(chunk);
+        keep_going(done)
+    });
+    done.then(|| SamplePcm { data, channels: pcm.channels.clamp(1, 2), sample_rate: to as f32 })
+}
+
+/// [`convert`], handed over a chunk at a time — interleaved, with the
+/// fraction done — rather than held whole: what lets a long file be written
+/// to disk as it converts, with nothing of the output in memory. `emit`
+/// answering `false` abandons it. Answers whether it ran to the end. A
+/// recording already at `to` is handed over as it is.
+pub fn convert_into(pcm: &SamplePcm, to: u32, emit: &mut dyn FnMut(&[f32], f32) -> bool) -> bool {
+    let from = pcm.sample_rate.round().max(0.0) as u32;
+    if from == to || from == 0 || to == 0 || pcm.frames() == 0 {
+        return emit(&pcm.data, 1.0);
+    }
+    let plan = Plan::new(from, to, MOST_WEIGHTS);
+    match pcm.channels {
+        1 => plan.run::<1>(&pcm.data, emit),
+        _ => plan.run::<2>(&pcm.data, emit),
+    }
+}
+
+/// How many frames `frames` at `from` become at `to`: what a conversion
+/// will make, known before it is made.
+#[must_use]
+pub fn frames_at(frames: u64, from: u32, to: u32) -> u64 {
+    if from == 0 || from == to {
+        return frames;
+    }
+    ((u128::from(frames) * u128::from(to) + u128::from(from / 2)) / u128::from(from)) as u64
+}
+
+/// How one pair of rates is converted: where each output frame falls, and
+/// the weights of its taps.
+struct Plan {
+    from: u64,
+    to: u64,
+    /// The two rates' greatest common divisor: output frame `n` falls
+    /// `(n · from mod to) / gcd` places of `to / gcd` past an input frame.
+    gcd: u64,
+    /// The lower rate over the input's: the sinc is stretched over more
+    /// input frames going down, so it cuts at the output's Nyquist; going
+    /// up it is cut at the input's own.
+    scale: f64,
+    /// Taps either side of the instant an output frame falls at.
+    reach: i64,
+    /// Every place's weights, `2 · reach` a place, when they fit.
+    weights: Option<Vec<f32>>,
+}
+
+impl Plan {
+    fn new(from: u32, to: u32, most: usize) -> Self {
+        let (from, to) = (u64::from(from), u64::from(to));
+        let gcd = gcd(from, to);
+        let scale = (to as f64 / from as f64).min(1.0);
+        let reach = (ZERO_CROSSINGS as f64 / scale).ceil() as i64;
+        let mut plan = Self { from, to, gcd, scale, reach, weights: None };
+        let places = to / gcd;
+        let width = plan.width();
+        if (places as usize).saturating_mul(width) <= most {
+            let mut weights = vec![0.0f32; places as usize * width];
+            for (place, row) in weights.chunks_mut(width).enumerate() {
+                plan.fill(place as f64 / places as f64, row, |x| kernel_at(x) as f32);
+            }
+            plan.weights = Some(weights);
+        }
+        plan
+    }
+
+    fn width(&self) -> usize {
+        2 * self.reach as usize
+    }
+
+    /// The weights of the taps for an output frame `frac` of the way from
+    /// one input frame to the next: tap `j` is input frame
+    /// `whole − reach + 1 + j`, read through `kernel` at its distance in
+    /// the lower rate's frames.
+    fn fill(&self, frac: f64, row: &mut [f32], kernel: impl Fn(f64) -> f32) {
+        for (j, weight) in row.iter_mut().enumerate() {
+            let x = ((self.reach - 1 - j as i64) as f64 + frac) * self.scale;
+            *weight = kernel(x.abs()) * self.scale as f32;
+        }
+    }
+
+    /// The conversion of `C` interleaved channels, handed to `emit` a chunk
+    /// at a time: one weight per tap, shared by every channel. Answers
+    /// whether it ran to the end.
+    fn run<const C: usize>(&self, input: &[f32], emit: &mut dyn FnMut(&[f32], f32) -> bool) -> bool {
+        let frames = (input.len() / C) as u64;
+        let out_frames = frames_at(frames, self.from as u32, self.to as u32) as usize;
+        let width = self.width();
+        let table = self.weights.is_none().then(table);
+        let mut scratch = vec![0.0f32; width];
+        let mut out = Vec::with_capacity(CHUNK * C);
+        for n in 0..out_frames {
+            if n % CHUNK == 0 && n > 0 {
+                if !emit(&out, n as f32 / out_frames as f32) {
+                    return false;
+                }
+                out.clear();
+            }
+            // The instant output frame `n` falls at, in input frames: exact
+            // integer arithmetic, so nothing drifts.
+            let num = n as u64 * self.from;
+            let whole = (num / self.to) as i64;
+            let rem = num % self.to;
+            let weights: &[f32] = match (&self.weights, table) {
+                (Some(all), _) => {
+                    let place = (rem / self.gcd) as usize;
+                    &all[place * width..(place + 1) * width]
+                }
+                (None, table) => {
+                    let table = table.unwrap_or_default();
+                    self.fill(rem as f64 / self.to as f64, &mut scratch, |x| read_table(table, x));
+                    &scratch
+                }
+            };
+            // Taps off either end of the recording are silence.
+            let first = whole - self.reach + 1;
+            let lo = (-first).max(0) as usize;
+            let hi = (frames as i64 - first).clamp(0, width as i64) as usize;
+            let mut acc = [0.0f32; C];
+            if lo < hi {
+                let start = (first + lo as i64) as usize * C;
+                let (taps, _) = input[start..start + (hi - lo) * C].as_chunks::<C>();
+                for (&w, frame) in weights[lo..hi].iter().zip(taps) {
+                    for (sum, &s) in acc.iter_mut().zip(frame) {
+                        *sum += w * s;
+                    }
+                }
+            }
+            out.extend_from_slice(&acc);
+        }
+        emit(&out, 1.0)
+    }
+}
+
+fn gcd(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a.max(1)
+}
+
+/// The windowed sinc at `x` frames of the lower rate from its centre.
+fn kernel_at(x: f64) -> f64 {
+    if x >= ZERO_CROSSINGS as f64 {
+        return 0.0;
+    }
+    let sinc = if x == 0.0 { 1.0 } else { (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x) };
+    let r = x / ZERO_CROSSINGS as f64;
+    sinc * bessel_i0(BETA * (1.0 - r * r).max(0.0).sqrt()) / bessel_i0(BETA)
+}
+
+/// The kernel from its centre out, [`RESOLUTION`] points per zero
+/// crossing, with a zero past the end so the last point has a neighbour —
+/// made the first time a pair of rates needs it.
+fn table() -> &'static [f32] {
+    static TABLE: OnceLock<Vec<f32>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        (0..ZERO_CROSSINGS * RESOLUTION).map(|j| kernel_at(j as f64 / RESOLUTION as f64) as f32).chain([0.0]).collect()
+    })
+}
+
+/// The table at `x`, between its points by a straight line.
+fn read_table(table: &[f32], x: f64) -> f32 {
+    let p = x * RESOLUTION as f64;
+    let i = p as usize;
+    if i + 1 >= table.len() {
+        return 0.0;
+    }
+    let w = (p - i as f64) as f32;
+    table[i] + w * (table[i + 1] - table[i])
+}
+
+/// The modified Bessel function of the first kind, order zero, by its
+/// series, which converges fast for the arguments a window uses. Shared
+/// with the tests' Kaiser window.
+pub(crate) fn bessel_i0(x: f64) -> f64 {
+    let (mut sum, mut term) = (1.0f64, 1.0f64);
+    let quarter = x * x / 4.0;
+    for k in 1..200 {
+        term *= quarter / (k * k) as f64;
+        sum += term;
+        if term < sum * 1.0e-17 {
+            break;
+        }
+    }
+    sum
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testkit::{alias_db, rms, tone_amplitude};
+
+    fn tone(hz: f64, rate: u32, frames: usize, channels: u16) -> SamplePcm {
+        let data = (0..frames)
+            .flat_map(|i| {
+                let s = (0.5 * (std::f64::consts::TAU * hz * i as f64 / f64::from(rate)).sin()) as f32;
+                std::iter::repeat_n(s, usize::from(channels))
+            })
+            .collect();
+        SamplePcm { data, channels, sample_rate: rate as f32 }
+    }
+
+    fn convert_all(pcm: &SamplePcm, to: u32) -> SamplePcm {
+        convert(pcm, to, &mut |_| true).unwrap()
+    }
+
+    /// The middle of a conversion, away from the head and tail the filter
+    /// rings into: a power of two long, for the FFT.
+    fn middle(pcm: &SamplePcm, channel: usize, len: usize) -> Vec<f32> {
+        let c = usize::from(pcm.channels);
+        let start = (pcm.frames() as usize - len) / 2;
+        (start..start + len).map(|f| pcm.data[f * c + channel]).collect()
+    }
+
+    #[test]
+    fn the_same_rate_is_the_recording_itself() {
+        let pcm = tone(1_000.0, 48_000, 1_000, 2);
+        assert_eq!(convert_all(&pcm, 48_000), pcm);
+    }
+
+    /// Every common pair keeps its length in time, to the frame.
+    #[test]
+    fn a_conversion_lasts_as_long_as_the_recording() {
+        for (from, to) in [(44_100, 48_000), (48_000, 44_100), (96_000, 48_000), (22_050, 96_000), (44_056, 48_000)] {
+            let pcm = tone(440.0, from, from as usize / 10, 1);
+            let out = convert_all(&pcm, to);
+            let seconds = pcm.frames() as f64 / f64::from(from);
+            assert_eq!(out.frames(), (seconds * f64::from(to)).round() as u64, "{from} to {to}");
+            assert_eq!(out.sample_rate, to as f32);
+        }
+    }
+
+    /// A tone keeps its pitch and its level through the passband — 1 kHz
+    /// and 20 kHz going 44.1 up to 48, and down again — within a hundredth
+    /// of a decibel, both channels alike.
+    #[test]
+    fn the_passband_is_flat_to_twenty_kilohertz() {
+        for hz in [1_000.0, 10_000.0, 20_000.0] {
+            for (from, to) in [(44_100, 48_000), (48_000, 44_100)] {
+                let out = convert_all(&tone(hz, from, 16_384, 2), to);
+                for channel in 0..2 {
+                    let mid = middle(&out, channel, 8_192);
+                    let amp = tone_amplitude(&mid, hz, f64::from(to));
+                    let db = 20.0 * (amp / 0.5).log10();
+                    assert!(db.abs() < 0.01, "{hz} Hz {from} to {to}: {db:+.4} dB");
+                }
+            }
+        }
+    }
+
+    /// Going down from 96 kHz, what is above the new Nyquist goes: a tone
+    /// at 27 and at 40 kHz leaves under −100 dB of itself folded into the
+    /// band.
+    #[test]
+    fn what_is_above_the_new_nyquist_does_not_fold_back() {
+        for hz in [27_000.0, 40_000.0] {
+            let out = convert_all(&tone(hz, 96_000, 32_768, 1), 48_000);
+            let left = 20.0 * (rms(&middle(&out, 0, 8_192)) / (0.5 / 2f64.sqrt())).log10();
+            assert!(left < -100.0, "{hz} Hz folded back at {left:.1} dB");
+        }
+    }
+
+    /// Going up from 44.1 kHz to 96, a 15 kHz tone leaves no image at
+    /// 29.1 kHz: everything that is not the tone is under −100 dB of it.
+    #[test]
+    fn going_up_leaves_no_image_of_the_band() {
+        let out = convert_all(&tone(15_000.0, 44_100, 32_768, 1), 96_000);
+        let alias = alias_db(&middle(&out, 0, 65_536), &[15_000.0], 96_000.0, 48_000.0);
+        assert!(alias < -100.0, "image at {alias:.1} dB");
+    }
+
+    /// A click stays where it was in time: frame 4 410 at 44.1 kHz is a
+    /// tenth of a second, frame 4 800 at 48.
+    #[test]
+    fn a_click_lands_at_the_same_instant() {
+        let mut pcm = SamplePcm { data: vec![0.0; 8_820], channels: 1, sample_rate: 44_100.0 };
+        pcm.data[4_410] = 1.0;
+        let out = convert_all(&pcm, 48_000);
+        let peak = out.data.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(i, _)| i);
+        assert_eq!(peak, Some(4_800));
+    }
+
+    /// The table a pair with too many places reads gives what the weights
+    /// worked out ahead give, to well under the stopband.
+    #[test]
+    fn the_table_and_the_weights_ahead_agree() {
+        let pcm = tone(7_000.0, 44_100, 8_000, 2);
+        for to in [48_000, 22_050] {
+            let ahead = Plan::new(44_100, to, MOST_WEIGHTS);
+            let read = Plan::new(44_100, to, 0);
+            assert!(ahead.weights.is_some() && read.weights.is_none());
+            let all = |plan: &Plan| {
+                let mut out = Vec::new();
+                assert!(plan.run::<2>(&pcm.data, &mut |chunk, _| {
+                    out.extend_from_slice(chunk);
+                    true
+                }));
+                out
+            };
+            let (a, b) = (all(&ahead), all(&read));
+            assert_eq!(a.len(), b.len());
+            let worst = a.iter().zip(&b).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+            assert!(worst < 1.0e-5, "{to}: {worst}");
+        }
+    }
+
+    #[test]
+    fn a_conversion_stops_when_asked() {
+        let pcm = tone(440.0, 44_100, 44_100, 2);
+        let mut asked = 0;
+        assert!(convert(&pcm, 48_000, &mut |_| {
+            asked += 1;
+            asked < 3
+        })
+        .is_none());
+        assert_eq!(asked, 3);
+    }
+}

@@ -25,6 +25,8 @@ mod test_groups;
 #[cfg(test)]
 mod test_audio_tracks;
 #[cfg(test)]
+mod test_audio_import;
+#[cfg(test)]
 mod test_chords;
 #[cfg(test)]
 mod test_clip_link;

@@ -90,14 +90,10 @@ impl App {
         }
     }
 
-    /// Where new recordings go: the song's sidecar once it has a file, the
-    /// scratch folder until then.
+    /// Point the recorder at [`App::recordings_folder`].
     pub(crate) fn point_recorder_at_song(&self) {
         let Some(recorder) = self.recorder.as_ref() else { return };
-        recorder.set_folder(match self.session_path.as_deref() {
-            Some(session) => phosphor_app::sampler::sidecar::sidecar_dir(session),
-            None => phosphor_app::audio_track::scratch::folder(),
-        });
+        recorder.set_folder(self.recordings_folder());
     }
 
     /// Once a frame: tell the writer how late recordings arrive, and put

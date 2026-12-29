@@ -16,8 +16,8 @@ pub enum InputModalKind {
     SamplePath,
     /// A recording to open in the chop screen.
     ChopPath,
-    /// A MIDI file whose tracks join the song.
-    MidiPath,
+    /// A file to import: a MIDI file's tracks, or a WAV or MP3 as a clip.
+    ImportPath,
     /// A value for the ruler's point at the cursor: a tempo ("128") on the
     /// tempo row, a signature ("7/8") on the signature row.
     RulerValue,
@@ -149,10 +149,10 @@ impl InputModal {
         self.open_path_in(InputModalKind::Open, folder);
     }
 
-    /// The typed road behind the import picker: a MIDI file's path,
-    /// starting on the folder the picker was showing.
-    pub fn open_midi_path_in(&mut self, folder: &str) {
-        self.open_path_in(InputModalKind::MidiPath, folder);
+    /// The typed road behind the import picker: a file's path, starting on
+    /// the folder the picker was showing.
+    pub fn open_import_path_in(&mut self, folder: &str) {
+        self.open_path_in(InputModalKind::ImportPath, folder);
     }
 
     fn open_path_in(&mut self, kind: InputModalKind, folder: &str) {
