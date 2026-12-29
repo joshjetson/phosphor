@@ -50,6 +50,7 @@
     "e": "enter edit mode (piano roll)",
     "q": "quantize notes to grid",
     "w": "write/recall instrument presets",
+    "bounce row": "the sheet's bounce row (trk): Enter on it bounces the track the cursor is on to audio on a new track under it, the original muted — the same as b on the tracks pane (see tracks_pane.not_selected.b). No letter after Space: Space then capital B does nothing, so a Shift slip on the way to export (small b) can never bounce and mute a track",
     "v": "cycle color theme",
     "M": "the mouse on or off — a capital M, since m is the metronome; kept in config.json; see mouse",
     "*": "motion — steps off → calm → full: while the song plays, sounding notes glow in the piano roll and each struck note throws a spray of sparks, more for harder notes (over empty grid only, never a note or the cursor; none on a frame slower than 33 ms), the playing clips glow a beat behind the playhead on the lanes and the song strip, the transport names what the track under the cursor sounds (SOUNDING Dm7  D3 F3 A3 C4, or ♪ Dm7 when narrow; held keys too) and shows ■ DR IN AU FX activity bars where they fit whole; full adds more sparks and a flash on the lanes as each note starts; off draws the screen as it always was; full is the default; players on calm from v0.3.155 are moved to full once, and Space+* puts it back (kept from then on, with motion_chosen); an off is always kept; kept in config.json, not the song; see motion",
@@ -57,7 +58,7 @@
     "f": "fingers — the practice room",
     "x": "the playground — circles to launch, two decks to mix (see playground); spc+x again goes back",
     "c": "MIDI map — what your controller's knobs and pads do",
-    "b": "export — the song as a wav, mp3 or midi file (opens on ▶ export, so Space B Enter exports again)",
+    "b": "export — the song as a wav, mp3 or midi file, or stems: a file for each track, group and return beside the mix (opens on ▶ export, so Space then small b, Enter exports again)",
     "g": "audio setup — the input and output, the input's meters, the measured latency and its nudge, a test tone",
     "t": "the ruler — song sections, tempo changes, time signatures and the chord track above the tracks; Space T again closes it",
     "u": "saved versions — the song's kept copies, newest first (every 5 min of changes, each save's old file, before a plugin loads, what quit/open anyway let go); j/k move, Enter asks Go back to 14:32? Now is kept too  y/n, Esc closes, Space Z switches to the undo history. Kept beside the song in <song>.versions/",
@@ -145,6 +146,8 @@
       "G": "ungroup the group under the cursor (or the one the cursor's track is in): its tracks stay; asks first when the group has effects (one undo step)",
       "f": "fold the group's tracks out of sight, and back (saved with the song, not an undo step)",
       "F": "freeze the track: rendered on its own thread from bar 1 to the song's end and its tail, into <song>.samples/freeze/; the track then plays that audio with its instrument and inserts resting, its fader, pan, mute, solo and sends live; the row says frz (red when the audio is missing or the tempo changed since: it plays live). F on a frozen track unfreezes it. Esc on that track's row while a freeze renders asks whether to cancel it (elsewhere Esc does what it always does). A track keyed from a frozen track hears its frozen sound; frozen tracks ring out on export. The song must be saved first",
+      "b": "bounce the track to audio: rendered on its own thread like a freeze (its instrument, MIDI effects and inserts in the sound, dry of sends) and laid on a new audio track right under it (Bass-au) with the source's fader, pan, sends, EQ, group and strip lanes; the source is muted. A clip for each clip (clips that touch make one), each ringing out up to 10 s or to the next. On a clip (or with H/L picking several) only those clips. A frozen track's up-to-date audio is used as it is. Esc on its row while it renders asks to cancel. One undo step; the audio lives in <song>.samples/ like a recording. The song must be saved first. Enter on the Space menu's bounce row does the same",
+      "B": "bounce in place: asks Replace 'Bass' with its audio?  y/n, then the track becomes the audio track (whole track); u brings the instrument back. Refused while another track keys off it (b bounces beside it)",
       "q": "quit (asks first over unsaved changes)",
       "A": "show or hide the automation lanes: a lane row under every track, instrument, audio or group (see timeline_automation)",
       "I": "import — the Space+I picker (.wav, .mp3, .mid); an audio file lands at the playhead on this audio track, or a new one below (see audio_import); selected or not"
@@ -494,9 +497,9 @@
     "Esc / q / g": "close (Esc stops a running plugin scan first)"
   },
   "export_panel": {
-    "description": "Space+B opens the export panel, on ▶ export, with the settings and file name this song last exported with — they are saved in the session.",
-    "j/k": "move between rows: what, format, mp3, rate, to, ▶ export (no mp3 or rate for midi)",
-    "h/l": "change the row under the cursor, stopping at the ends: song / loop brace · wav 24-bit / 16-bit dithered / 32-bit float / mp3 / wav + mp3 / midi · 320 / 256 / 192 / 128 kbps · the song's rate / 44.1 / 48 kHz",
+    "description": "Space then small b opens the export panel, on ▶ export, with the settings and file name this song last exported with — they are saved in the session.",
+    "j/k": "move between rows: what, files, format, mp3, rate, to, ▶ export (no files, mp3 or rate for midi)",
+    "h/l": "change the row under the cursor, stopping at the ends: song / loop brace · one mix / stems (a new folder <name> stems/ with 01 <track>.wav for each heard track and group, A <return>.wav for each fed return, and Master.wav — same length, from the same bar, dry of sends, without the master chain; muted strips get no file, a solo keeps only the soloed) · wav 24-bit / 16-bit dithered / 32-bit float / mp3 / wav + mp3 / midi · 320 / 256 / 192 / 128 kbps · the song's rate / 44.1 / 48 kHz",
     "Enter": "on ▶ export: export (asks first if sounds are missing, or plugins on an audio export — 2 plugins missing (drawn red) — export without them?  y/n, frozen tracks that are up to date not counted — or before replacing a file) · on to: the export list · on a setting: step it, round to the first",
     "Esc": "close the panel · while exporting: cancel, nothing written",
     "Enter (result card)": "back to the settings"
@@ -854,7 +857,7 @@
     "clips": "several selected: cut ^X · copy y · duplicate d · snap # · grid ` · delete clips… spc d",
     "lane": "an empty stretch of lane: paste here p (at the pointer, on the grid — snap off, exactly there — as p on a name pastes at the playhead) · new clip here dbl-click (from the bar clicked, as a double click makes one: a new clip is a phrase of whole bars, so it starts on a bar line whatever the grid) · snap # · grid `",
     "grid list": "grid ▸ (or Space `) opens the list over the menu: auto, bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T, 1/16T, the one in use marked ●, the cursor on it; Enter or a click sets the one picked, as ` steps to it",
-    "track": "a track's header: rename n · duplicate track D · mute m · solo s · arm r (on/off shown) · freeze F · group g · delete track… spc d",
+    "track": "a track's header: rename n · duplicate track D · mute m · solo s · arm r (on/off shown) · freeze F · bounce to audio b · bounce in place… B (asks) · group g · delete track… spc d",
     "return": "a return's header or its lane: rename n · effects spc 3 (its rack in the clip view) · mute m (on/off shown) · pre-fader sends (Enter on pst, on/off shown) · add return a · delete return… spc d — no arm, freeze or group: a return records nothing and plays into the master",
     "master": "the master's header or its lane: effects spc 3 (its rack) · mute m (on/off shown) · mono check (Enter on mono, on/off shown) · add return a · open the mixer spc 4 (every strip side by side; the master's page has the same line, clickable)",
     "program": "an instrument's patch control, the bank row over it, or a bank knob (the [inst] tab's panel and face, and the [synth] column): next bank L · previous bank H (the stride, keeping the place in the bank) · next patch in bank l · previous patch in bank h (round inside the bank) · pick bank… dbl-click (asks for a bank by its name — A2, 3, M — on the bank row, or on the bank knob of a Prophet-6, TEO-5 or DX7); dim where the instrument has one bank",

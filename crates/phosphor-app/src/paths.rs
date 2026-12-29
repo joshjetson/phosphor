@@ -447,6 +447,19 @@ pub fn has_extension(path: &Path, ext: &str) -> bool {
     path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
+/// A name the player gave — a plugin's, a track's — as part of a file
+/// name: letters, digits, spaces and a few marks; anything a file system
+/// might refuse becomes a dash.
+#[must_use]
+pub fn file_safe(name: &str) -> String {
+    let safe: String = name
+        .chars()
+        .map(|c| if c.is_alphanumeric() || " -_+.".contains(c) { c } else { '-' })
+        .take(40)
+        .collect();
+    safe.trim().to_string()
+}
+
 /// [`save_target`] with the sessions folder supplied.
 pub fn save_target_in(input: &str, dir: &Path) -> PathBuf {
     let typed = Path::new(input);

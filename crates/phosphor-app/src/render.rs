@@ -27,7 +27,7 @@ use std::sync::Arc;
 use crossbeam_channel::{Receiver, Sender};
 use phosphor_core::clip::ClipSnapshot;
 use phosphor_core::engine::VuLevels;
-use phosphor_core::mixer::{clip_snapshot_channel, mixer_command_channel, Mixer, MixerCommand};
+use phosphor_core::mixer::{clip_snapshot_channel, mixer_command_channel, Mixer, MixerCommand, Stem};
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 use phosphor_dsp::meter::SilenceWatch;
@@ -249,9 +249,9 @@ pub fn render(
     rate: u32,
     threads: usize,
     progress: &Progress,
-    sink: impl FnMut(&[f32]) -> io::Result<()>,
+    mut sink: impl FnMut(&[f32]) -> io::Result<()>,
 ) -> Result<Rendered, Stopped> {
-    render_through(song, span, rate, threads, true, progress, sink)
+    render_through(song, span, rate, threads, (true, &[]), progress, |block| sink(block.mix))
 }
 
 /// [`render`] with the master's limiter out: a track on its own, as its
@@ -263,9 +263,46 @@ pub fn render_unlimited(
     rate: u32,
     threads: usize,
     progress: &Progress,
-    sink: impl FnMut(&[f32]) -> io::Result<()>,
+    mut sink: impl FnMut(&[f32]) -> io::Result<()>,
 ) -> Result<Rendered, Stopped> {
-    render_through(song, span, rate, threads, false, progress, sink)
+    render_through(song, span, rate, threads, (false, &[]), progress, |block| sink(block.mix))
+}
+
+/// [`render`], and `stems` taken apart from the same pass (see
+/// `phosphor_core::mixer::Stem`): each block hands the sink the mix and
+/// every stem, the same frames of each. The tail rings on until the mix
+/// and every stem are quiet, so no stem is cut while it still sounds.
+pub fn render_stems(
+    song: &Song,
+    span: Span,
+    rate: u32,
+    threads: usize,
+    stems: &[Stem],
+    progress: &Progress,
+    sink: impl FnMut(Block<'_>) -> io::Result<()>,
+) -> Result<Rendered, Stopped> {
+    render_through(song, span, rate, threads, (true, stems), progress, sink)
+}
+
+/// One block of a render: the mix, interleaved, and — in a render of
+/// stems — each stem, left and right.
+pub struct Block<'a> {
+    /// The mix, interleaved stereo: what leaves for the speakers.
+    pub mix: &'a [f32],
+    engine: &'a Engine,
+    /// Where in the engine's block these frames start, past the frames a
+    /// plugin's delay held back, and how many.
+    from: usize,
+    frames: usize,
+}
+
+impl Block<'_> {
+    /// Stem `index` of those the render was asked for, left and right.
+    #[must_use]
+    pub fn stem(&self, index: usize) -> (&[f32], &[f32]) {
+        let (left, right) = self.engine.mixer.stem(index, self.from + self.frames);
+        (left.get(self.from..).unwrap_or_default(), right.get(self.from..).unwrap_or_default())
+    }
 }
 
 fn render_through(
@@ -273,9 +310,9 @@ fn render_through(
     span: Span,
     rate: u32,
     threads: usize,
-    limited: bool,
+    (limited, stems): (bool, &[Stem]),
     progress: &Progress,
-    mut sink: impl FnMut(&[f32]) -> io::Result<()>,
+    mut sink: impl FnMut(Block<'_>) -> io::Result<()>,
 ) -> Result<Rendered, Stopped> {
     let mut tracks = prepare(&song.tracks, span);
     // A loop still waiting for its render live is rendered here, by the
@@ -304,18 +341,23 @@ fn render_through(
     // How late the plugins make the mix: the render starts that many frames
     // in and runs that many on past the end, so the file is the song from
     // its first sample rather than the song after a gap.
-    let late = commands
+    // And how much of that is the master's own inserts, which stems do not
+    // pass through and are held back by to meet the mix.
+    let (late, master_late) = commands
         .iter()
         .find_map(|c| match c {
-            MixerCommand::SetCompensation(plan) => Some(plan.total as u64),
+            MixerCommand::SetCompensation(plan) => Some((plan.total as u64, plan.master)),
             _ => None,
         })
-        .unwrap_or(0);
+        .unwrap_or((0, 0));
     for command in commands {
         engine.send(command);
     }
     crate::plugins::host::live::set_audio_config(live_config);
     engine.apply_pending();
+    if !stems.is_empty() {
+        engine.mixer.tap_stems(stems, master_late);
+    }
     // Building a big song is the one long step before the first block.
     if progress.cancel.load(Ordering::Relaxed) {
         return Err(Stopped::Cancelled);
@@ -329,18 +371,28 @@ fn render_through(
         if progress.cancel.load(Ordering::Relaxed) {
             return Err(Stopped::Cancelled);
         }
-        let out = engine.block(frames, &[]);
+        engine.block(frames, &[]);
         // The plugins the render built answer their requests between
         // blocks, as the screen's do between frames.
         crate::plugins::host::live::service();
+        let out = &engine.out[..frames * 2];
         let dropped = skip.min(frames as u64) as usize;
         skip -= dropped as u64;
         if dropped < frames {
-            sink(&out[dropped * 2..]).map_err(Stopped::Sink)?;
+            let block = Block { mix: &out[dropped * 2..], engine, from: dropped, frames: frames - dropped };
+            sink(block).map_err(Stopped::Sink)?;
         }
         written += (frames - dropped) as u64;
         progress.frames.store(written, Ordering::Relaxed);
-        Ok(phosphor_dsp::meter::peak(out))
+        // The tail rings until the stems are quiet too: one can sound
+        // under a master that has gone quiet — muted, or cancelling it.
+        let stem_peak = (0..stems.len())
+            .map(|i| {
+                let (left, right) = engine.mixer.stem(i, frames);
+                phosphor_dsp::meter::peak(left).max(phosphor_dsp::meter::peak(right))
+            })
+            .fold(0.0, f32::max);
+        Ok(phosphor_dsp::meter::peak(out).max(stem_peak))
     };
 
     let mut left = span_frames(span, rate, &song.tempo);

@@ -12,7 +12,7 @@ use super::*;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use phosphor_app::export::{self, Failed, Job, Report, Running};
+use phosphor_app::export::{self, stems, Failed, Job, Report, Running};
 use phosphor_app::render::{Progress, Song};
 use phosphor_app::state::export_panel::{self, Phase, Row};
 use phosphor_app::state::PickerPurpose;
@@ -31,6 +31,12 @@ impl App {
     pub(crate) fn open_export_panel(&mut self) {
         crate::debug_log::user("Space+b \u{2192} export panel");
         self.nav.export.folder = self.export_folder();
+        // A stems export a crash cut short left its `.part` folder there:
+        // gone before the panel names the next folder. Only one last
+        // touched before this run began, and a minute ago at least — never
+        // one another Phosphor is writing.
+        let before = phosphor_app::process::started().min(std::time::SystemTime::now() - std::time::Duration::from_secs(60));
+        stems::sweep_stale_parts(&self.nav.export.folder, before);
         // An untitled song opened from a MIDI file goes by that file's name.
         self.nav.export.default_stem = match &self.untitled_stem {
             Some(stem) if self.session_path.is_none() => stem.clone(),
@@ -147,6 +153,11 @@ impl App {
     /// The missing-sounds question answered yes, or never asked: ask about
     /// every file the export would replace, in one question.
     pub(crate) fn export_past_missing_sounds(&mut self) {
+        // Stems go into a folder of their own, a new one every time:
+        // there is nothing for them to replace.
+        if self.nav.export.settings.stems() {
+            return self.start_export();
+        }
         let targets = self.nav.export.settings.targets(&self.nav.export.target());
         let existing: Vec<String> = targets
             .iter()
@@ -170,10 +181,19 @@ impl App {
         let song = Song::of(&self.nav);
         let brace = (self.nav.loop_editor.start, self.nav.loop_editor.end);
         let target = self.nav.export.target();
-        let job = match Job::new(song, &self.nav.export.settings, self.nav.sample_rate, brace, &target) {
+        let mut job = match Job::new(song, &self.nav.export.settings, self.nav.sample_rate, brace, &target) {
             Ok(job) => job,
             Err(refused) => return self.flash(refused.sentence()),
         };
+        self.nav.export.stem_count = None;
+        if self.nav.export.settings.stems() {
+            let files = stems::plan(&self.nav);
+            if files.is_empty() {
+                return self.flash("nothing heard to make stems of \u{00b7} check mutes and solos");
+            }
+            self.nav.export.stem_count = Some(files.len());
+            job = job.with_stems(files, self.nav.export.stems_folder());
+        }
         // An export is not heard: whatever was playing pauses where it is,
         // the way it does for every other job that takes the song over. A
         // MIDI file renders nothing, and is written before a pause would

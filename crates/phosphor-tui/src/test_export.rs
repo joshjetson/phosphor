@@ -499,4 +499,72 @@ mod tests {
         assert_eq!(app.nav.file_picker.dir, music);
         assert!(!app.nav.file_picker.unreadable);
     }
+
+    /// A stems export a crash cut short left `jam stems.part`: Space then
+    /// small b sweeps it, and the next folder is `jam stems`, not
+    /// `jam stems 2`. One written since this run began is left alone —
+    /// another Phosphor may be writing it — and so is a folder named
+    /// otherwise.
+    #[test]
+    fn a_crashed_stems_export_is_swept_when_the_panel_opens() {
+        let dir = scratch("stale");
+        let stale = dir.join("untitled stems.part");
+        std::fs::create_dir_all(&stale).unwrap();
+        let stem = stale.join("01 synth.wav.part");
+        std::fs::write(&stem, b"half a stem").unwrap();
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        std::fs::File::options().write(true).open(&stem).unwrap().set_modified(old).unwrap();
+        std::fs::File::open(&stale).unwrap().set_modified(old).unwrap();
+        let live = dir.join("other stems 2.part");
+        std::fs::create_dir_all(&live).unwrap();
+        std::fs::write(live.join("01 a.wav.part"), b"being written").unwrap();
+        let mine = dir.join("mine.part");
+        std::fs::create_dir_all(&mine).unwrap();
+
+        let mut app = song_app(&dir, 1);
+        space(&mut app, 'b');
+        assert!(!stale.exists(), "the crashed export's .part folder was left");
+        assert!(live.exists(), "a .part folder being written was swept");
+        assert!(mine.exists(), "a folder that is not a stems .part was swept");
+    }
+
+    /// Stems, the way a player asks: `files` to stems, Enter. A folder of
+    /// the track's file and the mix's, the card fitting the smallest
+    /// screen; a second export makes a second folder rather than writing
+    /// into the first.
+    #[test]
+    fn stems_go_into_a_folder_of_their_own() {
+        let dir = scratch("stems");
+        let mut app = song_app(&dir, 1);
+        space(&mut app, 'b');
+        walk_to(&mut app, Row::Files);
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(app.nav.export.settings.files, phosphor_app::export::Files::Stems);
+        let text = screen(&app, 100, 30);
+        assert!(text.contains("stems \u{00b7} 1 + Master.wav"), "{text}");
+        assert!(text.contains("stems skip the master chain"), "{text}");
+        walk_to(&mut app, Row::Export);
+        press(&mut app, KeyCode::Enter);
+        assert!(matches!(app.nav.export.phase, Phase::Running(_)), "Enter did not start the stems");
+        assert!(screen(&app, 60, 16).contains("exporting stems \u{00b7} 2 files"));
+        wait_for_export(&mut app);
+        let Phase::Done(report) = &app.nav.export.phase else { panic!("no result card: {:?}", app.status_message) };
+        let folder = report.paths[0].clone();
+        assert!(folder.file_name().unwrap().to_string_lossy().ends_with(" stems"), "{folder:?}");
+        let mut names: Vec<String> =
+            std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(names.len(), 2, "{names:?}");
+        assert!(names.contains(&"Master.wav".to_string()) && names.iter().any(|n| n.starts_with("01 ")), "{names:?}");
+        let text = screen(&app, 60, 16);
+        assert!(text.contains("1 stem + Master.wav") && text.contains("Master.wav has it"), "no stems card at 60x16:\n{text}");
+
+        press(&mut app, KeyCode::Enter);
+        walk_to(&mut app, Row::Export);
+        press(&mut app, KeyCode::Enter);
+        wait_for_export(&mut app);
+        let Phase::Done(again) = &app.nav.export.phase else { panic!("no second card") };
+        assert_ne!(again.paths[0], folder, "the second export wrote into the first's folder");
+        assert!(again.paths[0].to_string_lossy().ends_with(" stems 2"));
+    }
 }

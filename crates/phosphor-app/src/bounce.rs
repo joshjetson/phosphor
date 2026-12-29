@@ -1,0 +1,258 @@
+//! Bouncing a track: its sound printed to audio, on a new audio track.
+//!
+//! `b` renders a track the way a freeze does ([`crate::freeze::stem`]) —
+//! on its own, at unity, centred, dry of its sends, its instrument, MIDI
+//! effects and inserts all in the sound — and lays the audio on a new
+//! audio track right under it, which takes over the strip: the fader, the
+//! pan, the sends, the channel EQ, the group and the lanes and LFOs that
+//! ride them. The source is muted, not removed, so the part can still be
+//! changed and bounced again; `B` replaces it instead. Either is one undo
+//! step, and redo puts the audio back without rendering again.
+//!
+//! One render covers every clip bounced, from the first one's start to
+//! the last one's end and its ring, so the audio joins as the music did;
+//! it is then cut into a clip for each clip of the source — clips that
+//! touch make one — each running on until its sound has rung out or the
+//! next one starts. A frozen track whose audio is up to date is not
+//! rendered again: its frozen audio is cut the same way.
+//!
+//! The audio is a recording like any other: written whole into the song's
+//! samples folder under a recording's name, kept by every save while a
+//! clip or an undo step holds it, and swept when none does.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use phosphor_core::chord_map::ChordMap;
+use phosphor_core::project::TrackKind;
+use phosphor_core::tempo_map::TempoMap;
+use phosphor_plugin::sample::SamplePcm;
+
+use crate::audio_file::Depth;
+use crate::audio_track::files;
+use crate::render::{self, Progress, Song, Span};
+use crate::sampler::sidecar;
+use crate::state::{frames_between, tick_after_frames, AudioClip, AudioTake, Clip, TrackState};
+
+/// Why the track at hand cannot be bounced, in the words the screen says
+/// — or `None` when it can. Asked before anything is rendered.
+#[must_use]
+pub fn refusal(track: &TrackState, picked: Option<&[usize]>, (map, chords): (&TempoMap, &ChordMap)) -> Option<String> {
+    let name = crate::state::elide_right(&track.name, 12);
+    match track.kind {
+        TrackKind::Return(_) => return Some("returns can't bounce \u{00b7} spc+b exports them as stems".into()),
+        TrackKind::Master => return Some("the master can't bounce \u{00b7} spc+b exports the mix".into()),
+        TrackKind::Group => return Some("groups can't bounce yet \u{00b7} bounce their tracks".into()),
+        TrackKind::Instrument | TrackKind::Audio => {}
+    }
+    if ranges(track, picked).is_empty() {
+        return Some(format!("'{name}' has no clips to bounce"));
+    }
+    let one = std::slice::from_ref(track);
+    if crate::state::export_panel::missing_plugins(one, map, chords) > 0 {
+        return Some(format!("'{name}' is missing a plugin \u{00b7} fix it, then bounce"));
+    }
+    if crate::state::export_panel::missing_sounds(one) > 0 {
+        return Some(format!("'{name}' is missing a sound \u{00b7} fix it, then bounce"));
+    }
+    None
+}
+
+/// The stretches of `track` a bounce prints, in ticks, in order, those
+/// that touch made one: its clips that sound — `picked` of them, when some
+/// are picked — or, for a pattern chain running with no clips, the chain
+/// from bar 1.
+#[must_use]
+pub fn ranges(track: &TrackState, picked: Option<&[usize]>) -> Vec<(i64, i64)> {
+    let mut ranges: Vec<(i64, i64)> = track
+        .clips
+        .iter()
+        .enumerate()
+        .filter(|(i, c)| picked.is_none_or(|p| p.contains(i)) && c.sounds())
+        .map(|(_, c)| (c.start_tick, c.start_tick + c.length_ticks))
+        .collect();
+    if ranges.is_empty() && picked.is_none() {
+        let chain = track.sequencer.as_deref().filter(|s| s.is_playing()).map(crate::sequencer::SequencerState::pass_ticks);
+        ranges.extend(chain.filter(|&end| end > 0).map(|end| (0, end)));
+    }
+    ranges.sort_unstable();
+    let mut merged: Vec<(i64, i64)> = Vec::with_capacity(ranges.len());
+    for (start, end) in ranges {
+        match merged.last_mut() {
+            Some(last) if start <= last.1 => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
+        }
+    }
+    merged
+}
+
+/// What a bounced track is called: the source's name, short, with `-au`
+/// — `Bass-au` — or a number on it when that is taken. Eight letters at
+/// most, as every track name is.
+#[must_use]
+pub fn bounced_name(name: &str, taken: &[&str]) -> String {
+    // A bounce of a bounce is still the source's audio: `wave-au`, not
+    // `wave--au`.
+    let name = name.strip_suffix("-au").filter(|n| !n.is_empty()).unwrap_or(name);
+    let head = |n: usize| name.chars().take(n).collect::<String>();
+    let first = format!("{}-au", head(TrackState::NAME_CHARS - 3));
+    if !taken.contains(&first.as_str()) {
+        return first;
+    }
+    (2..100).map(|n| format!("{}-au{n}", head(TrackState::NAME_CHARS - 3 - n.to_string().len()))).find(|c| !taken.contains(&c.as_str())).unwrap_or(first)
+}
+
+/// The audio track a bounce of `source` makes, playing `clips`: the
+/// source's strip — fader, pan, sends, channel EQ, group, colour, mute, solo and
+/// the lanes and LFOs on them — and nothing of its sound, which is in the
+/// audio now. Not armed, and not listening to an input.
+#[must_use]
+pub fn new_track(source: &TrackState, name: &str, clips: Vec<Clip>) -> TrackState {
+    let mut track = TrackState::new(name, source.color_index, false, TrackKind::Audio, clips);
+    track.volume = source.volume;
+    track.pan = source.pan;
+    track.sends = source.sends;
+    track.eq = source.eq;
+    track.group = source.group;
+    track.muted = source.muted;
+    // A soloed source keeps its solo, muted: the audio takes the solo
+    // too, so what was heard alone is still heard alone — and undoing the
+    // bounce leaves the solo exactly where it was.
+    track.soloed = source.soloed;
+    track.monitor = false;
+    track.automation = source.automation.clone();
+    track.automation.retain(|lane| lane.param.is_strip());
+    track.lfos = source.lfos;
+    let inside: Vec<usize> = track.lfos.iter().filter(|(_, lfo)| !lfo.target.is_strip()).map(|(slot, _)| slot).collect();
+    for slot in inside {
+        track.lfos.remove(slot);
+    }
+    for (i, clip) in track.clips.iter_mut().enumerate() {
+        clip.number = i + 1;
+    }
+    track
+}
+
+/// A bounce to run: the song or the frozen audio it is cut from, where it
+/// goes, and the stretches it becomes.
+pub struct Job {
+    /// The track alone, as a freeze renders it — `None` for a frozen track
+    /// whose audio is cut as it is.
+    song: Option<Song>,
+    frozen: Option<Arc<SamplePcm>>,
+    span: Span,
+    rate: u32,
+    tempo: Arc<TempoMap>,
+    ranges: Vec<(i64, i64)>,
+    /// The song the audio goes beside.
+    session: PathBuf,
+}
+
+impl Job {
+    /// Bounce `picked` clips of the track at `index` of `tracks` — all of
+    /// them for `None` — at `rate`, into the samples folder of the session
+    /// at `session`. Refused in words ([`refusal`]) when it cannot be.
+    pub fn new(
+        tracks: &[TrackState],
+        index: usize,
+        picked: Option<&[usize]>,
+        (map, chords): (&Arc<TempoMap>, &Arc<ChordMap>),
+        rate: u32,
+        session: &Path,
+    ) -> Result<Self, String> {
+        let track = tracks.get(index).ok_or("no track here")?;
+        if let Some(why) = refusal(track, picked, (map, chords)) {
+            return Err(why);
+        }
+        let ranges = ranges(track, picked);
+        let (start, end) = (ranges[0].0, ranges[ranges.len() - 1].1);
+        // The whole of a frozen track is its frozen audio, as it plays. Some
+        // of its clips are rendered: frozen audio holds every clip's sound,
+        // the others' tails too.
+        let frozen = track
+            .frozen
+            .as_ref()
+            .filter(|_| picked.is_none())
+            .and_then(|f| f.audio_for(map, chords).ok())
+            .map(Arc::clone);
+        let song = frozen.is_none().then(|| {
+            let mut alone = crate::freeze::stem(tracks, index, (map, chords));
+            // Only the picked clips sound: the rest of the track is not in
+            // this bounce.
+            if let Some(picked) = picked {
+                alone[0].clips = picked.iter().filter_map(|&i| track.clips.get(i).cloned()).collect();
+            }
+            Song { tracks: alone, tempo: Arc::clone(map), chords: Arc::clone(chords) }
+        });
+        // Frozen audio starts at the top of the song; a render where the
+        // first clip does.
+        let span = Span { start: if frozen.is_some() { 0 } else { start }, end, tail: true };
+        Ok(Self { song, frozen, span, rate, tempo: Arc::clone(map), ranges, session: session.to_path_buf() })
+    }
+
+    /// The progress line's watch over this job.
+    #[must_use]
+    pub fn running(&self, progress: Arc<Progress>) -> crate::export::Running {
+        crate::export::Running::new(&self.tempo, self.span, self.rate, progress)
+    }
+
+    /// Render, write the file whole, and hand back the clips the new track
+    /// plays. Nothing is written unless all of it is.
+    pub fn run(self, progress: &Progress) -> Result<Vec<Clip>, String> {
+        let pcm = match (self.frozen, &self.song) {
+            (Some(pcm), _) => pcm,
+            (None, Some(song)) => crate::freeze::render_alone(song, self.span, self.rate, progress, "bounce cancelled \u{00b7} nothing changed")?,
+            (None, None) => return Err("nothing to bounce".into()),
+        };
+        // Named as a recording is, and only now, as it is written: a take
+        // landing while this rendered has had its pick of the names.
+        let dir = sidecar::sidecar_dir(&self.session);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("bounce failed: {e}"))?;
+        let target = crate::audio_track::recorder::free_name(&dir);
+        sidecar::write_wav(&target, &pcm, Depth::Float32).map_err(|e| format!("bounce failed: {e}"))?;
+        files::note(&target, &pcm);
+        let stored = sidecar::stored_path(Some(&self.session), &target);
+        Ok(cut(&pcm, &stored, self.span.start, &self.ranges, &self.tempo))
+    }
+}
+
+/// Below this a frame is silence: the floor the render's own tail stops
+/// at, so a clip rings exactly as long as an export would let it.
+fn silent() -> f32 {
+    10f32.powf(render::TAIL_FLOOR_DB / 20.0)
+}
+
+/// `pcm`, which starts at tick `from`, cut into a clip for each of
+/// `ranges`: each from its start to where its sound has rung out after its
+/// end — at most [`render::TAIL_CAP_SECONDS`] on — or the next one starts.
+/// Every clip plays the one take, from the frame its start is heard at, so
+/// clips that meet play on from each other's last frame.
+#[must_use]
+pub fn cut(pcm: &Arc<SamplePcm>, stored: &Path, from: i64, ranges: &[(i64, i64)], map: &TempoMap) -> Vec<Clip> {
+    let rate = pcm.sample_rate;
+    let channels = usize::from(pcm.channels.max(1));
+    let total = pcm.frames() as i64;
+    let frame_of = |tick: i64| frames_between(map, from, tick, rate).clamp(0, total);
+    let cap = (render::TAIL_CAP_SECONDS * f64::from(rate)) as i64;
+    let floor = silent();
+    ranges
+        .iter()
+        .enumerate()
+        .map(|(i, &(start, end))| {
+            let music_end = frame_of(end);
+            let limit = ranges.get(i + 1).map_or(total, |&(next, _)| frame_of(next)).min(music_end + cap).max(music_end);
+            // The last frame that still sounds, between the music's end
+            // and the limit: a walk back over at most the cap.
+            let rung = (music_end..limit)
+                .rev()
+                .find(|&f| (0..channels).any(|c| pcm.data[f as usize * channels + c].abs() > floor))
+                .map_or(music_end, |f| f + 1);
+            let length = tick_after_frames(map, from, rung, rate).max(end) - start;
+            let take = AudioTake { path: stored.to_path_buf(), pcm: Some(Arc::clone(pcm)), skip: frame_of(start) };
+            Clip::of_audio(start, length.max(1), AudioClip::of_take(take))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

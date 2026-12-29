@@ -31,11 +31,12 @@ pub(crate) struct FreezeJob {
     sound: Sound,
 }
 
-/// What a frozen track's audio holds of it: its music, its patch, its
-/// effects and its pads. (A sequencer's patterns are not compared: its
-/// state carries the step cursor too, which moving is not an edit.)
+/// What a frozen — or bounced — track's audio holds of it: its music, its
+/// patch, its effects and its pads. (A sequencer's patterns are not
+/// compared: its state carries the step cursor too, which moving is not an
+/// edit.)
 #[derive(PartialEq)]
-struct Sound {
+pub(crate) struct Sound {
     clips: Vec<crate::state::Clip>,
     params: Vec<f32>,
     chain: Vec<crate::state::FxInstance>,
@@ -45,7 +46,7 @@ struct Sound {
 }
 
 impl Sound {
-    fn of(track: &crate::state::TrackState) -> Self {
+    pub(crate) fn of(track: &crate::state::TrackState) -> Self {
         Self {
             clips: track.clips.clone(),
             params: track.synth_params.clone(),
@@ -75,7 +76,7 @@ impl App {
             return self.flash("stop recording first (spc+r) \u{00b7} then freeze");
         }
         let Some(session) = self.session_path.clone() else {
-            return self.flash("save the song first (ctrl+s) \u{00b7} frozen audio lives beside it");
+            return self.flash(freeze::save_first("frozen"));
         };
         // The freeze builds its own plugins from the state each slot holds,
         // so that state is read from the live ones first: what freezes is
@@ -112,9 +113,15 @@ impl App {
     /// track's row in the tracks pane, nothing selected, locked or open
     /// that Esc would back out of first.
     pub(crate) fn esc_reaches_freeze(&self) -> bool {
-        let Some(job) = &self.freeze_job else { return false };
+        self.freeze_job.as_ref().is_some_and(|job| self.esc_reaches_row(job.track_id))
+    }
+
+    /// Whether Esc is for a job rendering the track `track_id`: the cursor
+    /// on its row in the tracks pane, nothing selected, locked or open that
+    /// Esc would back out of first. A freeze's, and a bounce's.
+    pub(crate) fn esc_reaches_row(&self, track_id: usize) -> bool {
         let nav = &self.nav;
-        let on_row = nav.tracks.get(nav.track_cursor).is_some_and(|t| t.mixer_id == Some(job.track_id));
+        let on_row = nav.tracks.get(nav.track_cursor).is_some_and(|t| t.mixer_id == Some(track_id));
         on_row
             && nav.focused_pane == crate::state::Pane::Tracks
             && !nav.track_selected
@@ -236,8 +243,9 @@ impl App {
     /// Whether `key` on the tracks pane leaves a frozen track's music,
     /// patch and inserts alone: moving about, the mix (fader, pan, sends,
     /// mute, solo), the arm (which says no), the row keys — groups, F,
-    /// zoom, rename, copy, razor mode. Everything else asks to unfreeze it first. One
-    /// list, so a key added to the pane is an edit until it is put here.
+    /// zoom, rename, copy, razor mode, a bounce (which prints the frozen
+    /// audio). Everything else asks to unfreeze it first. One list, so a
+    /// key added to the pane is an edit until it is put here.
     pub(crate) fn frozen_track_lets(&self, key: crossterm::event::KeyEvent) -> bool {
         use crate::state::TrackElement as E;
         let element = self.nav.track_element;
@@ -255,7 +263,7 @@ impl App {
             | KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => true,
             // `t` only turns razor mode on: a cut asks for itself. `I`
             // imports, and an import never lands on a frozen track.
-            KeyCode::Char(c) => "hjklHLmsrRFgGfJKzZ[]qDnyY0123456789tI".contains(c),
+            KeyCode::Char(c) => "hjklHLmsrRFgGfJKzZ[]qDnyY0123456789tIbB".contains(c),
             _ => false,
         }
     }

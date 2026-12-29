@@ -94,6 +94,16 @@ impl BusStrip {
     pub(super) fn return_gain(&self) -> f32 {
         strip_gain(self.handle.as_deref())
     }
+
+    /// The return level and the return's pan by the tracks' own law, left
+    /// and right: what each of its samples is multiplied by on the way into
+    /// the master. A return at the centre is unity on both sides — the very
+    /// same samples.
+    pub(super) fn return_gains(&self) -> (f32, f32) {
+        let gain = self.return_gain();
+        let (pan_l, pan_r) = pan_gains(self.pan);
+        (gain * pan_l, gain * pan_r)
+    }
 }
 
 impl Mixer {
@@ -167,24 +177,20 @@ pub(super) fn is_audible(kind: TrackKind, muted: bool, soloed: bool, any_solo: b
 /// empty bus that still ran would add `+0.0` to every sample of the master —
 /// harmless arithmetically, but it is the difference between "a session with
 /// no sends renders exactly as it did before sends existed" being a
-/// guarantee and being a claim about floating-point zero.
-pub(super) fn return_bus(bus: &mut BusStrip, master_l: &mut [f32], master_r: &mut [f32], vu_release: f32) {
+/// guarantee and being a claim about floating-point zero. Answers whether
+/// it played.
+pub(super) fn return_bus(bus: &mut BusStrip, master_l: &mut [f32], master_r: &mut [f32], vu_release: f32) -> bool {
     // A slot with no return in it is no strip: whatever reached it (it
     // should be nothing — see `mix::mix_strip`) is never heard.
     if (!bus.fed && bus.chain.is_empty()) || bus.handle.is_none() {
         if let Some(handle) = &bus.handle {
             handle.vu.publish(0.0, 0.0, vu_release);
         }
-        return;
+        return false;
     }
 
     let frames = master_l.len();
-
-    // The return level, and the return's pan by the tracks' own law. A
-    // return at the centre is unity on both sides — the very same samples.
-    let gain = bus.return_gain();
-    let (pan_l, pan_r) = pan_gains(bus.pan);
-    let (gain_l, gain_r) = (gain * pan_l, gain * pan_r);
+    let (gain_l, gain_r) = bus.return_gains();
     let mut peak_l = 0.0f32;
     let mut peak_r = 0.0f32;
     for i in 0..frames {
@@ -201,4 +207,5 @@ pub(super) fn return_bus(bus: &mut BusStrip, master_l: &mut [f32], master_r: &mu
     if let Some(handle) = &bus.handle {
         handle.vu.publish(peak_l, peak_r, vu_release);
     }
+    true
 }

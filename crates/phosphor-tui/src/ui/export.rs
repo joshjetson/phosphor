@@ -4,6 +4,7 @@
 
 use super::*;
 
+use phosphor_app::export::stems;
 use phosphor_app::state::export_panel::{self, ExportView, Phase, Row};
 use phosphor_app::state::{elide_left, elide_right};
 
@@ -26,10 +27,13 @@ pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
             lines
         }
         Phase::Running(running) => {
-            let name = nav.export.target().file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            let what = match nav.export.stem_count {
+                Some(count) => format!("stems \u{00b7} {} files", count + 1),
+                None => nav.export.target().file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            };
             let filled = (running.fraction() * text_width as f64).round() as usize;
             vec![
-                Line::from(Span::styled(format!("exporting {name}"), theme::normal())),
+                Line::from(Span::styled(format!("exporting {what}"), theme::normal())),
                 Line::from(vec![
                     Span::styled("\u{2588}".repeat(filled), theme::amber_bright()),
                     Span::styled("\u{2591}".repeat(text_width.saturating_sub(filled)), theme::dim()),
@@ -79,8 +83,12 @@ fn settings_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
     let panel = &nav.export;
     let brace = (nav.loop_editor.end > nav.loop_editor.start).then(|| nav.loop_editor.display(&nav.tempo));
     let cursor = panel.row();
+    // A walk of the rows a frame, only while stems are chosen: the count
+    // follows a mute or a solo a controller flips under the open panel, as
+    // the warning below does.
+    let stems = if panel.settings.stems() { stems::plan(nav).len() } else { 0 };
     let mut lines: Vec<Line<'static>> = panel
-        .lines(&ExportView { brace })
+        .lines(&ExportView { brace, stems })
         .into_iter()
         .map(|(row, label, value)| {
             let here = row == cursor;
@@ -110,6 +118,13 @@ fn settings_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
     if let Some(warning) = export_panel::mix_warning(&nav.tracks) {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(elide_right(&warning, width), theme::amber())));
+    }
+    // What stems are and are not, said before they are made.
+    if panel.settings.stems() {
+        if let Some(solo) = stems::solo_note(&nav.tracks) {
+            lines.push(Line::from(Span::styled(elide_right(&solo, width), theme::amber())));
+        }
+        lines.push(Line::from(Span::styled(elide_right(stems::SKIPS_MASTER, width), theme::dim())));
     }
     // The mono check is the speakers', not the file's: said, so a player
     // listening in mono does not expect a mono file.

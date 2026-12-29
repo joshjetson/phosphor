@@ -10,7 +10,7 @@
 
 use std::path::PathBuf;
 
-use crate::export::{khz, mp3, with_audio_extension, ExportSettings, Format, Report, Running, What, RATES};
+use crate::export::{khz, mp3, stems, with_audio_extension, ExportSettings, Files, Format, Report, Running, What, RATES};
 
 use phosphor_core::chord_map::ChordMap;
 use phosphor_core::tempo_map::TempoMap;
@@ -21,6 +21,8 @@ use super::TrackState;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Row {
     What,
+    /// The mix alone, or stems beside it; not there for a MIDI file.
+    Files,
     Format,
     /// The MP3's bitrate; only there while the format writes an MP3.
     Bitrate,
@@ -31,8 +33,8 @@ pub enum Row {
 }
 
 /// The rows, without and with the bitrate, and for a MIDI file.
-const ROWS: [Row; 5] = [Row::What, Row::Format, Row::Rate, Row::To, Row::Export];
-const ROWS_MP3: [Row; 6] = [Row::What, Row::Format, Row::Bitrate, Row::Rate, Row::To, Row::Export];
+const ROWS: [Row; 6] = [Row::What, Row::Files, Row::Format, Row::Rate, Row::To, Row::Export];
+const ROWS_MP3: [Row; 7] = [Row::What, Row::Files, Row::Format, Row::Bitrate, Row::Rate, Row::To, Row::Export];
 const ROWS_MIDI: [Row; 4] = [Row::What, Row::Format, Row::To, Row::Export];
 
 /// What the panel is showing.
@@ -52,6 +54,9 @@ pub struct ExportView {
     /// The loop editor's own label for the brace (`3-6`), `None` when the
     /// brace has no length.
     pub brace: Option<String>,
+    /// How many stems the song would make beside the mix
+    /// ([`stems::plan`]).
+    pub stems: usize,
 }
 
 /// The panel itself.
@@ -71,6 +76,9 @@ pub struct ExportPanel {
     pub folder: PathBuf,
     pub default_stem: String,
     pub phase: Phase,
+    /// How many stems the running export writes beside the mix; `None`
+    /// for the mix alone.
+    pub stem_count: Option<usize>,
 }
 
 impl ExportPanel {
@@ -79,6 +87,15 @@ impl ExportPanel {
     pub fn target(&self) -> PathBuf {
         let stem = self.settings.name.as_deref().unwrap_or(&self.default_stem);
         with_audio_extension(&self.folder.join(stem), self.settings.format.extension())
+    }
+
+    /// The folder a stems export would make now: named after the file,
+    /// the next free name when that one is taken.
+    #[must_use]
+    pub fn stems_folder(&self) -> PathBuf {
+        let target = self.target();
+        let name = target.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        stems::folder_for(&self.folder, &name)
     }
 
     /// Open on the export row, settings as the song left them, at the
@@ -152,6 +169,7 @@ impl ExportPanel {
         let s = &mut self.settings;
         match row {
             Row::What => s.what = step(&[What::Song, What::Brace], s.what, delta, wrap),
+            Row::Files => s.files = step(&[Files::OneMix, Files::Stems], s.files, delta, wrap),
             Row::Format => s.format = step(&Format::ALL, s.format, delta, wrap),
             Row::Bitrate => s.mp3_kbps = step(&mp3::BITRATES, s.mp3_kbps, delta, wrap),
             Row::Rate => s.rate = step(&rates, s.rate, delta, wrap),
@@ -179,6 +197,10 @@ impl ExportPanel {
                             None => "loop brace \u{00b7} not set (spc+l)".to_string(),
                         },
                     }),
+                    Row::Files => ("files", match s.files {
+                        Files::OneMix => "one mix".to_string(),
+                        Files::Stems => format!("stems \u{00b7} {} + Master.wav", view.stems),
+                    }),
                     Row::Format => ("format", format_label(s.format).to_string()),
                     Row::Bitrate => ("mp3", format!("{} kbps", s.mp3_kbps)),
                     Row::Rate => ("rate", match s.rate {
@@ -197,6 +219,9 @@ impl ExportPanel {
     /// Where the files go, as the `to` row reads it: the pair is the WAV's
     /// path and `+ .mp3`.
     fn to_text(&self) -> String {
+        if self.settings.stems() {
+            return format!("{}{}", self.stems_folder().display(), std::path::MAIN_SEPARATOR);
+        }
         let path = self.target().display().to_string();
         if self.settings.format == Format::WavAndMp3 { format!("{path} + .mp3") } else { path }
     }
@@ -393,7 +418,8 @@ mod tests {
         panel.open(48_000);
         assert_eq!(panel.row(), Row::Export);
         assert!(!panel.rows().contains(&Row::Bitrate));
-        panel.cursor = 1;
+        // Past `what` and `files`.
+        panel.cursor = 2;
         assert_eq!(panel.row(), Row::Format);
         for _ in 0..3 {
             panel.adjust(1);
@@ -420,7 +446,7 @@ mod tests {
     fn the_rate_row_offers_each_rate_once() {
         let mut panel = ExportPanel::default();
         panel.open(48_000);
-        panel.cursor = 2;
+        panel.cursor = 3;
         assert_eq!(panel.row(), Row::Rate);
         panel.adjust(1);
         assert_eq!(panel.settings.rate, 44_100);
@@ -434,16 +460,36 @@ mod tests {
         panel.open(44_100);
         panel.settings.what = What::Brace;
         panel.settings.format = Format::WavAndMp3;
-        let lines = panel.lines(&ExportView { brace: Some("3-6".into()) });
+        let lines = panel.lines(&ExportView { brace: Some("3-6".into()), stems: 4 });
         assert_eq!(lines[0].2, "loop brace \u{00b7} 3-6");
-        assert_eq!(lines[3].2, "the song's \u{00b7} 44.1 kHz");
+        assert_eq!(lines[1].2, "one mix");
+        assert_eq!(lines[4].2, "the song's \u{00b7} 44.1 kHz");
         // The path is shown the platform's way: a backslash on Windows.
-        assert_eq!(lines[4].2, format!("{} + .mp3", PathBuf::from("/m").join("jam.wav").display()));
+        assert_eq!(lines[5].2, format!("{} + .mp3", PathBuf::from("/m").join("jam.wav").display()));
         assert_eq!(lines.last().unwrap().2, "export");
-        let unset = panel.lines(&ExportView { brace: None });
+        let unset = panel.lines(&ExportView { brace: None, stems: 4 });
         assert_eq!(unset[0].2, "loop brace \u{00b7} not set (spc+l)");
         panel.settings.name = Some("mix v1.2".into());
         assert_eq!(panel.target(), PathBuf::from("/m/mix v1.2.wav"));
+    }
+
+    /// Stems: the files row says how many, `to` names the folder they go
+    /// in, and a MIDI file has no files row at all.
+    #[test]
+    fn the_stems_row_names_its_files_and_its_folder() {
+        let dir = std::env::temp_dir().join(format!("phosphor-stems-panel-{}", std::process::id()));
+        let mut panel = ExportPanel { folder: dir.clone(), default_stem: "jam".into(), ..ExportPanel::default() };
+        panel.open(44_100);
+        panel.cursor = 1;
+        assert_eq!(panel.row(), Row::Files);
+        panel.cycle();
+        assert_eq!(panel.settings.files, Files::Stems);
+        let lines = panel.lines(&ExportView { brace: None, stems: 4 });
+        assert_eq!(lines[1].2, "stems \u{00b7} 4 + Master.wav");
+        assert_eq!(lines[4].2, format!("{}{}", dir.join("jam stems").display(), std::path::MAIN_SEPARATOR));
+        panel.settings.format = Format::Midi;
+        assert!(!panel.rows().contains(&Row::Files));
+        assert!(!panel.settings.stems());
     }
 
     #[test]

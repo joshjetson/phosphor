@@ -604,6 +604,11 @@ pub enum ConfirmKind {
     Unfreeze,
     /// Esc while a freeze renders.
     CancelFreeze,
+    /// `B`: the track replaced by its audio. Undoable, and asked about:
+    /// the instrument and its effects go from the song with it.
+    BounceInPlace,
+    /// Esc while a bounce renders.
+    CancelBounce,
     /// Quitting with changes made since the song was saved or opened.
     QuitOverChanges,
     /// Ctrl+C with nothing to copy: the key that used to quit at once now

@@ -53,6 +53,10 @@ pub enum MenuAction {
     Solo,
     Arm,
     Freeze,
+    /// The track to audio on a new track under it, as `b` on its row.
+    Bounce,
+    /// The track replaced by its audio, as `B` (it asks).
+    BounceInPlace,
     Group,
     /// A strip's effects: its rack in the clip view, as Space 3 opens it.
     Effects,
@@ -185,6 +189,8 @@ pub const TRACK: &[Line] = &[
     item(A::Arm, "arm", "r"),
     Line::Rule,
     item(A::Freeze, "freeze", "F"),
+    item(A::Bounce, "bounce to audio", "b"),
+    item(A::BounceInPlace, "bounce in place\u{2026}", "B"),
     item(A::Group, "group", "g"),
     Line::Rule,
     item(A::Delete, "delete track\u{2026}", "spc d"),

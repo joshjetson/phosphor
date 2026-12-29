@@ -76,22 +76,11 @@ impl Reason {
         match self {
             Self::Auto => "auto".into(),
             Self::Saved => "saved".into(),
-            Self::Plugin(name) => format!("before {}", file_safe(name)),
+            Self::Plugin(name) => format!("before {}", crate::paths::file_safe(name)),
             Self::Discarded => "discarded".into(),
             Self::BeforeRestore => "before restore".into(),
         }
     }
-}
-
-/// A plugin's name as part of a file name: letters, digits, spaces and a
-/// few marks; anything a file system might refuse becomes a dash.
-fn file_safe(name: &str) -> String {
-    let safe: String = name
-        .chars()
-        .map(|c| if c.is_alphanumeric() || " -_+.".contains(c) { c } else { '-' })
-        .take(40)
-        .collect();
-    safe.trim().to_string()
 }
 
 /// One version on disk.

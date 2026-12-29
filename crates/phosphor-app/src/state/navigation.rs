@@ -81,6 +81,12 @@ impl NavState {
                 self.space_menu.open = false;
                 return Some(SpaceAction::ComputerKeys);
             }
+            // Bounce has no Space letter (see `BOUNCE_ROW`): Enter on its
+            // row is its only way in from here.
+            if *key == BOUNCE_ROW {
+                self.space_menu.open = false;
+                return Some(SpaceAction::Bounce);
+            }
             if let Some(ch) = space_key(key).chars().next() {
                 return self.space_menu_handle(ch);
             }

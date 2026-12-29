@@ -336,6 +336,17 @@ impl NavState {
     pub fn push_undo_step(&mut self, before: StateSlice, after: StateSlice, label: &'static str) {
         self.undo_stack.push(UndoStep::new(before, after, label, false, None));
     }
+
+    /// [`Self::push_undo_step`] for a hand-built step that also turned a
+    /// control a lane plays — a bounce muting its source under a mute lane:
+    /// the turn lands now and the step keeps the lanes it overrode, so an
+    /// undo gives them back their control, as [`Self::commit_undo`] does.
+    pub fn push_undo_step_turning(&mut self, before: StateSlice, after: StateSlice, label: &'static str) {
+        let turned = self.land_turns();
+        let mut step = UndoStep::new(before, after, label, false, None);
+        step.turned = turned;
+        self.undo_stack.push(step);
+    }
 }
 
 /// What knob moves being recorded wrote on tracks `recorded` while a step

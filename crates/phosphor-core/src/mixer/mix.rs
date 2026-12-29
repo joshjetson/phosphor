@@ -32,13 +32,16 @@ pub(super) struct Pass<'a> {
 }
 
 /// Every track into `master` (or its group, or the playground player
-/// playing it), then every group into `master`.
+/// playing it), then every group into `master` — each strip that plays
+/// into the master also into its stem, when an offline render asked for
+/// stems (see [`stems`]).
 pub(super) fn mix_tracks(
     tracks: &mut [AudioTrack],
     buses: &mut [BusStrip; MAX_RETURNS],
     workers: &Workers,
     (master_l, master_r): (&mut [f32], &mut [f32]),
     playground: &mut playground::Playground,
+    mut stems: Option<&mut stems::StemTaps>,
     pass: &Pass,
 ) {
     let frames = pass.frames;
@@ -69,7 +72,8 @@ pub(super) fn mix_tracks(
             }
             None => {
                 let sum = (&mut *master_l, &mut *master_r);
-                mix_strip(&mut tracks[index], (volume, 1.0, None), sum, buses, pass);
+                let played = mix_strip(&mut tracks[index], (volume, 1.0, None), sum, buses, pass);
+                tap(stems.as_deref_mut(), index, &tracks[index], played, frames);
             }
         }
     }
@@ -90,9 +94,19 @@ pub(super) fn mix_tracks(
                 continue;
             }
             let volume = groups::strip_volume(tracks, index, pass.any_solo);
-            mix_strip(&mut tracks[index], (volume, 1.0, None), (&mut *master_l, &mut *master_r), buses, pass);
+            let played = mix_strip(&mut tracks[index], (volume, 1.0, None), (&mut *master_l, &mut *master_r), buses, pass);
+            tap(stems.as_deref_mut(), index, &tracks[index], played, frames);
         }
     }
+}
+
+/// What a strip that played into the master — or did not, this block —
+/// leaves in its stem, when a render of stems asked for one: a look-up a
+/// strip, and nothing at all in any other render.
+fn tap(stems: Option<&mut stems::StemTaps>, index: usize, track: &AudioTrack, played: bool, frames: usize) {
+    let Some(stems) = stems else { return };
+    let Some(at) = stems.track(index) else { return };
+    stems.take(at, frames, played.then_some((&track.work_l[..], &track.work_r[..])));
 }
 
 /// One strip through its fader, pan and meter into `sum` — the master, or
@@ -108,13 +122,16 @@ pub(super) fn mix_tracks(
 /// sends on the step grid, ramped over a step as the group's sum is, so a
 /// group's mute lane takes its tracks out of the reverb as its mute button
 /// does, without a click.
+///
+/// Answers whether the strip played into `sum` — and so whether its work
+/// buffers hold what it added there, which is what a stem takes.
 fn mix_strip(
     track: &mut AudioTrack,
     (volume, send_scale, gate): (Option<f32>, f32, Option<&envelopes::TrackEnvelopes>),
     sum: (&mut [f32], &mut [f32]),
     buses: &mut [BusStrip; MAX_RETURNS],
     pass: &Pass,
-) {
+) -> bool {
     let Pass { frames, live_input, vu_release, pre_sends, .. } = *pass;
     let (sum_l, sum_r) = sum;
     let work_l = &mut track.work_l;
@@ -149,7 +166,7 @@ fn mix_strip(
             // The strip was silent, so a ramp after a jump starts from
             // silence, not from the gains it had before it was muted.
             track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; MAX_RETURNS] });
-            return;
+            return false;
         }
     };
     let direct = volume != 0.0 || track.env.moves_volume();
@@ -239,5 +256,6 @@ fn mix_strip(
     // instrument's raw output, which meant the meter showed what the track
     // *would* have been.
     track.handle.vu.publish(peak_l, peak_r, vu_release);
+    direct
 }
 
