@@ -249,6 +249,8 @@ mod tests {
             map: Arc::new(phosphor_core::tempo_map::TempoMap::default()),
             chords: None,
             sounds_until: 0.0,
+            keys: None,
+            keys_changed: false,
         });
         press(&mut app, KeyCode::Char('c'));
         assert!(app.print_job.is_none() && app.nav.confirm_modal.open, "a frozen track printed without asking");
