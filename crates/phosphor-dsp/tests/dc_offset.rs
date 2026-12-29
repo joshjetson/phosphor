@@ -4,7 +4,7 @@
 //! every stage after the instrument, it thumps when a note starts and stops,
 //! and a compressor or a saturator downstream treats it as signal. A real
 //! synthesizer's output is coupled through a capacitor, which is why none of
-//! them has one. Before the instruments had one, 791 held notes across the
+//! them has one. Before the instruments had one, 770 held notes across the
 //! banks measured over the limit here: the DX7's PERC BRASS 11% of its
 //! level, the Juno-106's organs nearly 3%, the Prophet-6 on 251 notes.
 //!
@@ -78,8 +78,8 @@ fn held(plugin: &mut dyn Plugin, note: u8, blocks: usize) -> Vec<f32> {
 }
 
 /// The offset `note` carries on `make`'s instrument, as a share of the
-/// note's level over its first second and a half, when it is over the limit
-/// and stays there however long the note is held.
+/// note's level, when it is over the limit and stays there however long
+/// the note is held.
 fn steady_offset(make: &dyn Fn() -> Box<dyn Plugin>, note: u8) -> Option<f64> {
     let short = held(make().as_mut(), note, SHORT);
     let level = rms(&short);
@@ -92,7 +92,10 @@ fn steady_offset(make: &dyn Fn() -> Box<dyn Plugin>, note: u8) -> Option<f64> {
     let (early, late) = long[short.len()..].split_at((long.len() - short.len()) / 2);
     let (early, late) = (mean(early), mean(late));
     let steady = if early.signum() == late.signum() { early.abs().min(late.abs()) } else { 0.0 };
-    Some(steady / level).filter(|&share| share > LIMIT)
+    // Against the louder of the note's first second and a half and its
+    // whole hold: a pad that takes seconds to swell is as loud as it gets
+    // well after the first, and a pluck long before the last.
+    Some(steady / level.max(rms(&long))).filter(|&share| share > LIMIT)
 }
 
 #[test]

@@ -10,10 +10,10 @@
 //!
 //! Moved once, on purpose: every instrument's output got the coupling
 //! capacitor the hardware has (`phosphor_dsp`'s `dc_block::Coupling`), so a
-//! steady offset no longer reaches the mix. The coupling's 12 Hz corner
+//! steady offset no longer reaches the mix. The coupling's 5 Hz corner
 //! takes out what these songs' Juno-60, Jupiter-8, DX7 and synth carried
-//! as offset and touches their lowest bass by a fraction of a decibel, so
-//! every sample moves a little.
+//! as offset and touches their lowest bass by about a tenth of a decibel
+//! at 30 Hz, so every sample moves a little.
 //!
 //! Not on Windows: its maths library rounds `exp`, `sin` and `powf` in the
 //! last bits differently from the macOS and Linux ones the hashes were
@@ -47,10 +47,10 @@ fn exported(song: &str) -> u64 {
 
 #[test]
 fn an_old_song_with_two_sends_exports_as_v0_3_155_did() {
-    assert_eq!(exported("v0_3_155_sends.phos"), 0xaf27_952c_ea3b_f247, "the old song with sends no longer renders as it did");
+    assert_eq!(exported("v0_3_155_sends.phos"), 0x76bc_2e1e_3891_cb42, "the old song with sends no longer renders as it did");
 }
 
 #[test]
 fn an_old_song_with_no_buses_exports_as_v0_3_155_did() {
-    assert_eq!(exported("v0_3_155_no_buses.phos"), 0x173d_d89a_2908_2e28, "the old song with no buses no longer renders as it did");
+    assert_eq!(exported("v0_3_155_no_buses.phos"), 0x3601_8ffb_a8b6_12b4, "the old song with no buses no longer renders as it did");
 }

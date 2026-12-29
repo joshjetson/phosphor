@@ -51,11 +51,12 @@ impl DcBlock {
     }
 }
 
-/// Where an instrument's output coupling puts its corner: the house's
-/// 12 Hz, where the Juno's coupling and the Prophet-6's and the TEO-5's
-/// blockers already sit. 0.4 dB down at a bass guitar's low E, and an
-/// offset is gone within a twentieth of a second of appearing.
-const OUTPUT_HZ: f64 = 12.0;
+/// Where an instrument's output coupling puts its corner: 5 Hz, low enough
+/// for an 808's sub — 0.12 dB down at 30 Hz, where the 12 Hz the blockers
+/// after a distortion use took 0.64 dB and a good deal of phase — and still
+/// enough that an offset falls to a twentieth of itself within a tenth of
+/// a second of appearing.
+const OUTPUT_HZ: f64 = 5.0;
 
 /// Once its input has gone silent, a coupling whose memory is below this —
 /// −100 dB — is let go of: an instrument that has stopped is silent rather
@@ -100,5 +101,49 @@ impl Coupling {
         for channel in &mut self.channels {
             channel.reset();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The level a sine at `hz` comes out at, in dB, once the coupling has
+    /// settled.
+    fn loss_db(hz: f64) -> f64 {
+        let sr = 48_000.0;
+        let mut coupling = Coupling::new(sr);
+        let (mut inside, mut outside) = (0.0f64, 0.0f64);
+        for n in 0..(sr as usize * 4) {
+            let x = (std::f64::consts::TAU * hz * n as f64 / sr).sin() as f32;
+            let y = coupling.tick(0, x);
+            if n >= sr as usize * 2 {
+                inside += f64::from(x) * f64::from(x);
+                outside += f64::from(y) * f64::from(y);
+            }
+        }
+        10.0 * (outside / inside).log10()
+    }
+
+    /// An 808's sub keeps its level: measured through the coupling, 30 Hz
+    /// loses about 0.12 dB, 40 Hz 0.07 and 55 Hz 0.04 — a 12 Hz corner took
+    /// 0.64, 0.37 and 0.20.
+    #[test]
+    fn a_sub_bass_passes_the_coupling() {
+        for (hz, most) in [(30.0, 0.13), (40.0, 0.08), (55.0, 0.045)] {
+            let loss = -loss_db(hz);
+            assert!(loss > 0.0 && loss < most, "{hz} Hz loses {loss:.3} dB");
+        }
+    }
+
+    /// A steady offset is gone: a constant in, silence out.
+    #[test]
+    fn an_offset_does_not_pass() {
+        let mut coupling = Coupling::new(48_000.0);
+        let mut y = 1.0f32;
+        for _ in 0..48_000 {
+            y = coupling.tick(0, 0.5);
+        }
+        assert!(y.abs() < 1.0e-6, "{y} of a 0.5 offset is left after a second");
     }
 }

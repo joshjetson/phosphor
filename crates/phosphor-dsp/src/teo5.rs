@@ -6277,7 +6277,11 @@ pub(crate) mod tests {
         // already open.
         assert!(rms(&out[..2_048]) > rms(&out) * 0.5, "the gated amplifier ramped up like an envelope");
         let tail = render(&mut s, &[note_off(48, 0)], 20);
-        assert!(rms(&tail[4_096..]) < 1.0e-6, "the gated amplifier did not close with the key");
+        // Closed: what is left is the output coupling letting go of the
+        // offset the gate cut off — one sign, falling — and no wave.
+        let late = &tail[4_096..];
+        let wave = late.windows(2).any(|w| w[1] != 0.0 && (w[1].signum() != w[0].signum() || w[1].abs() > w[0].abs()));
+        assert!(!wave, "the gated amplifier did not close with the key");
     }
 
     #[test]

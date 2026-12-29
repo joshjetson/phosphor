@@ -3573,9 +3573,12 @@ pub(crate) mod tests {
         assert_eq!(subnormals_held(&flushed), 0);
         assert!(!out.iter().any(|x| x.is_subnormal()));
         // And the sound is the same sound: all flushing changed was already
-        // below the smallest normal number, some 760 dB down.
+        // below the smallest normal number, some 760 dB down — carried on a
+        // little by the output coupling, whose memory is an `f64` and holds
+        // a subnormal input's difference for its time constant, and still
+        // some 690 dB down.
         let worst = reference.iter().zip(&out).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
-        assert!(worst < 2.0 * f32::MIN_POSITIVE, "flushing moved the output by {worst}");
+        assert!(worst < 1.0e-34, "flushing moved the output by {worst}");
     }
 
     pub(crate) fn rms(x: &[f32]) -> f64 {
