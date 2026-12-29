@@ -540,6 +540,12 @@ fn a_drag_held_at_the_lanes_end_scrolls_the_song() {
         lanes.frame();
     }
     assert!(lanes.app.nav.timeline.first_bar > 0, "the song did not scroll under the clip");
+    // The clock stopped here: no further bar scrolls in however long a busy
+    // machine takes to get to the release, which a real 100 ms step did
+    // between this settle and the release on a loaded test run.
+    if let Some(grab) = lanes.app.mouse.grab.as_mut() {
+        grab.edge_due = Some(std::time::Instant::now() + std::time::Duration::from_secs(3600));
+    }
     // The outline caught up with the last bar brought in.
     lanes.app.settle_grab();
     let landing = lanes.app.mouse.grab.as_ref().and_then(|g| g.landing).map(|(_, s)| s).unwrap();

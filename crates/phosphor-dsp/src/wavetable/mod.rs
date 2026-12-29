@@ -63,7 +63,7 @@ use phosphor_plugin::modtap::ModTap;
 use phosphor_plugin::wavetable::Wavetable;
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo, TransportInfo};
 
-use crate::dc_block::DcBlock;
+use crate::dc_block::{Coupling, DcBlock};
 use crate::level::soft_saturate;
 use crate::midi::{in_order, MAX_EVENTS};
 use crate::switch::selector;
@@ -102,6 +102,9 @@ pub struct WavetableSynth {
     sample_rate: f64,
     /// The warped oscillators' DC blocker's pole, worked from the rate.
     dc_pole: f64,
+    /// The output's own coupling, after the filters and the drive: the
+    /// oscillators' blocker above cannot see what those add.
+    coupling: Coupling,
     /// Samples left in the current control tick.
     until_tick: usize,
     /// Samples since the instrument started: its own time, which a free LFO
@@ -138,6 +141,7 @@ impl WavetableSynth {
             shapes: factory::table(0),
             sample_rate: DEFAULT_RATE,
             dc_pole: DcBlock::coefficient(osc::DC_CORNER_HZ, DEFAULT_RATE),
+            coupling: Coupling::new(DEFAULT_RATE),
             until_tick: 0,
             clock: 0,
             transport: TransportInfo::default(),
@@ -260,6 +264,7 @@ impl Plugin for WavetableSynth {
     fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
         self.sample_rate = sample_rate;
         self.dc_pole = DcBlock::coefficient(osc::DC_CORNER_HZ, sample_rate);
+        self.coupling = Coupling::new(sample_rate);
         // The combs' lines are sized here, where an instrument is started —
         // off the audio thread (see `phosphor_core::mixer::shape`).
         self.voices.iter_mut().for_each(|v| v.prepare(sample_rate));
@@ -299,11 +304,11 @@ impl Plugin for WavetableSynth {
         }
         self.clock += frames as u64;
         for sample in left.iter_mut() {
-            *sample = soft_saturate(*sample * OUTPUT_TRIM);
+            *sample = soft_saturate(self.coupling.tick(0, *sample * OUTPUT_TRIM));
         }
         if let Some(r) = right {
             for sample in r.iter_mut() {
-                *sample = soft_saturate(*sample * OUTPUT_TRIM);
+                *sample = soft_saturate(self.coupling.tick(1, *sample * OUTPUT_TRIM));
             }
         }
         self.publish_modulation();

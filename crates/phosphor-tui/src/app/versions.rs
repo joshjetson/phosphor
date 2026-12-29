@@ -245,8 +245,22 @@ impl App {
 
     /// Ask before going back to the version at `path`: the list's Enter,
     /// and Space+O on a file inside a versions folder.
+    ///
+    /// The question says what a yes leads to, in the song's own name: the
+    /// old save on the screen, and the next Ctrl+S putting it over the song
+    /// — a habit of Ctrl+S after opening is how an old version became the
+    /// song without anyone choosing it. Only `y` says yes; Enter is no
+    /// answer, so a hand on autopilot changes nothing.
     pub(crate) fn ask_restore(&mut self, path: PathBuf) {
-        let question = format!("Go back to {}? Now is kept too  y/n", versions::when_named(&path, wall_clock::now()));
+        let when = versions::when_named(&path, wall_clock::now());
+        let song = match versions::home_of(&path) {
+            Some(Home::Song(song)) => song.file_stem().map_or_else(|| "the song".to_string(), |s| s.to_string_lossy().into_owned()),
+            _ => "the song".to_string(),
+        };
+        // The name gets what the smallest screen's 60 columns leave it.
+        let words = |song: &str| format!("Go back to {when}? Ctrl+S puts it over {song}  y/n");
+        let room = 60usize.saturating_sub(words("").chars().count()).max(4);
+        let question = words(&phosphor_app::state::elide_right(&song, room));
         self.pending_version = Some(path);
         self.nav.confirm_modal.show(ConfirmKind::RestoreVersion, &question);
     }

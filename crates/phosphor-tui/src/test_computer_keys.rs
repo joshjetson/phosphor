@@ -267,4 +267,83 @@ mod tests {
         press_shift(&mut app, 'A');
         assert_eq!(status(&app), "caps lock on? the keys are small letters");
     }
+
+    /// A bass and a chords track, both armed, the cursor on the bass in the
+    /// tracks pane with nothing selected; `bass_armed` false disarms the
+    /// bass with its `r`.
+    fn bass_and_chords(bass_armed: bool) -> (App, usize, usize) {
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        let bass = app.nav.track_cursor;
+        app.create_instrument_track(InstrumentType::Synth);
+        let chords = app.nav.track_cursor;
+        app.nav.tracks[bass].name = "bass".to_string();
+        app.nav.tracks[chords].name = "chords".to_string();
+        app.nav.focus_pane(Pane::Tracks);
+        app.nav.track_selected = false;
+        for track in [chords, bass] {
+            app.nav.track_cursor = track;
+            if !app.nav.tracks[track].armed {
+                press(&mut app, KeyCode::Char('r'));
+            }
+        }
+        if !bass_armed {
+            press(&mut app, KeyCode::Char('r'));
+        }
+        assert_eq!(app.nav.tracks[bass].armed, bass_armed);
+        assert!(app.nav.tracks[chords].armed);
+        (app, bass, chords)
+    }
+
+    /// Enter on the bass, the cursor moved to the chords to look at them,
+    /// Space+r: the take is the bass's — the track Enter chose — and the
+    /// bar says so. It used to go to the chords because they were armed
+    /// and under the cursor.
+    #[test]
+    fn the_selected_track_records_wherever_the_cursor_looks() {
+        let (mut app, bass, chords) = bass_and_chords(true);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.nav.track_cursor, chords, "j did not reach the chords");
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('r'));
+        assert!(app.engine.transport.is_recording());
+        assert!(app.nav.tracks[bass].is_midi_target(), "the take left the selected bass");
+        assert!(!app.nav.tracks[chords].is_midi_target(), "the chords under the cursor took the keys");
+        let said = status(&app);
+        assert_eq!(said, "rec on \u{00b7} records bass");
+        assert!(said.chars().count() <= 44);
+    }
+
+    /// The selected track can't record — the bass disarmed — so the armed
+    /// track under the cursor takes it, and nothing needs saying. This used
+    /// to record nothing, without a word.
+    #[test]
+    fn an_armed_track_under_the_cursor_records_when_the_selected_one_cannot() {
+        let (mut app, bass, chords) = bass_and_chords(false);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('r'));
+        assert!(app.nav.tracks[chords].is_midi_target(), "the armed chords under the cursor do not hear the keys");
+        assert!(!app.nav.tracks[bass].is_midi_target());
+        let said = status(&app);
+        assert!(!said.contains("records") && !said.contains("no track will record"), "{said}");
+    }
+
+    /// Thrown with nothing armed, the record switch says no take will land.
+    #[test]
+    fn the_record_switch_with_nothing_armed_says_so_in_sixty_columns() {
+        let mut app = playing(true);
+        for track in &mut app.nav.tracks {
+            track.armed = false;
+            track.sync_to_audio();
+        }
+        app.toggle_record_switch();
+        let said = status(&app);
+        assert_eq!(said, "rec on \u{00b7} no track will record \u{00b7} r arms the one here");
+        assert!(said.chars().count() <= 60);
+    }
 }

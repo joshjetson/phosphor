@@ -53,6 +53,7 @@ pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
+use crate::dc_block::Coupling;
 use crate::level::soft_saturate;
 use crate::midi::{in_order, pitch_bend, MAX_EVENTS};
 use crate::switch::selector;
@@ -91,6 +92,9 @@ pub struct Cs80 {
     sub: SubOsc,
     ring: Ring,
     chorus: Chorus,
+    /// The output capacitor: what a narrowed pulse or the ring modulator
+    /// leaves as offset stops here, as it did at the back panel.
+    coupling: Coupling,
     /// The pitch-bend lever (or ribbon), −1..1.
     bend: f64,
     sample_rate: f64,
@@ -117,6 +121,7 @@ impl Cs80 {
             sub: SubOsc::new(),
             ring: Ring::new(),
             chorus: Chorus::default(),
+            coupling: Coupling::new(sample_rate),
             bend: 0.0,
             sample_rate,
             tick_samples: TICK,
@@ -151,6 +156,7 @@ impl Cs80 {
         self.sub.reset();
         self.ring.reset();
         self.chorus.clear();
+        self.coupling.reset();
     }
 
     fn handle(&mut self, event: &MidiEvent, panels: &[ChannelPanel; 2], globals: &Globals) {
@@ -217,6 +223,7 @@ impl Plugin for Cs80 {
         self.sample_rate = sample_rate;
         self.tick = Tick::at_rest(sample_rate, self.tick_samples);
         self.chorus.init(sample_rate);
+        self.coupling = Coupling::new(sample_rate);
     }
 
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
@@ -256,7 +263,8 @@ impl Plugin for Cs80 {
             }
             let mono = self.ring.process(mono, &ring, sr);
             let (left, right) = self.chorus.process(mono as f32, &chorus, sr);
-            let (left, right) = (soft_saturate(left * gain as f32), soft_saturate(right * gain as f32));
+            let (left, right) = (left * gain as f32, right * gain as f32);
+            let (left, right) = (soft_saturate(self.coupling.tick(0, left)), soft_saturate(self.coupling.tick(1, right)));
             if stereo {
                 outputs[0][i] = left;
                 outputs[1][i] = right;

@@ -135,6 +135,7 @@ use std::sync::OnceLock;
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::blep::poly_blep;
+use crate::dc_block::Coupling;
 use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
 use crate::switch::{self, knob_for, selector};
@@ -2879,6 +2880,9 @@ pub struct PhosphorSynth {
     pub params: [f32; PARAM_COUNT],
     voice_counter: u64,
     last_patch_index: usize,
+    /// The output's coupling: a pulse at any width but half, a vector
+    /// corner on one, or the drive's bend leaves an offset in the sum.
+    coupling: Coupling,
 }
 
 impl PhosphorSynth {
@@ -2893,6 +2897,7 @@ impl PhosphorSynth {
             params: PARAM_DEFAULTS,
             voice_counter: 0,
             last_patch_index: 0,
+            coupling: Coupling::new(44_100.0),
         }
     }
 
@@ -2955,6 +2960,8 @@ impl PhosphorSynth {
         for v in &mut self.voices {
             v.kill();
         }
+        // All sound off is silence at once, the coupling's settling too.
+        self.coupling.reset();
     }
 
     /// The panel as it stands, in the units the engine works in. Every control
@@ -3056,6 +3063,7 @@ impl Plugin for PhosphorSynth {
     fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
         self.sample_rate = sample_rate;
         self.voices = std::array::from_fn(|i| Voice::new(sample_rate, i));
+        self.coupling = Coupling::new(sample_rate);
     }
 
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
@@ -3120,7 +3128,7 @@ impl Plugin for PhosphorSynth {
             // Bound the output without hard clipping it. The trim above keeps
             // even the panel's extremes under the knee, so this is the
             // identity for everything the instrument can currently produce.
-            let sample = soft_saturate(sample * gain);
+            let sample = soft_saturate(self.coupling.tick(0, sample * gain));
 
             for ch in outputs.iter_mut() {
                 ch[i] = sample;

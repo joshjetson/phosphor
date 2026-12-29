@@ -18,6 +18,7 @@
 //! the grit and not the loudness of a quiet passage. At the bottom of its
 //! travel it is out of the circuit.
 
+use crate::dc_block::DcBlock;
 use crate::filter::OnePole;
 use crate::glide::{Smoother, SMOOTH_SECONDS};
 use crate::level::tanh_bounded;
@@ -29,6 +30,10 @@ const BASS_SHELF_HZ: f64 = 150.0;
 /// The tubes' bias, which makes the curve lopsided (E).
 const BIAS: f64 = 0.2;
 
+/// Where the coupling after the drive turns: low, because the pedals'
+/// C1 is 32.7 Hz, and it loses 0.1 dB here.
+const COUPLING_HZ: f64 = 5.0;
+
 pub(crate) struct Preamp {
     treble: Smoother,
     bass: Smoother,
@@ -39,6 +44,12 @@ pub(crate) struct Preamp {
     /// The curve's slope where the bias sits, so a quiet signal comes out
     /// of the drive at the level it went in.
     slope: f64,
+    /// The coupling the driven tubes leave through. A lopsided curve leaves
+    /// an offset — 7% of Hard Rock's level, held — that the stage after a
+    /// real tube never passes on; with the drive out of the circuit there is
+    /// none, and the organ is untouched.
+    coupling: DcBlock,
+    coupling_pole: f64,
 }
 
 impl Preamp {
@@ -52,6 +63,8 @@ impl Preamp {
             shelf_a: OnePole::coefficient(BASS_SHELF_HZ, sample_rate),
             oversampler: Oversampler::new(),
             slope: (tanh_bounded(BIAS + h) - tanh_bounded(BIAS - h)) / (2.0 * h),
+            coupling: DcBlock::new(),
+            coupling_pole: DcBlock::coefficient(COUPLING_HZ, sample_rate),
         };
         preamp.snap((1.0, 1.0));
         preamp
@@ -70,6 +83,7 @@ impl Preamp {
         self.bass.snap(bass);
         self.shelf.reset();
         self.oversampler.clear();
+        self.coupling.reset();
     }
 
     /// One sample through the expression, then the drive at `drive` times
@@ -80,10 +94,16 @@ impl Preamp {
         let bass = self.bass.advance(self.glide);
         let low = self.shelf.low(x, self.shelf_a);
         let pedalled = treble * x + (bass - treble) * low;
-        let Some(into) = drive else { return pedalled };
+        let Some(into) = drive else {
+            // Out of the circuit, the coupling holds nothing to give back
+            // when the drive comes in again.
+            self.coupling.reset();
+            return pedalled;
+        };
         let out = 1.0 / (into * self.slope);
         let curve = |v: f64| (tanh_bounded(into * v + BIAS) - tanh_bounded(BIAS)) * out;
         let (a, b) = self.oversampler.upsample(pedalled);
-        self.oversampler.downsample(curve(a), curve(b))
+        let driven = self.oversampler.downsample(curve(a), curve(b));
+        self.coupling.tick(driven, self.coupling_pole)
     }
 }

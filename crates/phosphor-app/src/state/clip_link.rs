@@ -414,10 +414,7 @@ impl NavState {
         for (index, clips) in lifted {
             let track = &mut self.tracks[index];
             track.clips.extend(clips);
-            track.clips.sort_by_key(|c| c.start_tick);
-            for (n, clip) in track.clips.iter_mut().enumerate() {
-                clip.number = n + 1;
-            }
+            track.order_clips();
             if !touched.contains(&index) {
                 touched.push(index);
             }

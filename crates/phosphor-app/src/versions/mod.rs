@@ -42,7 +42,7 @@ pub use browser::Browser;
 pub use keeper::Keeper;
 
 /// What a saved song's versions folder ends in.
-const SUFFIX: &str = ".versions";
+pub(crate) const SUFFIX: &str = ".versions";
 
 /// What an untitled song's folder starts with, inside the autosave folder.
 const UNTITLED: &str = "untitled-";

@@ -261,6 +261,10 @@ pub struct TrackState {
     /// The track's own sound, rendered, playing in place of its
     /// instrument and inserts. See [`crate::freeze`].
     pub frozen: Option<crate::freeze::Frozen>,
+    /// The freeze took the track's record arm — a frozen track records
+    /// nothing — and unfreezing gives it back, so a freeze and an unfreeze
+    /// leave the track as the player had it.
+    pub arm_on_unfreeze: bool,
     /// Which of the interface's inputs an audio track records.
     pub input: phosphor_core::audio_input::InputChoice,
     /// Whether an armed audio track lets its input through to the speakers.
@@ -374,6 +378,7 @@ impl TrackState {
             group: None,
             folded: false,
             frozen: None,
+            arm_on_unfreeze: false,
             input: phosphor_core::audio_input::InputChoice::One,
             monitor: true,
             follow: phosphor_core::midi_fx::Follow::Off,
@@ -499,6 +504,7 @@ impl TrackState {
         self.muted = saved.muted;
         self.soloed = saved.soloed;
         self.armed = saved.armed;
+        self.arm_on_unfreeze = saved.arm_on_unfreeze;
         self.volume = saved.volume;
         self.color_index = saved.color_index;
         self.pan = saved.pan;
@@ -562,7 +568,7 @@ impl TrackState {
     /// thread. Returns the new linear gain.
     ///
     /// The current position is rounded onto the dB grid before stepping, so
-    /// the fader self-corrects: the default of 0.75 is −2.5 dB, off the grid,
+    /// the fader self-corrects: an old song's 0.75 is −2.5 dB, off the grid,
     /// and the first press lands it on −2 or −3 and every press after that
     /// moves exactly one. A session saved with a hand-edited volume snaps the
     /// same way.

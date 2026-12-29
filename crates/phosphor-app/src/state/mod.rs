@@ -1015,7 +1015,7 @@ mod tests {
     #[test]
     fn fader_steps_one_db_per_press() {
         let mut t = live_track();
-        // The default is -2.5 dB, off the grid; the first press snaps onto it.
+        // From the default, on the grid since it became -2 dB exactly.
         t.adjust_volume(1);
         let start = t.volume_db().unwrap().round();
         for i in 1..=6 {

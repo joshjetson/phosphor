@@ -175,6 +175,67 @@ fn opening_a_version_from_space_o_goes_back_to_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Space+O on a song's folder: the song itself is where the cursor starts
+/// and its versions folder is last, labelled — so the habit of Enter,
+/// Enter, `y`, Ctrl+S reopens the song rather than making an old version
+/// of it the song.
+#[test]
+fn space_o_starts_on_the_song_and_lists_its_versions_last() {
+    let dir = folder("picker");
+    let song = dir.join("neon.phos");
+    let mut app = keeping(&dir);
+    assert!(app.do_save(&song.display().to_string()));
+    change(&mut app);
+    assert!(app.do_save(&song.display().to_string()));
+    assert!(!kept(&song).is_empty(), "no versions folder to fall into");
+    let tracks = app.nav.tracks.len();
+    let latest = std::fs::read(&song).unwrap();
+    app.browse_sessions = Some(dir.clone());
+
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('o'));
+    assert!(app.nav.file_picker.open, "Space+O did not open the picker");
+    let shown = screen(&app, 80, 24);
+    let (at_song, at_versions) = (shown.find("neon.phos"), shown.find("neon.versions/ \u{2014} older saves"));
+    assert!(at_song.is_some() && at_versions.is_some(), "the rows are not as they should be:\n{shown}");
+    assert!(at_song < at_versions, "the versions folder sorts before the song:\n{shown}");
+    assert!(screen(&app, 60, 16).contains("older saves"), "the label is lost on the smallest screen");
+
+    for key in [KeyCode::Enter, KeyCode::Enter, KeyCode::Char('y')] {
+        press(&mut app, key);
+    }
+    assert_ne!(app.nav.confirm_modal.kind, ConfirmKind::RestoreVersion, "the habit still lands on an old version");
+    assert_eq!(app.session_path.as_deref(), Some(song.as_path()));
+    assert_eq!(app.nav.tracks.len(), tracks, "the song did not open as it was saved");
+    assert!(app.do_save(&song.display().to_string()));
+    assert_eq!(app.nav.tracks.len(), tracks);
+    assert!(std::fs::read(&song).unwrap().len() >= latest.len() / 2, "the song file was emptied");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Going back from Space+O names what a yes leads to, in the song's name,
+/// in 60 columns.
+#[test]
+fn the_go_back_question_says_ctrl_s_puts_it_over_the_song() {
+    let dir = folder("question");
+    let song = dir.join("a-very-long-song-name-indeed.phos");
+    let mut app = keeping(&dir);
+    assert!(app.do_save(&song.display().to_string()));
+    change(&mut app);
+    assert!(app.do_save(&song.display().to_string()));
+    let version = kept(&song)[0].path.clone();
+    app.request_open(&version.display().to_string());
+    let asked = app.nav.confirm_modal.message.clone();
+    assert!(asked.starts_with("Go back to ") && asked.contains("Ctrl+S puts it over a-very"), "{asked}");
+    assert!(asked.chars().count() <= 60, "{asked} is wider than the smallest screen");
+    // Enter is no answer: nothing is gone back to.
+    press(&mut app, KeyCode::Enter);
+    assert!(app.nav.confirm_modal.open, "Enter answered the question");
+    press(&mut app, KeyCode::Esc);
+    assert!(!app.nav.undo_stack.is_changed(), "Esc went back anyway");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// "quit anyway" lets the changes go — kept as a version first.
 #[test]
 fn quitting_past_changes_keeps_them() {

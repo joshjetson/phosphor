@@ -78,6 +78,18 @@ impl App {
         let dir = self.projects_dir();
         crate::debug_log::user(&format!("file picker: sessions in {}", dir.display()));
         self.nav.file_picker.show(PickerPurpose::OpenSession, dir, None);
+        // The open song's own row is where the cursor starts: a habitual
+        // Enter, Enter used to walk into its saved versions and come out
+        // with an old one.
+        self.focus_open_session();
+    }
+
+    /// Land the picker's cursor on the open session's own row, when it is
+    /// in the folder shown.
+    fn focus_open_session(&mut self) {
+        if let Some(name) = self.session_path.as_deref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()) {
+            self.nav.file_picker.focus_named(&name);
+        }
     }
 
     /// Space+S, and Ctrl+S on a session that has never been saved: the same
@@ -102,18 +114,14 @@ impl App {
         if let Some(stem) = self.session_path.is_none().then(|| self.untitled_stem.clone()).flatten() {
             self.nav.file_picker.suggest_name(&stem);
         }
-        if let Some(open) = self.session_path.clone() {
-            if let Some(stem) = open.file_stem().map(|s| s.to_string_lossy().into_owned()) {
-                self.nav.file_picker.suggest_name(&stem);
-            }
-            // And land the cursor on that session's own row when it is in
-            // the folder shown, so the file about to be saved over is the
-            // one highlighted — a player who reaches for the list should
-            // find their session there, not a neighbour to overwrite.
-            if let Some(name) = open.file_name().map(|n| n.to_string_lossy().into_owned()) {
-                self.nav.file_picker.focus_named(&name);
-            }
+        if let Some(stem) = self.session_path.as_deref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()) {
+            self.nav.file_picker.suggest_name(&stem);
         }
+        // And land the cursor on that session's own row when it is in the
+        // folder shown, so the file about to be saved over is the one
+        // highlighted — a player who reaches for the list should find their
+        // session there, not a neighbour to overwrite.
+        self.focus_open_session();
     }
 
     /// Remember where the picker is, so that the next one opens there.

@@ -83,6 +83,11 @@ fn every_patch_fingerprint() -> u64 {
 /// output trim rose with it (0.277 to 0.305), the DC having been counted as
 /// loudness.
 ///
+/// And once more when the output jack got a coupling of its own, after the
+/// chorus: the chorus lines bend a lopsided wave into an offset the voice
+/// sum's coupling cannot see — 1.6% of 68 SPACE 2's level, held. Its
+/// corner is 5 Hz, so a bass's lowest notes keep their level.
+///
 /// macOS only: `sin`, `exp` and `powf` are not correctly rounded and their
 /// last bits differ between platforms' maths libraries, so the same code
 /// hashes differently elsewhere. The fingerprint example's `check` is the
@@ -91,5 +96,5 @@ fn every_patch_fingerprint() -> u64 {
 #[cfg(target_os = "macos")]
 #[test]
 fn juno60_renders_are_unchanged() {
-    assert_eq!(every_patch_fingerprint(), 0xae3f_41bf_79ab_5797, "a Juno-60 patch sounds different");
+    assert_eq!(every_patch_fingerprint(), 0xad70_c69b_c2e6_be73, "a Juno-60 patch sounds different");
 }

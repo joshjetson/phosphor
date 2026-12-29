@@ -352,6 +352,30 @@ mod tests {
         assert!(!app.nav.clip_view.synth_locked, "esc did not let go");
     }
 
+    /// A held control's value typed and Entered lets the control go: `j`
+    /// walks on again, as it does from a control nobody holds.
+    #[test]
+    fn a_value_typed_into_a_held_control_lets_it_go() {
+        use phosphor_dsp::juno::P_CUTOFF;
+        let mut app = inst_app(InstrumentType::Juno60);
+        app.nav.device_views.set_face(FaceDevice::Juno60, false);
+        app.nav.clip_view.synth_param_cursor = P_CUTOFF;
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.clip_view.synth_locked);
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.input_modal.open, "Enter on a held control did not ask for a value");
+        let before = params(&app)[P_CUTOFF];
+        press(&mut app, KeyCode::Char('2'));
+        press(&mut app, KeyCode::Enter);
+        let typed = params(&app)[P_CUTOFF];
+        assert_ne!(typed, before, "the typed value did not land");
+        assert!(!app.nav.clip_view.synth_locked, "the control is still held after its value was typed");
+        assert!(!screen(&app, 160, 45).contains("-- HOLD --"), "the mode tag still says HOLD");
+        press(&mut app, KeyCode::Char('j'));
+        assert_ne!(app.nav.clip_view.synth_param_cursor, P_CUTOFF, "j is still pinned to the control");
+        assert_eq!(params(&app)[P_CUTOFF], typed);
+    }
+
     /// While the `[inst]` tab shows the controls, the narrow column is their
     /// index — not a second copy — and `j` jumps a section there.
     #[test]

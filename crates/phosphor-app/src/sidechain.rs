@@ -12,6 +12,7 @@
 
 use phosphor_core::project::TrackKind;
 use phosphor_dsp::drum_rack::{DrumKit, DrumRole};
+use phosphor_dsp::fx::compressor;
 use phosphor_plugin::pad_tap::{PadRange, MAX_PAD_TAPS};
 
 use crate::sampler::{MapMode, SamplerState, PAD_BASE_NOTE};
@@ -275,6 +276,49 @@ pub fn label(nav: &NavState, here: usize) -> String {
             // Its tap plays nothing now, so the compressor rests.
             None => format!("{whole} \u{00b7} pad gone \u{00b7} off"),
         },
+    }
+}
+
+/// Whether the strip at `here` is keyed by another track's signal as the
+/// engine runs it — not off, not fallen back to its own sound for a key
+/// track deleted, frozen or refused a tap. What the compressor's automatic
+/// makeup stands down for (see `phosphor_dsp::fx::compressor::makeup_db_of`),
+/// asked here so the panel reads what is heard.
+#[must_use]
+pub fn keyed_externally(nav: &NavState, here: usize) -> bool {
+    let Some(track) = nav.tracks.get(here).filter(|t| keys(t)) else { return false };
+    let Some(id) = track.key_source else { return false };
+    let Some(source) = nav.tracks.iter().find(|t| t.mixer_id == Some(id)) else { return false };
+    !is_frozen(nav, source) && track.key_pad.is_none_or(|pad| !has_pad(source, pad) || tap_refused(nav, here, id, pad).is_none())
+}
+
+/// [`keyed_externally`] for the compressor on the open panel: a loop's
+/// compressor keys off the loop, never another track.
+#[must_use]
+pub fn panel_keyed(nav: &NavState) -> bool {
+    nav.loop_fx().is_none() && keyed_externally(nav, nav.track_cursor)
+}
+
+/// Whether a compressor in `chain` has its makeup on the automatic.
+#[must_use]
+pub fn has_auto_makeup(chain: &[crate::state::FxInstance]) -> bool {
+    chain.iter().any(|fx| fx.fx_type == crate::state::FxType::Compressor && compressor::auto_makeup_on(&fx.params))
+}
+
+/// A keyed song saved before the automatic makeup rested while keyed:
+/// each compressor's automatic makeup becomes the manual makeup the old
+/// rule gave for its threshold and ratio, so the song plays as it was
+/// left rather than up to 10 dB quieter. New settings follow the new rule.
+pub fn keep_old_keyed_makeup(chain: &mut [crate::state::FxInstance]) {
+    for fx in chain.iter_mut().filter(|fx| fx.fx_type == crate::state::FxType::Compressor) {
+        if !compressor::auto_makeup_on(&fx.params) {
+            continue;
+        }
+        let old = compressor::makeup_db_of(&fx.params, false) as f32;
+        if fx.params.len() > compressor::PARAM_AUTO_MAKEUP.max(compressor::PARAM_MAKEUP_DB) {
+            fx.params[compressor::PARAM_AUTO_MAKEUP] = 0.0;
+            fx.params[compressor::PARAM_MAKEUP_DB] = old;
+        }
     }
 }
 

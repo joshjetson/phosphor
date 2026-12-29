@@ -198,6 +198,37 @@ fn a_chosen_grid_is_on_the_ruler_and_its_lines_are_drawn() {
     }
 }
 
+/// Zoomed out over a long song, the grid's tag leaves the bar numbers
+/// whole: a number it would cover is left out, never cut — at 128 bars
+/// `grid 1/16T` sat over the last numbers and left a stray digit.
+#[test]
+fn the_grid_tag_never_cuts_a_bar_number() {
+    for size in [BIG, SMALL, (100, 30), (120, 30)] {
+        let mut lanes = Lanes::new(size);
+        let a = lanes.a;
+        lanes.app.nav.tracks[a].clips.push(beats(127 * BAR, 1, 60));
+        lanes.app.nav.tracks[a].order_clips();
+        lanes.app.nav.lane_grid = Some(LoopStep::SixteenthT);
+        for zoom in 0..8 {
+            press(&mut lanes.app, KeyCode::Char('Z'));
+            lanes.frame();
+            let text = crate::test_support::screen(&lanes.app, size.0, size.1);
+            let tag = if size.0 < 70 { "1/16T" } else { " grid 1/16T " };
+            let Some(line) = text.lines().find(|l| l.contains(tag)) else { continue };
+            let before = &line[..line.find(tag).unwrap()];
+            let ruler = before.rsplit('\u{2502}').next().unwrap_or(before);
+            let numbers: Vec<i64> = ruler.split_whitespace().filter_map(|t| t.parse().ok()).collect();
+            for pair in numbers.windows(2) {
+                assert!(pair[1] > pair[0], "{size:?} zoom {zoom}: the numbers run {numbers:?} — one is cut:\n{line}");
+            }
+            if let [.., last_but_one, last] = numbers[..] {
+                let step = numbers[1] - numbers[0];
+                assert_eq!(last - last_but_one, step, "{size:?} zoom {zoom}: the last number is cut:\n{line}");
+            }
+        }
+    }
+}
+
 /// Kept with the song; an old song, which never says, opens on auto.
 #[test]
 fn the_grid_is_saved_with_the_song_and_old_songs_open_on_auto() {

@@ -39,7 +39,7 @@ pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::bbd_chorus::BbdChorus;
-use crate::dc_block::DcBlock;
+use crate::dc_block::{Coupling, DcBlock};
 use crate::level::soft_saturate;
 use crate::midi::{in_order, MAX_EVENTS};
 use crate::switch::{knob_for, selector};
@@ -116,6 +116,10 @@ pub struct Juno60Synth {
     /// The voice sum's coupling capacitor, and its pole at the rate.
     coupling: DcBlock,
     coupling_pole: f64,
+    /// The output jack's own coupling, after the chorus. The lines bend
+    /// what they carry, and a bend on a lopsided wave leaves an offset the
+    /// voice sum's coupling cannot see.
+    output: Coupling,
     noise: NoiseGen,
     sample_rate: f64,
     pub params: [f32; PARAM_COUNT],
@@ -132,6 +136,7 @@ impl Juno60Synth {
             chorus: None,
             coupling: DcBlock::new(),
             coupling_pole: DcBlock::coefficient(COUPLING_HZ, 44_100.0),
+            output: Coupling::new(44_100.0),
             noise: NoiseGen::new(44100.0),
             sample_rate: 44100.0,
             params: PARAM_DEFAULTS,
@@ -217,6 +222,7 @@ impl Juno60Synth {
     fn kill_all(&mut self) {
         for v in &mut self.voices { v.kill(); }
         self.coupling.reset();
+        self.output.reset();
         if let Some(ref mut chorus) = self.chorus { chorus.clear(); }
     }
 
@@ -269,6 +275,7 @@ impl Plugin for Juno60Synth {
         self.voices = (0..MAX_VOICES).map(|index| JunoVoice::new(sample_rate, index)).collect();
         self.chorus = Some(BbdChorus::new(sample_rate));
         self.coupling_pole = DcBlock::coefficient(COUPLING_HZ, sample_rate);
+        self.output = Coupling::new(sample_rate);
         self.noise = NoiseGen::new(sample_rate);
     }
 
@@ -354,8 +361,8 @@ impl Plugin for Juno60Synth {
             // Bound both channels without hard clipping them. The trim above
             // keeps ordinary playing under the knee, so this is the identity
             // for everything except a patch pushed past it by the level knob.
-            let left = soft_saturate(left * gain);
-            let right = soft_saturate(right * gain);
+            let left = soft_saturate(self.output.tick(0, left * gain));
+            let right = soft_saturate(self.output.tick(1, right * gain));
 
             if stereo {
                 outputs[0][i] = left;

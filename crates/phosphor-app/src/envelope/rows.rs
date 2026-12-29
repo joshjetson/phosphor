@@ -149,8 +149,32 @@ impl NavState {
         };
     }
 
-    /// Scroll so the cursor's row is among the shown rows.
+    /// Scroll so the cursor's row is among the shown rows — and no further
+    /// down than that needs: a pane with room under its last row shows the
+    /// rows above its first instead.
     pub fn keep_cursor_in_view(&mut self) {
+        // A cursor on a row a folded group hides — an undo can put it back
+        // on one — goes to the row the player can see: its group's.
+        if self.track_cursor < self.tracks.len() && self.is_folded_away(self.track_cursor) {
+            if let Some(shown) = self.prev_shown(self.track_cursor) {
+                self.track_cursor = shown;
+            }
+        }
+        self.follow_cursor_row();
+        // Room under the last row — the clip view closed, the lanes put
+        // away, tracks deleted — is filled from above, so no track sits
+        // scrolled off the top beside an empty pane. A row at a time over
+        // a few dozen rows, on a key or a change of room, not per frame.
+        while self.pane_rows().len() < self.track_rows.max(1) {
+            match self.row_above(self.scroll_row()) {
+                Some(up) => self.scroll_to(up),
+                None => break,
+            }
+        }
+    }
+
+    /// The scroll moved only as far as it takes to show the cursor's row.
+    fn follow_cursor_row(&mut self) {
         let cursor = self.cursor_row();
         // Above the pane: it becomes the first row.
         let above = cursor.track() < self.track_scroll

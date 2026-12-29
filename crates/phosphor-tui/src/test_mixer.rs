@@ -383,7 +383,8 @@ mod tests {
     fn the_mixer_fits_60_by_16_and_rings_at_140_by_40() {
         let app = app();
         let small = screen(&app, 60, 16);
-        assert!(small.contains("H    0") && small.contains("-2.5"), "{small}");
+        // A new track's fader: −2 dB exactly since it went on the grid.
+        assert!(small.contains("H    0") && small.contains("-2.0"), "{small}");
         let big = screen(&app, 140, 40);
         for word in ["HIGH", "MID", "LOW", "PAN", "1k", "EQ", "LC", "LUFS"] {
             assert!(big.contains(word), "no {word} at 140x40:\n{big}");
@@ -391,6 +392,26 @@ mod tests {
         assert!(big.chars().any(|c| ('\u{2800}'..='\u{28FF}').contains(&c)), "no knob rings at 140x40");
         for (w, h) in [(60, 16), (61, 17), (99, 30), (100, 16), (140, 40), (300, 80)] {
             let _ = screen(&app, w, h);
+        }
+    }
+
+    /// With strips scrolled off to the right, their count stands in the
+    /// master's rule and the master's words keep a column away from it —
+    /// at 61×17 the count and `LUFS` ran together as `2LUFS`.
+    #[test]
+    fn the_hidden_strips_count_keeps_clear_of_the_masters_words() {
+        let mut app = app();
+        for _ in 0..6 {
+            app.create_instrument_track(InstrumentType::Synth);
+        }
+        app.nav.track_cursor = 0;
+        for (w, h) in [(61, 17), (60, 16), (80, 24)] {
+            app.follow_layout(w, h);
+            let text = screen(&app, w, h);
+            assert!(text.contains('\u{25B8}'), "{w}x{h}: no strips are off to the right, so this proves nothing:\n{text}");
+            let line = text.lines().find(|l| l.contains("LUFS")).unwrap_or_else(|| panic!("{w}x{h}: no LUFS:\n{text}"));
+            let before = line[..line.find("LUFS").unwrap()].chars().last();
+            assert!(before.is_some_and(|c| !c.is_ascii_digit()), "{w}x{h}: the count runs into LUFS: {line}");
         }
     }
 }

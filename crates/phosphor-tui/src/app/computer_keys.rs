@@ -171,6 +171,7 @@ impl App {
     }
 
     fn play_computer_key(&mut self, key: char, note: u8) {
+        self.aim_input_for_recording();
         if let Some(why) = self.computer_keys_refusal() {
             return self.flash(why);
         }
@@ -178,10 +179,31 @@ impl App {
         self.play_edges(edges);
     }
 
+    /// Where the playing goes when a take could start: the track Enter
+    /// selected, while it can record; only when it cannot — not armed, not
+    /// an instrument, or none selected — an armed instrument track under
+    /// the cursor. New tracks arrive armed, so moving the cursor to look at
+    /// another row must not take the bass's take away to the chords; but a
+    /// take on an armed track with nothing selected that could record used
+    /// to go nowhere, without a word.
+    pub(crate) fn aim_input_for_recording(&mut self) {
+        if self.selected_recorder().is_some() {
+            return;
+        }
+        if self.nav.current_track().is_some_and(records) {
+            self.nav.route_live_input();
+        }
+    }
+
+    /// The track Enter selected, when it is one a take lands on.
+    pub(crate) fn selected_recorder(&self) -> Option<usize> {
+        self.nav.tracks.iter().position(|t| t.is_midi_target() && records(t))
+    }
+
     /// Why a note would go nowhere: only an instrument track plays one,
     /// and only the selected track, the one the keys are routed to.
     pub(crate) fn computer_keys_refusal(&self) -> Option<&'static str> {
-        let heard = self.nav.current_track().is_some_and(|t| t.kind == TrackKind::Instrument && t.is_midi_target());
+        let heard = self.nav.tracks.iter().any(|t| t.kind == TrackKind::Instrument && t.is_midi_target());
         (!heard).then_some("keys play an instrument track \u{00b7} pick one")
     }
 
@@ -264,4 +286,10 @@ impl App {
         #[cfg(not(test))]
         let _ = bytes;
     }
+}
+
+/// Whether a take played from the keys lands on `track`: an armed
+/// instrument track the engine has.
+fn records(track: &crate::state::TrackState) -> bool {
+    track.armed && track.kind == TrackKind::Instrument && track.is_live()
 }

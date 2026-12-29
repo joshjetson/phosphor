@@ -43,7 +43,7 @@ pub use patch::{
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::bbd_chorus::BbdChorus;
-use crate::dc_block::DcBlock;
+use crate::dc_block::{Coupling, DcBlock};
 use crate::level::soft_saturate;
 use crate::midi::{in_order, MAX_EVENTS};
 use crate::switch::selector;
@@ -109,6 +109,11 @@ pub struct Juno106Synth {
     coupling_pole: f64,
     hpf: OutputHpf,
     chorus: Option<BbdChorus>,
+    /// The output jack's own coupling, after the chorus. The lines bend
+    /// what they carry, and a bend on a lopsided wave — an organ's narrow
+    /// pulse — leaves an offset the voice sum's coupling cannot see: nearly
+    /// 3% of B25 ORG BELL's level before this was here.
+    output: Coupling,
     noise: NoiseGen,
     bender: Bender,
     sample_rate: f64,
@@ -132,6 +137,7 @@ impl Juno106Synth {
             coupling_pole: DcBlock::coefficient(COUPLING_HZ, sample_rate),
             hpf: OutputHpf::new(sample_rate),
             chorus: None,
+            output: Coupling::new(sample_rate),
             noise: NoiseGen::new(sample_rate),
             bender: Bender::default(),
             sample_rate,
@@ -158,6 +164,7 @@ impl Juno106Synth {
             voice.kill();
         }
         self.coupling.reset();
+        self.output.reset();
         self.hpf.reset();
         if let Some(chorus) = &mut self.chorus {
             chorus.clear();
@@ -207,6 +214,7 @@ impl Plugin for Juno106Synth {
         self.coupling_pole = DcBlock::coefficient(COUPLING_HZ, sample_rate);
         self.hpf = OutputHpf::new(sample_rate);
         self.chorus = Some(BbdChorus::new(sample_rate));
+        self.output = Coupling::new(sample_rate);
         self.noise = NoiseGen::new(sample_rate);
     }
 
@@ -254,8 +262,8 @@ impl Plugin for Juno106Synth {
                 Some(chorus) => chorus.play(mono, tone.chorus, &CHORUS, sr),
                 None => (mono, mono),
             };
-            let left = soft_saturate(left * tone.gain);
-            let right = soft_saturate(right * tone.gain);
+            let left = soft_saturate(self.output.tick(0, left * tone.gain));
+            let right = soft_saturate(self.output.tick(1, right * tone.gain));
             if stereo {
                 outputs[0][i] = left;
                 outputs[1][i] = right;

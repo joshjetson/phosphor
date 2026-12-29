@@ -493,3 +493,36 @@ fn every_screen_size_draws_its_map_without_a_hole() {
         assert!(app.mouse.hits.find(Target::Transport(TransportElement::Bpm)).is_some(), "{w}x{h}");
     }
 }
+
+/// The bytes iTerm2 sends for a left click at a cell, `ESC [ < 0 ; x ; y M`
+/// and its `m`, as crossterm reads them: 1-based on the wire, 0-based here.
+fn sgr_click((x, y): (u16, u16)) -> [Event; 2] {
+    let at = |kind| Event::Mouse(MouseEvent { kind, column: x, row: y, modifiers: KeyModifiers::NONE });
+    [at(MouseEventKind::Down(MouseButton::Left)), at(MouseEventKind::Up(MouseButton::Left))]
+}
+
+/// A click on a sampler track's name selects it in the tracks pane and the
+/// keys stay there — its pads open below, and the next `l` walks the row
+/// rather than the pad map.
+#[test]
+fn a_click_on_a_sampler_tracks_name_keeps_the_keys_in_the_tracks_pane() {
+    let mut app = app();
+    app.create_instrument_track(InstrumentType::Sampler);
+    let sampler = app.nav.track_cursor;
+    app.nav.focus_pane(Pane::Tracks);
+    app.nav.track_selected = false;
+    app.nav.track_cursor = 0;
+    frame(&mut app);
+    for event in sgr_click(spot(&app, Target::Track(sampler, TrackElement::Label))) {
+        let mut one = Some(event);
+        app.drain_input((W, H), || one.take());
+        frame(&mut app);
+    }
+    assert_eq!(app.nav.track_cursor, sampler);
+    assert_eq!(app.nav.focused_pane, Pane::Tracks, "the click sent the keys to the pad map");
+    assert!(app.nav.track_selected);
+    assert_eq!(app.nav.clip_view.clip_tab, ClipTab::Pads, "the pads did not open below");
+    press(&mut app, KeyCode::Char('l'));
+    assert_ne!(app.nav.track_element, TrackElement::Label, "l did not walk the row");
+    assert_eq!(app.nav.focused_pane, Pane::Tracks);
+}

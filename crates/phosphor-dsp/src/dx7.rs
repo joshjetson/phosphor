@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
+use crate::dc_block::Coupling;
 use crate::level::soft_saturate;
 use crate::memo::Memo;
 use crate::switch::{self, knob_for, selector};
@@ -2261,6 +2262,11 @@ pub struct Dx7Synth {
     /// One LFO for the whole instrument, as on the hardware — every voice reads
     /// the same phase.
     lfo: Lfo,
+    /// The output capacitor after the DAC. An operator with feedback, or
+    /// a carrier whose phase starts where an algorithm leaves it, sums to an
+    /// offset — 11% of PERC BRASS's level, held — which the real one never
+    /// let out of the back panel.
+    coupling: Coupling,
 }
 
 impl Dx7Synth {
@@ -2276,6 +2282,7 @@ impl Dx7Synth {
             // `process`.
             presets: presets(),
             lfo: Lfo::new(44100.0),
+            coupling: Coupling::new(44100.0),
         }
     }
 
@@ -2301,6 +2308,8 @@ impl Dx7Synth {
 
     fn kill_all_voices(&mut self) {
         for v in &mut self.voices { v.kill(); }
+        // All sound off is silence at once, the coupling's settling too.
+        self.coupling.reset();
     }
 
     /// Ramp everything still sounding down to silence over [`STOP_FADE_SECONDS`].
@@ -2362,6 +2371,7 @@ impl Plugin for Dx7Synth {
         self.sample_rate = sample_rate;
         self.voices = (0..MAX_VOICES).map(|_| DxVoice::new(sample_rate)).collect();
         self.lfo = Lfo::new(sample_rate);
+        self.coupling = Coupling::new(sample_rate);
     }
 
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
@@ -2457,7 +2467,7 @@ impl Plugin for Dx7Synth {
             for v in &mut self.voices {
                 sample += v.tick(lfo);
             }
-            sample *= gain;
+            sample = self.coupling.tick(0, sample * gain);
             // Bound the output without hard clipping it. The trim above keeps
             // ordinary playing under the knee, so this is the identity for
             // everything except a patch pushed past it by the gain knob.
@@ -4667,14 +4677,15 @@ mod tests {
         voice.note_on(60, 100, &preset, s.brightness(), &EnvKnobs::read(&s.params), 1);
         assert_eq!(voice.feedback_amount, feedback_depth(7));
         // Sample for sample, not close to: the output stage is exactly the
-        // voice times the gain knob times the headroom trim, with the
-        // saturator sitting below its knee and therefore doing nothing.
-        // Knob and trim are folded into one factor before the loop, so they
-        // are bracketed the same way here — float multiplication does not
-        // associate, and this comparison is exact.
+        // voice times the gain knob times the headroom trim, through the
+        // output coupling, with the saturator sitting below its knee and
+        // therefore doing nothing. Knob and trim are folded into one factor
+        // before the loop, so they are bracketed the same way here — float
+        // multiplication does not associate, and this comparison is exact.
         let out_gain = PARAM_DEFAULTS[P_GAIN] * OUTPUT_TRIM;
+        let mut coupling = Coupling::new(44100.0);
         let want: Vec<f32> = (0..out.len())
-            .map(|_| voice.tick(LfoFrame::default()) * out_gain)
+            .map(|_| coupling.tick(0, voice.tick(LfoFrame::default()) * out_gain))
             .collect();
         assert_eq!(out, want, "the centred knob must render the patch as authored");
 
@@ -5453,8 +5464,15 @@ mod tests {
                 // on sounding into the ramp and stops at the end of it. A hard
                 // cut would be silent from the next sample; a release would run
                 // on for seconds.
+                // Stopped is where the last wave is: what can follow the ramp
+                // is the output coupling letting go of the offset the voice
+                // ended on — one sign, falling, the way a capacitor empties,
+                // which no voice plays.
                 let tail = &audio[switch..];
-                let stopped_after = tail.iter().rposition(|&v| v != 0.0).map_or(0, |i| i + 1);
+                let sounding = |i: usize| {
+                    tail[i] != 0.0 && (tail[i].signum() != tail[i - 1].signum() || tail[i].abs() > tail[i - 1].abs())
+                };
+                let stopped_after = (1..tail.len()).rev().find(|&i| sounding(i)).map_or(0, |i| i + 1);
                 assert!(stopped_after <= ramp_length(),
                     "{name} took {stopped_after} samples to stop after a {what} change, \
                      longer than the {} the ramp is", ramp_length());

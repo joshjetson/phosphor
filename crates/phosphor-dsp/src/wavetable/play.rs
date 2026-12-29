@@ -81,5 +81,7 @@ impl WavetableSynth {
     pub(super) fn kill_all(&mut self) {
         self.assigner.reset();
         self.voices.iter_mut().for_each(Voice::kill);
+        // All sound off is silence at once, the coupling's settling too.
+        self.coupling.reset();
     }
 }

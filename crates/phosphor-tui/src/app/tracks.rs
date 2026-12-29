@@ -152,7 +152,7 @@ impl App {
     /// The fader is the only makeup gain in the application, so where it is
     /// sitting is worth saying out loud: the header cell has three characters
     /// and rounds to the nearest dB, which is fine for reading at a glance
-    /// and not enough to tell 0.75 (the default, −2.5 dB) from −2 dB exactly.
+    /// and not enough to tell an old song's 0.75 (−2.5 dB) from −2 dB.
     pub(crate) fn step_fader(&mut self, steps: i32) {
         use crate::debug_log as dbg;
 
