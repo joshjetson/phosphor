@@ -369,15 +369,15 @@ pub struct NavState {
     /// `tempo_bpm` for the panels drawn without the transport — the
     /// chordulator's chord lane lights the chord it is under.
     pub playhead_ticks: i64,
-    /// The track whose sidechain key is being monitored in place of its own
-    /// output, by mixer id.
+    /// The slot whose sidechain key is being monitored in place of its
+    /// track's own output: the track by mixer id, and the slot on it.
     ///
     /// **One, and the type is what says so.** An `Option` cannot hold two, so
     /// "only one key listen at a time" is not a rule anybody has to remember.
     /// The audio thread keeps the same field and clears it on a transport
     /// stop; this is the mirror the status bar and the track strip blink from.
     /// Never written to a session — it is a monitoring switch, not a setting.
-    pub key_listen: Option<usize>,
+    pub key_listen: Option<phosphor_core::fx::KeyListen>,
     /// The compressor's sidechain source picker, while it is up. See
     /// [`side_picker`].
     pub side_picker: Option<side_picker::SidePicker>,
@@ -652,13 +652,13 @@ impl NavState {
     #[must_use]
     pub fn is_key_listening(&self, track_index: usize) -> bool {
         self.key_listen.is_some()
-            && self.tracks.get(track_index).and_then(|t| t.mixer_id) == self.key_listen
+            && self.tracks.get(track_index).and_then(|t| t.mixer_id) == self.key_listen.map(|l| l.track)
     }
 
     /// The name of the track whose key is being monitored, for the status bar.
     #[must_use]
     pub fn key_listen_track_name(&self) -> Option<&str> {
-        let id = self.key_listen?;
+        let id = self.key_listen?.track;
         self.tracks
             .iter()
             .find(|t| t.mixer_id == Some(id))

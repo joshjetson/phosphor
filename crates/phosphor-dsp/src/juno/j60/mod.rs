@@ -33,6 +33,7 @@ mod voice;
 mod tests;
 
 pub use bank::{patch_index, patch_knob, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, PATCH_NUMBERS};
+pub(crate) use circuits::CHORUS as JUNO_60_CHORUS;
 pub use panel::*;
 pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
 

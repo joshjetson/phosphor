@@ -21,11 +21,15 @@
 
 use std::sync::Arc;
 
+mod band_meter;
 mod gain;
+mod key;
 mod meter;
 mod slot;
 
+pub use band_meter::{BandBlock, BandFlags, BandMeter, BAND_FLOOR_DB, BAND_LANES};
 pub use gain::Gain;
+pub use key::{window as key_window, ChainKeys, KeyListen, KeySignal, SlotKey, NO_KEYS};
 pub use meter::{GrBallistics, GrMeter};
 pub use slot::{FxScratch, FxSlot};
 
@@ -210,10 +214,11 @@ pub struct FxContext<'a> {
     /// signature there — for a hosted plugin that syncs to the song. Made
     /// once a block, for the instruments and the effects alike.
     pub transport: phosphor_plugin::TransportInfo,
-    /// The resolved sidechain key, left and right, or `None` when this chain
-    /// asked for none or the track it named is gone. Both slices are exactly
-    /// as long as the block being rendered.
-    pub key: Option<(&'a [f32], &'a [f32])>,
+    /// This slot's resolved sidechain key, left and right, or `None` when
+    /// the slot asked for none or the track it named is gone. Both slices
+    /// are exactly as long as the block being rendered. Each slot has a key
+    /// of its own (see [`SlotKey`]); the chain hands every slot its own.
+    pub key: KeySignal<'a>,
 }
 
 impl FxContext<'_> {
@@ -300,6 +305,13 @@ pub trait Effect: Send {
     /// effect it is holding. The `Arc` is cloned once when the effect is
     /// built, never while audio is running.
     fn gr_meter(&self) -> Option<Arc<GrMeter>> {
+        None
+    }
+
+    /// The meter this effect publishes a level a band to, if it is a
+    /// filter bank with bands to show — the vocoder. Cloned once when the
+    /// effect is built, as [`Effect::gr_meter`] is.
+    fn band_meter(&self) -> Option<Arc<BandMeter>> {
         None
     }
 
@@ -429,10 +441,14 @@ impl FxChain {
         }
     }
 
-    /// Whether any slot reads the sidechain key.
-    #[must_use]
-    pub fn wants_key(&self) -> bool {
-        self.slots.iter().any(|s| s.effect.wants_key())
+    /// The slots, to resolve their keys.
+    pub(crate) fn slots_mut(&mut self) -> impl Iterator<Item = &mut FxSlot> {
+        self.slots.iter_mut()
+    }
+
+    /// The key of the slot at `index`, to set.
+    pub(crate) fn key_mut(&mut self, index: usize) -> Option<&mut SlotKey> {
+        self.slots.get_mut(index).map(|s| &mut s.key)
     }
 
     /// The gain-reduction meter of the effect in a slot, if it has one.
@@ -441,7 +457,8 @@ impl FxChain {
         self.slots.get(index).and_then(|s| s.effect.gr_meter())
     }
 
-    /// Run every slot, in order.
+    /// Run every slot, in order, each handed `ctx` as it is: a chain with
+    /// no keys of its own — a bus's, the master's, a loop's.
     pub fn process(
         &mut self,
         left: &mut [f32],
@@ -449,8 +466,21 @@ impl FxChain {
         ctx: &FxContext<'_>,
         scratch: &mut FxScratch,
     ) {
-        for slot in &mut self.slots {
-            slot.process(left, right, ctx, scratch);
+        self.process_keyed(left, right, ctx, &[ctx.key; MAX_FX_SLOTS], scratch);
+    }
+
+    /// Run every slot, in order, each handed its own key from `keys`: a
+    /// track's chain, whose slots key off other tracks.
+    pub fn process_keyed(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        ctx: &FxContext<'_>,
+        keys: &ChainKeys<'_>,
+        scratch: &mut FxScratch,
+    ) {
+        for (slot, &key) in self.slots.iter_mut().zip(keys) {
+            slot.process(left, right, &FxContext { key, ..*ctx }, scratch);
         }
     }
 

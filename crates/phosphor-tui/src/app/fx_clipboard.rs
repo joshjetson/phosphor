@@ -33,7 +33,7 @@ impl App {
     /// `p` in a rack: the copied effect after the one under the cursor —
     /// or at the end, on a rack with none.
     pub(crate) fn paste_fx(&mut self, after: Option<usize>) {
-        let Some(copied) = self.nav.rack_copied.effect.clone() else {
+        let Some(mut copied) = self.nav.rack_copied.effect.clone() else {
             return self.flash("nothing copied \u{00b7} y on an effect copies it");
         };
         let index = self.nav.track_cursor;
@@ -43,6 +43,8 @@ impl App {
         }
         let at = after.map_or(track.fx_chain.len(), |slot| (slot + 1).min(track.fx_chain.len()));
         let label = copied.fx_type.label();
+        // The slot's key comes with it, unless it cannot key here.
+        let cleared = phosphor_app::sidechain::fit_keys(std::slice::from_mut(&mut copied), track);
         let mut chain = track.fx_chain.clone();
         chain.insert(at, copied);
         let mut follows = (track.lfos, track.automation.clone());
@@ -50,7 +52,7 @@ impl App {
         follows.1.follow(ChainEdit::Insert(at));
         self.put_chain(index, &chain, follows, "paste effect");
         self.nav.clip_view.fx_cursor = self.nav.tracks[index].midi_fx.len() + at;
-        self.flash(format!("{label} pasted \u{00b7} u undoes"));
+        self.flash(pasted_words(&label, cleared));
     }
 
     /// `P` in a rack: the copied chain in place of this strip's — asked
@@ -73,7 +75,7 @@ impl App {
     /// The answer to "replace …?": the copied chain on this strip, as one
     /// undo step. An LFO on an effect that went goes with it.
     pub(crate) fn replace_chain(&mut self) {
-        let Some(chain) = self.nav.rack_copied.chain.clone() else { return };
+        let Some(mut chain) = self.nav.rack_copied.chain.clone() else { return };
         let index = self.nav.track_cursor;
         let Some(track) = self.nav.tracks.get(index) else { return };
         let mut follows = (track.lfos, track.automation.clone());
@@ -81,10 +83,11 @@ impl App {
             follows.0.follow(ChainEdit::Remove(0));
             follows.1.follow(ChainEdit::Remove(0));
         }
+        let cleared = phosphor_app::sidechain::fit_keys(&mut chain, track);
         let n = chain.len();
         self.put_chain(index, &chain, follows, "paste chain");
         self.nav.clip_view.fx_cursor = self.nav.tracks[index].midi_fx.len();
-        self.flash(format!("{n} effect{} pasted \u{00b7} u undoes", if n == 1 { "" } else { "s" }));
+        self.flash(pasted_words(&format!("{n} effect{}", if n == 1 { "" } else { "s" }), cleared));
     }
 
     /// Strip `index`'s chain, and the LFOs and lanes on it, set to these on
@@ -101,5 +104,16 @@ impl App {
         self.apply_lfo_slice(index, &lfos);
         self.apply_lanes_slice(index, &lanes);
         self.nav.commit_undo(before, what);
+    }
+}
+
+/// What a paste of `what` says: that it can be undone, or that a key it
+/// brought could not key here — a strip never keys off itself, and a group
+/// or a bus takes no key.
+fn pasted_words(what: &str, cleared: bool) -> String {
+    if cleared {
+        format!("{what} pasted \u{00b7} its key can't key here, cleared")
+    } else {
+        format!("{what} pasted \u{00b7} u undoes")
     }
 }

@@ -128,9 +128,8 @@ pub(crate) mod tests {
             kind: "plugin".into(),
             bypass: true,
             params: vec![0.5],
-            chords: Vec::new(),
-            chords_name: String::new(),
             plugin: Some(block("test.missing.verb", b"verb state")),
+            ..crate::session::SessionFx::default()
         }];
         std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap()).unwrap();
         let written = read(&path);

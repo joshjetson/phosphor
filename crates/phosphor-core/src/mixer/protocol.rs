@@ -416,17 +416,20 @@ pub enum MixerCommand {
         track_id: usize,
         pan: f32,
     },
-    /// Which track's signal this track's chain keys off, by track identity —
-    /// not by position, which changes whenever a track is added or removed.
-    /// `None` is the internal key.
+    /// Which track's signal the effect in insert `slot` of this track keys
+    /// off, by track identity — not by position, which changes whenever a
+    /// track is added or removed. `None` is the internal key. Each slot has
+    /// a key of its own, kept with the slot when it moves (see
+    /// [`crate::fx::SlotKey`]); a slot that is not there takes nothing.
     SetKeySource {
         track_id: usize,
+        slot: usize,
         source: Option<usize>,
     },
-    /// Which pad of the key track's instrument this track's chain keys
-    /// off — its own sound, not the whole kit's — or `None` for the whole
-    /// track. Sent after [`MixerCommand::SetKeySource`], which sets it back
-    /// to the whole track.
+    /// Which pad of the key track's instrument the effect in insert `slot`
+    /// keys off — its own sound, not the whole kit's — or `None` for the
+    /// whole track. Sent after [`MixerCommand::SetKeySource`], which sets it
+    /// back to the whole track.
     ///
     /// `taps` are the buffers the pad is rendered into, sized off the
     /// audio thread by `TrackShape::built`; the key track takes them the
@@ -434,18 +437,19 @@ pub enum MixerCommand {
     /// built where the command is applied — the tests' road.
     SetKeyPad {
         track_id: usize,
+        slot: usize,
         pad: Option<PadRange>,
         taps: Option<Box<PadTaps>>,
     },
-    /// Put one track's output on the monitor path in place of its own signal
-    /// — what a compressor's sidechain is keyed off, heard on its own.
+    /// Put one slot's key on the monitor path in place of its track's own
+    /// signal — what a compressor's sidechain is keyed off, heard on its own.
     ///
-    /// Transient by construction. One track at a time, because it is an
-    /// `Option` and not a flag per track; never written to a session; and
-    /// cleared by the audio thread itself the moment the transport stops, so
-    /// a front end that forgets cannot leave a mix with a hole in it.
+    /// Transient by construction. One at a time, because it is an `Option`
+    /// and not a flag per slot; never written to a session; and cleared by
+    /// the audio thread itself the moment the transport stops, so a front
+    /// end that forgets cannot leave a mix with a hole in it.
     SetKeyListen {
-        track: Option<usize>,
+        listen: Option<crate::fx::KeyListen>,
     },
     /// Put a track in a group — by the group's identity, like a key source
     /// — or take it out with `None`. It then plays into the group rather

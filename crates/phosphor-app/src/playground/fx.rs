@@ -10,22 +10,21 @@
 //! the circle. So the effects belong to the loop, not the deck: turned on
 //! one deck, they are turned wherever the loop plays.
 //!
-//! Only the six built-in effects go on a circle. A plugin lives on its
+//! Only the built-in effects go on a circle, and not those that delay
+//! their sound. A plugin lives on its
 //! track; a song track's circle plays through its track's own chain, the
 //! circle's after it.
 
-use std::sync::Arc;
-
-use phosphor_core::fx::{FxChain, GrMeter, MAX_FX_SLOTS};
+use phosphor_core::fx::{FxChain, MAX_FX_SLOTS};
 use phosphor_core::mixer::playground::{holder, Holders, LoopFx, PlayerId};
 use phosphor_core::mixer::MixerCommand;
 
 use super::PlaygroundState;
 use crate::engine_build::{builtin_effect, Commands};
-use crate::state::{FxInstance, FxType};
+use crate::state::{FxInstance, FxType, Meters};
 
 /// What a plugin offered to a circle is told.
-pub const PLUGINS_REFUSED: &str = "plugins go on a track \u{b7} loops take the six built-in effects";
+pub const PLUGINS_REFUSED: &str = "plugins go on a track \u{b7} loops take the built-in effects";
 
 /// What an effect that delays its sound, offered to a circle, is told: a
 /// circle plays to the beat with nothing to hold the rest back by, so the
@@ -39,14 +38,14 @@ pub fn latent_refused(fx_type: FxType) -> String {
 /// the rate and the block the engine runs at; and the meters of its
 /// effects, in slot order. A slot this build cannot make passes the sound
 /// through, so the slots stay numbered as the mirror numbers them.
-fn build(instances: &[FxInstance]) -> (FxChain, Vec<Option<Arc<GrMeter>>>) {
+fn build(instances: &[FxInstance]) -> (FxChain, Vec<Meters>) {
     let config = crate::plugins::host::live::audio_config();
     let mut chain = FxChain::new(config.sample_rate as u32);
     let mut meters = Vec::with_capacity(instances.len());
     for (slot, instance) in instances.iter().enumerate() {
         let mut effect = builtin_effect(instance).unwrap_or_else(|| Box::new(crate::plugins::missing::MissingEffect));
         effect.init(config.sample_rate, config.max_block);
-        meters.push(effect.gr_meter());
+        meters.push(Meters::of(effect.as_ref()));
         let _ = chain.insert(slot, effect);
         chain.set_bypass(slot, instance.bypass);
     }
@@ -66,10 +65,10 @@ impl PlaygroundState {
 
     /// The circle's meters onto its mirror: a deck's chain's, the one the
     /// room hears, so a compressor's needle moves with what plays.
-    fn watch(&mut self, index: usize, meters: Vec<Option<Arc<GrMeter>>>) {
+    fn watch(&mut self, index: usize, meters: Vec<Meters>) {
         if let Some(slot) = self.slots.get_mut(index) {
             for (instance, meter) in slot.fx.iter_mut().zip(meters) {
-                instance.gr = meter;
+                instance.watch(meter);
             }
         }
     }
@@ -122,7 +121,8 @@ impl PlaygroundState {
             return Err(format!("{}: chain full \u{b7} remove one first", slot.name));
         }
         let at = crate::fx::insert_position(&slot.fx, instance.fx_type);
-        slot.fx.insert(at, FxInstance { gr: None, ..instance });
+        // A loop's effects hear the loop: a copied slot's key stays behind.
+        slot.fx.insert(at, FxInstance { gr: None, bands: None, key: crate::sidechain::SlotKey::default(), ..instance });
         self.reshape(index, out);
         Ok(at)
     }
@@ -138,7 +138,15 @@ impl PlaygroundState {
         if !crate::fx::is_built(fx_type) {
             return Err(format!("{} is not built yet", fx_type.label()));
         }
-        self.add_fx_instance(index, FxInstance::new(fx_type, crate::fx::default_params(fx_type)), out)
+        let mut params = crate::fx::default_params(fx_type);
+        // A loop has no other track to key it: its vocoder's voice is the
+        // loop itself, its carrier one of the vocoder's own — the robot.
+        if fx_type == FxType::Vocoder {
+            for (index, value) in crate::fx::vocoder::roles_for(phosphor_core::project::TrackKind::Audio) {
+                params[index] = value;
+            }
+        }
+        self.add_fx_instance(index, FxInstance::new(fx_type, params), out)
     }
 
     /// Take effect `at` off circle `index`. Answers it.

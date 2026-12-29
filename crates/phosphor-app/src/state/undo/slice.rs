@@ -100,11 +100,6 @@ impl UndoScope {
     }
 }
 
-/// A strip's sidechain key as an undo step keeps it: the key track's mixer
-/// id and the pad of it, as [`TrackState::key_source`] and
-/// [`TrackState::key_pad`] hold them.
-pub type SideKey = (Option<usize>, Option<phosphor_plugin::pad_tap::PadRange>);
-
 /// A captured slice: the scope plus everything that was in it.
 #[derive(Debug, Clone)]
 pub enum StateSlice {
@@ -114,13 +109,13 @@ pub enum StateSlice {
     /// (before: none, after: some) without either being a special case.
     Track { track_idx: usize, track: Option<Box<TrackState>> },
     /// The chain with what follows its effects about: the LFOs and the
-    /// automation lanes on them, which move and go with their effects.
+    /// automation lanes on them, which move and go with their effects. Each
+    /// slot's sidechain key is in the chain, the slot's own.
     TrackFx {
         track_idx: usize,
         chain: Vec<FxInstance>,
         lfos: Box<crate::lfo::Lfos>,
         lanes: Box<crate::envelope::Lanes>,
-        key: SideKey,
     },
     TrackAutomation { track_idx: usize, lanes: Box<crate::envelope::Lanes> },
     TrackMidiFx {
@@ -342,7 +337,6 @@ impl StateSlice {
                     .unwrap_or_default(),
                 lfos: Box::new(nav.tracks.get(track_idx).map(|t| t.lfos).unwrap_or_default()),
                 lanes: Box::new(nav.tracks.get(track_idx).map(|t| t.automation.clone()).unwrap_or_default()),
-                key: nav.tracks.get(track_idx).map_or((None, None), |t| (t.key_source, t.key_pad)),
             },
             UndoScope::TrackAutomation { track_idx } => Self::TrackAutomation {
                 track_idx,
@@ -490,9 +484,9 @@ impl StateSlice {
                 Self::TrackClips { track_idx: b, clips: cb },
             ) => a == b && ca == cb,
             (
-                Self::TrackFx { track_idx: a, chain: ca, lfos: la, lanes: na, key: ka },
-                Self::TrackFx { track_idx: b, chain: cb, lfos: lb, lanes: nb, key: kb },
-            ) => a == b && ca == cb && la == lb && na == nb && ka == kb,
+                Self::TrackFx { track_idx: a, chain: ca, lfos: la, lanes: na },
+                Self::TrackFx { track_idx: b, chain: cb, lfos: lb, lanes: nb },
+            ) => a == b && ca == cb && la == lb && na == nb,
             (
                 Self::TrackAutomation { track_idx: a, lanes: la },
                 Self::TrackAutomation { track_idx: b, lanes: lb },

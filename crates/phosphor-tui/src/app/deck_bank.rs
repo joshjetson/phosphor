@@ -129,6 +129,12 @@ impl App {
             Some(FxType::PitchShifter) => rows(pitch::PARAM_COUNT, &|i| pitch::natural_param(i).map_or("", |p| p.name)),
             Some(FxType::Limiter) => rows(limiter::PARAM_COUNT, &|i| limiter::natural_param(i).map_or("", |p| p.name)),
             Some(FxType::Compressor) => rows(crate::ui::fx::COMP_ROWS, &comp_row_name),
+            // In the order its panel reads, the key row among the voice's.
+            Some(FxType::Vocoder) => {
+                use crate::ui::fx::{voc_row_name, VOC_LIST_ORDER, VOC_ROWS};
+                let params = self.fx_params().unwrap_or_default();
+                paged((0..VOC_ROWS).map(|at| VOC_LIST_ORDER.row(at)).map(|i| knob(voc_row_name(params, i), Ctl::FxRow(i))).collect())
+            }
             Some(_) => {
                 let mut pages: Vec<Vec<Knob>> = (0..FxView::TRIM)
                     .map(|band| {

@@ -1,11 +1,14 @@
 //! One slot of a chain — an effect and the bypass switch in front of it —
 //! and the scratch its crossfade borrows.
 
-use super::{Effect, FxContext, BYPASS_FADE_SECONDS};
+use super::{Effect, FxContext, SlotKey, BYPASS_FADE_SECONDS};
 
-/// One effect and the bypass switch in front of it.
+/// One effect, the bypass switch in front of it, and the key it listens to.
 pub struct FxSlot {
     pub(super) effect: Box<dyn Effect>,
+    /// The other track this slot's effect keys off, when it keys off one.
+    /// See [`SlotKey`].
+    pub(crate) key: SlotKey,
     /// Where the switch is. The audible state is [`FxSlot::fade`], which
     /// walks towards this.
     pub(super) bypass: bool,
@@ -24,6 +27,7 @@ impl FxSlot {
     pub(super) fn new(effect: Box<dyn Effect>, sample_rate: f32) -> Self {
         Self {
             effect,
+            key: SlotKey::default(),
             bypass: false,
             inside: false,
             fade: 1.0,
@@ -62,6 +66,12 @@ impl FxSlot {
     #[must_use]
     pub fn effect_mut(&mut self) -> &mut dyn Effect {
         self.effect.as_mut()
+    }
+
+    /// The key this slot listens to.
+    #[must_use]
+    pub fn key(&self) -> &SlotKey {
+        &self.key
     }
 
     /// Move the switch, offering it to the effect first.

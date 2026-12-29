@@ -126,6 +126,7 @@ mod deck_lights;
 mod deck_tracks;
 mod midi_fx_ops;
 mod tonnetz_keys;
+mod vocoder_setup;
 mod practice_ops;
 mod mouse_playground;
 mod playground_canvas;
@@ -216,9 +217,10 @@ pub struct App {
     /// What the engine's tracks are built to: every track is built here,
     /// on this thread, and sent ready (see `send_built`).
     track_shape: phosphor_core::mixer::TrackShape,
-    /// The strips, by mixer id, whose sidechain names a pad that has gone
-    /// — said once, when it goes. See `App::watch_pad_keys`.
-    pads_gone: Vec<usize>,
+    /// The slots, by their strip's mixer id and their place in its chain,
+    /// whose sidechain names a pad that has gone — said once, when it
+    /// goes. See `App::watch_pad_keys`.
+    pads_gone: Vec<(usize, usize)>,
     /// Last saved/loaded file path for Ctrl+S quick save.
     pub(crate) session_path: Option<std::path::PathBuf>,
     /// The name a song with no file yet goes by — the MIDI file it was
@@ -290,6 +292,9 @@ pub struct App {
     /// that was named — not whatever the picker's name line says a moment
     /// later.
     pub(crate) pending_save: Option<std::path::PathBuf>,
+    /// The new vocoder the voice question is about, while it is up. See
+    /// `vocoder_setup`.
+    pub(crate) voice_offer: Option<vocoder_setup::VoiceOffer>,
     /// The export rendering on its own thread, while one is. See `export`.
     pub(crate) export_job: Option<export::ExportJob>,
     /// The plugin scan running on its own thread, while one is, and whether
@@ -845,6 +850,7 @@ impl App {
             audio_import: audio_import::AudioImport::default(),
             screen_w: 80,
             pending_save: None,
+            voice_offer: None,
             export_job: None,
             plugin_scan: None,
             crashed_plugin: None,

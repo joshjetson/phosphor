@@ -5,6 +5,7 @@
 
 mod bbd_chorus;
 mod blep;
+mod blit;
 mod bucket;
 mod clock_kernel;
 pub mod cs80;
@@ -30,6 +31,7 @@ pub mod organ;
 pub mod oscillator;
 mod oversample;
 pub mod phatty;
+mod pitch_detect;
 pub mod prophet6;
 pub mod reading;
 pub mod resample;

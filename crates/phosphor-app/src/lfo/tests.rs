@@ -405,6 +405,29 @@ limiter gain linear
 limiter ceil linear
 limiter releas log
 limiter clip linear
+vocoder sound switch
+vocoder carr switch
+vocoder gate linear
+vocoder attack log
+vocoder releas log
+vocoder hold switch
+vocoder voice switch
+vocoder bands switch
+vocoder low log
+vocoder high log
+vocoder width linear
+vocoder formnt linear
+vocoder even linear
+vocoder noise linear
+vocoder hiss linear
+vocoder sibil linear
+vocoder sgate switch
+vocoder note switch
+vocoder spread linear
+vocoder chorus switch
+vocoder voicdb linear
+vocoder mix linear
+vocoder out linear
 ";
 
 #[test]

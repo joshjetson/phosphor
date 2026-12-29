@@ -173,6 +173,13 @@ impl App {
             self.set_fx_param_here(slot, index, (value as f32).clamp(info.min, info.max));
             return true;
         }
+        // The vocoder's band count is a count, not a place in a list: set as
+        // typed, at the nearest count the bank is designed for.
+        if fx_type == FxType::Vocoder && index == phosphor_dsp::fx::vocoder::PARAM_BANDS {
+            let Some(typed) = number(text) else { return false };
+            self.set_fx_param_here(slot, index, phosphor_dsp::fx::vocoder::clamp_param(index, typed.value as f32));
+            return true;
+        }
         // A counted control — a type, a mode, a switch — steps to its
         // choice through its own keys, carrying whatever a step carries.
         let Some(fx) = self.nav.fx_chain_here().get(slot) else { return false };

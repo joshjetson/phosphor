@@ -36,22 +36,11 @@ pub struct AudioTrack {
     /// where every one starts, so a session that has never opened a send
     /// mixes exactly as it did before sends existed.
     pub(super) send: [f32; MAX_RETURNS],
-    /// Which track's pre-insert signal this track's chain keys off, by track
-    /// id. Resolved to a position once per block; `None` is the internal key.
-    pub(super) key_source: Option<usize>,
-    /// The pad of `key_source`'s instrument the key is, or `None` for the
-    /// whole track. See [`pad_keys`].
-    pub(super) key_pad: Option<PadRange>,
-    /// Where this block's pad key is in its source's taps, resolved with
-    /// `key_from`.
-    pub(super) key_tap: Option<usize>,
     /// This track's instrument's pads, rendered on their own for the
-    /// tracks keyed off them. `None` until a pad of this track is first
-    /// asked for — the buffers come from that track's spare.
+    /// slots keyed off them. `None` until a pad of this track is first
+    /// asked for — the buffers come from that slot's spare. See
+    /// [`pad_keys`].
     pub(super) pad_taps: Option<Box<PadTaps>>,
-    /// Buffers sized off the audio thread, brought by a pad key and handed
-    /// to its source the first block it has none. See [`pad_keys`].
-    pub(super) spare_taps: Option<Box<PadTaps>>,
     /// Recorded clips on this track's timeline.
     pub clips: Vec<MidiClip>,
     /// The step sequencer on this track, when it has one.
@@ -94,9 +83,10 @@ pub struct AudioTrack {
     pub(super) work_r: Vec<f32>,
     /// The dry copy a bypass crossfade in this track's chain needs.
     pub(super) fx_scratch: FxScratch,
-    /// Where this block's key comes from: a position in the track list,
-    /// resolved from `key_source` before the inserts run.
-    pub(super) key_from: Option<usize>,
+    /// Whether any slot of this track's chain is keyed off another track
+    /// this block, resolved from the slots' keys before any sound is made:
+    /// a keyed strip waits for every instrument (see [`inserts`]).
+    pub(super) keyed: bool,
     /// The group this track plays into, by identity, as the front end set
     /// it; and where that group is in the track list, worked out whenever
     /// the list or a membership changes — never in the block. See
@@ -193,15 +183,15 @@ impl AudioTrack {
     /// This track's inserts, when nothing keys them: they read only this
     /// track, so they can follow its instrument in the same job. A keyed
     /// strip waits for every instrument instead (see [`inserts`]).
-    pub(super) fn render_unkeyed_strip(&mut self, frames: usize, key_listen: Option<usize>, context: &FxContext<'_>) {
-        debug_assert!(self.key_from.is_none());
+    pub(super) fn render_unkeyed_strip(&mut self, frames: usize, key_listen: Option<KeyListen>, context: &FxContext<'_>) {
+        debug_assert!(!self.keyed);
         inserts::run_strip(
             (&mut self.chain, &mut self.channel, &self.lfos, &mut self.env),
             (&self.buf_l[..frames], &self.buf_r[..frames]),
-            None,
+            &NO_KEYS,
             (&mut self.work_l[..frames], &mut self.work_r[..frames]),
             &mut self.fx_scratch,
-            key_listen == Some(self.id),
+            inserts::listened_slot(key_listen, self.id),
             context,
         );
     }
@@ -220,11 +210,7 @@ impl AudioTrack {
             channel: None,
             pan: 0.0,
             send: [0.0; MAX_RETURNS],
-            key_source: None,
-            key_pad: None,
-            key_tap: None,
             pad_taps: None,
-            spare_taps: None,
             // Room made with the track, among its buffers, so a clip made
             // later never grows the list in the callback — past this many
             // on one track it would, once.
@@ -245,7 +231,7 @@ impl AudioTrack {
             work_l: vec![0.0; max_buffer_size],
             work_r: vec![0.0; max_buffer_size],
             fx_scratch: FxScratch::new(max_buffer_size),
-            key_from: None,
+            keyed: false,
             group: None,
             group_at: None,
             frozen: None,

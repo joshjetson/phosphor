@@ -3437,6 +3437,11 @@ impl Effect for KeyCopy {
     }
 }
 
+/// Listen to the key of slot 0 on `track`, or to none.
+pub(super) fn listen(track: Option<usize>) -> MixerCommand {
+    MixerCommand::SetKeyListen { listen: track.map(|track| KeyListen { track, slot: 0 }) }
+}
+
 /// **The key tap.** A track keyed to another one gets that track's
 /// signal from *this* block, whichever order the two sit in. The two
 /// passes are what buy that: a single pass would hand the key a stale
@@ -3485,6 +3490,7 @@ fn a_key_is_the_same_block_whatever_the_order() {
         .unwrap();
         tx.send(MixerCommand::SetKeySource {
             track_id: keyed_id,
+            slot: 0,
             source: Some(source_id),
         })
         .unwrap();
@@ -3537,7 +3543,7 @@ fn a_deleted_key_track_falls_back_to_internal() {
         effect: Box::new(KeyCopy),
     })
     .unwrap();
-    tx.send(MixerCommand::SetKeySource { track_id: 1, source: Some(7) }).unwrap();
+    tx.send(MixerCommand::SetKeySource { track_id: 1, slot: 0, source: Some(7) }).unwrap();
     apply_all(&mut mixer);
     transport.play();
 
@@ -3574,7 +3580,10 @@ fn key_listen_plays_the_key() {
     tx.send(MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(Ramp::new()) })
         .unwrap();
     let _keyed = add_fixed_track(&tx, 1, 0.25);
-    tx.send(MixerCommand::SetKeySource { track_id: 1, source: Some(0) }).unwrap();
+    // A key belongs to a slot: a unity gain holds this one, an effect that
+    // does not listen to it — what a key listen auditions all the same.
+    tx.send(MixerCommand::AddFx { target: FxTarget::Track(1), slot: 0, effect: Box::new(Gain::at(0.0)) }).unwrap();
+    tx.send(MixerCommand::SetKeySource { track_id: 1, slot: 0, source: Some(0) }).unwrap();
     apply_all(&mut mixer);
     transport.play();
 
@@ -3583,7 +3592,7 @@ fn key_listen_plays_the_key() {
     assert!((peak_of(&plain) - 0.25).abs() < 1.0e-6, "the rig was not what it says");
 
     // On: the keyed track is the ramp, and the ramp is nothing like 0.25.
-    tx.send(MixerCommand::SetKeyListen { track: Some(1) }).unwrap();
+    tx.send(MixerCommand::SetKeyListen { listen: Some(KeyListen { track: 1, slot: 0 }) }).unwrap();
     apply_all(&mut mixer);
     assert_eq!(mixer.key_listen(), Some(1));
     let listened = render(&mut mixer, &transport, 64, 4);
@@ -3622,23 +3631,23 @@ fn only_one_key_listen_is_ever_armed() {
     let (mut mixer, tx, _clip_rx, _transport) = setup_mixer();
     let _a = add_fixed_track(&tx, 0, 0.25);
     let _b = add_fixed_track(&tx, 1, 0.5);
-    tx.send(MixerCommand::SetKeyListen { track: Some(0) }).unwrap();
+    tx.send(listen(Some(0))).unwrap();
     apply_all(&mut mixer);
     assert_eq!(mixer.key_listen(), Some(0));
 
-    tx.send(MixerCommand::SetKeyListen { track: Some(1) }).unwrap();
+    tx.send(listen(Some(1))).unwrap();
     apply_all(&mut mixer);
     assert_eq!(mixer.key_listen(), Some(1), "the second arming did not take");
 
     // A track that does not exist is refused rather than stored, so the
     // flag cannot outlive what it names.
-    tx.send(MixerCommand::SetKeyListen { track: Some(99) }).unwrap();
+    tx.send(listen(Some(99))).unwrap();
     apply_all(&mut mixer);
     assert_eq!(mixer.key_listen(), None);
 
-    tx.send(MixerCommand::SetKeyListen { track: Some(0) }).unwrap();
+    tx.send(listen(Some(0))).unwrap();
     apply_all(&mut mixer);
-    tx.send(MixerCommand::SetKeyListen { track: None }).unwrap();
+    tx.send(listen(None)).unwrap();
     apply_all(&mut mixer);
     assert_eq!(mixer.key_listen(), None, "it could not be switched off");
 }
@@ -3654,7 +3663,7 @@ fn key_listen_clears_itself_on_a_stop() {
     let (mut mixer, tx, _clip_rx, transport) = setup_mixer();
     let _a = add_fixed_track(&tx, 0, 0.25);
     transport.play();
-    tx.send(MixerCommand::SetKeyListen { track: Some(0) }).unwrap();
+    tx.send(listen(Some(0))).unwrap();
     apply_all(&mut mixer);
     let _ = render(&mut mixer, &transport, 64, 1);
     assert_eq!(mixer.key_listen(), Some(0));
@@ -3665,7 +3674,7 @@ fn key_listen_clears_itself_on_a_stop() {
 
     // Armed while stopped, it stays armed — auditioning a key against
     // live playing is a thing people do.
-    tx.send(MixerCommand::SetKeyListen { track: Some(0) }).unwrap();
+    tx.send(listen(Some(0))).unwrap();
     apply_all(&mut mixer);
     let _ = render(&mut mixer, &transport, 64, 4);
     assert_eq!(mixer.key_listen(), Some(0));
@@ -3687,7 +3696,7 @@ fn key_listen_with_no_external_key_plays_the_track_itself() {
         effect: Box::new(Gain::at(-20.0)),
     })
     .unwrap();
-    tx.send(MixerCommand::SetKeyListen { track: Some(0) }).unwrap();
+    tx.send(listen(Some(0))).unwrap();
     apply_all(&mut mixer);
     transport.play();
     let _ = handle;
@@ -3708,9 +3717,83 @@ fn key_listen_with_no_external_key_plays_the_track_itself() {
 fn a_track_cannot_key_off_itself() {
     let (mut mixer, tx, _clip_rx, _transport) = setup_mixer();
     let _track = add_fixed_track(&tx, 3, 0.5);
-    tx.send(MixerCommand::SetKeySource { track_id: 3, source: Some(3) }).unwrap();
+    tx.send(MixerCommand::AddFx { target: FxTarget::Track(3), slot: 0, effect: Box::new(KeyCopy) }).unwrap();
+    tx.send(MixerCommand::SetKeySource { track_id: 3, slot: 0, source: Some(3) }).unwrap();
     apply_all(&mut mixer);
-    assert_eq!(mixer.tracks[0].key_source, None);
+    assert_eq!(mixer.tracks[0].chain.slot(0).unwrap().key().source(), None);
+}
+
+/// Adds its key to what it is handed: two of these on one strip, keyed
+/// off two tracks, show whether each slot hears its own key.
+struct KeyAdd;
+
+impl Effect for KeyAdd {
+    fn name(&self) -> &'static str {
+        "keyadd"
+    }
+    fn init(&mut self, _sample_rate: f64, _max_buffer_size: usize) {}
+    fn process(&mut self, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>) {
+        if let Some((key_l, key_r)) = ctx.key {
+            left.iter_mut().zip(key_l).for_each(|(s, k)| *s += k);
+            right.iter_mut().zip(key_r).for_each(|(s, k)| *s += k);
+        }
+    }
+    fn reset(&mut self) {}
+    fn parameter_count(&self) -> usize {
+        0
+    }
+    fn parameter_info(&self, _index: usize) -> Option<FxParamInfo> {
+        None
+    }
+    fn get_parameter(&self, _index: usize) -> f32 {
+        0.0
+    }
+    fn set_parameter(&mut self, _index: usize, _value: f32) {}
+    fn wants_key(&self) -> bool {
+        true
+    }
+}
+
+/// **One key per insert.** Two slots on one strip, keyed off two different
+/// tracks, each hear their own — a vocoder hearing the voice and a ducker
+/// after it hearing the kick — and moving a slot takes its key with it.
+#[test]
+fn each_slot_hears_its_own_key() {
+    let (mut mixer, tx, _clip_rx, transport) = setup_mixer();
+    // Two muted sources, at levels that cannot be confused with each other
+    // or with the keyed track's own.
+    for (id, level) in [(0, 0.25f32), (1, 0.125)] {
+        let handle = add_fixed_track(&tx, id, level);
+        handle.config.muted.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    let _keyed = add_fixed_track(&tx, 2, 0.0625);
+    tx.send(MixerCommand::AddFx { target: FxTarget::Track(2), slot: 0, effect: Box::new(KeyAdd) }).unwrap();
+    tx.send(MixerCommand::AddFx { target: FxTarget::Track(2), slot: 1, effect: Box::new(Gain::at(-6.0)) }).unwrap();
+    tx.send(MixerCommand::AddFx { target: FxTarget::Track(2), slot: 2, effect: Box::new(KeyCopy) }).unwrap();
+    tx.send(MixerCommand::SetKeySource { track_id: 2, slot: 0, source: Some(0) }).unwrap();
+    tx.send(MixerCommand::SetKeySource { track_id: 2, slot: 2, source: Some(1) }).unwrap();
+    apply_all(&mut mixer);
+    transport.play();
+
+    // The last slot copies its own key over everything before it: the
+    // strip is the second source, never the first.
+    let peak = peak_of(&render(&mut mixer, &transport, 128, 2));
+    assert!((peak - 0.125).abs() < 1.0e-6, "slot 2 did not hear its own key: {peak}");
+
+    // The copier moved to the front: now the adder hears the first source
+    // after it, the gain after both.
+    tx.send(MixerCommand::MoveFx { target: FxTarget::Track(2), from: 2, to: 0 }).unwrap();
+    apply_all(&mut mixer);
+    let peak = peak_of(&render(&mut mixer, &transport, 128, 2));
+    let expected = (0.125 + 0.25) * db_to_gain(-6.0);
+    assert!((peak - expected).abs() < 1.0e-4, "a moved slot left its key behind: {peak} vs {expected}");
+
+    // Taken out, the copier's key goes with it; the adder keeps its own.
+    tx.send(MixerCommand::RemoveFx { target: FxTarget::Track(2), slot: 0 }).unwrap();
+    apply_all(&mut mixer);
+    let peak = peak_of(&render(&mut mixer, &transport, 128, 2));
+    let expected = (0.0625 + 0.25) * db_to_gain(-6.0);
+    assert!((peak - expected).abs() < 1.0e-4, "removing one slot moved another's key: {peak} vs {expected}");
 }
 
 /// A ramp, so that every sample of a block is a different number and a
@@ -3784,12 +3867,9 @@ fn a_full_insert_layer_does_not_allocate() {
         })
         .unwrap();
         for slot in 0..MAX_FX_SLOTS {
-            tx.send(MixerCommand::AddFx {
-                target: FxTarget::Track(id),
-                slot,
-                effect: Box::new(Gain::at(-0.5)),
-            })
-            .unwrap();
+            // Track 0's first slot listens to a key; every other is a gain.
+            let effect: Box<dyn Effect> = if id == 0 && slot == 0 { Box::new(KeyCopy) } else { Box::new(Gain::at(-0.5)) };
+            tx.send(MixerCommand::AddFx { target: FxTarget::Track(id), slot, effect }).unwrap();
         }
         tx.send(MixerCommand::SetPan { track_id: id, pan: (id as f32 - 1.5) / 1.5 })
             .unwrap();
@@ -3806,14 +3886,10 @@ fn a_full_insert_layer_does_not_allocate() {
         })
         .unwrap();
     }
-    // A key that resolves, on a chain that asks for one.
-    tx.send(MixerCommand::AddFx {
-        target: FxTarget::Track(0),
-        slot: 0,
-        effect: Box::new(KeyCopy),
-    })
-    .unwrap();
-    tx.send(MixerCommand::SetKeySource { track_id: 0, source: Some(3) }).unwrap();
+    // A key that resolves, on a slot that asks for one — and, on another
+    // track, one on a slot that does not, which only a key listen resolves.
+    tx.send(MixerCommand::SetKeySource { track_id: 0, slot: 0, source: Some(3) }).unwrap();
+    tx.send(MixerCommand::SetKeySource { track_id: 2, slot: 0, source: Some(1) }).unwrap();
     for target in [FxTarget::Return(ReturnSlot::at(0)), FxTarget::Return(ReturnSlot::at(1)), FxTarget::Master] {
         for slot in 0..MAX_FX_SLOTS {
             tx.send(MixerCommand::AddFx {
@@ -3848,10 +3924,10 @@ fn a_full_insert_layer_does_not_allocate() {
             // block that copies a whole key over a track's output is
             // inside the measurement too.
             if block == 6 {
-                tx.send(MixerCommand::SetKeyListen { track: Some(2) }).unwrap();
+                tx.send(listen(Some(2))).unwrap();
             }
             if block == 12 {
-                tx.send(MixerCommand::SetKeyListen { track: None }).unwrap();
+                tx.send(listen(None)).unwrap();
             }
             mixer.process(&mut output, &[], &transport);
             transport.advance(max_frames as u32, 48_000);

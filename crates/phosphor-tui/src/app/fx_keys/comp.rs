@@ -1,5 +1,5 @@
-//! Keys → the compressor's panel: its knobs, its key selector, and the key
-//! listen that never outlives the panel.
+//! Keys → the compressor's panel: its knobs and its key rows. The key
+//! itself, and the key listen, are any keyed slot's ([`super::slot_key`]).
 
 use super::*;
 
@@ -9,8 +9,6 @@ use phosphor_dsp::fx::compressor::{
     PARAM_MAKEUP_DB, PARAM_MIX as COMP_MIX, PARAM_RATIO, PARAM_RELEASE_MS, PARAM_SC_HPF_HZ, PARAM_SENSE,
     PARAM_THRESHOLD_DB, RATIO_STOPS, SC_HPF_MAX_HZ, SC_HPF_MIN_HZ,
 };
-
-use phosphor_plugin::pad_tap::PadRange;
 
 use crate::ui::fx::{COMP_LIST_ORDER, COMP_ROWS, COMP_ROW_KEY, COMP_ROW_KEY_LISTEN};
 
@@ -102,7 +100,9 @@ impl App {
             return;
         }
         if control == COMP_ROW_KEY {
-            self.step_comp_key(delta);
+            if let Some(at) = phosphor_app::sidechain::KeyAt::panel(&self.nav) {
+                self.step_slot_key(at, delta);
+            }
             return;
         }
         if control == COMP_ROW_KEY_LISTEN {
@@ -184,143 +184,6 @@ impl App {
         self.status_message = Some((format!("{}: {}", name.name, name.note), std::time::Instant::now()));
     }
 
-    /// Whether the strip under the cursor can take a key, saying why not
-    /// when it cannot: a group's or a bus's compressor has no track to name.
-    pub(crate) fn strip_takes_key(&mut self) -> bool {
-        let Some(track) = self.nav.tracks.get(self.nav.track_cursor) else { return false };
-        if phosphor_app::sidechain::keys(track) {
-            return true;
-        }
-        let what = if track.is_group() { "a group" } else { "a bus" };
-        self.flash(format!("{what} can't be sidechained \u{b7} put it on a track"));
-        false
-    }
-
-    /// Step the source: off, then every other track, each followed by its
-    /// pads when it has them — the picker's list, a line a press. A frozen
-    /// track's pads are stepped past: they cannot key now.
-    ///
-    /// The list is made every press rather than kept, so a track or a pad
-    /// added or deleted while the panel is open never leaves the source
-    /// pointing into a stale list.
-    fn step_comp_key(&mut self, delta: i32) {
-        if !self.strip_takes_key() {
-            return;
-        }
-        let here = self.nav.track_cursor;
-        let choices = phosphor_app::sidechain::choices(&self.nav, here);
-        let mut at = phosphor_app::sidechain::position(&self.nav, here, &choices) as i32;
-        loop {
-            at = (at + delta.signum()).clamp(0, choices.len() as i32 - 1);
-            let choice = &choices[at as usize];
-            if choice.refused.is_none() || at == 0 || at == choices.len() as i32 - 1 {
-                break;
-            }
-        }
-        let Some(choice) = choices.get(at as usize).filter(|c| c.refused.is_none()) else { return };
-        let (source, pad) = choice.source.map_or((None, None), |(id, pad)| (Some(id), pad));
-        self.set_key(here, source, pad);
-    }
-
-    /// Point a track's sidechain at another track, or one pad of it, as one
-    /// undo step, and say what it keys off now.
-    pub(crate) fn set_key(&mut self, track_index: usize, source: Option<usize>, pad: Option<PadRange>) {
-        let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: track_index });
-        self.write_key_source(track_index, source, pad);
-        self.nav.commit_undo(before, "sidechain source");
-        let label = phosphor_app::sidechain::label(&self.nav, track_index);
-        self.flash(if source.is_some() {
-            format!("sidechain \u{25B8} {label} ducks this track")
-        } else {
-            "sidechain off \u{b7} the compressor hears this track".to_string()
-        });
-    }
-
-    /// [`Self::set_key`] without the undo step or the words: what
-    /// undo, a track coming back and a session load set a key through.
-    pub(crate) fn write_key_source(&mut self, track_index: usize, source: Option<usize>, pad: Option<PadRange>) {
-        let name = source.and_then(|id| self.nav.tracks.iter().find(|t| t.mixer_id == Some(id)).map(|t| t.name.clone()));
-        let Some(track) = self.nav.tracks.get_mut(track_index) else { return };
-        let Some(track_id) = track.mixer_id else { return };
-        track.key_source = source;
-        track.key_pad = pad.filter(|_| source.is_some());
-        // Remembered only so a key whose track is later deleted can name it.
-        if source.is_some() {
-            track.key_source_name = name;
-        }
-        let pad = track.key_pad;
-        self.send_built(|out| phosphor_app::engine_build::key(track_id, source, pad, out));
-    }
-
-    // ── Key listen ──
-
-    /// Put the key on the monitor path in place of this track's output, or
-    /// take it off again.
-    ///
-    /// One at a time, and the type is what says so: `key_listen` is an
-    /// `Option`, on this side and on the audio thread's, so arming a second
-    /// one disarms the first without anybody having to remember to.
-    pub(crate) fn set_key_listen(&mut self, track_id: Option<usize>) {
-        if self.nav.key_listen == track_id {
-            return;
-        }
-        self.nav.key_listen = track_id;
-        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetKeyListen { track: track_id });
-    }
-
-    /// Arm or disarm the key listen on the strip under the cursor.
-    fn set_key_listen_here(&mut self, on: bool) {
-        let Some(track) = self.nav.current_track() else { return };
-        if !matches!(track.kind, TrackKind::Instrument | TrackKind::Audio) {
-            self.status_message = Some((
-                format!("{} has no key to listen to", if track.is_group() { "a group" } else { "a bus" }),
-                std::time::Instant::now(),
-            ));
-            return;
-        }
-        let Some(id) = track.mixer_id else { return };
-        let name = track.name.clone();
-        self.set_key_listen(on.then_some(id));
-        self.status_message = Some((
-            if on {
-                format!("key listen: {name} is playing its key \u{2014} esc puts it back")
-            } else {
-                "key listen off".to_string()
-            },
-            std::time::Instant::now(),
-        ));
-    }
-
-    fn toggle_key_listen(&mut self) {
-        if self.nav.loop_fx().is_some() {
-            return self.flash(LOOP_KEY);
-        }
-        let armed = self.nav.current_track().and_then(|t| t.mixer_id).is_some_and(|id| self.nav.key_listen == Some(id));
-        self.set_key_listen_here(!armed);
-    }
-
-    /// **Key listen never outlives the panel it was armed from.**
-    ///
-    /// Called every frame, so that every way out of the panel is covered by
-    /// one rule rather than by a clear on each of them: closing it, opening a
-    /// different slot, deleting the compressor, switching tracks, loading a
-    /// session. If the compressor whose panel armed it is not still open on
-    /// the track it names, the monitor goes back.
-    ///
-    /// The transport's stop is handled on the other side, by the mixer itself,
-    /// so that a front end which has stopped answering cannot leave a mix with
-    /// a hole in it either.
-    pub(crate) fn enforce_key_listen(&mut self) {
-        let Some(id) = self.nav.key_listen else { return };
-        let still_open = self.nav.clip_view.fx.slot.is_some_and(|slot| {
-            self.nav.current_track().is_some_and(|track| {
-                track.mixer_id == Some(id) && track.fx_chain.get(slot).is_some_and(|s| s.fx_type == FxType::Compressor)
-            })
-        });
-        if !still_open {
-            self.set_key_listen(None);
-        }
-    }
 }
 
 /// The next ratio a manual would print, in the direction of travel.

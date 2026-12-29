@@ -50,9 +50,11 @@ mod eq;
 mod limiter;
 mod pitch;
 mod reverb;
+mod slot_key;
 mod tape;
 mod time;
 mod vintage;
+mod vocoder;
 
 /// How far one press moves a gain, and how far a shifted one does.
 ///
@@ -248,6 +250,7 @@ impl App {
                 FxType::TimeProcessor => "j/k picks, h/l turns \u{00b7} sound row recalls".into(),
                 FxType::PitchShifter => "j/k picks, h/l turns \u{00b7} H/L an octave".into(),
                 FxType::Limiter => "h/l pushes the gain \u{00b7} j/k picks a knob".into(),
+                FxType::Vocoder => "j/k picks, h/l turns \u{00b7} f holds the voice".into(),
                 FxType::Plugin(id) => {
                     let live = self.nav.fx_chain_here().get(slot).and_then(|i| i.plugin.as_ref()?.live);
                     crate::ui::plugin_fx_hint(id, live)
@@ -421,6 +424,7 @@ impl App {
             Some(FxType::TimeProcessor) => self.handle_knob_panel_keys(key, TIME_PARAMS, Self::adjust_time_control),
             Some(FxType::PitchShifter) => self.handle_knob_panel_keys(key, PITCH_PARAMS, Self::adjust_pitch_control),
             Some(FxType::Limiter) => self.handle_limiter_panel_keys(key),
+            Some(FxType::Vocoder) => self.handle_vocoder_panel_keys(key),
             Some(FxType::Plugin(id)) => self.handle_plugin_fx_keys(key, id),
             Some(FxType::Eq) => self.handle_eq_panel_keys(key),
             None => {}
@@ -458,6 +462,8 @@ impl App {
             // The listen row is not a control.
             FxType::Limiter => Some(view.band).filter(|&row| row < LIMITER_PARAMS)?,
             FxType::Compressor => Some(view.band).filter(|&row| row < phosphor_dsp::fx::compressor::PARAM_COUNT)?,
+            // Nor is the vocoder's key row.
+            FxType::Vocoder => Some(view.band).filter(|&row| row < phosphor_dsp::fx::vocoder::PARAM_COUNT)?,
             FxType::Plugin(_) => view.band,
         })
     }
@@ -480,6 +486,7 @@ impl App {
             Some(FxType::TimeProcessor) => TIME_PARAMS,
             Some(FxType::PitchShifter) => PITCH_PARAMS,
             Some(FxType::Limiter) => crate::ui::fx::LIMITER_ROWS,
+            Some(FxType::Vocoder) => crate::ui::fx::VOC_ROWS,
             _ => 0,
         }
     }
@@ -495,6 +502,7 @@ impl App {
             Some(FxType::TimeProcessor) => self.adjust_time_control(delta, coarse),
             Some(FxType::PitchShifter) => self.adjust_pitch_control(delta, coarse),
             Some(FxType::Limiter) => self.adjust_limiter_control(delta, coarse),
+            Some(FxType::Vocoder) => self.adjust_vocoder_control(delta, coarse),
             _ => {}
         }
     }

@@ -14,6 +14,7 @@ use phosphor_core::transport::Transport;
 
 pub mod channel_eq;
 mod groups;
+pub mod keys;
 pub mod returns;
 mod tempo;
 pub use channel_eq::SessionEq;
@@ -346,7 +347,7 @@ fn is_zero_u8(v: &u8) -> bool {
 }
 
 /// One effect in a saved chain.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct SessionFx {
     /// The effect's stable name — see [`FxType::key`]. A name this build does
     /// not know keeps its slot, passing audio through untouched, and is
@@ -368,6 +369,17 @@ pub struct SessionFx {
     /// The plugin a `kind: "plugin"` slot holds, and its saved state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<crate::plugins::session::SessionPlugin>,
+    /// Which track this slot's sidechain keys off, as a position in this
+    /// file's own track list, for the reason [`SessionTrack::key_track`]
+    /// gives. Absent with no key — and on every slot of a song saved while
+    /// a track had one key for all its slots, which is read from there.
+    /// See [`keys`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_track: Option<usize>,
+    /// The pad of that track the key is, `[lo, hi]`, as
+    /// [`SessionTrack::key_pad`] spells it. Absent for the whole track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_pad: Option<[u8; 2]>,
 }
 
 /// The send buses and the master.
@@ -442,6 +454,10 @@ pub fn chain_to_session(chain: &[FxInstance]) -> Vec<SessionFx> {
             plugin: slot.fx_type.plugin().and_then(|id| {
                 crate::plugins::session::SessionPlugin::from_slot(id, slot.plugin.as_ref())
             }),
+            // A key names a track by its place in the file, which only the
+            // track writer knows: see [`keys::write`].
+            key_track: None,
+            key_pad: None,
         })
         .collect()
 }
@@ -470,7 +486,11 @@ pub fn chain_from_session(stored: &[SessionFx]) -> (Vec<FxInstance>, usize) {
                 // Attached when the chain reaches the audio thread, which is
                 // where the effect that owns the meter is actually built.
                 gr: None,
+                bands: None,
                 plugin,
+                // Set once every track it can name exists: see
+                // [`crate::session_load::resolve_keys`].
+                key: crate::sidechain::SlotKey::default(),
             }
         })
         .collect();
@@ -493,7 +513,7 @@ pub fn midi_fx_to_session(rack: &[crate::state::MidiFxInstance]) -> Vec<SessionF
                 .map(crate::progressions::StoredChord::from_wire)
                 .collect(),
             chords_name: slot.custom_name.clone(),
-            plugin: None,
+            ..SessionFx::default()
         })
         .collect()
 }
@@ -752,6 +772,11 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             .and_then(|f| f.chords.as_ref())
             .map(|followed| &followed.names);
 
+        let mut fx = chain_to_session(&track.fx_chain);
+        keys::write(&mut fx, &track.fx_chain, position_of);
+        let keyed_makeup_rests =
+            fx.iter().any(|slot| slot.key_track.is_some()) && crate::sidechain::has_auto_makeup(&track.fx_chain);
+
         tracks.push(SessionTrack {
             name: track.name.clone(),
             instrument_type: track.instrument_type.map_or_else(
@@ -790,17 +815,17 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             kit: track.user_kit().map(|kit| crate::kits::SessionKit::from_kit(kit)),
             lfo_curves: track.drawn_curves().map(|c| crate::wavetable::saved::SavedCurves::from_curves(c)),
             user_tables: crate::wavetable::saved::saved_tables(track),
-            fx: chain_to_session(&track.fx_chain),
+            fx,
             midi_fx: midi_fx_to_session(&track.midi_fx),
             pan: track.pan,
             send_a: 0.0,
             send_b: 0.0,
             sends: returns::sends_to_session(track),
-            key_track: track.key_source.and_then(position_of),
-            key_pad: track.key_source.and_then(position_of).and(track.key_pad).map(|pad| [pad.lo, pad.hi]),
+            // Each slot's key is on the slot now.
+            key_track: None,
+            key_pad: None,
             wingman_track: crate::wingman::sources::of_track(track).and_then(|s| position_of(s.id)),
-            keyed_makeup_rests: track.key_source.and_then(position_of).is_some()
-                && crate::sidechain::has_auto_makeup(&track.fx_chain),
+            keyed_makeup_rests,
             // `/` between the parts on every host, like every sidecar path.
             frozen: track.frozen.as_ref().map(|f| crate::sampler::session::portable_path(&f.path)),
             frozen_map: track
@@ -1110,14 +1135,10 @@ mod tests {
                     kind: "reverb".into(),
                     bypass: false,
                     params: vec![20.0, 1.8],
-                    chords: Vec::new(),
-                    chords_name: String::new(),
-                    plugin: None,
+                    ..SessionFx::default()
                 }],
                 send_b: Vec::new(),
-                master: vec![SessionFx { kind: "eq".into(), bypass: true, params: vec![0.0] ,
-                    chords: Vec::new(),
-                    chords_name: String::new(), plugin: None }],
+                master: vec![SessionFx { kind: "eq".into(), bypass: true, params: vec![0.0], ..SessionFx::default() }],
                 return_a: 0.8,
                 return_b: 1.0,
                 master_level: 1.0,
@@ -1157,13 +1178,9 @@ mod tests {
                             kind: "eq".into(),
                             bypass: false,
                             params: vec![120.0, 3.0],
-                            chords: Vec::new(),
-                            chords_name: String::new(),
-                            plugin: None,
+                            ..SessionFx::default()
                         },
-                        SessionFx { kind: "comp".into(), bypass: true, params: vec![-18.0] ,
-                    chords: Vec::new(),
-                    chords_name: String::new(), plugin: None },
+                        SessionFx { kind: "comp".into(), bypass: true, params: vec![-18.0], ..SessionFx::default() },
                     ],
                     pan: -0.5,
                     send_a: 0.5,
@@ -1409,15 +1426,9 @@ mod tests {
     #[test]
     fn an_unknown_effect_keeps_its_slot() {
         let stored = vec![
-            SessionFx { kind: "eq".into(), bypass: false, params: vec![] ,
-                    chords: Vec::new(),
-                    chords_name: String::new(), plugin: None },
-            SessionFx { kind: "quantum-flanger".into(), bypass: false, params: vec![] ,
-                    chords: Vec::new(),
-                    chords_name: String::new(), plugin: None },
-            SessionFx { kind: "reverb".into(), bypass: false, params: vec![] ,
-                    chords: Vec::new(),
-                    chords_name: String::new(), plugin: None },
+            SessionFx { kind: "eq".into(), ..SessionFx::default() },
+            SessionFx { kind: "quantum-flanger".into(), ..SessionFx::default() },
+            SessionFx { kind: "reverb".into(), ..SessionFx::default() },
         ];
         let (chain, unknown) = chain_from_session(&stored);
         assert_eq!(unknown, 1);

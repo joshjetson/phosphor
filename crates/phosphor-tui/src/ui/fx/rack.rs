@@ -126,7 +126,10 @@ fn draw_box(buf: &mut Buffer, inner: Rect, section: &Section, face: &Face<'_>, l
         let name = row_name(nav, slot, control, (face.name)(control), here);
         let x = put_str(buf, inner.x, y, &name, if here && focused { theme::amber_bright() } else { theme::dim() });
         let style = cell_style(here, nav.clip_view.fx.locked, (face.live)(control), focused);
-        put_str(buf, x, y, &(face.value)(control), style);
+        // Kept inside the box: a long value is cut short, never drawn over
+        // the border or into the next box.
+        let value = phosphor_app::state::elide_right(&(face.value)(control), usize::from(inner.right().saturating_sub(x)));
+        put_str(buf, x, y, &value, style);
         hits.add(Rect::new(inner.x, y, inner.width, 1).intersection(inner), Target::Control(Control::Fx(control)));
     }
 }

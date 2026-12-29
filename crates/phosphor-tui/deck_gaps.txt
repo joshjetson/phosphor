@@ -204,3 +204,4 @@ lane_edit_key	Char('|')	a segment made a step: needs a keyboard; a bend of the s
 lane_edit_key	Char('Z')	let through to the lanes' zoom out: not a key of the lane's own, as the tracks pane's Z
 lane_picker_key	Backspace	a letter of the picker's find taken back: needs a keyboard, as the find does
 lane_picker_key	Char('N')	the picker's find back a match: needs a keyboard, as the find does
+handle_vocoder_panel_keys	Char('f')	the vocoder's hold: its hold row on the panel turns it from the deck too

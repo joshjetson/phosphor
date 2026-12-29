@@ -168,6 +168,7 @@ Tell us what you think, and what you're making, on
 [Time Processor 1](#time-processor-1--chorus-flanger-doubler) ·
 [Pitch Shifter 1](#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down) ·
 [Limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over) ·
+[Vocoder](#vocoder--plug-in-a-mic-and-make-the-synth-talk) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
 [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) ·
 [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
@@ -3546,6 +3547,8 @@ longer ducks the bass. An ordinary synth track offers just the whole track.
   `pad gone · off` and the compressor rests. Pick another source, or
   undo and the pad comes back keyed.
 - Exports and freezes duck exactly as playback does.
+- Each compressor has a source of its own: two on one track can duck to
+  two different sounds, and copying a compressor copies its source.
 - With a source picked, the automatic makeup adds nothing (`makeup` reads
   `0 dB  keyed: no auto`): a ducker turns the track down, not up. Turn the
   `makeup` knob to set some yourself. A song saved before this keeps the
@@ -3779,6 +3782,73 @@ playground can't hold one, for the same reason.
 Settings save with the song, copy with the chain, and freeze and export
 exactly as you hear them. Measured on an M1 Max while limiting: under 1% of
 a core (about 2% with the clipper on), and nearly nothing on a quiet track.
+
+---
+
+## Vocoder — plug in a mic and make the synth talk
+
+Sing or speak into a mic while you play chords, and the synth says your
+words: the robot voice of a hundred records. Your voice decides what is
+said, the synth decides the notes.
+
+**Plug in a mic and play:**
+
+1. Plug a mic into your audio interface's input 1 (or use the computer's
+   own) and **put on headphones** — the mic must not hear the speakers.
+2. Select a synth track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
+   **vocoder** and `Enter`.
+3. It asks **add a voice track on input 1? y/n** — press `y`. A track
+   called `voice` appears under the synth, ready: armed, listening to
+   input 1, and muted, so you hear only the vocoder and not your plain
+   voice.
+4. Hold a chord and sing. The synth talks.
+
+On a computer's own mic and speakers the voice track starts with
+monitoring off, as every new audio track does there (the mic would hear
+the speakers): put on headphones, select the `voice` track and press `i`.
+
+One `u` takes back the vocoder and the voice track together. If you
+already have an armed audio track for your mic, it offers that one
+instead (**use 'Vocal 1' as the voice?**) and leaves it as it is. Say `n`
+and the vocoder waits, passing the synth on unchanged, until you pick a
+voice: `Enter` on its slot, `j` down to the `voice` row and `Enter` — any
+track can be the voice, a recording too.
+
+**The panel** shows a bar for each band: your voice bright, the synth dim
+behind it. Where the synth has nothing in a band, your voice has nothing
+to shape there — a bright, buzzy synth patch talks best. The amber bar at
+the right lights on `s` and `t` sounds.
+
+| Row | What it does |
+|-----|--------------|
+| `sound` | 15 ready-made settings: *plain*, *choir*, *classic 16*, *crisp*, *smooth*, *hi-def*, *radio*, *lo-fi*, *robot*, *singing robot*, *whisper*, *formant up*, *formant down*, *frozen pad*, *talk box* |
+| `carr` | What gets shaped: `track` (the synth), `noise` (a whisper), `robot` (one note, set by `note`), `follow` (your own pitch) or `tuned` (your pitch, in tune) |
+| `hold` | `f` anywhere on the panel freezes your voice where it is, so a chord keeps talking after you stop; `f` again lets go |
+| `sings` | Whose sound is the voice: `the key` (another track, on a synth track) or `this track` (on a mic's own track) |
+| `voice` | The track that sings. `Enter` picks it from a list. On a mic's own track with `carr track`, this row is `source`, the track that is shaped |
+| `bands` | 4 to 40. 20 is clearest for words; 10 or 16 sound like the classic hardware |
+| `formnt` | Makes the voice smaller (up) or bigger (down) without changing the notes |
+| `even` | How much of your voice's tone comes through over the synth's |
+| `hiss`, `sibil` | Keep the consonants clear: `s`, `t`, `f` |
+| `voicdb` | Mixes in some of your plain voice |
+| `out` | The level. The vocoder follows how loud you sing, so a quiet mic wants this turned up |
+
+**On the mic's own track** a vocoder needs no synth at all: it starts as
+the robot, singing your words on one note (`note`), and `follow` or
+`tuned` makes it sing at your own pitch.
+
+**Duck it to the kick.** The vocoder goes first in the chain, so a
+compressor after it, keyed to the kick (see
+[Sidechain](#sidechain--another-sound-ducks-this-one)), pumps the vocoded
+sound. Each effect has its own key, so the two never get in each other's
+way.
+
+There is no delay: what you sing comes out at once, so it plays live.
+Settings and the voice track save with the song, copy with the chain, and
+freeze and export exactly as you hear them. An export or a freeze hears
+what is recorded, not the mic: record your voice on the `voice` track
+(`R`) first, or the synth exports as silent as it is with nobody singing. On an M1 Max one vocoder
+takes about 1% of a core.
 
 ---
 
@@ -5599,6 +5669,11 @@ the panel; `j`/`k` to `semi`, `h`/`l` a semitone at a time. Full section:
 it takes. Full section:
 [Limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over).
 
+**Make the synth talk (vocoder)** — Select a synth track, `h`/`l` to its
+`fx` cell, `Enter`, `j`/`k` to *vocoder*, `Enter`, and `y` when it asks to
+add a voice track. Put on headphones, sing into input 1 and play. Full
+section: [Vocoder](#vocoder--plug-in-a-mic-and-make-the-synth-talk).
+
 **Wavetables of your own** — Select the Wavetable's track, `Space+3`, `Tab`
 until `[inst]`, `v` for the panel, `]` to an oscillator's page. `i` imports
 a table file (`.wav`, `.wt`, `.mp3`), `w` writes the table to your library,
@@ -6074,7 +6149,7 @@ every change reaches the audio thread at once.
 Six insert slots on every track, every bus and the master. The `[trk fx]` tab
 is the chain; `Enter` on a slot opens that effect's panel in the wide pane
 beside it. Adding an effect drops it at its canonical place in the chain
-(`EQ → comp → vintage sampler → tape → time processor → pitch shifter → delay → reverb → plugins → limiter`) and never moves what
+(`vocoder → EQ → comp → vintage sampler → tape → time processor → pitch shifter → delay → reverb → plugins → limiter`) and never moves what
 is already there.
 
 | Key | Where | Action |
@@ -6085,6 +6160,7 @@ is already there.
 | `b` | chain, panel | Bypass — the slot stays, the effect steps aside |
 | `[` / `]` | chain | Move the slot earlier / later |
 | `~` | panel | An LFO on the control under the cursor · `~` again shapes it |
+| `f` | vocoder panel | Hold: the voice frozen where it is · `f` again lets go |
 | `Enter` / `m` / `d` | an LFO's row, under the slots | Open its panel / mute it / remove it (it asks) |
 
 **The EQ, compressor, reverb and delay open on their face** — a big picture
@@ -6111,7 +6187,7 @@ Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 a stride. A control the band type does not use — a bell has no slope, a matched
 shelf no Q — is greyed and will not move.
 
-**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter and limiter panels** are
+**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter and vocoder panels** are
 columns of knobs rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
 holding is what stops `j`/`k` walking off the control being turned. Beside

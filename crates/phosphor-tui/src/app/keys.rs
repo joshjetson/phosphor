@@ -229,6 +229,10 @@ impl App {
                     if kind == ConfirmKind::OpenCrashCopy {
                         self.ask_about_crashed_plugin();
                     }
+                    // No voice track: the vocoder stays, waiting for one.
+                    if kind == ConfirmKind::VoiceTrack {
+                        self.decline_voice_offer();
+                    }
                     // Whatever the answer was about is no longer pending.
                     // The picker underneath, if there is one, is left exactly
                     // as it was — name and all — because "no" means "not that

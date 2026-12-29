@@ -20,8 +20,10 @@
 mod tests {
     use std::sync::Arc;
 
+    use phosphor_app::sidechain::KeyAt;
     use phosphor_app::state::{FxType, InstrumentType, TrackState};
     use phosphor_core::engine::VuLevels;
+    use phosphor_core::fx::KeyListen;
     use phosphor_core::mixer::{clip_snapshot_channel, Mixer, MixerCommand};
     use phosphor_core::project::TrackKind;
     use phosphor_core::transport::Transport;
@@ -435,7 +437,7 @@ mod tests {
         // that is what makes the measurement the pad alone.
         rig.app.nav.tracks[kick_track].muted = true;
         rig.app.nav.tracks[kick_track].sync_to_audio();
-        rig.app.set_key(pad_track, Some(kick_id), None);
+        rig.app.set_key(KeyAt { track: pad_track, slot }, Some(kick_id), None);
 
         rig.transport.play();
         rig.warm_up();
@@ -531,7 +533,7 @@ mod tests {
 
         // With the key back on internal, the pad's own level is under the
         // threshold and the gain stops moving at all.
-        rig.app.set_key(pad_track, None, None);
+        rig.app.set_key(KeyAt { track: pad_track, slot }, None, None);
         rig.warm_up();
         let (_, internal) = rig.render_with_gr(blocks, pad_track);
         let moved = internal.iter().fold(0.0f32, |worst, g| worst.min(*g));
@@ -567,7 +569,7 @@ mod tests {
             dial_the_pump(&mut rig, pad_track, slot);
             rig.app.nav.tracks[kick_track].muted = true;
             rig.app.nav.tracks[kick_track].sync_to_audio();
-            rig.app.set_key(pad_track, Some(kick_id), None);
+            rig.app.set_key(KeyAt { track: pad_track, slot }, Some(kick_id), None);
             rig.transport.play();
             rig.warm_up();
             let (out, _) = rig.render_with_gr(2 * (FS as usize) / BLOCK, pad_track);
@@ -606,7 +608,7 @@ mod tests {
         dial_the_pump(&mut rig, pad_track, slot);
         rig.app.nav.tracks[kick_track].muted = true;
         rig.app.nav.tracks[kick_track].sync_to_audio();
-        rig.app.set_key(pad_track, Some(kick_id), None);
+        rig.app.set_key(KeyAt { track: pad_track, slot }, Some(kick_id), None);
         rig.transport.play();
         rig.warm_up();
 
@@ -636,7 +638,9 @@ mod tests {
         let kick_id = rig.app.nav.tracks[kick_track].mixer_id.unwrap();
         let slot = rig.add_comp(pad_track);
         dial_the_pump(&mut rig, pad_track, slot);
-        rig.app.set_key(pad_track, Some(kick_id), None);
+        rig.app.set_key(KeyAt { track: pad_track, slot }, Some(kick_id), None);
+        // The label read is the open compressor's: a key is a slot's.
+        rig.app.nav.clip_view.fx.open(slot);
         rig.transport.play();
         rig.warm_up();
 
@@ -690,7 +694,9 @@ mod tests {
         let kick_id = rig.app.nav.tracks[kick_track].mixer_id.unwrap();
         let slot = rig.add_comp(pad_track);
         dial_the_pump(&mut rig, pad_track, slot);
-        rig.app.set_key(pad_track, Some(kick_id), None);
+        rig.app.set_key(KeyAt { track: pad_track, slot }, Some(kick_id), None);
+        // The label read is the open compressor's: a key is a slot's.
+        rig.app.nav.clip_view.fx.open(slot);
         assert_eq!(crate::ui::fx::comp_key_label(&rig.app.nav), "Kick");
 
         rig.app.nav.track_cursor = kick_track;
@@ -724,7 +730,7 @@ mod tests {
             .expect("the kick came back");
         assert_ne!(restored, kick_id, "the restored track kept its old identity");
         assert_eq!(
-            rig.app.nav.tracks[pad_now].key_source,
+            rig.app.nav.tracks[pad_now].fx_chain[slot].key.source,
             Some(restored),
             "the key did not find the restored track"
         );
@@ -769,7 +775,7 @@ mod tests {
         // A compressor doing nothing at all, so what is measured is the swap.
         rig.app.set_fx_param(pad_track, slot, PARAM_THRESHOLD_DB, 0.0);
         rig.app.set_fx_param(pad_track, slot, PARAM_AUTO_MAKEUP, 0.0);
-        rig.app.set_key(pad_track, Some(kick_id), None);
+        rig.app.set_key(KeyAt { track: pad_track, slot }, Some(kick_id), None);
         rig.app.nav.tracks[kick_track].muted = true;
         rig.app.nav.tracks[kick_track].sync_to_audio();
         rig.transport.play();
@@ -787,7 +793,7 @@ mod tests {
 
         // On: the strip plays the kick, which is silent between beats and
         // much louder on them. Both halves are the measurement.
-        rig.app.set_key_listen(Some(pad_id));
+        rig.app.set_key_listen(Some(KeyListen { track: pad_id, slot }));
         rig.warm_up();
         let listened = rig.render((FS as usize) / BLOCK);
         // The key is silent between beats and loud on them, and both halves
@@ -829,11 +835,12 @@ mod tests {
             rig.app.nav.tracks[a].mixer_id.unwrap(),
             rig.app.nav.tracks[b].mixer_id.unwrap(),
         );
-        rig.app.set_key_listen(Some(id_a));
-        assert_eq!(rig.app.nav.key_listen, Some(id_a));
+        let (on_a, on_b) = (KeyListen { track: id_a, slot: 0 }, KeyListen { track: id_b, slot: 0 });
+        rig.app.set_key_listen(Some(on_a));
+        assert_eq!(rig.app.nav.key_listen, Some(on_a));
         assert_eq!(rig.app.nav.key_listen_track_name(), Some("A"));
-        rig.app.set_key_listen(Some(id_b));
-        assert_eq!(rig.app.nav.key_listen, Some(id_b), "the second arming did not take");
+        rig.app.set_key_listen(Some(on_b));
+        assert_eq!(rig.app.nav.key_listen, Some(on_b), "the second arming did not take");
         assert!(rig.app.nav.is_key_listening(b));
         assert!(!rig.app.nav.is_key_listening(a), "two strips were armed at once");
 
@@ -885,7 +892,7 @@ mod tests {
         dial_the_pump(&mut rig, pad_track, slot);
         rig.app.nav.tracks[kick_track].muted = true;
         rig.app.nav.tracks[kick_track].sync_to_audio();
-        rig.app.set_key(pad_track, Some(kick_id), None);
+        rig.app.set_key(KeyAt { track: pad_track, slot }, Some(kick_id), None);
         rig.transport.play();
         rig.warm_up();
 
@@ -976,7 +983,7 @@ mod tests {
         for (index, value) in written {
             saving.set_fx_param(keyed_index, slot, index, value);
         }
-        saving.set_key(keyed_index, Some(source_id), None);
+        saving.set_key(KeyAt { track: keyed_index, slot }, Some(source_id), None);
         saving.do_save(&path.to_string_lossy());
 
         let mut reopened = App::new(
@@ -999,7 +1006,7 @@ mod tests {
             assert_eq!(restored.fx_chain[0].params[index], value, "control {index}");
         }
         assert_eq!(
-            restored.key_source,
+            restored.fx_chain[0].key.source,
             tracks[0].mixer_id,
             "the key did not come back pointing at the first track"
         );
@@ -1039,7 +1046,7 @@ mod tests {
         saving.apply_fx_add(outcome);
         saving.set_fx_param(keyed, slot, PARAM_THRESHOLD_DB, -24.0);
         saving.set_fx_param(keyed, slot, PARAM_RATIO, ratio_to_percent(10.0));
-        saving.set_key(keyed, Some(source_id), None);
+        saving.set_key(KeyAt { track: keyed, slot }, Some(source_id), None);
         assert!(saving.do_save(&new_path.to_string_lossy()));
         let text = std::fs::read_to_string(&new_path).unwrap();
         assert!(text.contains("\"keyed_makeup_rests\": true"), "a new keyed song does not say so");
@@ -1048,7 +1055,7 @@ mod tests {
         let open = |path: &std::path::Path| {
             let mut app = App::new(config, false, false);
             app.do_load(&path.to_string_lossy());
-            let track = app.nav.tracks.iter().find(|t| t.key_source.is_some()).expect("the keyed track").clone();
+            let track = app.nav.tracks.iter().find(|t| !phosphor_app::sidechain::sources_of(t).is_empty()).expect("the keyed track").clone();
             track.fx_chain[0].params.clone()
         };
         let now = open(&new_path);
@@ -1097,7 +1104,7 @@ mod tests {
             .find(|t| t.name == "Old")
             .expect("the old session's track did not load");
         assert!(track.fx_chain.is_empty(), "a chain appeared out of nowhere");
-        assert_eq!(track.key_source, None);
+        assert!(phosphor_app::sidechain::sources_of(track).is_empty());
         assert!((track.volume - 0.8).abs() < 1.0e-6);
 
         let _ = std::fs::remove_dir_all(path.parent().unwrap());

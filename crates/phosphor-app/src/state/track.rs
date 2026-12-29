@@ -182,22 +182,6 @@ pub struct TrackState {
     /// On a return: whether the tracks feed it from before their faders
     /// and pans. Off — after the fader — unless the player asks.
     pub pre_fader: bool,
-    /// The track this one's sidechain keys off, by mixer id — an identity
-    /// rather than a position, so adding or deleting a track above it does
-    /// not silently re-point the key at something else.
-    pub key_source: Option<usize>,
-    /// What that track was called when the key was set.
-    ///
-    /// Kept only so that a key whose track has been deleted can say *which*
-    /// track — `Kick (missing)` rather than a bare `(missing)`, which tells
-    /// the player nothing they can act on. Not persisted and not authoritative:
-    /// the id is the key, this is a label, and a track that has been renamed
-    /// re-labels itself the moment it is found.
-    pub key_source_name: Option<String>,
-    /// The pad of that track's drum kit or sampler the key is — the kick
-    /// rather than the whole kit — by its keys; `None` is the whole track.
-    /// See [`crate::sidechain`].
-    pub key_pad: Option<phosphor_plugin::pad_tap::PadRange>,
     /// Fader position as a linear gain, mirroring the audio thread's
     /// `TrackConfig::volume`. Travel is
     /// [`TrackConfig::MIN_VOLUME`]..=[`TrackConfig::MAX_VOLUME`]; the audio
@@ -253,7 +237,8 @@ pub struct TrackState {
     /// panel draws; this is what the plugin is rebuilt from.
     pub plugin: Option<crate::plugins::PluginSlot>,
     /// The group this track plays into, by the group's mixer id — an
-    /// identity, like `key_source`. `None` plays straight to the master.
+    /// identity, like a slot's sidechain key. `None` plays straight to the
+    /// master.
     /// See [`super::groups`].
     pub group: Option<usize>,
     /// On a group: its tracks are hidden under it in the tracks pane.
@@ -361,9 +346,6 @@ impl TrackState {
             pan: Self::CENTRE_PAN,
             sends: [0.0; MAX_RETURNS],
             pre_fader: false,
-            key_source: None,
-            key_source_name: None,
-            key_pad: None,
             volume: TrackConfig::DEFAULT_VOLUME,
             mixer_id: None,
             handle: None,
@@ -496,9 +478,11 @@ impl TrackState {
     ///
     /// The shared step of every rebuild — a session load, an undo bringing
     /// a track back, a duplicate — which all make a fresh live track and
-    /// then give it what the player made. The sidechain key is left out:
-    /// it names another track by identity, and only the caller knows what
-    /// that identity has become.
+    /// then give it what the player made. The inserts' sidechain keys come
+    /// with the chain as they were: a key names another track by identity,
+    /// which an undo or a duplicate keeps (a key whose track has gone
+    /// says so), and a session load sets them afterwards, once every
+    /// track it can name exists.
     pub fn adopt(&mut self, saved: &TrackState) {
         self.name = saved.name.clone();
         self.muted = saved.muted;

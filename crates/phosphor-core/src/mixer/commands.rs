@@ -247,6 +247,11 @@ impl Mixer {
                 None => self.retire(Retired::Effect(effect)),
             },
             MixerCommand::RemoveFx { target, slot } => {
+                // A pad key's spare buffers go home with the slot, freed
+                // off the audio thread like the effect itself.
+                if let Some(spare) = self.chain_mut(target).and_then(|chain| chain.key_mut(slot)?.spare.take()) {
+                    self.retire(Retired::PadTaps(spare));
+                }
                 if let Some(effect) = self.chain_mut(target).and_then(|chain| chain.remove(slot)) {
                     self.retire(Retired::Effect(effect));
                     self.follow_chain(target, ChainEdit::Remove(slot));
@@ -567,30 +572,30 @@ impl Mixer {
             }
             MixerCommand::Playground(command) => self.playground.apply(command),
             MixerCommand::LoopFx(command) => self.playground.apply_fx(command),
-            MixerCommand::SetKeyListen { track } => {
+            MixerCommand::SetKeyListen { listen } => {
                 self.key_listen =
-                    track.filter(|id| self.tracks.iter().any(|t| t.id == *id && !is_bus(t.kind)));
+                    listen.filter(|l| self.tracks.iter().any(|t| t.id == l.track && !is_bus(t.kind)));
             }
-            MixerCommand::SetKeySource { track_id, source } => {
-                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    // A track keyed to itself is keyed to nothing: the tap it
-                    // would read is its own pre-insert signal, which is the
-                    // internal key by another name.
-                    track.key_source = source.filter(|id| *id != track_id);
+            MixerCommand::SetKeySource { track_id, slot, source } => {
+                if let Some(key) = self.slot_key(track_id, slot) {
+                    // A slot keyed to its own track is keyed to nothing: the
+                    // tap it would read is its own pre-insert signal, which
+                    // is the internal key by another name.
+                    key.source = source.filter(|id| *id != track_id);
                     // The whole track, until a pad is named after it — and a
                     // spare the old pad key brought is no longer wanted.
-                    track.key_pad = None;
-                    if let Some(spare) = track.spare_taps.take() {
+                    key.pad = None;
+                    if let Some(spare) = key.spare.take() {
                         retire_to(self.retire.as_ref(), Retired::PadTaps(spare));
                     }
                 }
             }
-            MixerCommand::SetKeyPad { track_id, pad, taps } => {
-                let gone = match self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    Some(track) => {
-                        track.key_pad = pad;
+            MixerCommand::SetKeyPad { track_id, slot, pad, taps } => {
+                let gone = match self.slot_key(track_id, slot) {
+                    Some(key) => {
+                        key.pad = pad;
                         match taps {
-                            Some(taps) => track.spare_taps.replace(taps),
+                            Some(taps) => key.spare.replace(taps),
                             None => None,
                         }
                     }

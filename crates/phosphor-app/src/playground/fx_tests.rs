@@ -69,7 +69,7 @@ fn a_held_circles_new_shape_reaches_every_holder() {
     assert!(pg.slots[circle].fx[0].bypass && pg.slots[circle].fx[1].params[0] == 1.0, "the mirror did not move");
 }
 
-/// Only the six built-in effects go on a loop, and no more than six.
+/// Only the built-in effects go on a loop, and no more than six.
 #[test]
 fn a_loop_takes_the_built_in_effects_and_six_at_most() {
     let mut pg = PlaygroundState::default();
@@ -81,6 +81,20 @@ fn a_loop_takes_the_built_in_effects_and_six_at_most() {
         pg.add_fx(circle, FxType::Tape, &mut out).unwrap();
     }
     assert!(pg.add_fx(circle, FxType::Tape, &mut out).unwrap_err().contains("full"));
+}
+
+/// A vocoder on a loop sings the loop on its own robot: a loop has no
+/// other track to key it, so a voice from the key would leave it dry for
+/// good.
+#[test]
+fn a_loop_vocoder_sings_the_loop_on_its_robot() {
+    use phosphor_dsp::fx::vocoder::{carrier_of, role_of, Carrier, Role};
+    let mut pg = PlaygroundState::default();
+    let circle = read_slot(&mut pg);
+    let mut out = Commands::new();
+    let at = pg.add_fx(circle, FxType::Vocoder, &mut out).unwrap();
+    let params = &pg.slots[circle].fx[at].params;
+    assert_eq!((role_of(params), carrier_of(params)), (Role::Track, Carrier::Robot));
 }
 
 /// The pitch shifter and the limiter delay their sound, and a circle has

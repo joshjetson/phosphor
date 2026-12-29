@@ -27,6 +27,7 @@ pub mod tape;
 pub mod time_processor;
 pub mod trail;
 pub mod vintage_sampler;
+pub mod vocoder;
 
 pub use compressor::Compressor;
 pub use delay::Delay;
@@ -37,6 +38,7 @@ pub use reverb::Reverb;
 pub use tape::Tape;
 pub use time_processor::TimeProcessor;
 pub use vintage_sampler::VintageSampler;
+pub use vocoder::Vocoder;
 /// The closed-form curve, for a UI that has an effect's parameters and needs
 /// to draw what they mean.
 ///
@@ -69,6 +71,7 @@ pub fn build(fx_type: FxType) -> Option<Box<dyn Effect>> {
         FxType::TimeProcessor => Some(Box::new(TimeProcessor::new())),
         FxType::PitchShifter => Some(Box::new(PitchShifter::new())),
         FxType::Limiter => Some(Box::new(Limiter::new())),
+        FxType::Vocoder => Some(Box::new(Vocoder::new())),
         // Not one of this build's: a plugin is made from its saved state by
         // `crate::plugins::build`, never from its type alone.
         FxType::Plugin(_) => None,
@@ -139,6 +142,7 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
         FxType::TimeProcessor => info!(phosphor_dsp::fx::time_processor::natural_param),
         FxType::PitchShifter => info!(phosphor_dsp::fx::pitch::natural_param),
         FxType::Limiter => info!(phosphor_dsp::fx::limiter::natural_param),
+        FxType::Vocoder => info!(phosphor_dsp::fx::vocoder::natural_param),
         FxType::Plugin(_) => None,
     }
 }
@@ -297,6 +301,7 @@ pub fn wet_dry_index(fx_type: FxType) -> Option<usize> {
         FxType::VintageSampler => Some(phosphor_dsp::fx::vintage_sampler::PARAM_MIX),
         FxType::TimeProcessor => Some(phosphor_dsp::fx::time_processor::PARAM_MIX),
         FxType::PitchShifter => Some(phosphor_dsp::fx::pitch::PARAM_MIX),
+        FxType::Vocoder => Some(phosphor_dsp::fx::vocoder::PARAM_MIX),
         FxType::Eq | FxType::Compressor | FxType::Limiter | FxType::Plugin(_) => None,
     }
 }
@@ -331,17 +336,17 @@ mod tests {
         }
     }
 
-    /// The menu offers nine effects and no more. The gate that used to be in
+    /// The menu offers ten effects and no more. The gate that used to be in
     /// it was never built, and the limiter that sat beside it is now a real
-    /// one. The newest is last, so the eight a hand already knows stay where
+    /// one. The newest is last, so the nine a hand already knows stay where
     /// they were.
     #[test]
-    fn the_menu_is_the_nine_real_effects() {
-        assert_eq!(FxType::ALL.len(), 9);
+    fn the_menu_is_the_ten_real_effects() {
+        assert_eq!(FxType::ALL.len(), 10);
         let labels: Vec<String> = FxType::ALL.iter().map(|f| f.label().into_owned()).collect();
         assert_eq!(
             labels,
-            ["eq", "comp", "tape", "delay", "reverb", "vintage sampler 1", "time processor 1", "pitch shifter 1", "limiter"]
+            ["eq", "comp", "tape", "delay", "reverb", "vintage sampler 1", "time processor 1", "pitch shifter 1", "limiter", "vocoder"]
         );
         assert!(!labels.iter().any(|l| l == "gate"), "the gate is not built");
         // The trim is real, and deliberately not in the menu.

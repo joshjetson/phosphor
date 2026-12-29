@@ -117,8 +117,8 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
     let mut wavs = crate::sampler::wav::WavCache::new();
     for st in &file.tracks {
         let mut track = restore_track(st, session_dir, &mut wavs, &mut restored);
-        if st.key_track.is_some() && !st.keyed_makeup_rests {
-            crate::sidechain::keep_old_keyed_makeup(&mut track.fx_chain);
+        if session::keys::any(st) && !st.keyed_makeup_rests {
+            crate::sidechain::keep_old_keyed_makeup(&mut track.fx_chain, |slot| session::keys::stored(st, slot).is_some());
         }
         if let Some(stored) = st.frozen.as_deref() {
             // Rendered through other tempos than the song's: it stays out
@@ -368,7 +368,17 @@ fn restore_instrument(
     track
 }
 
-/// Each keyed track and the track its key names, as the identities `ids`
+/// One slot's key as a loaded song gives it: the keyed track's and the key
+/// track's identities, the slot, and the pad.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoadedKey {
+    pub track_id: usize,
+    pub slot: usize,
+    pub key_id: usize,
+    pub pad: Option<PadRange>,
+}
+
+/// Each keyed slot and the track its key names, as the identities `ids`
 /// gave the file's tracks — `ids[position]`, `None` where a track was not
 /// created.
 ///
@@ -376,41 +386,47 @@ fn restore_instrument(
 /// another track, and until every track exists there is nothing to name. A
 /// key whose track did not load falls back to internal rather than pointing
 /// at the wrong track. The pad the key names, when it names one, comes with
-/// it.
+/// it. A song saved while a track had one key gives it to each of its
+/// slots that listens to one ([`session::keys::stored`]).
 #[must_use]
-pub fn resolve_keys(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, usize, Option<PadRange>)> {
-    named_tracks(file, ids, |st| st.key_track, "sidechain key")
-        .map(|(track_id, key_id, st)| (track_id, key_id, st.key_pad.map(|[lo, hi]| PadRange::span(lo, hi))))
-        .collect()
+pub fn resolve_keys(file: &SessionFile, ids: &[Option<usize>]) -> Vec<LoadedKey> {
+    let mut out = Vec::new();
+    for (position, st) in file.tracks.iter().enumerate() {
+        let Some(Some(track_id)) = ids.get(position).copied() else { continue };
+        for slot in 0..st.fx.len() {
+            let Some((other, pad)) = session::keys::stored(st, slot) else { continue };
+            if let Some(key_id) = live_id(ids, other, st, "sidechain key") {
+                out.push(LoadedKey { track_id, slot, key_id, pad });
+            }
+        }
+    }
+    out
 }
 
 /// Each track with a wingman and the track it lights, as identities —
 /// resolved after every track exists, as the keys are.
 #[must_use]
 pub fn resolve_wingmen(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, usize)> {
-    named_tracks(file, ids, |st| st.wingman_track, "wingman source").map(|(track_id, source_id, _)| (track_id, source_id)).collect()
+    file.tracks
+        .iter()
+        .enumerate()
+        .filter_map(|(position, st)| {
+            let (Some(Some(track_id)), Some(other)) = (ids.get(position), st.wingman_track) else { return None };
+            Some((*track_id, live_id(ids, other, st, "wingman source")?))
+        })
+        .collect()
 }
 
-/// Each loaded track whose `named` field names another by its place in
-/// the file, and that other track's identity: the one road from a file's
-/// positions to the live ids. A named track that did not load is said in
-/// the log and left out, never pointed at the wrong one.
-fn named_tracks<'a>(
-    file: &'a SessionFile,
-    ids: &'a [Option<usize>],
-    named: impl Fn(&SessionTrack) -> Option<usize> + 'a,
-    what: &'static str,
-) -> impl Iterator<Item = (usize, usize, &'a SessionTrack)> + 'a {
-    file.tracks.iter().enumerate().filter_map(move |(position, st)| {
-        let (Some(Some(track_id)), Some(other)) = (ids.get(position), named(st)) else { return None };
-        match ids.get(other).copied().flatten() {
-            Some(other_id) => Some((*track_id, other_id, st)),
-            None => {
-                tracing::warn!("track '{}': its {what} track did not load", st.name);
-                None
-            }
-        }
-    })
+/// The identity of the track at place `other` in the file, which `st`
+/// names: the one road from a file's positions to the live ids. A named
+/// track that did not load is said in the log and left out, never pointed
+/// at the wrong one.
+fn live_id(ids: &[Option<usize>], other: usize, st: &SessionTrack, what: &str) -> Option<usize> {
+    let id = ids.get(other).copied().flatten();
+    if id.is_none() {
+        tracing::warn!("track '{}': its {what} track did not load", st.name);
+    }
+    id
 }
 
 /// What the master holds after opening a file with `buses` in it: its
@@ -459,9 +475,8 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
         track.mixer_id = Some(id);
         ids.push(track.mixer_id);
     }
-    for (track_id, key_id, pad) in resolve_keys(file, &ids) {
-        tracks[track_id].key_source = Some(key_id);
-        tracks[track_id].key_pad = pad;
+    for key in resolve_keys(file, &ids) {
+        crate::sidechain::put_key(&mut tracks, key.track_id, key.slot, key.key_id, key.pad);
     }
     for (mut group, held) in groups(file, &ids) {
         let id = tracks.len();

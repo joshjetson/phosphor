@@ -526,6 +526,9 @@ pub(super) fn render_bottom_bar(
                 } else {
                     vec![("jk","knob"),("hl","turn"),("H/L","stride"),("enter","hold"),("~","lfo"),("b","byp"),("esc","back")]
                 },
+            Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
+                && nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.open_fx_type() == Some(FxType::Vocoder) => crate::ui::fx::vocoder_hints(nav),
             // The EQ: the same keys at every width.
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll

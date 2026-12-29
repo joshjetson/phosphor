@@ -36,10 +36,18 @@ impl App {
             crate::state::undo::UndoScope::TrackFx { track_idx: self.nav.track_cursor },
         );
         let outcome = self.nav.fx_menu_select();
+        let vocoder = match outcome {
+            phosphor_app::state::FxAdd::Added { slot, fx_type: crate::state::FxType::Vocoder, .. } => Some(slot),
+            _ => None,
+        };
         self.apply_fx_add(outcome);
         // A refusal — chain full, effect not built — changed nothing, and
         // the commit's own no-op check knows it.
         self.nav.commit_undo(before, "add effect");
+        // A vocoder on a synth asks for its voice.
+        if let Some(slot) = vocoder {
+            self.offer_voice_track(slot);
+        }
     }
 
     /// Send an added effect to the audio thread, or say why there is none.
@@ -132,7 +140,7 @@ impl App {
             let kept = phosphor_app::lfo::bases(track);
             let lanes_kept = phosphor_app::envelope::bases(track);
             for ((slot, meter), key) in track.fx_chain.iter_mut().zip(meters).zip(keys) {
-                slot.gr = meter;
+                slot.watch(meter);
                 phosphor_app::plugins::build::attach_effect(slot, key, true);
             }
             phosphor_app::lfo::put_bases(track, &kept);

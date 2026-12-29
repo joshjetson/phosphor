@@ -16,18 +16,27 @@ pub struct SidePicker {
     pub track: usize,
     pub choices: Vec<Choice>,
     pub cursor: usize,
-    /// The MIDI rack slot of the wingman it chooses for, or `None` for the
+    /// The MIDI rack slot of the wingman it chooses for, or `None` for a
     /// sidechain's key.
     pub wingman: Option<usize>,
+    /// The insert slot whose sidechain key it chooses, when it chooses one:
+    /// each slot has its own.
+    pub slot: usize,
 }
 
 impl SidePicker {
-    /// The picker for the strip at `track`, its cursor on line `cursor` —
-    /// the key the strip runs now.
+    /// The picker for the key of the slot at `at`, its cursor on line
+    /// `cursor` — the key the slot runs now.
     #[must_use]
-    pub fn new(track: usize, choices: Vec<Choice>, cursor: usize) -> Self {
+    pub fn new(at: crate::sidechain::KeyAt, choices: Vec<Choice>, cursor: usize) -> Self {
         let cursor = cursor.min(choices.len().saturating_sub(1));
-        Self { track, choices, cursor, wingman: None }
+        Self { track: at.track, choices, cursor, wingman: None, slot: at.slot }
+    }
+
+    /// The slot whose key it chooses.
+    #[must_use]
+    pub fn key_at(&self) -> crate::sidechain::KeyAt {
+        crate::sidechain::KeyAt { track: self.track, slot: self.slot }
     }
 
     /// The picker for the wingman in `slot` of the track at `track`: the
@@ -41,7 +50,7 @@ impl SidePicker {
             .filter_map(|i| Some(Choice { source: Some((tracks[i].mixer_id?, None)), label: tracks[i].name.clone(), pad: false, refused: None }))
             .collect();
         let at = choices.iter().position(|c| c.source.map(|(id, _)| id) == current).unwrap_or(0);
-        Self { wingman: Some(slot), ..Self::new(track, choices, at) }
+        Self { wingman: Some(slot), ..Self::new(crate::sidechain::KeyAt { track, slot: 0 }, choices, at) }
     }
 
     /// One line down, or up; it stops at either end.
@@ -67,7 +76,7 @@ mod tests {
     /// The cursor walks the list and stops at its ends.
     #[test]
     fn the_cursor_stops_at_the_ends() {
-        let mut picker = SidePicker::new(0, vec![line("off"), line("Drums")], 5);
+        let mut picker = SidePicker::new(crate::sidechain::KeyAt { track: 0, slot: 0 }, vec![line("off"), line("Drums")], 5);
         assert_eq!(picker.cursor, 1, "a cursor past the end starts on the last line");
         picker.step(true);
         assert_eq!(picker.cursor, 1);

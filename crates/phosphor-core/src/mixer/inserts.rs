@@ -25,7 +25,7 @@ use std::ptr::{addr_of, addr_of_mut};
 use super::envelopes::TrackEnvelopes;
 use super::lfo::TrackLfos;
 use super::{AudioTrack, BusStrip};
-use crate::fx::{Effect, FxChain, FxContext, FxScratch};
+use crate::fx::{ChainKeys, Effect, FxChain, FxContext, FxScratch, KeyListen, NO_KEYS};
 use phosphor_plugin::pad_tap::PadTaps;
 
 /// A strip's channel processing, if it has any.
@@ -36,22 +36,27 @@ pub(super) struct Strips<'a> {
     tracks: *mut AudioTrack,
     len: usize,
     frames: usize,
-    key_listen: Option<usize>,
+    key_listen: Option<KeyListen>,
     _borrow: PhantomData<&'a mut [AudioTrack]>,
 }
 
 // SAFETY: a `Strips` hands out, for each track, a mutable borrow of fields
-// pass one does not touch afterwards (`chain`, `channel`, `work_l`, `work_r`,
-// `fx_scratch`, `env`) to exactly one job, and shared borrows of fields nothing
-// writes while it is alive (`buf_l`, `buf_r`, `pad_taps`, `id`, `key_from`,
-// `key_tap`, `lfos`) to any job.
+// pass one does not touch afterwards (`chain` — its slots' keys with it —
+// `channel`, `work_l`, `work_r`, `fx_scratch`, `env`) to exactly one job,
+// and shared borrows of fields nothing writes while it is alive (`buf_l`,
+// `buf_r`, `pad_taps`, `id`, `keyed`, `lfos`) to any job.
 // Those sets are disjoint, so no two threads ever reach the same memory with
 // one of them writing. `AudioTrack` is `Send`, so its fields may be used from
 // another thread.
 unsafe impl Sync for Strips<'_> {}
 
+/// The slot on track `id` whose key is being listened to, if one is.
+pub(super) fn listened_slot(key_listen: Option<KeyListen>, id: usize) -> Option<usize> {
+    key_listen.filter(|listen| listen.track == id).map(|listen| listen.slot)
+}
+
 impl<'a> Strips<'a> {
-    pub(super) fn new(tracks: &'a mut [AudioTrack], frames: usize, key_listen: Option<usize>) -> Self {
+    pub(super) fn new(tracks: &'a mut [AudioTrack], frames: usize, key_listen: Option<KeyListen>) -> Self {
         Self { tracks: tracks.as_mut_ptr(), len: tracks.len(), frames, key_listen, _borrow: PhantomData }
     }
 
@@ -99,10 +104,14 @@ impl<'a> Strips<'a> {
         let frames = self.frames;
         let track = self.tracks.add(i);
         let id = *addr_of!((*track).id);
-        let tap = *addr_of!((*track).key_tap);
-        let key = (*addr_of!((*track).key_from)).map(|source| self.key_of(source, tap));
         let own = self.tap(i);
         let chain = &mut *addr_of_mut!((*track).chain);
+        // Each slot's key, read out of this job's own chain: other tracks'
+        // pass-one buffers, which nothing writes while the strips are out.
+        let mut keys: ChainKeys<'_> = NO_KEYS;
+        for (key, slot) in keys.iter_mut().zip(chain.slots()) {
+            *key = slot.key().from.map(|source| self.key_of(source, slot.key().tap));
+        }
         let channel: &mut Channel = &mut *addr_of_mut!((*track).channel);
         let work_l: &mut Vec<f32> = &mut *addr_of_mut!((*track).work_l);
         let work_r: &mut Vec<f32> = &mut *addr_of_mut!((*track).work_r);
@@ -112,10 +121,10 @@ impl<'a> Strips<'a> {
         run_strip(
             (chain, channel, lfos, env),
             own,
-            key,
+            &keys,
             (&mut work_l[..frames], &mut work_r[..frames]),
             scratch,
-            self.key_listen == Some(id),
+            listened_slot(self.key_listen, id),
             context,
         );
     }
@@ -124,13 +133,14 @@ impl<'a> Strips<'a> {
     /// wait for every instrument before it can run.
     pub(super) fn keyed(&self, i: usize) -> bool {
         assert!(i < self.len);
-        // SAFETY: in bounds; `key_from` is only read while the strips are out.
-        unsafe { (*addr_of!((*self.tracks.add(i)).key_from)).is_some() }
+        // SAFETY: in bounds; `keyed` is only read while the strips are out.
+        unsafe { *addr_of!((*self.tracks.add(i)).keyed) }
     }
 }
 
 /// One strip's inserts: the track's own pass-one output `own` through its
-/// chain and its channel EQ into `work`, keyed by `key` when the chain is.
+/// chain and its channel EQ into `work`, each slot keyed by its own entry
+/// of `keys`.
 ///
 /// Both ways a strip is run come here — straight after its own instrument
 /// when nothing keys it, or once every instrument is done when something
@@ -138,10 +148,10 @@ impl<'a> Strips<'a> {
 pub(super) fn run_strip(
     (chain, channel, lfos, env): (&mut FxChain, &mut Channel, &TrackLfos, &mut TrackEnvelopes),
     own: (&[f32], &[f32]),
-    key: Option<(&[f32], &[f32])>,
+    keys: &ChainKeys<'_>,
     work: (&mut [f32], &mut [f32]),
     scratch: &mut FxScratch,
-    listening: bool,
+    listening: Option<usize>,
     context: &FxContext<'_>,
 ) {
     let (own_l, own_r) = own;
@@ -152,8 +162,7 @@ pub(super) fn run_strip(
     work_l.copy_from_slice(own_l);
     work_r.copy_from_slice(own_r);
     if !chain.is_empty() {
-        let ctx = FxContext { key, ..*context };
-        lfos.run_chain((chain, env), (work_l, work_r), scratch, &ctx);
+        lfos.run_chain((chain, env), (work_l, work_r), scratch, keys, context);
     }
     // The console's order: the insert point, then the channel's EQ — the
     // last word on the tone before the fader and every send. A strip with
@@ -164,12 +173,12 @@ pub(super) fn run_strip(
 
     // ── Key listen ──
     //
-    // The key replaces this track's signal, *after* the chain has run —
-    // so the gain-reduction meter goes on moving while the key is being
-    // auditioned, which is most of what the switch is for. What is heard
-    // is the key as the sidechain tap defines it: post-instrument,
-    // pre-insert, and this track's own signal when no other track has
-    // been named.
+    // The listened slot's key replaces this track's signal, *after* the
+    // chain has run — so the gain-reduction meter goes on moving while the
+    // key is being auditioned, which is most of what the switch is for.
+    // What is heard is the key as the sidechain tap defines it:
+    // post-instrument, pre-insert, and this track's own signal when the
+    // slot names no other track.
     //
     // It is here and not inside the compressor deliberately. A slot
     // cannot replace the track's output, and a version that wrote the key
@@ -177,8 +186,8 @@ pub(super) fn run_strip(
     // depend on which effects happen to sit after it. The cost is that
     // the detector's high-pass is not in what you hear; the compensation
     // is that what you hear does not change when you add a delay.
-    if listening {
-        let (left, right) = key.unwrap_or((own_l, own_r));
+    if let Some(slot) = listening {
+        let (left, right) = keys.get(slot).copied().flatten().unwrap_or((own_l, own_r));
         work_l.copy_from_slice(left);
         work_r.copy_from_slice(right);
     }

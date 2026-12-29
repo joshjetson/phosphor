@@ -12,7 +12,7 @@
 //! that fixture, which is where it can be read and judged.
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::Arc;
 
     use phosphor_core::mixer::MixerCommand;
@@ -129,7 +129,8 @@ mod tests {
             track.midi_fx = vec![chord, arp];
             track.pan = -0.25;
             track.sends[..2].copy_from_slice(&[0.5, 0.25]);
-            track.key_source = drums_id;
+            // The compressor's own key.
+            track.fx_chain[1].key.source = drums_id;
             track.muted = true;
             track.volume = 0.5;
         }
@@ -293,12 +294,12 @@ mod tests {
                 let lanes = envelopes.as_ref().map_or(0, |e| e.lanes.len());
                 format!("SetEnvelopes t{track_id} {lanes}")
             }
-            MixerCommand::SetKeySource { track_id, source } => {
-                format!("SetKeySource t{track_id} {source:?}")
+            MixerCommand::SetKeySource { track_id, slot, source } => {
+                format!("SetKeySource t{track_id} s{slot} {source:?}")
             }
             // Its buffers are built on the way, the same pad either way.
-            MixerCommand::SetKeyPad { track_id, pad, .. } => format!("SetKeyPad t{track_id} {pad:?}"),
-            MixerCommand::SetKeyListen { track } => format!("SetKeyListen {track:?}"),
+            MixerCommand::SetKeyPad { track_id, slot, pad, .. } => format!("SetKeyPad t{track_id} s{slot} {pad:?}"),
+            MixerCommand::SetKeyListen { listen } => format!("SetKeyListen {listen:?}"),
             MixerCommand::SetTestTone { on } => format!("SetTestTone {on}"),
             MixerCommand::SetRecordTap { track_id, .. } => format!("SetRecordTap t{track_id}"),
             MixerCommand::SetCompensation(plan) => format!("SetCompensation total={}", plan.total),
@@ -340,9 +341,12 @@ mod tests {
         std::fs::remove_file(dir.join("gone.wav")).unwrap();
         let mut file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let tracks = file["tracks"].as_array_mut().unwrap();
+        // Every key — each on its slot — names a track one place further on.
         for track in tracks.iter_mut() {
-            if let Some(key) = track.get("key_track").and_then(serde_json::Value::as_u64) {
-                track["key_track"] = serde_json::Value::from(key + 1);
+            for fx in track.get_mut("fx").and_then(serde_json::Value::as_array_mut).into_iter().flatten() {
+                if let Some(key) = fx.get("key_track").and_then(serde_json::Value::as_u64) {
+                    fx["key_track"] = serde_json::Value::from(key + 1);
+                }
             }
         }
         let mut unknown = tracks[0].clone();
@@ -355,7 +359,7 @@ mod tests {
         app.do_load(&path.display().to_string());
         let got = listing(&app.drain_mixer_commands());
         assert!(got.contains("SetSamplerRange"), "the pads did not travel as a range");
-        assert!(got.contains("SetKeySource t0 Some("), "the key did not survive the hole");
+        assert!(got.contains("SetKeySource t0 s1 Some("), "the key did not survive the hole");
         hold_to(include_str!("fixtures/load_commands.txt"), &got, "load_commands.txt", &dir);
     }
 
@@ -1073,6 +1077,29 @@ mod tests {
         });
     }
 
+    /// A vocoder on the synth on its `choir` sound, sung by the recording
+    /// on the voice track, and one on the voice's own strip playing its
+    /// robot: an export after a save and an open plays them exactly as
+    /// playback does. The vocoder counts its control steps itself, so a
+    /// render cut into the renderer's blocks is the same samples as one
+    /// cut into the live engine's.
+    #[test]
+    fn an_export_with_a_vocoder_is_what_playback_plays() {
+        use phosphor_dsp::fx::vocoder::{default_natural_params, recall, Carrier, Role, PARAM_CARRIER, PARAM_VOICE};
+        export_matches_playback("playback-vocoder", |source| {
+            let voice = source.nav.tracks.iter().position(|t| t.kind == phosphor_core::project::TrackKind::Audio).unwrap();
+            let synth = index_of(source, InstrumentType::Synth);
+            let mut sung = FxInstance::new(FxType::Vocoder, default_natural_params().to_vec());
+            recall(1, &mut sung.params);
+            sung.key.source = source.nav.tracks[voice].mixer_id;
+            source.nav.tracks[synth].fx_chain.push(sung);
+            let mut robot = FxInstance::new(FxType::Vocoder, default_natural_params().to_vec());
+            robot.params[PARAM_VOICE] = Role::ALL.iter().position(|&r| r == Role::Track).unwrap() as f32;
+            robot.params[PARAM_CARRIER] = Carrier::ALL.iter().position(|&c| c == Carrier::Robot).unwrap() as f32;
+            source.nav.tracks[voice].fx_chain.push(robot);
+        });
+    }
+
     /// Everything the arranging tools add, in one song: tempo changes,
     /// sections and an end mark, chords, a group with a plugin on it, a
     /// frozen track and a recording that follows the tempo. `session` is
@@ -1179,8 +1206,6 @@ mod tests {
     /// what a song file does not keep — an automated knob turned, its lane
     /// overridden — before playback and the export both hear it.
     fn export_matches_playback_opened(name: &str, shape: impl FnOnce(&mut App), opened: impl FnOnce(&mut App)) {
-        use phosphor_app::render::{self, Progress, Song, Span};
-        use phosphor_core::mixer::Mixer;
         use phosphor_core::project::TrackKind;
 
         let dir = scratch(name);
@@ -1213,9 +1238,21 @@ mod tests {
         shape(&mut source);
         let path = dir.join("rich.phos");
         assert!(source.do_save(&path.display().to_string()));
+        hold_export_to_playback(&path, opened);
+    }
 
-        // Opened, and everything the app has told its engine since it began.
-        let mut app = app();
+    /// The song saved at `path` opened in a live engine and in the
+    /// renderer, with `opened` done to it first, held to the same samples
+    /// up to its last bar.
+    pub(crate) fn hold_export_to_playback(path: &std::path::Path, opened: impl FnOnce(&mut App)) {
+        use phosphor_app::render::{self, Progress, Song, Span};
+        use phosphor_core::mixer::Mixer;
+
+        // Opened, and everything the app has told its engine since it began
+        // — by an app whose device runs the blocks playback is heard in
+        // below, as a real one does: what it builds for the audio thread (a
+        // pad key's taps among them) is sized to that device's block.
+        let mut app = App::new(EngineConfig { buffer_size: render::BLOCK as u32, sample_rate: 44100 }, false, false);
         app.do_load(&path.display().to_string());
         crate::test_support::settle_stretch(&mut app);
         opened(&mut app);
