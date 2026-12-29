@@ -319,6 +319,12 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState, hit
 
         if let Some(reason) = instrument.and_then(InstrumentType::plugin).and_then(|id| crate::ui::missing_reason(id, plugin)) {
             lines.extend(crate::ui::missing_lines(&reason, w));
+        } else if let Some(ext) = nav.current_track().and_then(|t| t.external_out()) {
+            // An external synth's sound is the synth's: what this column can
+            // say is where its notes go, and where to change that.
+            let word = format!("  MIDI out \u{b7} {} ch {}", ext.port_label(), ext.channel + 1);
+            lines.push(Line::from(Span::styled(phosphor_app::state::elide_right(&word, w), theme::dim())));
+            lines.push(Line::from(Span::styled(phosphor_app::state::elide_right("  [inst] tab: port, program", w), theme::dim())));
         } else if values.is_empty() {
             let audio = nav.current_track().is_some_and(|t| t.is_audio());
             let word = if audio { "  audio track \u{b7} no instrument" } else { "  (no instrument)" };

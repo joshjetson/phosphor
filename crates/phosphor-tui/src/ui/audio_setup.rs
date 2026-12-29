@@ -71,7 +71,9 @@ fn midi_lines(nav: &NavState, width: usize, room: usize) -> Vec<Line<'static>> {
         if !row.present {
             name.push_str(" (gone)");
         }
-        let text = format!("{:<24} {:<14} {offset}", elide_right(&name, 24), mode_label(clock.mode));
+        // Trimmed: padding past the last word would be drawn in the row's
+        // own colour, a dark patch on the card where no offset is shown.
+        let text = format!("{:<24} {:<14} {offset}", elide_right(&name, 24), mode_label(clock.mode)).trim_end().to_string();
         let style = if i == at {
             Style::default().fg(theme::glow().amber_ink).bg(theme::amber_val())
         } else if !row.present {

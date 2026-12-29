@@ -123,7 +123,8 @@ fn run(
         while let Some(event) = rx.pop() {
             schedule.arrive(event, &mut |slot, message| ports.send(slot, message));
         }
-        let mut changes = Vec::new();
+        // Each order in turn, a port's change in place before the next: a
+        // program change sent the moment a port opens goes to that port.
         while let Ok(order) = orders.try_recv() {
             match order {
                 Control::Clock { slot, clock } => schedule.set_clock(slot, clock),
@@ -133,20 +134,8 @@ fn run(
                         ports.send(slot, &message[..len]);
                     }
                 }
-                Control::Close { slot } => {
-                    schedule.arrive(cut(slot), &mut |slot, message| ports.send(slot, message));
-                    changes.push((slot, None));
-                }
-                Control::Open { slot, sink } => {
-                    schedule.arrive(cut(slot), &mut |slot, message| ports.send(slot, message));
-                    changes.push((slot, Some(sink)));
-                }
-            }
-        }
-        for (slot, sink) in changes {
-            schedule.forget(slot);
-            if let Some(port) = ports.sinks.get_mut(usize::from(slot)) {
-                *port = sink;
+                Control::Close { slot } => ports.replace(&mut schedule, slot, None),
+                Control::Open { slot, sink } => ports.replace(&mut schedule, slot, Some(sink)),
             }
         }
         if quitting {
@@ -198,6 +187,16 @@ impl Ports<'_> {
         }
         went
     }
+
+    /// Port `slot` is now `sink`, or closed: what the old one has down is
+    /// ended on it first, and nothing meant for it goes to the new one.
+    fn replace(&mut self, schedule: &mut Scheduler, slot: u8, sink: Option<Box<dyn PortSink>>) {
+        schedule.arrive(cut(slot), &mut |slot, message| self.send(slot, message));
+        schedule.forget(slot);
+        if let Some(port) = self.sinks.get_mut(usize::from(slot)) {
+            *port = sink;
+        }
+    }
 }
 
 fn cut(slot: u8) -> OutEvent {
@@ -227,6 +226,20 @@ mod tests {
         while heard.lock().unwrap().len() < count && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(2));
         }
+    }
+
+    /// A program change told the moment a port opens reaches that port:
+    /// the two orders arrive together, and the open is in place first.
+    #[test]
+    fn a_program_sent_as_a_port_opens_reaches_it() {
+        crate::clock::init();
+        let (_tx, rx) = super::super::ring();
+        let sender = MidiSender::spawn(rx);
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        sender.tell(Control::Open { slot: 0, sink: Box::new(Probe(heard.clone())) });
+        sender.tell(Control::Now { slot: 0, messages: vec![[0xC3, 7, 0]] });
+        wait_for(&heard, 1);
+        assert_eq!(heard.lock().unwrap().first().map(|(_, b)| b.clone()), Some(vec![0xC3, 7]));
     }
 
     /// Messages pushed ahead leave at their moments, within a couple of

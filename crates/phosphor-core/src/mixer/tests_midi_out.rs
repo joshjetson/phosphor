@@ -216,6 +216,34 @@ fn the_clock_follows_a_tempo_change() {
     assert!(gaps.len() > 150);
 }
 
+/// No clock through a count-in — a drum machine would start a bar early —
+/// and Start right on the take's downbeat, which the count-in's block is
+/// split at.
+#[test]
+fn the_count_in_sends_no_clock_and_starts_on_the_downbeat() {
+    let (mut mixer, tx, transport, mut rx, _h) = rig(0);
+    tx.send(MixerCommand::SetClockOut { on: true, always: false }).unwrap();
+    transport.set_count_in_bars(1);
+    transport.begin_count_in(false, Transport::PPQ * 4, 0);
+    let mut got = Vec::new();
+    let mut started = None;
+    for i in 0..500 {
+        got.extend(run(&mut mixer, &transport, &mut rx, i, 1));
+        if started.is_none() && transport.is_playing() {
+            started = Some(i);
+        }
+    }
+    let clock = clock(&got);
+    assert!(started.is_some(), "the count-in never ran out");
+    assert_eq!(clock[0].1, vec![0xFA], "a tick went out before Start: {:?}", &clock[..3]);
+    // One bar at 120 is two seconds: Start is stamped two seconds after the
+    // count began, as heard (a block on), to well inside a block.
+    let downbeat = 1_000_000.0 + block_us() + 2_000_000.0;
+    let error = clock[0].0 as f64 - downbeat;
+    assert!(error.abs() < block_us(), "Start {error:.0} us from the downbeat");
+    assert_eq!(clock[1], (clock[0].0, vec![0xF8]), "the first tick is not on the downbeat");
+}
+
 #[test]
 fn stop_and_play_from_the_middle_say_so() {
     let (mut mixer, tx, transport, mut rx, _h) = rig(0);
