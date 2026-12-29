@@ -300,6 +300,7 @@
       "description": "the CS-80's panel and face: pages PATCH, PLAY, SUB OSC, TOUCH, KEY SCALE, RING, CHORUS (both channels'), then I VCO, I VCF, I F.ENV, I VCA, I TOUCH and the same five for II; on a face at least 16 rows tall (a 40-row screen), a ribbon and three rows of keys along the bottom; smaller, the MIDI pitch wheel is the ribbon and key pressure needs a MIDI keyboard that sends it",
       "o": "on a channel page: the same control on the other channel (a held control stays held, so h/l compares the two); on a global page it says where it works",
       "y/p": "on a channel page: copy the whole channel / paste it onto this channel (one undo step; across CS-80 tracks too)",
+      "patches": "742 in 20 banks: A (the manual's chart), B (Phosphor's own), then banks by sound — charts, brass, strings, pad 1-3, lead 1-3, bass 1-2, keys 1-2, pluck, perc, seq, fx 1-2; h/l on the patch step inside the bank, k up to the bank row and h/l there (or H/L on the patch) change the bank on the same place; a library patch's label is its place and a short name (07 RichBrass), its full name in the bank-change message and the add list; a song saved on one opens on it",
       "mouse": "ribbon: press anywhere is the reference, drag left/right bends from it (a pitch bend, heard and recorded like a wheel), letting go springs back at once; keys: click plays, drag across glides, drag a key up presses it harder (key pressure, a sixth a row) — the computer keyboard sends no pressure"
     },
     "wavetable_modulation": {

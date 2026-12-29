@@ -698,7 +698,7 @@ SetPan t13 0
 SetSends t13 none
 AddTrack Instrument id=14 muted=false soloed=false armed=true volume=0.7943282
 SetInstrument t14 CS-80
-SetParameter t14 0=0.09259259
+SetParameter t14 0=0.0033692722
 SetParameter t14 1=0.5
 SetParameter t14 2=0.5
 SetParameter t14 3=0.5

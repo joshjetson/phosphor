@@ -16,7 +16,7 @@
 
 use crate::switch::{self, selector};
 
-use super::bank::{PATCH_COUNT, PATCH_LABELS, PATCH_PANELS};
+use super::bank::{patch_panel, PATCH_COUNT, PATCH_LABELS, PATCH_PANELS};
 use super::curves;
 
 // ── Global levers ──
@@ -204,7 +204,7 @@ pub fn patch_index(value: f32) -> usize {
 /// gap.
 #[must_use]
 pub fn params_for_patch_keeping(patch_value: f32, current: &[f32]) -> [f32; PARAM_COUNT] {
-    let mut params = PATCH_PANELS[patch_index(patch_value)];
+    let mut params = patch_panel(patch_index(patch_value));
     params[P_PATCH] = patch_value;
     for index in PERFORM {
         params[index] = current.get(index).copied().unwrap_or(PARAM_DEFAULTS[index]);

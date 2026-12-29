@@ -52,8 +52,9 @@ const ODYSSEY: [usize; 1] = [odyssey::PATCH_COUNT];
 const PHATTY: [usize; 1] = [phatty::PATCH_COUNT];
 const RHODES: [usize; 1] = [rhodes::PATCH_COUNT];
 const B3: [usize; 1] = [organ::PATCH_COUNT];
-/// A01 to A11, the factory chart's rows; B01 to B16, the house voicings.
-const CS80: [usize; 2] = cs80::BANK_SIZES;
+/// A01 to A11, the factory chart's rows; B01 to B16, the house voicings;
+/// then the library banks, each a kind of sound.
+const CS80: [usize; cs80::BANK_COUNT] = cs80::BANK_SIZES;
 /// A bank a category: init, bass, lead, pad, pluck, keys, chord, seq, fx,
 /// texture.
 const WAVETABLE: [usize; wavetable::bank::CATEGORY_COUNT] = wavetable::bank::CATEGORY_SIZES;
@@ -156,8 +157,8 @@ pub fn locate(sizes: &[usize], at: usize) -> (usize, usize) {
 
 /// The program `turn` lands on from program `at`.
 ///
-/// The sums over the banks here and in [`locate`] are bounded: sixteen
-/// banks at most (the TEO-5's), once a press.
+/// The sums over the banks here and in [`locate`] are bounded: twenty
+/// banks at most (the CS-80's), once a press, off the audio thread.
 #[must_use]
 pub fn turned(sizes: &[usize], at: usize, turn: Turn) -> usize {
     let (bank, slot) = locate(sizes, at);
@@ -318,10 +319,11 @@ pub fn bank_row(instrument: InstrumentType) -> Option<usize> {
 
 /// What bank `bank` is called on `instrument`'s own panel: the Juno-106's
 /// `A1` to `B8`, the Juno-60's and the Jupiter's `1` to `8`, the phosphor
-/// synth's `P`, `A`, `B`, `M` and `W`, the CS-80's `A` and `B` — each read
-/// off the number of the bank's first program, so it cannot disagree with
-/// the labels — the wavetable synth's category, read off its first patch
-/// for the same reason, and the bank control's own word on the rest.
+/// synth's `P`, `A`, `B`, `M` and `W` — each read off the number of the
+/// bank's first program, so it cannot disagree with the labels — the
+/// wavetable synth's category, read off its first patch for the same
+/// reason, and the bank's own word on the rest: the CS-80's `A`, `B` and
+/// library banks (`brass`, `pad 2`), the bank control's elsewhere.
 #[must_use]
 pub fn bank_name(instrument: InstrumentType, bank: usize) -> String {
     let Some(sizes) = banks(instrument) else { return String::new() };
@@ -333,7 +335,7 @@ pub fn bank_name(instrument: InstrumentType, bank: usize) -> String {
         InstrumentType::Juno60 => prefix(juno::PATCH_NUMBERS[first], 1),
         InstrumentType::Jupiter8 => prefix(jupiter::PATCH_NUMBERS[first], 1),
         InstrumentType::Synth => synth::PATCH_SLOTS[first].split('.').next().unwrap_or_default().to_string(),
-        InstrumentType::Cs80 => prefix(cs80::PATCH_LABELS[first], 1),
+        InstrumentType::Cs80 => cs80::BANK_NAMES[bank].to_string(),
         InstrumentType::Prophet6 => prophet6::BANK_NAMES[bank].trim_start_matches("bank ").to_string(),
         InstrumentType::Teo5 => teo5::BANK_NAMES[bank].trim_start_matches("bank ").to_string(),
         InstrumentType::DX7 => dx7::BANK_NAMES[bank].to_string(),

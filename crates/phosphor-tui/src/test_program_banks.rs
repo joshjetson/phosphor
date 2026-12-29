@@ -425,3 +425,59 @@ fn the_wavetables_ten_banks_fit_60_by_16() {
     }
     assert_eq!(place(&app).0, 0, "the banks do not come round");
 }
+
+/// The CS-80's library banks at the smallest size, through the bank row:
+/// every bank drawn whole with its name and count and the patch under it
+/// showing its own label, never bank A's; the patches picked there undo
+/// and redo like any other run of turns of the knob, and a song saved on
+/// one opens on it.
+#[test]
+fn the_cs80_library_banks_fit_step_undo_and_reopen() {
+    let control = cs80::P_PATCH;
+    let mut app = on(InstrumentType::Cs80, control);
+    app.nav.clip_view.clip_tab = ClipTab::PianoRoll;
+    app.nav.clip_view.focus = ClipViewFocus::FxPanel;
+    app.nav.clip_view.fx_panel_tab = FxPanelTab::Synth;
+    let sizes = banks(InstrumentType::Cs80).unwrap();
+    press(&mut app, KeyCode::Char('k'));
+    for (b, &size) in sizes.iter().enumerate() {
+        crate::test_mouse::frame_at(&mut app, 60, 16);
+        let text = crate::test_fx_tape::tests::screen(&app, 60, 16);
+        let name = phosphor_app::program_bank::bank_name(InstrumentType::Cs80, b);
+        let count = sizes.len();
+        let drawn = text.contains(&format!("{name} of {count}")) || text.contains(&format!("{name}/{count}"));
+        assert!(drawn, "bank {name} is not drawn whole at 60x16:\n{text}");
+        let label = cs80::PATCH_LABELS[program(&app)];
+        assert!(text.contains(label), "bank {name}: the patch's own label {label:?}:\n{text}");
+        assert_eq!(place(&app), (b, 2.min(size - 1)), "l on the bank row reaches bank {name} on the same place");
+        press(&mut app, KeyCode::Char('l'));
+    }
+    assert_eq!(place(&app).0, 0, "the banks come round");
+
+    // To the brass bank, its third patch, then the fourth.
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Char('l'));
+    }
+    press(&mut app, KeyCode::Char('j'));
+    press(&mut app, KeyCode::Char('l'));
+    assert_eq!(place(&app), (3, 3));
+    let brass = params(&app);
+    let whole = cs80::params_for_patch_keeping(cs80::patch_knob(program(&app)), &brass);
+    assert_eq!(brass, whole.to_vec(), "the whole patch loaded");
+    // One run of turns on the knob is one undo, as on every instrument:
+    // back to A03, where the run began.
+    press(&mut app, KeyCode::Char('u'));
+    assert_eq!(place(&app), (0, 2), "u takes the patch back");
+    crate::test_support::press_ctrl(&mut app, 'r');
+    assert_eq!(params(&app), brass, "Ctrl+R puts it back, every lever");
+
+    let dir = std::env::temp_dir().join(format!("phosphor-cs80-banks-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("cs80.phos");
+    app.do_save(&path.to_string_lossy());
+    let mut reopened = crate::test_mouse::app();
+    reopened.do_load(&path.to_string_lossy());
+    reopened.nav.track_cursor = app.nav.track_cursor;
+    assert_eq!(params(&reopened), brass, "the song opens on its library patch");
+    let _ = std::fs::remove_dir_all(&dir);
+}

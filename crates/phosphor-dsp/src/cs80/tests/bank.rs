@@ -48,7 +48,8 @@ fn brass_one_is_the_brass_the_eye_read() {
 #[test]
 fn every_patch_has_a_name_and_a_label_that_fits() {
     assert_eq!(PATCH_COUNT, BANK_SIZES.iter().sum::<usize>());
-    for i in 0..PATCH_COUNT {
+    // Banks A and B; the library's labels are checked in `library.rs`.
+    for i in 0..FACTORY_COUNT {
         let label = PATCH_LABELS[i];
         assert!(!PATCH_NAMES[i].is_empty());
         assert!(label.len() <= 12, "{label:?}");

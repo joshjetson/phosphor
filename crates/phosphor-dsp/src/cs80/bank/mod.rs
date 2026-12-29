@@ -1,6 +1,7 @@
 //! The CS-80's patches: bank A, the eleven rows of factory presets as the
 //! owner's manual pairs them, Channel I beside Channel II, read from its
-//! chart ([`chart`]); and bank B, Phosphor's own voicings ([`house`]).
+//! chart ([`chart`]); bank B, Phosphor's own voicings ([`house`]); then the
+//! library banks, grouped by sound ([`library`]).
 //!
 //! The instrument's memories (four trimmer panels under a lid) are not
 //! modelled: a player's own presets are the memories, and copying a channel
@@ -9,6 +10,7 @@
 
 mod chart;
 mod house;
+mod library;
 
 use crate::switch::knob_for;
 
@@ -18,9 +20,36 @@ use chart::{ROW_LEN, CHART};
 /// Bank A: the factory rows. Bank B: the house voicings.
 pub const YAMAHA_COUNT: usize = 11;
 pub const HOUSE_COUNT: usize = house::COUNT;
-pub const PATCH_COUNT: usize = YAMAHA_COUNT + HOUSE_COUNT;
+/// Banks A and B, the patches built here from the chart. They come first,
+/// so a song saved before the library banks opens on the patch it had.
+pub const FACTORY_COUNT: usize = YAMAHA_COUNT + HOUSE_COUNT;
+pub const PATCH_COUNT: usize = FACTORY_COUNT + library::COUNT;
+pub const BANK_COUNT: usize = 2 + library::BANKS;
+
 /// Patches in each bank, for the patch knob's bank stepping.
-pub const BANK_SIZES: [usize; 2] = [YAMAHA_COUNT, HOUSE_COUNT];
+pub const BANK_SIZES: [usize; BANK_COUNT] = {
+    let mut sizes = [YAMAHA_COUNT; BANK_COUNT];
+    sizes[1] = HOUSE_COUNT;
+    let mut b = 0;
+    while b < library::BANKS {
+        sizes[2 + b] = library::SIZES[b];
+        b += 1;
+    }
+    sizes
+};
+
+/// What each bank is called on the bank row: A and B, then the library's
+/// words.
+pub const BANK_NAMES: [&str; BANK_COUNT] = {
+    let mut names = ["A"; BANK_COUNT];
+    names[1] = "B";
+    let mut b = 0;
+    while b < library::BANKS {
+        names[2 + b] = library::BANK_NAMES[b];
+        b += 1;
+    }
+    names
+};
 
 /// A lever at `divisions` of its ten.
 pub(super) const fn lever(divisions: f32) -> f32 {
@@ -131,8 +160,8 @@ const YAMAHA: [(usize, usize, Named); YAMAHA_COUNT] = {
     ]
 };
 
-const fn all_panels() -> [[f32; PARAM_COUNT]; PATCH_COUNT] {
-    let mut out = [[0.0; PARAM_COUNT]; PATCH_COUNT];
+const fn all_panels() -> [[f32; PARAM_COUNT]; FACTORY_COUNT] {
+    let mut out = [[0.0; PARAM_COUNT]; FACTORY_COUNT];
     let mut i = 0;
     while i < YAMAHA_COUNT {
         out[i] = panel(i, channel_block(&CHART[YAMAHA[i].0]), channel_block(&CHART[YAMAHA[i].1]));
@@ -146,18 +175,32 @@ const fn all_panels() -> [[f32; PARAM_COUNT]; PATCH_COUNT] {
     out
 }
 
-/// Every patch as a whole panel, worked once when the crate is compiled:
+/// Banks A and B as whole panels, worked once when the crate is compiled:
 /// loading one is a copy.
-pub(super) const PATCH_PANELS: [[f32; PARAM_COUNT]; PATCH_COUNT] = all_panels();
+pub(super) const PATCH_PANELS: [[f32; PARAM_COUNT]; FACTORY_COUNT] = all_panels();
+
+/// Patch `index` as a whole panel, banks A and B from [`PATCH_PANELS`], the
+/// library's decoded where it lies. Past the end it is the last patch.
+pub(super) fn patch_panel(index: usize) -> [f32; PARAM_COUNT] {
+    let index = index.min(PATCH_COUNT - 1);
+    match index.checked_sub(FACTORY_COUNT) {
+        None => PATCH_PANELS[index],
+        Some(at) => library::panel(at, knob_for(index, PATCH_COUNT)),
+    }
+}
 
 const fn names() -> ([&'static str; PATCH_COUNT], [&'static str; PATCH_COUNT]) {
     let mut name = [""; PATCH_COUNT];
     let mut label = [""; PATCH_COUNT];
     let mut i = 0;
     while i < PATCH_COUNT {
-        let n = if i < YAMAHA_COUNT { &YAMAHA[i].2 } else { &house::NAMES[i - YAMAHA_COUNT] };
-        name[i] = n.name;
-        label[i] = n.label;
+        if i < YAMAHA_COUNT {
+            (name[i], label[i]) = (YAMAHA[i].2.name, YAMAHA[i].2.label);
+        } else if i < FACTORY_COUNT {
+            (name[i], label[i]) = (house::NAMES[i - YAMAHA_COUNT].name, house::NAMES[i - YAMAHA_COUNT].label);
+        } else {
+            (name[i], label[i]) = (library::name(i - FACTORY_COUNT), library::label(i - FACTORY_COUNT));
+        }
         i += 1;
     }
     (name, label)
@@ -166,9 +209,9 @@ const fn names() -> ([&'static str; PATCH_COUNT], [&'static str; PATCH_COUNT]) {
 const NAMES_AND_LABELS: ([&str; PATCH_COUNT], [&str; PATCH_COUNT]) = names();
 
 /// Each patch's full name, for the add browser and the README.
-pub const PATCH_NAMES: [&str; PATCH_COUNT] = NAMES_AND_LABELS.0;
+pub static PATCH_NAMES: [&str; PATCH_COUNT] = NAMES_AND_LABELS.0;
 /// Each patch's label on the patch knob.
-pub const PATCH_LABELS: [&str; PATCH_COUNT] = NAMES_AND_LABELS.1;
+pub static PATCH_LABELS: [&str; PATCH_COUNT] = NAMES_AND_LABELS.1;
 
 /// The chart exactly as read, for the test that catches a stray edit.
 #[cfg(test)]

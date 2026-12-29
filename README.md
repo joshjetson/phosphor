@@ -912,7 +912,7 @@ tone plays, start Phosphor again.
 | **Juno-106** | DCO poly | 6 | **128** | All 128 factory patches in the instrument's own bytes; every envelope, LFO and filter move worked out the way its CPU does, 236 times a second; the bass-boosting high-pass; POLY 1, POLY 2, unison and portamento |
 | **Little Phatty** | Mono Moog | 1 | **100** | Continuously morphing oscillators (triangle→saw→square→pulse, band-limited at every position in between), hard sync, 1/2/3/4-pole ladder, pre- and post-filter overload, the one-bus mod matrix with its spare destination, glide, and the three keyboard priorities |
 | **Prophet-6** | Analog poly | 6 | **500** | All 500 factory programs, decoded from Sequential's own SysEx. Morphing oscillators with a triangle sub, resonant high-pass *and* SSM2040-lineage low-pass in series, poly mod (filter envelope and oscillator 2 into oscillator 1's frequency, shape and width and into both filters, at audio rate), per-oscillator slop, unison with chord memory, aftertouch, analog distortion |
-| **CS-80** | Analog poly | 8 × 2 | **27** | Two complete synthesizers on every key, each with a high-pass and a low-pass filter and the IL-AL filter envelope; key-by-key after touch, the ribbon, the sub oscillator, the ring modulator and the chorus/tremolo; the owner's manual's 22 factory voicings read from its chart, and 16 of Phosphor's own |
+| **CS-80** | Analog poly | 8 × 2 | **742** | Two complete synthesizers on every key, each with a high-pass and a low-pass filter and the IL-AL filter envelope; key-by-key after touch, the ribbon, the sub oscillator, the ring modulator and the chorus/tremolo; the owner's manual's 22 factory voicings read from its chart, 16 of Phosphor's own, and 715 more in 18 banks by sound (brass, strings, pads, leads, basses, keys, plucks, percussion, sequences, effects) |
 | **TEO-5** | Analog poly | 5 | **256** | All 256 factory programs, decoded from Oberheim's own SysEx. The SEM state-variable filter, whose state control morphs continuously from low pass through notch to high pass with band pass on a switch; through-zero FM between the oscillators; three independently mixable waveshapes each, hard sync, a square sub and white or pink noise; two OB-8-curve DADSR envelopes; a global LFO and a per-voice one; a 16-slot modulation matrix of 20 sources against 65 destinations; twelve effect algorithms; unison with stored chord memory |
 
 ### The Juno-106
@@ -992,6 +992,17 @@ one from `Space a`, under **analog poly**.
   pairs them (brass, strings, organ and more), read from its slider chart.
   Bank B is sixteen of Phosphor's own. Changing patch keeps your tune,
   volume, bend lever and drift.
+- **742 patches in 20 banks.** After A and B come 715 more, in banks named
+  for the sound: `charts` (more patches from panel charts), `brass`,
+  `strings`, `pad 1`–`3`, `lead 1`–`3`, `bass 1`–`2`, `keys 1`–`2`,
+  `pluck`, `perc`, `seq` and `fx 1`–`2`. On the patch, `h`/`l` step
+  through the bank you are in. Press `k` to go up to the bank row
+  (**bank brass of 20**): `h`/`l` there change the bank, and `j` comes
+  back down. `H`/`L` on the patch change the bank too. The patch shows
+  its place and a short name (`07 RichBrass`); the full name shows when
+  you change bank and in the add list (`Space a`). Each bank starts with
+  its easiest sounds and ends with its strangest. They are all level-matched, so stepping through is
+  a fair listen. A song saved on any of them opens on it again.
 - **Sustain** rings released notes on: mode `I` lets each one fade on its
   own; mode `II` rings the last ones until your next note cuts them.
 - Eight voices. A ninth note takes the oldest (the original ignores it).
@@ -6651,7 +6662,8 @@ by stepping through it.
 - The Prophet-6, TEO-5 and DX7 also have their own bank control; `h`/`l`
   on it changes the bank the same way.
 - The Jupiter-8 (11–88), Juno-60 (11–78), Juno-106 (A11–B88), the Phosphor
-  Synth (P, A, B, M, W) and the CS-80 (A, B) have one patch control
+  Synth (P, A, B, M, W) and the CS-80 (A, B, then brass, pad 1 and the
+  rest by sound) have one patch control
   numbered in banks, so the bank is shown over it: **bank A1 of 16**. On
   the panel it sits on the PATCH box's top line, in the `[synth]` column it
   is the row above the patch, and on the face it is the knob beside it.

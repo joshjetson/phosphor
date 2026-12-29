@@ -48,14 +48,21 @@ fn the_banks_are_the_instruments_own() {
         let total: usize = banks(instrument).unwrap().iter().sum();
         assert_eq!(total, factory::sounds(instrument).len(), "{instrument:?}");
     }
-    let numbered: [(InstrumentType, &[&str], usize); 5] = [
+    let numbered: [(InstrumentType, &[&str], usize); 4] = [
         (InstrumentType::Jupiter8, &phosphor_dsp::jupiter::PATCH_NUMBERS, 1),
         (InstrumentType::Juno60, &phosphor_dsp::juno::PATCH_NUMBERS, 1),
         (InstrumentType::Juno106, &phosphor_dsp::juno::j106::PATCH_NUMBERS, 2),
         (InstrumentType::Synth, &phosphor_dsp::synth::PATCH_SLOTS, 1),
-        // The CS-80's labels lead with their bank, A (the chart) or B.
-        (InstrumentType::Cs80, &phosphor_dsp::cs80::PATCH_LABELS, 1),
     ];
+    // The CS-80's labels lead with their place in their bank: after the
+    // bank's letter in A (the chart) and B, alone in the library banks,
+    // whose names the bank row says.
+    let sizes = banks(InstrumentType::Cs80).unwrap();
+    for (at, label) in phosphor_dsp::cs80::PATCH_LABELS.iter().enumerate() {
+        let (bank, slot) = locate(sizes, at);
+        let letter = if bank < 2 { bank_name(InstrumentType::Cs80, bank) } else { String::new() };
+        assert!(label.starts_with(&format!("{letter}{:02} ", slot + 1)), "{label} is not in its bank");
+    }
     for (instrument, numbers, bank_chars) in numbered {
         let bank_of = |number: &str| number.chars().take(bank_chars).collect::<String>();
         let sizes = banks(instrument).unwrap();
@@ -255,7 +262,13 @@ fn the_one_knob_banks_get_a_named_row() {
     assert_eq!(names(I::Juno106), ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"]);
     assert_eq!(names(I::Juno60), ["1", "2", "3", "4", "5", "6", "7"]);
     assert_eq!(names(I::Synth), ["P", "A", "B", "M", "W"]);
-    assert_eq!(names(I::Cs80), ["A", "B"]);
+    assert_eq!(
+        names(I::Cs80),
+        [
+            "A", "B", "charts", "brass", "strings", "pad 1", "pad 2", "pad 3", "lead 1", "lead 2", "lead 3", "bass 1",
+            "bass 2", "keys 1", "keys 2", "pluck", "perc", "seq", "fx 1", "fx 2",
+        ]
+    );
     assert_eq!(names(I::Wavetable), ["init", "bass", "lead", "pad", "pluck", "keys", "chord", "seq", "fx", "texture"]);
     assert_eq!(names(I::Prophet6), ["1", "2", "3", "4", "5"]);
     assert_eq!(bank_label(I::Juno106, &panel_on(I::Juno106, 8 * 9 + 3)).as_deref(), Some("B2"));
