@@ -407,3 +407,79 @@ fn the_engine_takes_its_input_from_the_handoff() {
     assert!(out.iter().all(|&s| (s - 0.125).abs() < 1e-6), "the input was not heard: {:?}", &out[..4]);
     assert_eq!(status.underruns.load(std::sync::atomic::Ordering::Relaxed), 0);
 }
+
+/// A track on in4 of a four-input interface records input 4, and only it.
+#[test]
+fn a_track_records_the_fourth_input_of_a_wide_interface() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut rig = Rig::new();
+    let (tap, mut reader, _keep) = crate::record_tap::record_tap(RATE);
+    rig.tx.send(MixerCommand::SetRecordTap { track_id: 0, tap }).unwrap();
+    rig.mixer.apply_pending();
+    let handle = rig.mixer.tracks[0].handle.clone();
+    handle.config.armed.store(true, Relaxed);
+    handle.config.input.store(crate::audio_input::InputChoice::from_u8(4).to_u8(), Relaxed);
+    rig.mixer.set_input_width(4);
+    rig.transport.play();
+    rig.transport.toggle_record();
+    let block = rig.mixer.input_block(64);
+    for frame in block.as_chunks_mut::<4>().0 {
+        frame.copy_from_slice(&[0.1, 0.2, 0.3, 0.4]);
+    }
+    let mut out = vec![0.0f32; 128];
+    rig.mixer.process(&mut out, &[], &rig.transport);
+    let mut got = vec![0.0f32; 128];
+    let frames = reader.read(&mut got);
+    assert_eq!(frames, 64, "the take did not get the block");
+    assert!(got.iter().all(|&s| (s - 0.4).abs() < 1e-6), "in4 recorded {:?}", &got[..4]);
+}
+
+/// Another device chosen while the engine runs: its ring takes the old
+/// one's place in the next block, four inputs wide, without the audio
+/// thread allocating or freeing — the old ring goes back to be dropped
+/// elsewhere — and an armed track on in3 hears the new device's input 3.
+#[test]
+fn a_newly_chosen_input_takes_the_old_ones_place() {
+    use crate::audio_input::{wide_input_ring, InputChoice};
+    use crate::engine::EngineAudio;
+    use std::sync::atomic::Ordering::Relaxed;
+    use std::time::Duration;
+    let (tx, rx) = mixer_command_channel();
+    let (clip_tx, _clip_rx) = clip_snapshot_channel();
+    let mut mixer = Mixer::offline(rx, Arc::new(VuLevels::new()), clip_tx, RATE, 512, 1);
+    let (retire_tx, retired) = crossbeam_channel::bounded(64);
+    mixer.retire_into(retire_tx);
+    let config = crate::EngineConfig { buffer_size: 64, sample_rate: RATE };
+    let mut engine = EngineAudio::with_mixer(&config, mixer, None, Arc::default(), Arc::new(VuLevels::new()));
+    let handle = Arc::new(TrackHandle::new(0, TrackKind::Audio));
+    handle.config.set_volume(1.0);
+    handle.config.armed.store(true, Relaxed);
+    tx.send(MixerCommand::AddTrack { kind: TrackKind::Audio, handle: Arc::clone(&handle) }).unwrap();
+    let (handoff, takes) = crossbeam_channel::bounded(1);
+    engine.take_input_from(takes);
+    let transport = Transport::new(120.0);
+    let mut out = vec![0.0f32; 128];
+
+    // The laptop's microphone first, on input 1.
+    let (mut laptop, receiver, _) = crate::audio_input::input_ring(RATE);
+    handoff.send(receiver).unwrap();
+    laptop.push(&[0.125; 64], 1, Duration::ZERO);
+    engine.process(&mut out, &transport);
+    assert!((out[0] - 0.125).abs() < 1e-6);
+
+    // Then a four-input interface, the track listening to its input 3.
+    handle.config.input.store(InputChoice::from_u8(3).to_u8(), Relaxed);
+    let (mut interface, receiver, status) = wide_input_ring(RATE, 4);
+    handoff.send(receiver).unwrap();
+    let frames: Vec<f32> = (0..64).flat_map(|_| [0.1, 0.2, 0.3, 0.4]).collect();
+    interface.push(&frames, 4, Duration::ZERO);
+    let freed = crate::alloc_count::frees_during(|| {
+        let allocated = crate::alloc_count::allocations_during(|| engine.process(&mut out, &transport));
+        assert_eq!(allocated, 0, "the switch allocated on the audio thread");
+    });
+    assert_eq!(freed, 0, "the old ring was freed on the audio thread");
+    assert!(out.iter().all(|&s| (s - 0.3).abs() < 1e-6), "in3 did not hear input 3: {:?}", &out[..4]);
+    assert!(matches!(retired.try_recv(), Ok(Retired::Input(_))), "the old input did not come back to be dropped");
+    let (three, four) = status.meters[1].get();
+    assert!((three - 0.3).abs() < 1e-6 && (four - 0.4).abs() < 1e-6, "the card's meters for 3 and 4: {three} {four}");
+}

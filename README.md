@@ -2595,6 +2595,41 @@ how late recordings arrive (measured by itself, every time) and a test
 tone (`t`). If takes land a little early or late, `h`/`l` nudges them by a
 millisecond (`H`/`L` by ten); the nudge is kept for this computer.
 
+### Choose your input and output (a mic on your interface)
+
+Phosphor starts on the computer's own settings. To record from your audio
+interface instead — say a mic in input 1 of a Behringer UMC404HD — pick it:
+
+1. **`Space+G`** opens the audio setup card.
+2. **`j`/`k`** to the **input** row and **`Enter`** (or just press **`i`**).
+   A list of every device that records opens, each with its inputs and
+   rate (`UMC404HD 192k · 4 in · 48k`). **`j`/`k`** to it, **`Enter`**.
+3. The card's meters now show the interface: one per input. Sing into
+   input 1 and **in 1** moves.
+
+The **output** row (or **`O`**) does the same for what you hear. Both lists
+start with **system default**, which follows whatever the computer is set
+to. The choice is kept for this computer, not the song. Start Phosphor
+with the interface unplugged and it uses the system default and shows the
+device red on the card; the choice is kept, so plug it in and pick it again
+(or restart) and it is back.
+
+On an interface with four inputs, a track's input picker (`Enter` on `in1`)
+goes on past 1+2 to **in3**, **in4** and **3+4**.
+
+**"runs at 44.1k · output 48k"** — Phosphor never changes a device's rate,
+because on a Mac that changes it for every app. An input at a different
+rate from the output can't be used beside it. If the input's device can
+play too, Phosphor asks **use it for both? y/n**: `y` chooses it for the
+output as well and uses both the next time Phosphor starts. Or set both
+devices to one rate in Audio MIDI Setup.
+
+An output at the rate Phosphor started at switches at once, even while the
+song plays. One at another rate is kept and used when Phosphor restarts.
+
+To see what a computer has without starting Phosphor (over SSH, on a
+Raspberry Pi): `phosphor --list-devices`.
+
 **The cue (headphones).** `o` on the same card picks where the
 playground's cue goes — what you listen to before the room hears it:
 
@@ -3952,6 +3987,9 @@ said, the synth decides the notes.
 
 1. Plug a mic into your audio interface's input 1 (or use the computer's
    own) and **put on headphones** — the mic must not hear the speakers.
+   To listen to the interface rather than the computer's own mic, choose
+   it on the **input** row of `Space+G` — see
+   [Choose your input and output](#choose-your-input-and-output-a-mic-on-your-interface).
 2. Select a synth track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
    **vocoder** and `Enter`.
 3. It asks **add a voice track on input 1? y/n** — press `y`. A track
@@ -5224,7 +5262,9 @@ not selected.
 **Audio setup** — `Space+G` from anywhere: the input and output, the
 input's meters, the measured latency, `h`/`l` to nudge it, `t` for a test
 tone, `o` for where the cue (headphones) goes, `Tab` for the MIDI tab
-(the MIDI clock), `Esc` to close.
+(the MIDI clock), `Esc` to close. `j`/`k` a row and `Enter` on **input**
+or **output** (or `i` / `O`) lists the devices to choose from — see
+[Choose your input and output](#choose-your-input-and-output-a-mic-on-your-interface).
 
 **Audio track (record a voice or a guitar)** — `Space` then small `a`, the **Tracks**
 family, `Enter` on **Audio track**, then `R` to record and `R` to stop. Loop passes stack as takes: lock the
@@ -6097,7 +6137,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Ctrl+K` | Keys — play the computer keyboard (a row of the menu, and works with it open); see [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
 | `Space` `b` (small b) | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
-| `Space` `g` | Audio & MIDI setup — input, output, latency and its nudge, test tone; `Tab` for the MIDI tab, where the MIDI clock goes; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) and [MIDI clock](#midi-clock--drum-machines-in-time) |
+| `Space` `g` | Audio & MIDI setup — input, output (`Enter` on either, or `i` / `O`, chooses the device), latency and its nudge, test tone; `Tab` for the MIDI tab, where the MIDI clock goes; see [Choose your input and output](#choose-your-input-and-output-a-mic-on-your-interface), [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) and [MIDI clock](#midi-clock--drum-machines-in-time) |
 | `Space` `t` | The ruler — song sections, tempo changes, time signatures and chords; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
 | `Space` `#` | Snap on or off for clips on the lanes, as `#` on the tracks pane; see [Snap](#snap--clips-on-the-grid-or-free-) |
 | `Space` `` ` `` | Grid — the list of grids clips snap to on the lanes: auto, bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T, 1/16T; see [Snap](#snap--clips-on-the-grid-or-free-) |
@@ -7178,6 +7218,7 @@ Options:
                           Render a session to OUT (.wav or .mp3) and exit
     --range <song|loop>   With --export: the whole song (default) or the loop brace
     --benchmark           Time how fast this computer makes Phosphor's sound, and exit
+    --list-devices        Print the inputs and outputs (channels, rate), and exit
     -h, --help            Print help
     -V, --version         Print version
 ```

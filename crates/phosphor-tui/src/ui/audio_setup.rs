@@ -1,11 +1,14 @@
-//! The audio setup card (Space G): the devices, the input and its meters,
+//! The audio setup card (Space G): the devices and the lists they are
+//! chosen from (`i`, `O`), the input and its meters,
 //! how late recordings arrive and the player's correction, and a test
 //! tone. Every fact on it is [`phosphor_app::audio_track::setup`]'s; this
 //! only lays them out.
 
 use super::*;
 
-use phosphor_app::audio_track::setup::{AudioSetup, INTERFACE};
+use super::kit::choices::Choice;
+use phosphor_app::audio_track::devices::{DevicePicker, Side};
+use phosphor_app::audio_track::setup::{AudioSetup, CardRow, INTERFACE};
 use phosphor_app::state::elide_right;
 
 /// The card's width: room for a device name, never wider than the screen.
@@ -20,7 +23,11 @@ pub(super) fn render_audio_setup(frame: &mut Frame, nav: &NavState) {
     // The MIDI tab's port rows: what the screen holds less the border, the
     // tabs, the heading and the two lines under the list.
     let room = usize::from(area.height.saturating_sub(7)).max(1);
-    lines.extend(if midi { midi_lines(nav, text, room) } else { card_lines(nav, text) });
+    lines.extend(match nav.audio_setup.picker.as_ref() {
+        _ if midi => midi_lines(nav, text, room),
+        Some(picker) => device_lines(picker, text, room),
+        None => card_lines(nav, text),
+    });
     let height = (lines.len() as u16 + 2).min(area.height);
     let x = area.width.saturating_sub(width) / 2;
     let y = area.height.saturating_sub(height) / 2;
@@ -96,25 +103,66 @@ fn midi_lines(nav: &NavState, width: usize, room: usize) -> Vec<Line<'static>> {
     lines
 }
 
+/// The device list for the input or the output, in place of the card's
+/// rows: the system default, every device that way, and a chosen one not
+/// plugged in, red.
+fn device_lines(picker: &DevicePicker, width: usize, room: usize) -> Vec<Line<'static>> {
+    let heading = format!("choose the {} \u{b7} kept for this computer", picker.side.word());
+    let mut lines = vec![Line::from(Span::styled(elide_right(&heading, width), theme::dim()))];
+    let rows: Vec<Choice> = picker
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(i, row)| Choice { text: row.text.clone(), current: i == picker.chosen, present: row.present, dim: false })
+        .collect();
+    lines.extend(super::kit::choices::lines(&rows, picker.cursor, (width, room.saturating_sub(1))));
+    lines
+}
+
+/// The most inputs the card meters: a line each, so a wide interface does
+/// not push the rest of the card off a small screen.
+const METERED: usize = 4;
+
 /// The card's rows, `width` columns wide. The most useful first, so a short
 /// terminal cuts the least useful.
 fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
     let setup: &AudioSetup = &nav.audio_setup;
-    let row = |label: &str, value: String| {
+    // A row, lit when it is the one under the cursor — `at` names it, for
+    // the rows the cursor stops on.
+    let row = |at: Option<CardRow>, label: &str, value: String| {
+        let here = at.is_some_and(|at| at == setup.card_row());
+        let (label_style, value_style) = if here {
+            (theme::amber_bright(), Style::default().fg(theme::glow().amber_ink).bg(theme::amber_val()))
+        } else {
+            (theme::dim(), theme::normal())
+        };
         Line::from(vec![
-            Span::styled(format!("{label:<9}"), theme::dim()),
-            Span::styled(elide_right(&value, width.saturating_sub(9)), theme::normal()),
+            Span::styled(if here { "\u{25B8}" } else { " " }, theme::amber_bright()),
+            Span::styled(format!("{label:<8}"), label_style),
+            Span::styled(elide_right(&value, width.saturating_sub(9)), value_style),
         ])
+    };
+    // What the choice for a side came to, under its row: red when the
+    // device chosen is not here.
+    let note = |side: Side| {
+        setup.device_note(side, width.saturating_sub(9)).map(|(words, red)| {
+            let style = if red { Style::default().fg(theme::rec_active_val()) } else { theme::dim() };
+            Line::from(Span::styled(elide_right(&format!("         {words}"), width), style))
+        })
     };
     let mut lines = Vec::new();
     match &setup.input {
         Some(input) => {
-            lines.push(row("input", format!("{} \u{b7} {} ch", input.name, input.channels)));
-            let (one, two) = input.status.meter.get();
+            lines.push(row(Some(CardRow::Input), "input", format!("{} \u{b7} {} in", input.name, input.channels)));
+            lines.extend(note(Side::Input));
             let clipped = setup.clipped(INTERFACE);
             let bar = width.saturating_sub(18).min(32) as u16;
-            lines.push(super::kit::meter::input_line("in 1     ", one, bar, clipped));
-            lines.push(super::kit::meter::input_line("in 2     ", two, bar, clipped));
+            let shown = usize::from(input.channels).clamp(2, METERED);
+            for channel in 0..shown {
+                let (left, right) = input.status.meters[channel / 2].get();
+                let level = if channel % 2 == 0 { left } else { right };
+                lines.push(super::kit::meter::input_line(&format!(" in {:<5}", channel + 1), level, bar, clipped));
+            }
             // Late: the output asked before the input delivered. Lost: the
             // input arrived with nowhere to go — the output had stalled.
             let underruns = input.status.underruns.load(std::sync::atomic::Ordering::Relaxed);
@@ -131,21 +179,24 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
         }
         None => {
             let why = setup.no_input.clone().unwrap_or_else(|| "arming an audio track opens it".into());
-            lines.push(row("input", format!("none \u{b7} {why}")));
+            lines.push(row(Some(CardRow::Input), "input", format!("none \u{b7} {why}")));
+            lines.extend(note(Side::Input));
         }
     }
     lines.push(row(
+        Some(CardRow::Output),
         "output",
         format!("{} \u{b7} {} Hz", setup.output.as_deref().unwrap_or("none"), setup.sample_rate),
     ));
+    lines.extend(note(Side::Output));
     let measured = setup.measured_ms().map_or_else(|| "not measured yet".to_string(), |ms| format!("{ms:.1} ms"));
-    lines.push(row("latency", format!("{measured} \u{b7} nudge {:+} ms", setup.nudge_ms)));
+    lines.push(row(Some(CardRow::Latency), "latency", format!("{measured} \u{b7} nudge {:+} ms", setup.nudge_ms)));
     if setup.plugin_delay > 0 {
-        lines.push(row("delay", format!("{:.1} ms \u{b7} every track kept in time", setup.plugin_delay_ms())));
+        lines.push(row(None, "delay", format!("{:.1} ms \u{b7} every track kept in time", setup.plugin_delay_ms())));
     }
-    lines.push(row("tone", if setup.test_tone { "on \u{b7} 440 Hz".into() } else { "off".into() }));
-    lines.push(row("cue", setup.cue_words()));
-    lines.push(row("plugins", nav.plugin_scan.line()));
+    lines.push(row(Some(CardRow::Tone), "tone", if setup.test_tone { "on \u{b7} 440 Hz".into() } else { "off".into() }));
+    lines.push(row(Some(CardRow::Cue), "cue", setup.cue_words()));
+    lines.push(row(Some(CardRow::Plugins), "plugins", nav.plugin_scan.line()));
     if setup.input.is_some() && cfg!(target_os = "macos") {
         lines.push(Line::from(Span::styled(
             elide_right("silent input? allow the terminal in Privacy \u{b7} Microphone", width),
@@ -153,7 +204,7 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
         )));
     }
     lines.push(Line::from(Span::styled(
-        elide_right("h/l nudge \u{b7} H/L by 10 \u{b7} t tone \u{b7} o cue \u{b7} s scan \u{b7} esc", width),
+        elide_right("j/k row \u{b7} enter picks \u{b7} h/l nudge \u{b7} i in \u{b7} O out \u{b7} esc", width),
         theme::muted(),
     )));
     lines

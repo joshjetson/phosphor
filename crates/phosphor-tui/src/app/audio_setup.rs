@@ -4,8 +4,9 @@
 
 use super::*;
 
+use phosphor_app::audio_track::devices::{input_mismatch, Side};
 use phosphor_app::audio_track::recorder::{Event, Landed};
-use phosphor_app::audio_track::setup::{OpenInput, CUE_KEY, NUDGE_KEY};
+use phosphor_app::audio_track::setup::{CardRow, CUE_KEY, NUDGE_KEY};
 
 
 impl App {
@@ -19,21 +20,14 @@ impl App {
         if self.nav.audio_setup.input.is_some() {
             return true;
         }
-        let Some(handoff) = self.input_handoff.as_ref() else { return false };
-        match phosphor_core::cpal_input::CpalInput::open(self.nav.audio_setup.sample_rate) {
-            Ok((input, receiver, status)) => {
-                let _ = handoff.try_send(receiver);
-                crate::debug_log::log(
-                    "AUDIO",
-                    &format!("input: {}, {} channel(s)", input.device.name, input.device.channels),
-                );
-                self.nav.audio_setup.input = Some(OpenInput {
-                    name: input.device.name.clone(),
-                    channels: input.device.channels,
-                    status,
-                });
-                self.nav.audio_setup.no_input = None;
-                self.audio_input = Some(input);
+        if self.input_handoff.is_none() {
+            return false;
+        }
+        // The input this computer chose, if it is plugged in; else the
+        // system default, and the choice kept for when it is back.
+        let name = super::audio_devices::resolve_saved(&mut self.nav.audio_setup.chosen, Side::Input, self.devices.as_ref());
+        match self.open_input_device(name.as_deref()) {
+            Ok(()) => {
                 if cfg!(target_os = "macos") {
                     self.flash(format!(
                         "listening to {} \u{b7} macOS asks for microphone access the first time",
@@ -48,6 +42,10 @@ impl App {
                 true
             }
             Err(reason) => {
+                // A rate the engine does not run at: the fix, in a line.
+                let list = self.devices.list();
+                let reason = input_mismatch(&list, name.as_deref(), self.nav.audio_setup.sample_rate)
+                    .map_or(reason, |m| m.reason);
                 crate::debug_log::log("AUDIO", &format!("no input: {reason}"));
                 self.flash(reason.clone());
                 self.nav.audio_setup.no_input = Some(reason);
@@ -273,10 +271,16 @@ impl App {
         self.nav.audio_setup.open = true;
     }
 
-    /// The card's keys: the nudge, the tone, a plugin scan, and out. Closing it stops the
-    /// tone — a tone left sounding under the song is nobody's intention.
+    /// The card's keys: j/k a row and Enter its job — the input's and the
+    /// output's device lists among them — or each job's own letter; h/l the
+    /// nudge; and out. Closing it stops the tone — a tone left sounding
+    /// under the song is nobody's intention.
     pub(crate) fn handle_audio_setup_keys(&mut self, key: crossterm::event::KeyEvent) {
         let key = capital(key, Arrows::Across);
+        // A device list up has every key until a device is picked or Esc.
+        if self.nav.audio_setup.picker.is_some() {
+            return self.device_picker_key(key.code);
+        }
         if key.code == KeyCode::Tab || key.code == KeyCode::BackTab {
             self.nav.midi_out.setup_midi = !self.nav.midi_out.setup_midi;
             if self.nav.midi_out.setup_midi {
@@ -308,7 +312,27 @@ impl App {
             // The same scan as the rescan row at the top of the plugin list.
             KeyCode::Char('s') => self.start_plugin_scan(true),
             KeyCode::Char('o') => self.step_cue_output(),
+            // The devices: `o` is where the cue goes, `O` the heavier
+            // choice of where everything goes. Enter on their rows too.
+            KeyCode::Char('i') => self.open_device_picker(Side::Input),
+            KeyCode::Char('O') => self.open_device_picker(Side::Output),
+            KeyCode::Char('j') | KeyCode::Down => self.nav.audio_setup.step_row(true),
+            KeyCode::Char('k') | KeyCode::Up => self.nav.audio_setup.step_row(false),
+            KeyCode::Enter => self.enter_on_card_row(),
             _ => {}
+        }
+    }
+
+    /// Enter on the card's row under the cursor: that row's job, the same
+    /// one its letter does.
+    fn enter_on_card_row(&mut self) {
+        match self.nav.audio_setup.card_row() {
+            CardRow::Input => self.open_device_picker(Side::Input),
+            CardRow::Output => self.open_device_picker(Side::Output),
+            CardRow::Latency => self.flash("h/l nudge the latency \u{b7} H/L by 10 ms"),
+            CardRow::Tone => self.toggle_test_tone(),
+            CardRow::Cue => self.step_cue_output(),
+            CardRow::Plugins => self.start_plugin_scan(true),
         }
     }
 

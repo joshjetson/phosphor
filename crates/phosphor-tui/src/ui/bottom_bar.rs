@@ -287,8 +287,10 @@ pub(super) fn render_bottom_bar(
         }
     } else if nav.audio_setup.open && nav.midi_out.setup_midi {
         vec![("jk","port"),("enter","clock"),("hl","offset"),("tab","audio"),("esc","close")]
+    } else if nav.audio_setup.open && nav.audio_setup.picker.is_some() {
+        vec![("jk","move"),("enter","pick"),("esc","back")]
     } else if nav.audio_setup.open {
-        vec![("hl","nudge"),("H/L","by 10"),("t","tone"),("esc","close"),("o","cue"),("tab","midi")]
+        vec![("jk","row"),("enter","pick"),("hl","nudge"),("esc","close"),("i","input"),("O","output"),("t","tone"),("o","cue"),("tab","midi")]
     } else if nav.lfo.open.is_some_and(|open| open.held) {
         vec![("hl","turn"),("H/L","stride"),("esc","let go")]
     } else if nav.lfo.open.is_some() {

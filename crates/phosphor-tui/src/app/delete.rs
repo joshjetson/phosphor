@@ -123,6 +123,7 @@ impl App {
             ConfirmKind::ClearLanePoints => self.clear_lane_points_asked(),
             ConfirmKind::DeleteTake => self.delete_take_asked(),
             ConfirmKind::VoiceTrack => self.accept_voice_offer(),
+            ConfirmKind::BothOnDevice => self.accept_both_on_device(),
         }
     }
 
@@ -193,7 +194,8 @@ impl App {
             | ConfirmKind::AimSquashed
             | ConfirmKind::ClearLanePoints
             | ConfirmKind::DeleteTake
-            | ConfirmKind::VoiceTrack => {}
+            | ConfirmKind::VoiceTrack
+            | ConfirmKind::BothOnDevice => {}
         }
     }
 

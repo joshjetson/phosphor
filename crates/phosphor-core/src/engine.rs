@@ -393,8 +393,14 @@ impl EngineAudio {
             // [`EngineShared::overruns`]. `Instant::now` is a clock read,
             // safe on this thread.
             let started = std::time::Instant::now();
-            if self.input.is_none() {
-                self.input = self.input_handoff.as_ref().and_then(|h| h.try_recv().ok());
+            // A newer input — the first, or another device chosen — takes
+            // the old one's place, which goes back to be dropped off this
+            // thread. One try on a channel that never allocates.
+            if let Some(fresh) = self.input_handoff.as_ref().and_then(|h| h.try_recv().ok()) {
+                mixer.set_input_width(fresh.width());
+                if let Some(old) = self.input.replace(fresh) {
+                    mixer.retire_input(old);
+                }
             }
             if let Some(input) = self.input.as_mut() {
                 input.pop_block(mixer.input_block(num_frames), self.heard_in);
