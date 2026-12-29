@@ -38,6 +38,9 @@ impl App {
         };
         let index = self.nav.track_cursor;
         let Some(track) = self.nav.tracks.get(index) else { return };
+        if let Some(why) = phosphor_app::fx::vocoder::refused_on(track, copied.fx_type) {
+            return self.flash(why);
+        }
         if track.fx_chain.len() >= MAX_FX_SLOTS {
             return self.flash(format!("chain is full ({MAX_FX_SLOTS}) \u{00b7} delete one to paste"));
         }
@@ -63,6 +66,11 @@ impl App {
         };
         let n = copied.len();
         let Some(track) = self.nav.current_track() else { return };
+        // A chain holding a vocoder goes where a vocoder can, or not at all:
+        // asked before the question, so nothing is replaced for nothing.
+        if let Some(why) = copied.iter().find_map(|fx| phosphor_app::fx::vocoder::refused_on(track, fx.fx_type)) {
+            return self.flash(why);
+        }
         let here = track.fx_chain.len();
         if here == 0 {
             return self.replace_chain();

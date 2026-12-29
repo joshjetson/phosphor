@@ -32,6 +32,19 @@ pub fn roles_for(kind: TrackKind) -> Vec<(usize, f32)> {
     }
 }
 
+/// What a vocoder offered to a group, a return or the master is told: none
+/// of them can take a voice from a key, so one there would only ever pass
+/// its sound on dry.
+pub const REFUSED: &str = "vocoder goes on a synth or a mic track";
+
+/// Why `fx_type` cannot go on `track`, when it is a vocoder and the strip
+/// takes no key. Asked by every road an effect reaches a strip by: the
+/// menu, a paste of one, a paste of a chain.
+#[must_use]
+pub fn refused_on(track: &crate::state::TrackState, fx_type: crate::state::FxType) -> Option<&'static str> {
+    (fx_type == crate::state::FxType::Vocoder && !crate::sidechain::keys(track)).then_some(REFUSED)
+}
+
 /// The rate it is built at before the mixer installs it at the device's.
 const DESIGN_RATE: f64 = 48_000.0;
 

@@ -168,6 +168,47 @@ mod tests {
         assert!(status.contains("monitoring off") && status.contains("headphones"), "{status}");
     }
 
+    /// **A group, a return and the master refuse a vocoder**, which could
+    /// never take a voice there: from the menu, as a pasted effect and in a
+    /// pasted chain — the chain left as it was, the reason said in plain
+    /// words that fit the narrowest bar.
+    #[test]
+    fn a_strip_with_no_key_refuses_a_vocoder() {
+        use phosphor_app::fx::vocoder::REFUSED;
+        let mut rig = Rig::with_tone();
+        let synth = rig.app.nav.track_cursor;
+        assert!(REFUSED.chars().count() <= 60);
+        let strip = crate::state::TrackState::new("group 1", 0, false, TrackKind::Group, vec![]);
+        rig.app.build_group(strip, (synth, synth));
+        let group = rig.app.nav.tracks.iter().position(|t| t.kind == TrackKind::Group).expect("a group");
+        let ret = rig.app.nav.return_row(phosphor_core::fx::ReturnSlot::at(0)).expect("a return");
+        let master = rig.app.nav.tracks.iter().position(|t| t.is_master()).expect("the master");
+        // Something to paste: a vocoder copied from the synth, and its chain.
+        let synth = rig.app.nav.tracks.iter().position(|t| t.instrument_type.is_some()).unwrap();
+        let slot = rig.add_fx(synth, FxType::Vocoder);
+        rig.app.nav.track_cursor = synth;
+        rig.app.copy_fx(slot);
+        rig.app.copy_chain();
+        for strip in [group, ret, master] {
+            rig.app.nav.track_cursor = strip;
+            let before = rig.app.nav.tracks[strip].fx_chain.clone();
+            let outcome = rig.app.nav.add_fx(FxType::Vocoder);
+            assert!(matches!(outcome, phosphor_app::state::FxAdd::Refused(REFUSED)), "strip {strip} took a vocoder from the menu");
+            rig.app.apply_fx_add(outcome);
+            assert_eq!(rig.app.live_status(), Some(REFUSED));
+            rig.app.paste_fx(None);
+            rig.app.paste_chain();
+            assert!(!rig.app.nav.confirm_modal.open, "strip {strip} asked to replace its chain with one it refuses");
+            assert_eq!(rig.app.live_status(), Some(REFUSED));
+            assert_eq!(rig.app.nav.tracks[strip].fx_chain, before, "strip {strip} changed");
+        }
+        // A synth and a mic's track take one.
+        rig.app.create_audio_track();
+        let outcome = rig.app.nav.add_fx(FxType::Vocoder);
+        assert!(matches!(outcome, phosphor_app::state::FxAdd::Added { .. }), "a mic's track refused");
+        rig.app.apply_fx_add(outcome);
+    }
+
     /// **No keeps the vocoder, waiting**: no track, no key, and one undo
     /// takes the vocoder back.
     #[test]
