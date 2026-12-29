@@ -1759,6 +1759,7 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
 | Row | Choices |
 |-----|---------|
 | `what` | **song** (bar 1 to the end — the end mark, when there is one — then the tail) or **loop brace** (exactly the brace, no tail — notes already held when the brace starts are still heard) |
+| `files` | **one mix**, or **stems** — see [Stems](#stems--every-track-as-its-own-file) below. Not shown for midi |
 | `format` | **wav 24-bit** · **wav 16-bit** (dithered, for CDs) · **wav 32-bit float** · **mp3** · **wav + mp3** (both from one render) · **midi** (the notes, not the sound — see [MIDI files](#midi-files--bring-a-song-in-send-one-out)) |
 | `mp3` | 320, 256, 192 or 128 kbps — shown only when the format has an MP3 |
 | `rate` | the song's own rate, 44.1 kHz or 48 kHz — not shown for midi |
@@ -1782,6 +1783,34 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
   song.
 - An export plays the song faster than real time, on its own; playback
   pauses where it is while it runs, and you cannot export while recording.
+
+### Stems — every track as its own file
+
+For mixing somewhere else, or handing the parts to someone who mixes:
+`Space+B`, set `files` to **stems**, `Enter` on **▶ export**. You get a
+new folder, `<song> stems/`, holding:
+
+- `01 Drums.wav`, `02 Bass.wav`, … — each track you can hear, after its
+  own effects, fader and pan. A **group** is one file: its tracks through
+  the group.
+- `A rvb.wav`, `B dly.wav`, … — each return something sends to, as its
+  own file. The track files are dry: their reverb is in the return's.
+- `Master.wav` — the whole mix, exactly as a normal export makes it.
+
+Every file starts at bar 1 (or the brace's first bar) and is the same
+length, so dropped into any DAW at the start they line up. They skip the
+master's effects and its limiter — `Master.wav` has them — so the stems
+added together are the mix before the master.
+
+- A muted track, group or return gets no file. With a solo on, only the
+  soloed tracks do (and the returns). A track with nothing on it gets none.
+- An existing folder is never touched: the next one is `<song> stems 2/`,
+  and the `to` row shows which before you press `Enter`.
+- One render makes them all, with one progress bar. `Esc` cancels and
+  leaves no folder and no file.
+- In a 16- or 24-bit format, a stem louder than full scale is clipped in
+  its file (the limiter is not on stems); the card names it, and wav
+  32-bit float keeps it whole.
 
 **Without the screen** — over SSH, on a Raspberry Pi, or in a script:
 
@@ -5324,6 +5353,11 @@ never un-solos. Mute is part of the mix and undoes like any other change.
 track, `h`/`l` to the clip and press `S` (capital S): it splits there, to
 the nearest sixteenth. The right half is selected, so the next `S` keeps
 going. See Razor for cutting with the mouse.
+
+**Stems (every track as its own file)** — `Space+B`, `j` to `files`, `l`
+to **stems**, `j` down to **▶ export** and `Enter`: a new `<song> stems/`
+folder with a file for each track, group and return you can hear, and
+`Master.wav`. Full section: [Stems](#stems--every-track-as-its-own-file).
 
 **Tempo** — `+`/`-` from anywhere. Or `Space+1`, `Enter` on the BPM
 element, `h`/`l` to walk it, `Esc` to release. With tempo changes in the

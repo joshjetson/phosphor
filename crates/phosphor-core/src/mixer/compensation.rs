@@ -51,6 +51,9 @@ pub struct Compensation {
     /// How late everything is heard, in frames: the latest track, the latest
     /// bus and the master's own inserts. What the screen reports.
     pub total: usize,
+    /// How late the master's own inserts make everything, in frames — the
+    /// part of [`Compensation::total`] no stem passes through.
+    pub master: usize,
     /// Frames every line waits before it crosses to its new delay: the
     /// time the effect that moved waits too (a pitch shifter priming its
     /// clean mode), so the two still cross on the same frame. Set by the
@@ -142,6 +145,10 @@ pub(super) fn retime(mixer: &mut super::Mixer, delays: &Retime) {
     }
     if let Some(line) = mixer.direct_pdc.as_mut() {
         line.retime(delays.direct, step, wait);
+        // A render's stems are held back as the direct sum they are part of.
+        if let Some(stems) = mixer.stems.as_mut() {
+            stems.retime_direct(delays.direct, step, wait);
+        }
     }
     for (bus, frames) in mixer.returns.iter_mut().zip(delays.buses) {
         if let (Some(line), Some(frames)) = (bus.pdc.as_mut(), frames) {
@@ -239,6 +246,7 @@ impl Compensation {
             direct: line(delays.direct),
             buses: delays.buses.map(|frames| frames.and_then(line)),
             total: delays.total,
+            master: latencies.master,
             wait: 0,
         }
     }

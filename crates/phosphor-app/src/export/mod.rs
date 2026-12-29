@@ -18,6 +18,7 @@
 pub mod headless;
 pub mod mp3;
 mod running;
+pub mod stems;
 
 pub use running::Running;
 
@@ -39,6 +40,16 @@ pub enum What {
     Song,
     /// The loop brace, cut at its end.
     Brace,
+}
+
+/// Whether an export is the mix, or the mix and every strip in it as a
+/// file of its own (see [`stems`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Files {
+    #[default]
+    OneMix,
+    Stems,
 }
 
 /// What files an export writes.
@@ -108,6 +119,9 @@ impl Format {
 pub struct ExportSettings {
     #[serde(default)]
     pub what: What,
+    /// The mix alone, or stems beside it. A MIDI file is always one.
+    #[serde(default)]
+    pub files: Files,
     #[serde(default)]
     pub format: Format,
     /// One of [`mp3::BITRATES`].
@@ -130,7 +144,7 @@ fn default_kbps() -> u32 {
 
 impl Default for ExportSettings {
     fn default() -> Self {
-        Self { what: What::Song, format: Format::Wav24, mp3_kbps: default_kbps(), rate: 0, name: None }
+        Self { what: What::Song, files: Files::OneMix, format: Format::Wav24, mp3_kbps: default_kbps(), rate: 0, name: None }
     }
 }
 
@@ -161,6 +175,13 @@ impl ExportSettings {
     #[must_use]
     pub fn render_rate(&self, song_rate: u32) -> u32 {
         if self.rate == 0 { song_rate } else { self.rate }
+    }
+
+    /// Whether this export writes stems: asked for, and of sound — a MIDI
+    /// file is one file of notes whatever the row last said.
+    #[must_use]
+    pub fn stems(&self) -> bool {
+        self.files == Files::Stems && self.format.is_audio()
     }
 
     /// Every file this export writes, from the path the panel names: the
@@ -232,6 +253,9 @@ pub struct Job {
     pub title: String,
     /// Threads to render over — see [`phosphor_core::parallel::audio_threads`].
     pub threads: usize,
+    /// The stems to write beside the mix, and the folder they go in; `None`
+    /// for the mix alone, into [`Job::targets`].
+    pub stems: Option<(Vec<stems::StemFile>, PathBuf)>,
 }
 
 /// Why an export cannot start.
@@ -269,6 +293,9 @@ pub struct Report {
     pub tail_cut: bool,
     /// What a MIDI export wrote, in place of the sound's numbers.
     pub midi: Option<crate::midi_file::export::MidiSummary>,
+    /// What a stems export wrote beside the mix; its folder is the one
+    /// path.
+    pub stems: Option<stems::Made>,
 }
 
 impl Report {
@@ -284,17 +311,19 @@ impl Report {
             lines.extend(midi.lines(length));
             return lines;
         }
-        match self.peak_db {
+        let mix = match self.peak_db {
             Some(db) => {
-                let mut facts = vec![length, format!("peak {} dBFS", signed(f64::from(db)))];
+                let mut facts = vec![format!("peak {} dBFS", signed(f64::from(db)))];
                 if let Some(lufs) = self.lufs {
                     facts.push(format!("{} LUFS", signed(lufs)));
                 }
-                lines.push(facts.join(" \u{00b7} "));
+                facts.join(" \u{00b7} ")
             }
-            None => lines.push(format!(
-                "{length} \u{00b7} the file is silent \u{00b7} check mutes, solos and the master"
-            )),
+            None => "the file is silent \u{00b7} check mutes, solos and the master".to_string(),
+        };
+        match &self.stems {
+            Some(made) => lines.extend(made.lines(length, mix)),
+            None => lines.push(format!("{length} \u{00b7} {mix}")),
         }
         if self.tail_cut {
             lines.push(format!(
@@ -339,6 +368,28 @@ impl Failed {
             Self::Write(why) => format!("export failed: {why} \u{00b7} nothing written"),
         }
     }
+}
+
+/// A write that failed, as the sentence names it: the file, and why.
+fn shown(path: &Path, e: std::io::Error) -> Failed {
+    Failed::Write(format!("{}: {e}", path.display()))
+}
+
+/// Every file closed — whole and on the disk under its `.part` name —
+/// or the first that would not be.
+fn close(sinks: Vec<Sink>, targets: &[Target]) -> Result<Vec<PartFile>, Failed> {
+    sinks.into_iter().zip(targets).map(|(sink, target)| sink.close().map_err(|e| shown(&target.path, e))).collect()
+}
+
+/// Every closed file given its real name: renames and nothing else.
+fn commit(closed: Vec<PartFile>) -> Result<Vec<PathBuf>, Failed> {
+    closed
+        .into_iter()
+        .map(|part| {
+            let target = part.target().to_path_buf();
+            part.commit().map_err(|e| shown(&target, e))
+        })
+        .collect()
 }
 
 /// One file on its way: a WAV or an MP3, and where it goes.
@@ -389,6 +440,7 @@ impl Job {
             targets: settings.targets(named),
             title,
             threads: phosphor_core::parallel::audio_threads(),
+            stems: None,
         })
     }
 
@@ -416,14 +468,15 @@ impl Job {
     }
 
     /// The most bytes these files could take: the song, plus a tail run to
-    /// its cap. A WAV's size is exact for a given length; an MP3's is its
-    /// bitrate's.
+    /// its cap — each stem as much again as the mix. A WAV's size is exact
+    /// for a given length; an MP3's is its bitrate's.
     #[must_use]
     pub fn bytes_needed(&self) -> u64 {
         let tail = if self.span.tail { render::TAIL_CAP_SECONDS } else { 0.0 };
         let frames = render::span_frames(self.span, self.rate, &self.song.tempo)
             + (tail * f64::from(self.rate)) as u64;
-        self.targets
+        let mix: u64 = self
+            .targets
             .iter()
             .map(|target| match target.kind {
                 Kind::Wav(depth) => wav_bytes(frames, 2, depth),
@@ -431,7 +484,8 @@ impl Job {
                 // Notes, not sound: a few bytes each, never worth a check.
                 Kind::Midi => 0,
             })
-            .sum()
+            .sum();
+        mix * (1 + self.stems.as_ref().map_or(0, |(files, _)| files.len() as u64))
     }
 
     /// Render and write. Nothing is left behind unless everything is: every
@@ -441,32 +495,11 @@ impl Job {
         if let Some(target) = self.targets.iter().find(|t| t.kind == Kind::Midi) {
             return self.write_midi(&target.path);
         }
-        // Known before a frame is rendered, rather than found at 4 GB.
-        let frames = render::span_frames(self.span, self.rate, &self.song.tempo);
-        if self.targets.iter().any(|t| matches!(t.kind, Kind::Wav(depth) if wav_bytes(frames, 2, depth) > WAV_MOST_BYTES)) {
-            return Err(Failed::TooLong);
+        if let Some((files, folder)) = &self.stems {
+            return self.run_stems(files, folder, progress);
         }
-        if let Some(first) = self.targets.first() {
-            if let Some(free) = free_space(&first.path) {
-                let needed = self.bytes_needed();
-                if needed > free {
-                    return Err(Failed::NoRoom { needed, free });
-                }
-            }
-        }
-        let shown = |path: &Path, e: std::io::Error| Failed::Write(format!("{}: {e}", path.display()));
-        let mut sinks = Vec::with_capacity(self.targets.len());
-        for target in &self.targets {
-            let sink = match target.kind {
-                Kind::Wav(depth) => WavFile::create(&target.path, self.rate, 2, depth).map(Sink::Wav),
-                Kind::Mp3 => {
-                    mp3::Mp3File::create(&target.path, self.rate, self.mp3_kbps, &self.title).map(|file| Sink::Mp3(Box::new(file)))
-                }
-                // Answered at the top of `run`.
-                Kind::Midi => continue,
-            };
-            sinks.push(sink.map_err(|e| shown(&target.path, e))?);
-        }
+        self.preflight(self.targets.first().map(|t| t.path.as_path()))?;
+        let mut sinks = self.open(&self.targets, &self.title)?;
         let mut meter = phosphor_dsp::meter::LoudnessMeter::new(self.rate);
         // Which file refused a block, so the sentence names it.
         let mut refused = 0;
@@ -483,16 +516,7 @@ impl Job {
             Err(Stopped::Cancelled) => return Err(Failed::Cancelled),
             Err(Stopped::Sink(e)) => return Err(shown(&self.targets[refused].path, e)),
         };
-        let mut closed = Vec::with_capacity(sinks.len());
-        for (sink, target) in sinks.into_iter().zip(&self.targets) {
-            closed.push(sink.close().map_err(|e| shown(&target.path, e))?);
-        }
-        // Every file is whole and on the disk; what is left is renames.
-        let mut paths = Vec::with_capacity(closed.len());
-        for part in closed {
-            let target = part.target().to_path_buf();
-            paths.push(part.commit().map_err(|e| shown(&target, e))?);
-        }
+        let paths = commit(close(sinks, &self.targets)?)?;
         if let Some(folder) = paths.first().and_then(|p| p.parent()) {
             sync_folder(folder);
         }
@@ -503,7 +527,41 @@ impl Job {
             lufs: meter.integrated(),
             tail_cut: rendered.tail_cut,
             midi: None,
+            stems: None,
         })
+    }
+
+    /// What can be known before a frame is rendered, rather than found at
+    /// 4 GB: that every WAV fits one file, and that the disk `at` is on has
+    /// room for everything.
+    fn preflight(&self, at: Option<&Path>) -> Result<(), Failed> {
+        let frames = render::span_frames(self.span, self.rate, &self.song.tempo);
+        if self.targets.iter().any(|t| matches!(t.kind, Kind::Wav(depth) if wav_bytes(frames, 2, depth) > WAV_MOST_BYTES)) {
+            return Err(Failed::TooLong);
+        }
+        if let Some(free) = at.and_then(free_space) {
+            let needed = self.bytes_needed();
+            if needed > free {
+                return Err(Failed::NoRoom { needed, free });
+            }
+        }
+        Ok(())
+    }
+
+    /// Every one of `targets` opened under its `.part` name, the MP3s
+    /// titled `title`.
+    fn open(&self, targets: &[Target], title: &str) -> Result<Vec<Sink>, Failed> {
+        let mut sinks = Vec::with_capacity(targets.len());
+        for target in targets {
+            let sink = match target.kind {
+                Kind::Wav(depth) => WavFile::create(&target.path, self.rate, 2, depth).map(Sink::Wav),
+                Kind::Mp3 => mp3::Mp3File::create(&target.path, self.rate, self.mp3_kbps, title).map(|file| Sink::Mp3(Box::new(file))),
+                // A MIDI file is written at the top of `run`.
+                Kind::Midi => continue,
+            };
+            sinks.push(sink.map_err(|e| shown(&target.path, e))?);
+        }
+        Ok(sinks)
     }
 
     /// The MIDI file: written whole in one go — there is nothing to render —
@@ -521,6 +579,7 @@ impl Job {
             lufs: None,
             tail_cut: false,
             midi: Some(summary),
+            stems: None,
         })
     }
 }

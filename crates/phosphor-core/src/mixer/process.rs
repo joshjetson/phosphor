@@ -580,8 +580,9 @@ impl Mixer {
             // around the track being rendered so its key can be read out of
             // one of the halves, while the work buffers and the crossfade
             // scratch come from the mixer itself.
-            let Self { tracks, returns, workers, has_groups, direct_pdc, live_input, playground, cue_l, cue_r, cue_frames, callback, .. } =
-                self;
+            let Self {
+                tracks, returns, workers, has_groups, direct_pdc, live_input, playground, cue_l, cue_r, cue_frames, callback, stems, ..
+            } = self;
             // Someone can be playing along only while the song is not just
             // playing back: stopped, or recording. See `mix::Pass`.
             let (has_groups, live_input) = (*has_groups, *live_input && (!playing || recording));
@@ -619,6 +620,7 @@ impl Mixer {
                 workers,
                 (&mut master_l[..num_frames], &mut master_r[..num_frames]),
                 playground,
+                stems.as_mut(),
                 &mix::Pass { frames: num_frames, any_solo, has_groups, key_listen, context: &context, live_input, vu_release, pre_sends },
             );
 
@@ -639,8 +641,13 @@ impl Mixer {
             if let Some(line) = direct_pdc.as_mut() {
                 line.process(&mut master_l[..num_frames], &mut master_r[..num_frames]);
             }
-            for bus in returns.iter_mut() {
-                return_bus(bus, &mut master_l[..num_frames], &mut master_r[..num_frames], vu_release);
+            for (slot, bus) in returns.iter_mut().enumerate() {
+                let played = return_bus(bus, &mut master_l[..num_frames], &mut master_r[..num_frames], vu_release);
+                // A render of stems takes the same samples into the
+                // return's own: eight look-ups a block, in that render only.
+                if let Some((stems, at)) = stems.as_mut().and_then(|s| s.bus(slot).map(|at| (s, at))) {
+                    stems.take_return(at, num_frames, bus, played);
+                }
             }
             // The decks through the crossfader, ahead of the master's
             // inserts so they play through them; the cue beside — where

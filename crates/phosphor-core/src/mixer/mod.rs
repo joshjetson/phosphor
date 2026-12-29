@@ -148,6 +148,9 @@ pub struct Mixer {
     /// How far the tracks' direct sum to the master is held back, to meet
     /// the latest bus's return. See [`compensation`].
     direct_pdc: Option<compensation::DelayLine>,
+    /// The stems an offline render takes from each block, when it asked
+    /// for them (see [`stems`]); `None` on the live engine, always.
+    stems: Option<stems::StemTaps>,
     /// A plan whose bigger lines are still taking over from the strips',
     /// a slice a block. See [`growth`].
     growing: Option<growth::Growth>,
@@ -348,6 +351,7 @@ impl Mixer {
             workers,
             retire: None,
             direct_pdc: None,
+            stems: None,
             growing: None,
             pdc_total: 0,
             tempo_map: Arc::new(TempoMap::default()),
@@ -607,6 +611,7 @@ mod protocol;
 mod reset;
 mod shape;
 mod sounding;
+mod stems;
 mod takes;
 mod test_tone;
 mod track;
@@ -620,6 +625,7 @@ pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};
 pub use protocol::{mixer_command_channel, MixerCommand, SamplerRange};
 pub use takes::{clip_snapshot_channel, RawTake, TakeSender, Takes};
 pub use shape::TrackShape;
+pub use stems::Stem;
 pub use track::AudioTrack;
 /// The safety limiter's line, linear, for a limiter in front of it that
 /// must keep it idle.

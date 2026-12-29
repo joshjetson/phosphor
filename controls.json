@@ -484,8 +484,8 @@
   },
   "export_panel": {
     "description": "Space+B opens the export panel, on ▶ export, with the settings and file name this song last exported with — they are saved in the session.",
-    "j/k": "move between rows: what, format, mp3, rate, to, ▶ export (no mp3 or rate for midi)",
-    "h/l": "change the row under the cursor, stopping at the ends: song / loop brace · wav 24-bit / 16-bit dithered / 32-bit float / mp3 / wav + mp3 / midi · 320 / 256 / 192 / 128 kbps · the song's rate / 44.1 / 48 kHz",
+    "j/k": "move between rows: what, files, format, mp3, rate, to, ▶ export (no files, mp3 or rate for midi)",
+    "h/l": "change the row under the cursor, stopping at the ends: song / loop brace · one mix / stems (a new folder <name> stems/ with 01 <track>.wav for each heard track and group, A <return>.wav for each fed return, and Master.wav — same length, from the same bar, dry of sends, without the master chain; muted strips get no file, a solo keeps only the soloed) · wav 24-bit / 16-bit dithered / 32-bit float / mp3 / wav + mp3 / midi · 320 / 256 / 192 / 128 kbps · the song's rate / 44.1 / 48 kHz",
     "Enter": "on ▶ export: export (asks first if sounds are missing, or plugins on an audio export — 2 plugins missing (drawn red) — export without them?  y/n, frozen tracks that are up to date not counted — or before replacing a file) · on to: the export list · on a setting: step it, round to the first",
     "Esc": "close the panel · while exporting: cancel, nothing written",
     "Enter (result card)": "back to the settings"

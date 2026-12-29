@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use phosphor_plugin::sample::SamplePcm;
 
-pub use part::{free_space, part_path, PartFile};
+pub use part::{free_space, part_path, PartDir, PartFile};
 pub use phosphor_core::safe_file::sync_folder;
 pub use wav::{is_full, wav_bytes, Depth, WavFile, WAV_MOST_BYTES};
 

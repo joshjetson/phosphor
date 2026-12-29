@@ -78,6 +78,53 @@ impl Drop for PartFile {
     }
 }
 
+/// A folder of files written whole or not there at all: every file is
+/// written into `<name>.part` — each one under its own `.part` until it is
+/// whole — and the folder only takes its real name once all of them are.
+/// Dropped without [`PartDir::commit`] it takes the `.part` folder and all
+/// it holds with it: a cancelled stems export leaves nothing.
+#[derive(Debug)]
+pub struct PartDir {
+    part: PathBuf,
+    target: PathBuf,
+    committed: bool,
+}
+
+impl PartDir {
+    /// Start a folder that will become `target`, which must not be there
+    /// yet, nor its `.part`: a folder is never replaced, and one that
+    /// happens to wear the `.part` name is not this one's to remove.
+    pub fn create(target: &Path) -> io::Result<Self> {
+        let part = part_path(target);
+        if target.exists() || part.exists() {
+            return Err(io::Error::new(io::ErrorKind::AlreadyExists, "the folder is there already"));
+        }
+        std::fs::create_dir_all(&part)?;
+        Ok(Self { part, target: target.to_path_buf(), committed: false })
+    }
+
+    /// Where the files go while they are being written.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.part
+    }
+
+    /// Give the folder, every file in it committed, its real name.
+    pub fn commit(mut self) -> io::Result<PathBuf> {
+        std::fs::rename(&self.part, &self.target)?;
+        self.committed = true;
+        Ok(self.target.clone())
+    }
+}
+
+impl Drop for PartDir {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = std::fs::remove_dir_all(&self.part);
+        }
+    }
+}
+
 /// `song.wav` → `song.wav.part`.
 #[must_use]
 pub fn part_path(target: &Path) -> PathBuf {
