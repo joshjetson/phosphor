@@ -29,6 +29,20 @@ impl App {
         self.nav.input_modal.open_named(InputModalKind::ControlValue, &reading);
     }
 
+    /// Enter on a typed value is the last word on it: the control it was
+    /// typed into lets go, as a number field does in any DAW. A cell left
+    /// held after its value was typed turned on the next `h`/`l` — 30 typed,
+    /// `l` pressed, 31% — when the player was done with it. The status
+    /// line's word on what landed stays.
+    pub(crate) fn release_after_typing(&mut self) {
+        use crate::state::TrackElement;
+        self.nav.clip_view.synth_locked = false;
+        let routing = matches!(self.nav.track_element, TrackElement::Pan | TrackElement::SendA | TrackElement::SendB);
+        if routing {
+            self.nav.element_locked = false;
+        }
+    }
+
     /// The control under the cursor as it reads now.
     fn reading_here(&self) -> Option<String> {
         if let Some(registration) = self.organ_reading_here() {

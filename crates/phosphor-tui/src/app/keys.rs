@@ -354,6 +354,9 @@ impl App {
                             InputModalKind::SendAmount { track, slot } => self.send_amount_typed(track, slot, &path),
                         }
                     }
+                    if matches!(kind, InputModalKind::ControlValue | InputModalKind::SendAmount { .. }) {
+                        self.release_after_typing();
+                    }
                 }
                 KeyCode::Backspace => { self.nav.input_modal.backspace(); }
                 KeyCode::Delete => { self.nav.input_modal.delete(); }

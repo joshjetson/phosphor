@@ -64,6 +64,36 @@ mod tests {
         assert_eq!(app.nav.tracks[track].send(a), 0.0, "undo did not close the send");
     }
 
+    /// Enter on a typed amount is the last word on it: the cell lets go,
+    /// so the next `l` walks to the next cell rather than turning the send
+    /// the player just set — 30 typed, `l` pressed, used to read 31%.
+    #[test]
+    fn enter_on_a_typed_send_lets_the_cell_go() {
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        let track = app.nav.track_cursor;
+        on_cell(&mut app, track, TrackElement::SendA);
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.element_locked, "Enter did not hold the send");
+        for key in ['3', '0'] {
+            press(&mut app, KeyCode::Char(key));
+        }
+        press(&mut app, KeyCode::Enter);
+        let a = ReturnSlot::at(0);
+        assert_eq!(phosphor_app::sends::percent(app.nav.tracks[track].send(a)).round(), 30.0);
+        assert!(!app.nav.element_locked, "the send is still held after its amount was typed");
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(phosphor_app::sends::percent(app.nav.tracks[track].send(a)).round(), 30.0, "l turned the typed send");
+        // Esc while typing keeps the hold, and the send as it was.
+        press(&mut app, KeyCode::Char('h'));
+        assert_eq!(app.nav.track_element, TrackElement::SendA);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('9'));
+        press(&mut app, KeyCode::Esc);
+        assert!(app.nav.element_locked, "Esc from the typing let go of the cell too");
+        assert_eq!(phosphor_app::sends::percent(app.nav.tracks[track].send(a)).round(), 30.0);
+    }
+
     /// Enter on a return's `fx` opens its rack with the reverb in it — the
     /// effect can be opened and turned — and its page says who feeds it.
     #[test]
