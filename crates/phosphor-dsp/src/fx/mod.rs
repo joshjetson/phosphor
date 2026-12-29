@@ -35,3 +35,4 @@ mod sound_table;
 pub mod tape;
 pub mod time_processor;
 pub mod vintage_sampler;
+pub mod vocoder;

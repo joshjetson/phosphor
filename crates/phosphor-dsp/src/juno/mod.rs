@@ -21,6 +21,7 @@ mod ramp;
 mod switches;
 
 pub use j60::*;
+pub(crate) use j60::JUNO_60_CHORUS;
 
 const TWO_PI: f64 = std::f64::consts::TAU;
 

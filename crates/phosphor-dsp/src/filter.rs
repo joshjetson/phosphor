@@ -40,6 +40,14 @@ impl SvfCoeffs {
         let a3 = g * a2;
         Self { k, a1, a2, a3 }
     }
+
+    /// The four numbers a section runs on, `[k, a1, a2, a3]`: for a bank
+    /// that keeps many sections side by side in lanes of its own and runs
+    /// them as [`Svf::tick_with`] does.
+    #[must_use]
+    pub(crate) fn terms(self) -> [f64; 4] {
+        [self.k, self.a1, self.a2, self.a3]
+    }
 }
 
 /// One two-pole section's memory.

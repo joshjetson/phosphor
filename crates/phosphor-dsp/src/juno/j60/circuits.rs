@@ -152,5 +152,6 @@ const fn chorus_table(mode: u8) -> ChorusTable {
     }
 }
 
-/// I, II and I+II.
-pub(super) const CHORUS: [ChorusTable; 3] = [chorus_table(1), chorus_table(2), chorus_table(3)];
+/// I, II and I+II. The vocoder's ensemble is the first two: the VP-330's
+/// was the same family of circuit.
+pub(crate) const CHORUS: [ChorusTable; 3] = [chorus_table(1), chorus_table(2), chorus_table(3)];

@@ -56,7 +56,7 @@ impl DcBlock {
 /// after a distortion use took 0.64 dB and a good deal of phase — and still
 /// enough that an offset falls to a twentieth of itself within a tenth of
 /// a second of appearing.
-const OUTPUT_HZ: f64 = 5.0;
+pub(crate) const OUTPUT_HZ: f64 = 5.0;
 
 /// Once its input has gone silent, a coupling whose memory is below this —
 /// −100 dB — is let go of: an instrument that has stopped is silent rather
