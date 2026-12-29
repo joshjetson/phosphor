@@ -32,6 +32,7 @@ mod limiter;
 mod pitch;
 mod rack;
 mod reverb;
+mod saturator;
 mod sends;
 mod tape;
 mod time;
@@ -277,6 +278,7 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
         FxType::Limiter => limiter::picture(buf, area, fx, ink),
         FxType::Vocoder => vocoder::picture(buf, area, fx, ink),
         FxType::Filter => filter::picture(buf, area, fx, nav.sample_rate, ink),
+        FxType::Saturator => saturator::picture(buf, area, params, ink),
         FxType::Plugin(_) => {}
     }
 }
@@ -300,6 +302,7 @@ pub(crate) fn row_reading(nav: &NavState, fx: &FxInstance, row: usize, value: f3
         FxType::Limiter => limiter::value(&params, row),
         FxType::Vocoder => vocoder::value(nav, &params, row),
         FxType::Filter => filter::value(nav, &params, row),
+        FxType::Saturator => saturator::value(&params, row),
         FxType::Eq | FxType::Plugin(_) => return None,
     })
 }
@@ -324,6 +327,7 @@ pub(crate) fn open_row_name(nav: &NavState, row: usize) -> Option<String> {
         FxType::Compressor => comp_row_name(row),
         FxType::Vocoder => Some(voc_row_name(&fx.params, row)).filter(|name| !name.is_empty())?,
         FxType::Filter => Some(filter_row_name(row)).filter(|name| !name.is_empty())?,
+        FxType::Saturator => phosphor_dsp::fx::saturator::natural_param(row)?.name,
         FxType::Plugin(id) => return Some(phosphor_app::plugins::layout(id)?.params.get(row)?.name.clone()),
         FxType::Eq => return None,
     };
@@ -381,6 +385,7 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
         FxType::Limiter => limiter::render(frame, area, nav, slot, index, ink, hits),
         FxType::Vocoder => vocoder::render(frame, area, nav, slot, index, ink, hits),
         FxType::Filter => filter::render(frame, area, nav, slot, index, ink, hits),
+        FxType::Saturator => saturator::render(frame, area, nav, slot, index, ink, hits),
         // A plugin is a track's: one a hand-edited song put on a loop
         // passes the loop through.
         FxType::Plugin(_) if nav.loop_fx().is_some() => frame.render_widget(

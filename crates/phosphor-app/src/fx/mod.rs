@@ -24,6 +24,7 @@ pub mod pitch;
 #[cfg(test)]
 mod pitch_retime_tests;
 pub mod reverb;
+pub mod saturator;
 pub mod tape;
 pub mod time_processor;
 pub mod trail;
@@ -37,6 +38,7 @@ pub use filter::Filter;
 pub use limiter::Limiter;
 pub use pitch::PitchShifter;
 pub use reverb::Reverb;
+pub use saturator::Saturator;
 pub use tape::Tape;
 pub use time_processor::TimeProcessor;
 pub use vintage_sampler::VintageSampler;
@@ -75,6 +77,7 @@ pub fn build(fx_type: FxType) -> Option<Box<dyn Effect>> {
         FxType::Limiter => Some(Box::new(Limiter::new())),
         FxType::Vocoder => Some(Box::new(Vocoder::new())),
         FxType::Filter => Some(Box::new(Filter::new())),
+        FxType::Saturator => Some(Box::new(Saturator::new())),
         // Not one of this build's: a plugin is made from its saved state by
         // `crate::plugins::build`, never from its type alone.
         FxType::Plugin(_) => None,
@@ -147,6 +150,7 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
         FxType::Limiter => info!(phosphor_dsp::fx::limiter::natural_param),
         FxType::Vocoder => info!(phosphor_dsp::fx::vocoder::natural_param),
         FxType::Filter => info!(phosphor_dsp::fx::filter::natural_param),
+        FxType::Saturator => info!(phosphor_dsp::fx::saturator::natural_param),
         FxType::Plugin(_) => None,
     }
 }
@@ -307,6 +311,7 @@ pub fn wet_dry_index(fx_type: FxType) -> Option<usize> {
         FxType::PitchShifter => Some(phosphor_dsp::fx::pitch::PARAM_MIX),
         FxType::Vocoder => Some(phosphor_dsp::fx::vocoder::PARAM_MIX),
         FxType::Filter => Some(phosphor_dsp::fx::filter::PARAM_MIX),
+        FxType::Saturator => Some(phosphor_dsp::fx::saturator::PARAM_MIX),
         FxType::Eq | FxType::Compressor | FxType::Limiter | FxType::Plugin(_) => None,
     }
 }
@@ -362,6 +367,7 @@ mod tests {
                 "limiter",
                 "vocoder",
                 "filter",
+                "saturator",
             ]
         );
         assert!(!labels.iter().any(|l| l == "gate"), "the gate is not built");

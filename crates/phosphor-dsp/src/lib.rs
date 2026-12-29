@@ -36,6 +36,7 @@ pub mod prophet6;
 pub mod reading;
 pub mod resample;
 pub mod rhodes;
+mod sample_clock;
 pub mod sampler;
 mod slop;
 pub mod spectrum;

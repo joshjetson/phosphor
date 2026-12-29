@@ -22,7 +22,7 @@ use phosphor_dsp::fx::time_processor::{
     PARAM_DIVISION, PARAM_ROUTE, PARAM_SWEEP_B, PARAM_SYNC, PARAM_WAVE,
 };
 
-use crate::ui::kit::{put_char, put_str};
+use crate::ui::kit::put_str;
 
 /// The boxes, left to right, as the unit's front panel groups its controls.
 pub(super) const SECTIONS: [Section; 5] = [
@@ -112,21 +112,9 @@ fn title(buf: &mut Buffer, area: Rect, params: &[f32], (slot, here): (usize, boo
 }
 
 /// The six headroom lights after the input: how hard the input drives the
-/// stages, the meter's own colours, the last light the clip.
+/// stages, the last light the clip.
 fn headroom_meter(buf: &mut Buffer, area: Rect, level_db: Option<f32>) {
-    let x = put_str(buf, area.x + 1, area.y, "head ", theme::dim());
-    let glow = theme::glow();
-    for (i, &threshold) in HEADROOM_DB.iter().enumerate() {
-        let on = level_db.is_some_and(|db| db >= threshold);
-        let colour = match i {
-            5 => glow.clip,
-            4 => glow.meter_hot,
-            3 => glow.meter_mid,
-            _ => glow.meter_lo,
-        };
-        let (ch, style) = if on { ('\u{2588}', Style::default().fg(colour)) } else { ('\u{00b7}', theme::dim()) };
-        put_char(buf, x + i as u16, area.y, ch, style);
-    }
+    rack::lights(buf, area, "head ", &HEADROOM_DB, level_db);
 }
 
 #[cfg(test)]

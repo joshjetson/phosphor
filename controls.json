@@ -766,6 +766,16 @@
     "automation": "every knob takes an automation lane and an LFO, and the cutoff glides sample by sample, so a stepped lane or the fastest sweep never zippers; a synced LFO is seated on the song, so it lands on the beat in an export as in playback",
     "cpu": "measured on an M1 Max at 48 kHz: about 1.2 to 2% of a core, the same at every setting (it always runs at twice the rate)"
   },
+  "saturator": {
+    "_about": "saturator: tape, tube, transistor, fuzz and a wavefolder at four times the rate with antiderivative anti-aliasing, a bit/rate crush that stacks with any of them on an exact sample clock, a tilt tone, and an automatic gain that keeps the loudness at any drive",
+    "add": "a in the [trk fx] tab (or enter on the fx cell) and pick 'saturator' — it lands after a compressor and before a vintage sampler (EQ → comp → saturator → vintage sampler → tape → filter → …); it starts as a tube, 6 dB in, at the loudness it went in at",
+    "panel": "enter on its slot: a front panel — the sound in the title, the curve at the drive and bias set, then boxes DRIVE (drive, bias, tone · mode, auto, six heat lights), CRUSH (bits, rate), OUTPUT (mix, output); j/k walks it in reading order, h/l turns, H/L strides, enter holds, esc lets go then backs out, b bypass, ~ an LFO on a knob; click a ring or word to pick it, drag to turn it; every turn undoes with u, redoes with Ctrl+R; y/p copies the whole device; below about 64 columns it folds into a list",
+    "sound": "the first row: h/l steps through 10 sounds and recalls each at once — tube glow, warm tape, console, hot transistor, fuzz box, wavefolder, radio, 8-bit, lo-fi 12, smash; it writes every knob but output, and reads '·edited' once a knob moves",
+    "knobs": "drive 0..36 dB (0.5 / 3) · bias 0..100% (5 / 25) · tone −6..+6 dB tilt about 1 kHz (0.5 / 2) · mode tape, tube, transistor, fuzz, fold (a change crosses over in 20 ms) · auto on/off · bits 1..24, off at 24 (1 / 4; a lane sweeps it smoothly) · rate 200 Hz..48 kHz, off at the top, a semitone a press (H/L an octave) · mix 0..100% · output ±24 dB",
+    "auto": "on (the default): the curve's level on a −12 dBFS sine at the drive set is taken off at once, then the music's own loudness is held to the input's over a third of a second, so turning the drive changes the colour and not the level; the readout says how much it takes off ('auto −9.4 dB'); off: louder as you drive",
+    "aliasing": "a 5 kHz tone at −6 dBFS: everything folded below 20 kHz stays more than 75 dB down up to 24 dB of drive (the folder 70), and at 36 dB more than 30 dB under the same curve run plainly; on a 1 kHz tone at 36 dB, under −65 dB (the folder −45)",
+    "cpu": "measured on an M1 Max at 48 kHz: about 1.5 to 2.6% of a core"
+  },
   "sequencer_yank_paste": {
     "step": "y with the cursor on the grid OR inside the step panel yanks the one step under it — pitch, chord, voicing, gate, accent, chance; p drops it on the cursor position (one undo step). y on an empty step refuses",
     "pattern": "y anywhere off the grid (the pattern/instrument row, the slots row) yanks the whole pattern as a block; p pastes it into the selected slot of whichever track's sequencer you're on — it crosses tracks and carries the notes, the length, the rate, everything (one undo step)"

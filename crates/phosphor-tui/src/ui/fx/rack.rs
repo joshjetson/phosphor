@@ -134,6 +134,25 @@ fn draw_box(buf: &mut Buffer, inner: Rect, section: &Section, face: &Face<'_>, l
     }
 }
 
+/// Six level lights in a box's spare line, after `label`: lit up to the
+/// threshold (dB) `level_db` reaches, in the meter's own colours, the last
+/// light the clip — the time processor's headroom, the saturator's heat.
+pub(super) fn lights(buf: &mut Buffer, area: Rect, label: &str, thresholds: &[f32; 6], level_db: Option<f32>) {
+    let x = put_str(buf, area.x + 1, area.y, label, theme::dim());
+    let glow = theme::glow();
+    for (i, &threshold) in thresholds.iter().enumerate() {
+        let on = level_db.is_some_and(|db| db >= threshold);
+        let colour = match i {
+            5 => glow.clip,
+            4 => glow.meter_hot,
+            3 => glow.meter_mid,
+            _ => glow.meter_lo,
+        };
+        let (ch, style) = if on { ('\u{2588}', Style::default().fg(colour)) } else { ('\u{00b7}', theme::dim()) };
+        put_char(buf, x + i as u16, area.y, ch, style);
+    }
+}
+
 /// The line under a face: what the keys do here.
 pub(super) fn hint(locked: bool) -> &'static str {
     if locked {

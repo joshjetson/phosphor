@@ -216,6 +216,46 @@ impl<K: Halfband> Oversampler<K> {
     }
 }
 
+/// Four times, for a curve driven hard enough that twice leaves its folds
+/// audible: the house minimum-phase halfband to twice the rate, then the
+/// short wide one ([`LinearPhaseWide`]) from twice to four times, whose
+/// wide transition is all a band already limited by the first stage needs.
+/// About 8½ samples of delay at the base rate for the pair of pairs: the
+/// first's 2.4 and the second's 6.
+#[derive(Debug, Clone)]
+pub(crate) struct Fourfold {
+    outer: Oversampler<MinimumPhase>,
+    inner: Oversampler<LinearPhaseWide>,
+}
+
+impl Fourfold {
+    pub(crate) fn new() -> Self {
+        Self { outer: Oversampler::new(), inner: Oversampler::new() }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.outer.clear();
+        self.inner.clear();
+    }
+
+    /// One input sample in, four at four times the rate out, in time order.
+    #[inline]
+    pub(crate) fn upsample(&mut self, x: f64) -> [f64; 4] {
+        let (a, b) = self.outer.upsample(x);
+        let (a0, a1) = self.inner.upsample(a);
+        let (b0, b1) = self.inner.upsample(b);
+        [a0, a1, b0, b1]
+    }
+
+    /// Four samples at four times the rate in, one out.
+    #[inline]
+    pub(crate) fn downsample(&mut self, y: [f64; 4]) -> f64 {
+        let a = self.inner.downsample(y[0], y[1]);
+        let b = self.inner.downsample(y[2], y[3]);
+        self.outer.downsample(a, b)
+    }
+}
+
 /// The decimating half on its own, for a source that is made at twice the
 /// rate in the first place — an oscillator — and so has nothing to
 /// interpolate.

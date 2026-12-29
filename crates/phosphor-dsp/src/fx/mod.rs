@@ -32,6 +32,7 @@ pub mod filter;
 pub mod limiter;
 pub mod pitch;
 pub mod reverb;
+pub mod saturator;
 mod song_phase;
 mod sound_table;
 pub mod tape;

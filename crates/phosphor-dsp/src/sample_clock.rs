@@ -1,5 +1,10 @@
-//! The sample clock: where the signal becomes twelve-bit words and the words
-//! become a staircase again.
+//! The sample clock: where the signal becomes words and the words become a
+//! staircase again.
+//!
+//! Moved here out of the vintage sampler, whose twelve-bit converter it is
+//! — word for word the same arithmetic, so it renders as it did — so the
+//! saturator's bit-crusher samples on the same exact clock: a crush whose
+//! aliasing is the ideal sampler's, in tune, rather than the host grid's.
 //!
 //! # Why the clock is not the host's grid
 //!
@@ -32,10 +37,8 @@
 //! [`crate::clock_kernel`]'s, shared with the bucket-brigade line.
 
 use crate::clock_kernel::{add_step, read, Kernel, REACH, TAPS};
-use crate::word::quantize;
+use crate::word::quantize_steps;
 
-/// The machine stores twelve bits.
-const WORD_BITS: u32 = 12;
 /// The ring every per-sample history lives in: a power of two, comfortably
 /// more than the two reaches of history the reader and the hold need.
 const RING: usize = 32;
@@ -53,24 +56,24 @@ const LINE_MOST: f64 = (LINE - TAPS - 1) as f64;
 /// waits exactly as long as the converter holds the wet, fractions and all,
 /// and glides with the clock without a click because the read moves
 /// smoothly between samples.
-pub(super) struct Line {
+pub(crate) struct Line {
     ring: [f64; LINE],
     pos: usize,
 }
 
 impl Line {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self { ring: [0.0; LINE], pos: 0 }
     }
 
-    pub(super) fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         *self = Self::new();
     }
 
     /// Write `x` and read the signal `delay` samples ago — at least
     /// [`REACH`], at most [`LINE_MOST`].
     #[inline]
-    pub(super) fn tick(&mut self, x: f64, delay: f64, kernel: &Kernel) -> f64 {
+    pub(crate) fn tick(&mut self, x: f64, delay: f64, kernel: &Kernel) -> f64 {
         let n = self.pos;
         self.ring[n] = x;
         self.pos = (n + 1) & (LINE - 1);
@@ -84,7 +87,7 @@ impl Line {
 
 /// One channel's converter: the history it samples from, the word it is
 /// holding, and the staircase it is building.
-pub(super) struct Converter {
+pub(crate) struct Converter {
     /// The pre-filtered signal, one entry per sample at the doubled rate.
     history: [f64; RING],
     /// The held word at each sample, before its steps are smoothed.
@@ -100,7 +103,7 @@ pub(super) struct Converter {
 }
 
 impl Converter {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             history: [0.0; RING],
             hold: [0.0; RING],
@@ -111,7 +114,7 @@ impl Converter {
         }
     }
 
-    pub(super) fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         *self = Self::new();
     }
 
@@ -120,8 +123,10 @@ impl Converter {
     ///
     /// `step` is the clock's advance per sample, in periods: the clock over
     /// the doubled rate, at most one, so a sample holds at most one tick.
+    /// `steps` is the word's levels a unit (2048 for twelve bits, see
+    /// [`quantize_steps`]), or `None` for a word as fine as the arithmetic.
     #[inline]
-    pub(super) fn tick(&mut self, x: f64, step: f64, kernel: &Kernel) -> f64 {
+    pub(crate) fn tick(&mut self, x: f64, step: f64, steps: Option<f64>, kernel: &Kernel) -> f64 {
         let n = self.pos;
         self.phase += step;
         if self.phase >= 1.0 {
@@ -131,7 +136,8 @@ impl Converter {
 
             // The word: the signal REACH samples before the tick, read
             // between samples from the history up to the one before this.
-            let word = quantize(read(&self.history, MASK, n, ago, kernel), WORD_BITS);
+            let sampled = read(&self.history, MASK, n, ago, kernel);
+            let word = steps.map_or(sampled, |steps| quantize_steps(sampled, steps));
             let delta = word - self.word;
             self.word = word;
 

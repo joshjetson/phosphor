@@ -29,7 +29,7 @@
 //!   host's grid, which moves every edge of the staircase by up to a sample.
 //!   Here the clock is a phase accumulator and both the sampling and the
 //!   hold happen at the exact fractional instant it ticks — see
-//!   [`converter`]. A tone's non-harmonic content measures below −60 dBc at
+//!   [`crate::sample_clock`]. A tone's non-harmonic content measures below −60 dBc at
 //!   every bandwidth, at 48 and at 192 kHz, against the plugin's −30 dBc.
 //! * **A sound that changes with the host rate.** Everything runs at twice
 //!   the host's rate with every corner pre-warped, so the response is the
@@ -71,7 +71,6 @@
 //! around its corner the way any blend with a steep low-pass does, which is
 //! the knob being a tone control rather than a fault in the timing.
 
-mod converter;
 #[cfg(test)]
 mod tests;
 
@@ -86,7 +85,10 @@ use crate::oversample::Oversampler;
 use super::eq::HighShelf;
 use super::tape::NaturalParam;
 use crate::clock_kernel::{Kernel, KERNEL, REACH};
-use converter::{Converter, Line};
+use crate::sample_clock::{Converter, Line};
+
+/// The machine stores twelve bits: a word of 2¹¹ levels either side.
+const WORD_STEPS: f64 = 2048.0;
 
 // ---------------------------------------------------------------------------
 // The controls
@@ -716,7 +718,7 @@ impl VintageSampler {
                 channel.noise = channel.noise.wrapping_add(1);
                 v += white_noise(channel.noise ^ channel.seed) * d.hiss_level;
             }
-            let held = channel.converter.tick(channel.pre.tick(v, &d.band), d.clock_step, kernel);
+            let held = channel.converter.tick(channel.pre.tick(v, &d.band), d.clock_step, Some(WORD_STEPS), kernel);
             *slot = channel.shelf.tick(channel.knob.tick(channel.post.tick(held, &d.band), &d.knob));
         }
         channel.last = channel.os.downsample(out[0], out[1]);

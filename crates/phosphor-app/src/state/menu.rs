@@ -34,6 +34,7 @@ pub enum FxType {
     Limiter,
     Vocoder,
     Filter,
+    Saturator,
     Plugin(PluginId),
 }
 
@@ -52,6 +53,7 @@ impl FxType {
             Self::Limiter => "limiter",
             Self::Vocoder => "vocoder",
             Self::Filter => "filter",
+            Self::Saturator => "saturator",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::name(id)),
         })
     }
@@ -71,6 +73,7 @@ impl FxType {
             Self::Limiter => "lim",
             Self::Vocoder => "voc",
             Self::Filter => "flt",
+            Self::Saturator => "sat",
             Self::Plugin(id) => {
                 return Cow::Owned(crate::plugins::name(id).to_lowercase().chars().take(3).collect())
             }
@@ -98,6 +101,7 @@ impl FxType {
             Self::Limiter => "limiter",
             Self::Vocoder => "vocoder",
             Self::Filter => "filter",
+            Self::Saturator => "saturator",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::session::foreign_key(id)),
         })
     }
@@ -127,7 +131,9 @@ impl FxType {
     /// engineer puts on a chain, after any plugin: it holds the line for
     /// everything before it. The vocoder comes first of all: it makes the
     /// sound the rest of the chain shapes — the voice the EQ brightens and
-    /// the ducker pumps. The filter comes after the colour, where a filter
+    /// the ducker pumps. The saturator follows the dynamics, as a drive
+    /// pedal after a compressor does, and leads the sampled and taped
+    /// colour. The filter comes after the colour, where a filter
     /// pedal sits: what it sweeps is the sound as it has been made, drive
     /// and tape included, before the modulation and the space. Ranks are
     /// only ever compared, never saved, so they renumber freely.
@@ -136,6 +142,7 @@ impl FxType {
             Self::Vocoder => 1,
             Self::Eq => 2,
             Self::Compressor => 3,
+            Self::Saturator => 4,
             Self::VintageSampler => 5,
             Self::Tape => 6,
             Self::Filter => 7,
@@ -171,6 +178,7 @@ impl FxType {
         Self::Limiter,
         Self::Vocoder,
         Self::Filter,
+        Self::Saturator,
     ];
 }
 

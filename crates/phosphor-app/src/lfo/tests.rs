@@ -444,6 +444,16 @@ filter attack log
 filter releas log
 filter mix linear
 filter output linear
+saturator sound switch
+saturator drive linear
+saturator bias linear
+saturator tone linear
+saturator mode switch
+saturator auto switch
+saturator bits linear
+saturator rate log
+saturator mix linear
+saturator output linear
 ";
 
 #[test]

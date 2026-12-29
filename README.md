@@ -172,6 +172,7 @@ Tell us what you think, and what you're making, on
 [Limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over) ·
 [Vocoder](#vocoder--plug-in-a-mic-and-make-the-synth-talk) ·
 [Filter](#filter--sweep-it-wobble-it-let-the-kick-open-it) ·
+[Saturator](#saturator--warmth-grit-and-fuzz-at-the-same-loudness) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
 [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) ·
 [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
@@ -3939,6 +3940,38 @@ filter takes under 2% of a core.
 
 ---
 
+## Saturator — warmth, grit and fuzz at the same loudness
+
+From the faint warmth of tape to a fuzz pedal, a wavefolder or an 8-bit
+crunch — and never just louder: the automatic gain keeps the level where
+it was, so what you hear when you turn the drive up is the colour.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
+   **saturator** and `Enter`. It starts as a tube, 6 dB in.
+2. Turn `drive` and watch the curve bend and the heat lights climb.
+3. Or pick a setting from `sound` (`h`/`l` on the title row).
+
+| Row | What it does |
+|-----|--------------|
+| `sound` | 10 ready-made settings: *tube glow*, *warm tape*, *console*, *hot transistor*, *fuzz box*, *wavefolder*, *radio*, *8-bit*, *lo-fi 12*, *smash* |
+| `drive` | How hard the sound hits the curve, 0 to 36 dB |
+| `bias` | Pushes the sound off centre for a richer, even-harmonic grit |
+| `tone` | Tilts the result darker (down) or brighter (up) |
+| `mode` | `tape` (gentle), `tube` (warm, uneven), `transistor` (firmer), `fuzz` (square and buzzy), `fold` (folds back on itself as you drive it) |
+| `auto` | On: the same loudness at any drive. Off: louder as you drive, as on the hardware |
+| `bits`, `rate` | The crush, with any mode: a shorter word and a slower sample rate. At the top (24 bits, 48k) they are off |
+| `mix`, `output` | Blend with the dry sound (in time with it, so no thinning), and the level |
+
+The curves run at four times the rate with a method that keeps the harsh
+"folded back" tones out, so even a fuzz stays clean at the top: on a
+5 kHz tone everything folded back stays more than 75 dB down up to
+24 dB of drive. The crush's grit is on purpose, and it is in tune: it
+samples on an exact clock, as a real old sampler does. It adds no delay
+you can hear (a quarter of a millisecond, the dry kept with it). On an
+M1 Max one saturator takes 1.5 to 2.5% of a core.
+
+---
+
 ## Sampler — a sound on every key
 
 An instrument like the others, except the sound is yours. **`Space` then small `a`**,
@@ -6247,7 +6280,7 @@ every change reaches the audio thread at once.
 Six insert slots on every track, every bus and the master. The `[trk fx]` tab
 is the chain; `Enter` on a slot opens that effect's panel in the wide pane
 beside it. Adding an effect drops it at its canonical place in the chain
-(`vocoder → EQ → comp → vintage sampler → tape → filter → time processor → pitch shifter → delay → reverb → plugins → limiter`) and never moves what
+(`vocoder → EQ → comp → saturator → vintage sampler → tape → filter → time processor → pitch shifter → delay → reverb → plugins → limiter`) and never moves what
 is already there.
 
 | Key | Where | Action |
@@ -6285,7 +6318,7 @@ Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 a stride. A control the band type does not use — a bell has no slope, a matched
 shelf no Q — is greyed and will not move.
 
-**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder and filter panels** are
+**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder, filter and saturator panels** are
 columns of knobs rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
 holding is what stops `j`/`k` walking off the control being turned. Beside
