@@ -465,6 +465,16 @@ gate releas log
 gate ahead switch
 gate hp log
 gate lp log
+utility gain linear
+utility pan linear
+utility law switch
+utility width linear
+utility bass log
+utility mono switch
+utility chans switch
+utility inv l switch
+utility inv r switch
+utility dc switch
 ";
 
 #[test]

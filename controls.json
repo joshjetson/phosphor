@@ -786,6 +786,14 @@
     "listen": "the last row, not a control (never saved, automated, copied or exported): enter or h/l switch it; the speakers play what the gate hears — the key through hp and lp — and the mode tag says -- LISTEN: KEY --; it switches itself off whenever the panel is not showing, and a bypassed gate refuses ('bypassed · nothing to listen to')",
     "delay": "the lookahead, exactly (240 samples for 5 ms at 48 kHz); the rest of the mix is held back to match, bypassed or not, so it stays in time; off to start, so a player playing through it hears no delay"
   },
+  "utility": {
+    "_about": "utility: gain, pan with a law, width, bass mono, channel routing, phase inversion and a DC filter — bit-exact at its defaults, every stage stepping out of the path while it rests at its identity",
+    "add": "a in the [trk fx] tab (or enter on the fx cell) and pick 'utility' — it lands after any plugin and before a limiter (… reverb → plugins → utility → limiter)",
+    "panel": "enter on its slot: a front panel — each channel's gain as a bar and the image's width with the bass mono corner, then boxes GAIN (gain, pan · law), STEREO (width, bass · mono, chans), PHASE (inv l, inv r, dc); j/k walks it, h/l turns, H/L strides, enter holds, esc lets go then backs out, b bypass, ~ an LFO on a knob; click a ring or word to pick it, drag to turn it; every turn undoes with u, redoes with Ctrl+R; y/p copies the whole device; below about 61 columns it folds into a list",
+    "knobs": "gain ±36 dB (0.5 / 3) · pan 100% left..centre..100% right (5 / 25) · law balance, -3 dB (equal power, the track pan's), -6 dB (linear), the centre untouched in each · width 0% (mono)..200% (5 / 25) · bass 50..500 Hz, greyed with mono off, a semitone a press (H/L an octave) · mono off/on · chans stereo, left, right, swap · inv l / inv r normal/invert · dc off/on",
+    "bass_mono": "only the side (left minus right) is high-passed, by a fourth-order Linkwitz–Riley at bass: below it both channels are the same, a bass already centred passes untouched, and the side an octave above is as it was (measured: the side −48 dB at 30 Hz, −6.02 at the corner, within 0.002 dB at 1 kHz for a 120 Hz corner)",
+    "clicks": "every knob glides in a straight line over 15 ms and lands exactly, so one turned back to its identity takes its stage out of the path again; every switch crosses over in 20 ms"
+  },
   "sequencer_yank_paste": {
     "step": "y with the cursor on the grid OR inside the step panel yanks the one step under it — pitch, chord, voicing, gate, accent, chance; p drops it on the cursor position (one undo step). y on an empty step refuses",
     "pattern": "y anywhere off the grid (the pattern/instrument row, the slots row) yanks the whole pattern as a block; p pastes it into the selected slot of whichever track's sequencer you're on — it crosses tracks and carries the notes, the length, the rate, everything (one undo step)"

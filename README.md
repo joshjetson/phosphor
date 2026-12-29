@@ -174,6 +174,7 @@ Tell us what you think, and what you're making, on
 [Filter](#filter--sweep-it-wobble-it-let-the-kick-open-it) ·
 [Saturator](#saturator--warmth-grit-and-fuzz-at-the-same-loudness) ·
 [Gate](#gate--cut-the-spill-and-the-hum-or-key-a-snare-off-the-kick) ·
+[Utility](#utility--gain-width-mono-bass-and-phase) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
 [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) ·
 [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
@@ -4009,6 +4010,31 @@ you hear them.
 
 ---
 
+## Utility — gain, width, mono bass and phase
+
+The small jobs every mix needs: trim a track, make a pad wider, put the
+bass in the middle, flip a microphone's phase. It does nothing at all
+until you turn something — not even the last bit of a sample changes.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
+   **utility** and `Enter`. It lands last, just before a limiter.
+2. `j`/`k` to a control, `h`/`l` to turn it.
+
+| Row | What it does |
+|-----|--------------|
+| `gain` | Up or down 36 dB |
+| `pan`, `law` | Moves the sound left or right. `balance` turns the far side down; `-3 dB` (like the track's own pan) and `-6 dB` lift the near side. The centre is untouched in every law |
+| `width` | 0% is mono, 100% as it was, 200% twice as wide |
+| `bass`, `mono` | `mono on` puts everything under `bass` (120 Hz to start) in the middle, so the low end is solid in a club and on one speaker. Only the stereo difference is filtered: a bass that was already centred is untouched |
+| `chans` | `stereo`, `left` or `right` on both sides, or `swap` |
+| `inv l`, `inv r` | Flip one side's phase (a mic wired backwards, two mics fighting) |
+| `dc` | Takes away a DC offset |
+
+Every change glides or crosses over, so nothing clicks, and a control
+turned back to where it started takes its stage out again.
+
+---
+
 ## Sampler — a sound on every key
 
 An instrument like the others, except the sound is yours. **`Space` then small `a`**,
@@ -6317,7 +6343,7 @@ every change reaches the audio thread at once.
 Six insert slots on every track, every bus and the master. The `[trk fx]` tab
 is the chain; `Enter` on a slot opens that effect's panel in the wide pane
 beside it. Adding an effect drops it at its canonical place in the chain
-(`gate → vocoder → EQ → comp → saturator → vintage sampler → tape → filter → time processor → pitch shifter → delay → reverb → plugins → limiter`) and never moves what
+(`gate → vocoder → EQ → comp → saturator → vintage sampler → tape → filter → time processor → pitch shifter → delay → reverb → plugins → utility → limiter`) and never moves what
 is already there.
 
 | Key | Where | Action |
@@ -6355,7 +6381,7 @@ Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 a stride. A control the band type does not use — a bell has no slope, a matched
 shelf no Q — is greyed and will not move.
 
-**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder, filter, saturator and gate panels** are
+**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder, filter, saturator, gate and utility panels** are
 columns of knobs rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
 holding is what stops `j`/`k` walking off the control being turned. Beside

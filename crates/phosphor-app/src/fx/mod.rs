@@ -29,6 +29,7 @@ pub mod saturator;
 pub mod tape;
 pub mod time_processor;
 pub mod trail;
+pub mod utility;
 pub mod vintage_sampler;
 pub mod vocoder;
 
@@ -43,6 +44,7 @@ pub use reverb::Reverb;
 pub use saturator::Saturator;
 pub use tape::Tape;
 pub use time_processor::TimeProcessor;
+pub use utility::Utility;
 pub use vintage_sampler::VintageSampler;
 pub use vocoder::Vocoder;
 /// The closed-form curve, for a UI that has an effect's parameters and needs
@@ -81,6 +83,7 @@ pub fn build(fx_type: FxType) -> Option<Box<dyn Effect>> {
         FxType::Filter => Some(Box::new(Filter::new())),
         FxType::Saturator => Some(Box::new(Saturator::new())),
         FxType::Gate => Some(Box::new(Gate::new())),
+        FxType::Utility => Some(Box::new(Utility::new())),
         // Not one of this build's: a plugin is made from its saved state by
         // `crate::plugins::build`, never from its type alone.
         FxType::Plugin(_) => None,
@@ -155,6 +158,7 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
         FxType::Filter => info!(phosphor_dsp::fx::filter::natural_param),
         FxType::Saturator => info!(phosphor_dsp::fx::saturator::natural_param),
         FxType::Gate => info!(phosphor_dsp::fx::gate::natural_param),
+        FxType::Utility => info!(phosphor_dsp::fx::utility::natural_param),
         FxType::Plugin(_) => None,
     }
 }
@@ -319,7 +323,7 @@ pub fn wet_dry_index(fx_type: FxType) -> Option<usize> {
         FxType::Vocoder => Some(phosphor_dsp::fx::vocoder::PARAM_MIX),
         FxType::Filter => Some(phosphor_dsp::fx::filter::PARAM_MIX),
         FxType::Saturator => Some(phosphor_dsp::fx::saturator::PARAM_MIX),
-        FxType::Eq | FxType::Compressor | FxType::Limiter | FxType::Gate | FxType::Plugin(_) => None,
+        FxType::Eq | FxType::Compressor | FxType::Limiter | FxType::Gate | FxType::Utility | FxType::Plugin(_) => None,
     }
 }
 
@@ -376,6 +380,7 @@ mod tests {
                 "filter",
                 "saturator",
                 "gate",
+                "utility",
             ]
         );
         // The trim is real, and deliberately not in the menu.

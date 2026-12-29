@@ -68,10 +68,12 @@ mod test_fx_tape;
 #[cfg(test)]
 mod test_fx_limiter;
 mod test_fx_pitch;
+mod test_everyday_fx_song;
 mod test_fx_filter;
 mod test_fx_gate;
 mod test_fx_saturator;
 mod test_fx_time;
+mod test_fx_utility;
 #[cfg(test)]
 mod test_fx_vintage;
 #[cfg(test)]

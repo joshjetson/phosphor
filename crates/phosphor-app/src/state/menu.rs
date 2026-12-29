@@ -36,6 +36,7 @@ pub enum FxType {
     Filter,
     Saturator,
     Gate,
+    Utility,
     Plugin(PluginId),
 }
 
@@ -56,6 +57,7 @@ impl FxType {
             Self::Filter => "filter",
             Self::Saturator => "saturator",
             Self::Gate => "gate",
+            Self::Utility => "utility",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::name(id)),
         })
     }
@@ -77,6 +79,7 @@ impl FxType {
             Self::Filter => "flt",
             Self::Saturator => "sat",
             Self::Gate => "gat",
+            Self::Utility => "utl",
             Self::Plugin(id) => {
                 return Cow::Owned(crate::plugins::name(id).to_lowercase().chars().take(3).collect())
             }
@@ -106,6 +109,7 @@ impl FxType {
             Self::Filter => "filter",
             Self::Saturator => "saturator",
             Self::Gate => "gate",
+            Self::Utility => "utility",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::session::foreign_key(id)),
         })
     }
@@ -141,8 +145,10 @@ impl FxType {
     /// pedal after a compressor does, and leads the sampled and taped
     /// colour. The filter comes after the colour, where a filter
     /// pedal sits: what it sweeps is the sound as it has been made, drive
-    /// and tape included, before the modulation and the space. Ranks are
-    /// only ever compared, never saved, so they renumber freely.
+    /// and tape included, before the modulation and the space. The
+    /// utility is the last trim before the limiter, after any plugin: the
+    /// gain staging and the image the limiter is handed. Ranks are only
+    /// ever compared, never saved, so they renumber freely.
     pub fn canonical_rank(self) -> u8 {
         match self {
             Self::Gate => 0,
@@ -158,6 +164,7 @@ impl FxType {
             Self::Delay => 10,
             Self::Reverb => 11,
             Self::Plugin(_) => 12,
+            Self::Utility => 13,
             Self::Limiter => 14,
         }
     }
@@ -187,6 +194,7 @@ impl FxType {
         Self::Filter,
         Self::Saturator,
         Self::Gate,
+        Self::Utility,
     ];
 }
 

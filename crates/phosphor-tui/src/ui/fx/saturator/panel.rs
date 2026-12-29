@@ -56,7 +56,8 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index
     let face = Face {
         name: &sat_row_name,
         short: &|control| short(params, control),
-        value: &|row| value(params, row),
+        // The switch's word alone in its box: the readout says what it does.
+        value: &|row| if row == PARAM_AUTO { label(row, at(params, row)).unwrap_or("").to_string() } else { value(params, row) },
         live: &|_| true,
         alarm: &|_| false,
         bipolar: &|control| matches!(control, PARAM_TONE | PARAM_OUTPUT),

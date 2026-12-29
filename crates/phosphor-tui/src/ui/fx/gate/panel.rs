@@ -57,6 +57,9 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index
             // Short in its narrow box: the readout says how to pick one.
             GATE_ROW_KEY if slot.key.source.is_none() => "own track".into(),
             GATE_ROW_LISTEN if gate_listening(slot) => "on".into(),
+            // The switches' words alone in their boxes: the readout says
+            // what each means.
+            PARAM_FLIP | PARAM_LOOKAHEAD => label(row, at(params, row)).unwrap_or("").to_string(),
             _ => value(nav, slot, params, row),
         },
         live: &|row| gate_row_live(nav, row),
