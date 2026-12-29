@@ -95,7 +95,7 @@ fn a_key_s_sequencer_steps_count_and_its_cursor_does_not() {
     let before = at(&tracks);
     let mut stepped = tracks.clone();
     let sequencer = stepped[1].sequencer.as_deref_mut().unwrap();
-    let mut block = sequencer.pattern_at(0).clone();
+    let mut block = *sequencer.pattern_at(0);
     block.lanes[0].steps[0].on = !block.lanes[0].steps[0].on;
     sequencer.write_pattern(0, block);
     assert_ne!(at(&stepped), before, "a key's sequencer step did not change the print");
