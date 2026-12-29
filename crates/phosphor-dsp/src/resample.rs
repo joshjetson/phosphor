@@ -70,12 +70,39 @@ pub fn convert(pcm: &SamplePcm, to: u32, keep_going: &mut dyn FnMut(f32) -> bool
     if from == to || from == 0 || to == 0 || pcm.frames() == 0 {
         return Some(SamplePcm { sample_rate: to as f32, ..pcm.clone() });
     }
+    let mut data = Vec::with_capacity(frames_at(pcm.frames(), from, to) as usize * usize::from(pcm.channels.clamp(1, 2)));
+    let done = convert_into(pcm, to, &mut |chunk, done| {
+        data.extend_from_slice(chunk);
+        keep_going(done)
+    });
+    done.then(|| SamplePcm { data, channels: pcm.channels.clamp(1, 2), sample_rate: to as f32 })
+}
+
+/// [`convert`], handed over a chunk at a time — interleaved, with the
+/// fraction done — rather than held whole: what lets a long file be written
+/// to disk as it converts, with nothing of the output in memory. `emit`
+/// answering `false` abandons it. Answers whether it ran to the end. A
+/// recording already at `to` is handed over as it is.
+pub fn convert_into(pcm: &SamplePcm, to: u32, emit: &mut dyn FnMut(&[f32], f32) -> bool) -> bool {
+    let from = pcm.sample_rate.round().max(0.0) as u32;
+    if from == to || from == 0 || to == 0 || pcm.frames() == 0 {
+        return emit(&pcm.data, 1.0);
+    }
     let plan = Plan::new(from, to, MOST_WEIGHTS);
-    let data = match pcm.channels {
-        1 => plan.run::<1>(&pcm.data, keep_going)?,
-        _ => plan.run::<2>(&pcm.data, keep_going)?,
-    };
-    Some(SamplePcm { data, channels: pcm.channels.clamp(1, 2), sample_rate: to as f32 })
+    match pcm.channels {
+        1 => plan.run::<1>(&pcm.data, emit),
+        _ => plan.run::<2>(&pcm.data, emit),
+    }
+}
+
+/// How many frames `frames` at `from` become at `to`: what a conversion
+/// will make, known before it is made.
+#[must_use]
+pub fn frames_at(frames: u64, from: u32, to: u32) -> u64 {
+    if from == 0 || from == to {
+        return frames;
+    }
+    ((u128::from(frames) * u128::from(to) + u128::from(from / 2)) / u128::from(from)) as u64
 }
 
 /// How one pair of rates is converted: where each output frame falls, and
@@ -130,18 +157,22 @@ impl Plan {
         }
     }
 
-    /// The conversion of `C` interleaved channels: one weight per tap,
-    /// shared by every channel.
-    fn run<const C: usize>(&self, input: &[f32], keep_going: &mut dyn FnMut(f32) -> bool) -> Option<Vec<f32>> {
+    /// The conversion of `C` interleaved channels, handed to `emit` a chunk
+    /// at a time: one weight per tap, shared by every channel. Answers
+    /// whether it ran to the end.
+    fn run<const C: usize>(&self, input: &[f32], emit: &mut dyn FnMut(&[f32], f32) -> bool) -> bool {
         let frames = (input.len() / C) as u64;
-        let out_frames = ((u128::from(frames) * u128::from(self.to) + u128::from(self.from / 2)) / u128::from(self.from)) as usize;
+        let out_frames = frames_at(frames, self.from as u32, self.to as u32) as usize;
         let width = self.width();
         let table = self.weights.is_none().then(table);
         let mut scratch = vec![0.0f32; width];
-        let mut out = Vec::with_capacity(out_frames * C);
+        let mut out = Vec::with_capacity(CHUNK * C);
         for n in 0..out_frames {
-            if n % CHUNK == 0 && n > 0 && !keep_going(n as f32 / out_frames as f32) {
-                return None;
+            if n % CHUNK == 0 && n > 0 {
+                if !emit(&out, n as f32 / out_frames as f32) {
+                    return false;
+                }
+                out.clear();
             }
             // The instant output frame `n` falls at, in input frames: exact
             // integer arithmetic, so nothing drifts.
@@ -175,7 +206,7 @@ impl Plan {
             }
             out.extend_from_slice(&acc);
         }
-        Some(out)
+        emit(&out, 1.0)
     }
 }
 
@@ -337,7 +368,15 @@ mod tests {
             let ahead = Plan::new(44_100, to, MOST_WEIGHTS);
             let read = Plan::new(44_100, to, 0);
             assert!(ahead.weights.is_some() && read.weights.is_none());
-            let (a, b) = (ahead.run::<2>(&pcm.data, &mut |_| true).unwrap(), read.run::<2>(&pcm.data, &mut |_| true).unwrap());
+            let all = |plan: &Plan| {
+                let mut out = Vec::new();
+                assert!(plan.run::<2>(&pcm.data, &mut |chunk, _| {
+                    out.extend_from_slice(chunk);
+                    true
+                }));
+                out
+            };
+            let (a, b) = (all(&ahead), all(&read));
             assert_eq!(a.len(), b.len());
             let worst = a.iter().zip(&b).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
             assert!(worst < 1.0e-5, "{to}: {worst}");

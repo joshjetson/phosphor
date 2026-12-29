@@ -2556,12 +2556,19 @@ at it with snap off). On the audio track you are on, if nothing is already
 there; otherwise on a new audio track just below, named after the file.
 An import never cuts or covers a clip you already have.
 
-**Loops follow the tempo.** A file that is a whole number of bars long —
-or says its tempo in its name, like `break_92bpm.wav` — comes in synced
-(`beats`), so it plays in time with your song at its tempo, and the bar
-says what it heard: `imported break · 2 bars, 92 bpm, synced · w`. Any
-other file plays as it is, for as long as it lasts: `w` on the clip syncs
-it later. Your song's tempo is never changed.
+**Loops follow the tempo.** Only what is plainly a loop comes in synced,
+so it plays in time with your song at its tempo, and the bar says what it
+heard: `imported break · 2 bars at 92, synced · w`.
+
+- A file that says its tempo in its name, like `break_92bpm.wav`, follows
+  the tempo: by `beats` if it is a beat, by `smooth` (which keeps a held
+  sound whole) if it is chords, a pad or a voice.
+- A beat that is a whole number of bars long follows by `beats`.
+- Anything else plays as it is, for as long as it lasts — an eight-second
+  pad is never sliced just because it happens to be four bars at 120.
+  `w` on the clip syncs it later, from the tempo it heard.
+
+Your song's tempo is never changed.
 
 **It's a clip like any other.** Move it, trim it, copy it with `y`/`p`, cut
 it with the razor, turn it up or down with `j`/`k` on the locked clip.
@@ -2575,9 +2582,13 @@ puts it back.
   a high-quality filter, as it comes in. Mono stays mono; a file with more
   than two channels keeps its first two.
 - WAV (16-, 24- or 32-bit, any rate) and MP3 import. FLAC, AIFF and OGG
-  can't be read yet — save them as WAV first.
-- Up to an hour per file: the sound is held in memory while you work, as a
-  recording is.
+  can't be read yet — save them as WAV first. A WAV that is cut short
+  (a crash, a copy that did not finish) brings in what is there, and the
+  bar says the file was cut short.
+- Up to an hour per file at 48 kHz: the sound is held in memory while you
+  work, as a recording is. A longer file is refused before it is read
+  (`longer than an hour at 48k · split it first`), and a converted file
+  never needs room for two copies of itself.
 - If the song's copy goes missing, the clip keeps its place, drawn red and
   silent, and the song says so when it opens.
 - Export and freeze play it exactly as you hear it.

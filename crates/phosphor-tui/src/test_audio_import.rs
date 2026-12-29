@@ -101,7 +101,7 @@ pub(crate) mod tests {
         assert_eq!((audio.sync, audio.bpm), (phosphor_app::stretch::SyncMode::Beats, Some(100.0)));
         let pcm = audio.takes[0].pcm.clone().unwrap();
         assert_eq!(pcm.sample_rate, 44_100.0, "not converted to the song's rate");
-        assert_eq!(status(&app), "imported break_100bpm \u{b7} 2 bars, 100 bpm, synced \u{b7} w");
+        assert_eq!(status(&app), "imported break_100bpm \u{b7} 2 bars at 100, synced \u{b7} w");
         assert_eq!(app.nav.track_element, TrackElement::Clip(0), "the cursor is not on the clip");
 
         press(&mut app, KeyCode::Char('u'));
@@ -145,8 +145,9 @@ pub(crate) mod tests {
         // a beat.
         assert_eq!(clip.start_tick, 0);
         assert!((clip.length_ticks - (2 * BAR + Transport::PPQ * 2 / 3)).abs() <= 2, "{}", clip.length_ticks);
-        assert!(status(&app).starts_with("imported vocal take \u{b7} 0:04 \u{b7} plays as is"), "{}", status(&app));
-        assert!(status(&app).ends_with("on a new track"), "{}", status(&app));
+        // The key that syncs it is kept; that it went on a new track is on
+        // the screen, and is let go when the line is full.
+        assert_eq!(status(&app), "imported vocal take \u{b7} 0:04, plays as is \u{b7} w syncs");
         assert_eq!(app.nav.track_cursor, 1);
 
         press(&mut app, KeyCode::Char('u'));
@@ -301,6 +302,70 @@ pub(crate) mod tests {
         app.do_import(&file.display().to_string());
         assert!(!app.audio_importing());
         assert!(status(&app).starts_with("stop recording first"), "{}", status(&app));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// With the clip view up and no track selected — as a song opens —
+    /// `j` onto an audio track brings the clip view with it: the header
+    /// names the track the tabs and the panel are for, not the one before.
+    #[test]
+    fn the_clip_view_follows_the_cursor_and_names_one_track() {
+        let dir = scratch("follow");
+        let mut app = app_in(&dir);
+        app.create_instrument_track(InstrumentType::Synth);
+        let synth = app.nav.track_cursor;
+        app.nav.tracks[synth].name = "bass".into();
+        app.nav.tracks[synth].clips = vec![Clip { number: 1, ..Clip::of_notes(0, BAR, vec![phosphor_core::clip::NoteSnapshot::new(60, 100, 0, 480)]) }];
+        app.create_audio_track();
+        let voice = app.nav.track_cursor;
+        app.nav.tracks[voice].name = "voice".into();
+        let file = dir.join("v.wav");
+        write_loop(&file, 44_100, 1, 90.0, 6.5);
+        app.do_import(&file.display().to_string());
+        finish_import(&mut app);
+        // As a song opens: the first track's clip in view, nothing selected.
+        app.nav.track_cursor = synth;
+        app.nav.track_selected = false;
+        app.nav.track_element = TrackElement::Label;
+        app.nav.focused_pane = Pane::Tracks;
+        app.nav.clip_view_visible = true;
+        app.nav.clip_view_target = Some((synth, 0));
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.nav.track_cursor, voice);
+        let text = crate::test_support::screen(&app, 140, 40);
+        let tabs = text.lines().find(|l| l.contains("[trk fx]")).unwrap_or_default().to_string();
+        assert!(tabs.contains("[takes]") && tabs.contains("VOICE"), "the tabs and the header name two tracks: {tabs}");
+        assert!(!tabs.contains("BASS"), "{tabs}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A paste never answers a question: a path dropped on a y/n prompt —
+    /// whose letters hold a `y` — leaves it asking. And a line a clipboard
+    /// ended with `\r\n` is one Enter: a pasted name with it is the name,
+    /// not the name and a second Enter on what comes after.
+    #[test]
+    fn a_paste_never_answers_a_question_and_a_line_ends_once() {
+        let dir = scratch("yes");
+        let file = dir.join("yay.wav");
+        write_loop(&file, 44_100, 2, 120.0, 4.0);
+        let mut app = app_in(&dir);
+        app.create_audio_track();
+        app.nav.confirm_modal.show(ConfirmKind::Unfreeze, "voice is frozen \u{b7} unfreeze it to edit?  y/n");
+        app.take_paste(&file.display().to_string());
+        assert!(app.nav.confirm_modal.open, "a pasted y answered the question");
+        assert!(!app.audio_importing());
+        app.nav.confirm_modal.close();
+
+        // On the tracks with nothing selected, where a second Enter would
+        // select the track.
+        app.nav.focused_pane = Pane::Tracks;
+        app.nav.track_selected = false;
+        app.nav.input_modal.open_named(InputModalKind::RenameTrack, "");
+        app.take_paste("drums\r\n");
+        assert!(!app.nav.input_modal.open, "the line was not entered");
+        let track = audio_tracks(&app)[0];
+        assert_eq!(app.nav.tracks[track].name, "drums");
+        assert!(!app.nav.track_selected, "a second Enter went on and selected the track");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

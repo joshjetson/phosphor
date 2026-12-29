@@ -29,6 +29,8 @@ impl App {
     /// Bring the screen's geometry the keys rely on up to date with a
     /// terminal of `w` × `h`: called before each redraw and after each key.
     pub(crate) fn follow_layout(&mut self, w: u16, h: u16) {
+        // How wide the bottom bar is, for the words that have to fit in it.
+        self.screen_w = w;
         // How much of a help card is on the screen, so that scrolling it
         // stops where the drawing of it does.
         self.nav.space_menu.set_terminal_rows(h);

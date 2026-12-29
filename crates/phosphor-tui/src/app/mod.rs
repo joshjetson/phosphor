@@ -276,6 +276,9 @@ pub struct App {
     /// An audio file being imported, and where it was asked for. See
     /// `audio_import`.
     pub(crate) audio_import: audio_import::AudioImport,
+    /// The terminal's width at the last layout: what a message long enough
+    /// to need shortening is shortened to.
+    pub(crate) screen_w: u16,
     /// The file the save picker is waiting for a yes about.
     ///
     /// Held here rather than re-derived when the answer comes back: the
@@ -827,6 +830,7 @@ impl App {
             browse_samples: None,
             table_import: wavetable_tables::TableImport::default(),
             audio_import: audio_import::AudioImport::default(),
+            screen_w: 80,
             pending_save: None,
             export_job: None,
             plugin_scan: None,

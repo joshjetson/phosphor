@@ -26,6 +26,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
+use phosphor_plugin::sample::SamplePcm;
+
 use crate::audio_file::{self, Depth};
 use crate::state::AudioTake;
 use crate::stretch::guess::{self, Guess};
@@ -34,6 +36,12 @@ use crate::stretch::guess::{self, Guess};
 /// The sound is held whole in memory, as a recording is, and an hour of
 /// stereo is 1.4 GB of it — as much as a Raspberry Pi can spare.
 pub const MAX_FRAMES: u32 = audio_file::mp3::MAX_FRAMES as u32;
+
+/// The word every import's copy is named by — `import-<n>.wav` — apart
+/// from the recordings' `audio-<n>`, so the sweep can tell the `.part` of
+/// a copy a crash left half written (the player still has the file) from
+/// a recording's (which may be the only take there is).
+pub const NAME: &str = "import";
 
 /// What [`ImportJob::outcome`] says when the player stopped it.
 pub const CANCELLED: &str = "cancelled";
@@ -91,6 +99,9 @@ pub struct Imported {
     pub converted_from: Option<u32>,
     /// Channels the file had past the two kept.
     pub channels_left_out: u16,
+    /// The file ended before its header said it would, and what was there
+    /// came in.
+    pub cut_short: bool,
 }
 
 impl Imported {
@@ -265,65 +276,140 @@ fn import(request: &Request, watch: &Watch) -> Result<Imported, String> {
         _ => format!("{}: {e}", shown.display()),
     })?;
     let len = file.metadata().map_or(0, |m| m.len());
+
+    // Sized before a byte of sound is read: what would not fit in memory
+    // or on the disk is refused now, not part way through. A WAV says its
+    // length in its header; an MP3 is held to the decoder's hour by its
+    // size here, and measured again once decoded.
+    let shape = if audio_file::is_mp3(source) {
+        if len > audio_file::mp3::MAX_BYTES {
+            return Err(too_long(&shown));
+        }
+        None
+    } else {
+        crate::sampler::wav::wav_shape(source).ok()
+    };
+    if let Some(shape) = shape {
+        fits(&shown, request, (shape.frames, shape.rate, shape.channels.min(2)), len)?;
+    }
+
     let reading = io::BufReader::new(Watched { inner: file, read: 0, len, watch });
-    let pcm = audio_file::read_sound(reading, &shown, MAX_FRAMES).map_err(stopped)?;
+    let decoded = audio_file::read_sound(reading, &shown, MAX_FRAMES, Some(len)).map_err(stopped)?;
     if watch.cancelled() {
         return Err(CANCELLED.into());
     }
+    let pcm = decoded.pcm;
     let own_rate = pcm.sample_rate.round() as u32;
-    let (pcm, converted_from) = if own_rate == request.rate {
-        (pcm, None)
-    } else {
-        watch.from.store(own_rate, Ordering::Relaxed);
-        let converted = phosphor_dsp::resample::convert(&pcm, request.rate, &mut |f| watch.at(Stage::Converting, f))
-            .ok_or_else(|| CANCELLED.to_string())?;
-        (Arc::new(converted), Some(own_rate))
+    let converted_from = (own_rate != request.rate).then_some(own_rate);
+    // The file's own bytes when nothing would change them: at the song's
+    // rate, a WAV whose header tells the truth about all of it.
+    let verbatim = converted_from.is_none()
+        && !decoded.cut_short
+        && shape.is_some_and(|s| s.claimed == pcm.frames());
+    fits(&shown, request, (pcm.frames(), own_rate, pcm.channels), if verbatim { len } else { 0 })?;
+
+    // The copy is held in the files registry from before it has a name
+    // until the import lets go of it — by a buffer of nothing while it is
+    // written, then by its sound — so a save meanwhile cannot sweep it,
+    // half written or whole.
+    let holding = Arc::new(SamplePcm { data: Vec::new(), channels: 1, sample_rate: 1.0 });
+    let target = super::recorder::claim_name_as(&request.folder, NAME)
+        .map_err(|e| format!("{}: {e}", request.folder.display()))?;
+    let part = audio_file::part_path(&target);
+    super::files::note(&target, &holding);
+    super::files::note(&part, &holding);
+    let let_go = || {
+        let _ = std::fs::remove_file(&part);
+        super::files::forget(&target);
+        super::files::forget(&part);
     };
+    let written = match converted_from {
+        None if verbatim => audio_file::copy_whole(source, &target, &mut |f| watch.at(Stage::Copying, f)).map(|done| done.then(|| Arc::clone(&pcm))),
+        None => audio_file::write_pcm(&target, &pcm, Depth::Float32, &mut |f| watch.at(Stage::Copying, f)).map(|done| done.then(|| Arc::clone(&pcm))),
+        Some(from) => {
+            watch.from.store(from, Ordering::Relaxed);
+            convert_to_disk(pcm, request.rate, &target, watch)
+        }
+    };
+    let pcm = match written {
+        Ok(Some(pcm)) => pcm,
+        Ok(None) => {
+            let_go();
+            return Err(CANCELLED.into());
+        }
+        Err(e) => {
+            let_go();
+            return Err(format!("{}: {e}", shown.display()));
+        }
+    };
+    super::files::note(&target, &pcm);
+    super::files::forget(&part);
+    drop(holding);
+
     let name = source.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
     let (song_bpm, quarters_per_bar) = request.song;
     let guess = guess::guess(&name, &pcm, (0, pcm.frames()), quarters_per_bar, song_bpm);
-
-    // The song's copy: the file's own bytes when nothing changed them.
-    let verbatim = converted_from.is_none() && !audio_file::is_mp3(source);
-    let bytes = if verbatim { len } else { audio_file::wav_bytes(pcm.frames(), pcm.channels, Depth::Float32) };
-    if bytes > audio_file::WAV_MOST_BYTES {
-        return Err(format!("{}: too long for one WAV at {}", shown.display(), rate_words(request.rate)));
-    }
-    if audio_file::free_space(&request.folder).is_some_and(|free| free < bytes) {
-        let mb = bytes.div_ceil(1 << 20);
-        return Err(format!("{}: no room on the disk \u{b7} {mb} MB needed", shown.display()));
-    }
-    let target = super::recorder::claim_name(&request.folder).map_err(|e| format!("{}: {e}", request.folder.display()))?;
-    let mut copying = |f| watch.at(Stage::Copying, f);
-    let written = if verbatim {
-        audio_file::copy_whole(source, &target, &mut copying)
-    } else {
-        audio_file::write_pcm(&target, &pcm, Depth::Float32, &mut copying)
-    };
-    if !matches!(written, Ok(true)) {
-        // The claim is let go of with the copy.
-        let _ = std::fs::remove_file(audio_file::part_path(&target));
-    }
-    if !written.map_err(|e| format!("{}: {e}", shown.display()))? {
-        return Err(CANCELLED.into());
-    }
-    super::files::note(&target, &pcm);
     Ok(Imported {
         source: source.clone(),
         name,
         take: AudioTake { path: target, pcm: Some(pcm), skip: 0 },
         guess,
         converted_from,
-        channels_left_out: wav_channels(source).saturating_sub(2),
+        channels_left_out: shape.map_or(0, |s| s.channels.saturating_sub(2)),
+        cut_short: decoded.cut_short,
     })
 }
 
-/// The channels a WAV holds, from its header; none for anything else.
-fn wav_channels(path: &Path) -> u16 {
-    if audio_file::is_mp3(path) {
-        return 0;
+/// The words for a file longer than an import holds.
+fn too_long(shown: &Path) -> String {
+    format!("{}: longer than an hour at 48k \u{b7} split it first", shown.display())
+}
+
+/// Whether `frames` at `rate` in `channels` fit once converted to the
+/// song's rate — in memory, where the sound is held whole, in one WAV and
+/// on the disk (`bytes` of it when the copy is the file's own) — or why
+/// not, in words.
+fn fits(shown: &Path, request: &Request, (frames, rate, channels): (u64, u32, u16), bytes: u64) -> Result<(), String> {
+    let out = phosphor_dsp::resample::frames_at(frames, rate, request.rate);
+    if frames > u64::from(MAX_FRAMES) || out > u64::from(MAX_FRAMES) {
+        return Err(too_long(shown));
     }
-    hound::WavReader::open(path).map_or(0, |r| r.spec().channels)
+    let bytes = if bytes > 0 { bytes } else { audio_file::wav_bytes(out, channels.max(1), Depth::Float32) };
+    if bytes > audio_file::WAV_MOST_BYTES {
+        return Err(format!("{}: too long for one WAV at {} \u{b7} split it first", shown.display(), rate_words(request.rate)));
+    }
+    if audio_file::free_space(&request.folder).is_some_and(|free| free < bytes) {
+        let mb = bytes.div_ceil(1 << 20);
+        return Err(format!("{}: no room on the disk \u{b7} {mb} MB needed", shown.display()));
+    }
+    Ok(())
+}
+
+/// `pcm` converted to `rate` straight onto the disk at `target`, a chunk
+/// at a time, and read back: the file's sound is let go of before the
+/// converted sound is read in, so the two are never held at once — an
+/// hour of stereo is 1.4 GB, and a Raspberry Pi has not got room for two.
+/// `None` when the player stopped it.
+fn convert_to_disk(pcm: Arc<SamplePcm>, rate: u32, target: &Path, watch: &Watch) -> io::Result<Option<Arc<SamplePcm>>> {
+    let mut file = audio_file::WavFile::create(target, rate, pcm.channels.clamp(1, 2), Depth::Float32)?;
+    let mut failed = None;
+    let finished = phosphor_dsp::resample::convert_into(&pcm, rate, &mut |chunk, done| match file.write(chunk) {
+        Ok(()) => watch.at(Stage::Converting, done),
+        Err(e) => {
+            failed = Some(e);
+            false
+        }
+    });
+    if let Some(e) = failed {
+        return Err(e);
+    }
+    if !finished {
+        return Ok(None);
+    }
+    drop(pcm);
+    file.close()?.commit()?;
+    watch.at(Stage::Copying, 1.0);
+    crate::sampler::wav::load_wav_up_to(target, MAX_FRAMES).map(Some).map_err(io::Error::other)
 }
 
 /// The file, read through a count of how far it has got: what the progress
@@ -422,7 +508,7 @@ mod tests {
                     let copy = &imported.take.path;
                     assert_eq!(copy.parent(), Some(folder.as_path()), "{at}");
                     let name = copy.file_name().unwrap().to_string_lossy();
-                    assert!(name.starts_with("audio-") && name.ends_with(".wav"), "{at}: {name}");
+                    assert!(name.starts_with("import-") && name.ends_with(".wav"), "{at}: {name}");
                     let back = crate::sampler::wav::load_wav_up_to(copy, MAX_FRAMES).unwrap();
                     assert_eq!(*back, *pcm, "{at}: the copy is not what plays");
                     if rate == 48_000 {
@@ -531,6 +617,72 @@ mod tests {
         assert_eq!(job.outcome().unwrap_err(), CANCELLED);
         let left: Vec<_> = std::fs::read_dir(&folder).map(|d| d.flatten().map(|e| e.file_name()).collect()).unwrap_or_default();
         assert!(left.is_empty(), "left behind: {left:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file too long to hold once converted is refused from its header,
+    /// before a byte of its sound is read: an hour of 96 kHz is two hours
+    /// of frames at 48 — past the ceiling — so the 1.4 GB file (sparse
+    /// here, nothing really written) is never decoded into memory.
+    #[test]
+    fn a_file_too_long_is_refused_before_it_is_read() {
+        let dir = scratch("too-long");
+        // An hour of stereo 16-bit at `rate`: a header and a sparse file.
+        let sparse = |name: &str, rate: u32| {
+            let path = dir.join(name);
+            write_wav(&path, rate, 2, 16, false, &[0.0; 4]);
+            let frames = u64::from(rate) * 3_600;
+            let mut bytes = std::fs::read(&path).unwrap();
+            let data = (frames * 4) as u32;
+            bytes[4..8].copy_from_slice(&(data + 36).to_le_bytes());
+            bytes[40..44].copy_from_slice(&data.to_le_bytes());
+            std::fs::write(&path, &bytes).unwrap();
+            std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(44 + frames * 4).unwrap();
+            path
+        };
+        // Too many frames to read in...
+        let watch = Watch::default();
+        let started = std::time::Instant::now();
+        let why = import(&request(&sparse("set.wav", 96_000), &dir.join("song.samples")), &watch).unwrap_err();
+        assert_eq!(why, "set.wav: longer than an hour at 48k \u{b7} split it first");
+        assert_eq!(watch.done.load(Ordering::Relaxed), 0, "the sound was read before the refusal");
+        assert!(started.elapsed().as_secs() < 5);
+        // ...and an hour at 48 kHz is fine to read but two hours of frames
+        // once a 96 kHz song converts it.
+        let mut song = request(&sparse("hour.wav", 48_000), &dir.join("song.samples"));
+        song.rate = 96_000;
+        let watch = Watch::default();
+        assert_eq!(import(&song, &watch).unwrap_err(), "hour.wav: longer than an hour at 48k \u{b7} split it first");
+        assert_eq!(watch.done.load(Ordering::Relaxed), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A WAV cut off part way — a crash, a copy that did not finish — comes
+    /// in as far as it goes, and says so; one written as a stream, its
+    /// sizes left at 0xFFFFFFFF, comes in whole and says nothing.
+    #[test]
+    fn a_cut_short_or_streamed_wav_imports_what_is_there() {
+        let dir = scratch("cut");
+        let whole = dir.join("whole.wav");
+        write_wav(&whole, 48_000, 2, 16, false, &signal(48_000, 1.0, 2, 0.5));
+        let bytes = std::fs::read(&whole).unwrap();
+        let cut = dir.join("cut.wav");
+        std::fs::write(&cut, &bytes[..44 + 4 * 24_000 + 2]).unwrap();
+        let imported = import_now(vec![request(&cut, &dir.join("song.samples"))]).remove(0).unwrap();
+        assert!(imported.cut_short);
+        assert_eq!(imported.take.pcm.as_ref().unwrap().frames(), 24_000);
+
+        let mut streamed_bytes = bytes.clone();
+        streamed_bytes[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+        streamed_bytes[40..44].copy_from_slice(&u32::MAX.to_le_bytes());
+        let streamed = dir.join("streamed.wav");
+        std::fs::write(&streamed, &streamed_bytes).unwrap();
+        let imported = import_now(vec![request(&streamed, &dir.join("song.samples"))]).remove(0).unwrap();
+        assert!(!imported.cut_short, "a stream's end was taken for a cut");
+        assert_eq!(imported.take.pcm.as_ref().unwrap().frames(), 48_000);
+        // Its copy is a WAV that tells the truth about its length.
+        let copy = crate::sampler::wav::wav_shape(&imported.take.path).unwrap();
+        assert_eq!(copy.claimed, 48_000);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

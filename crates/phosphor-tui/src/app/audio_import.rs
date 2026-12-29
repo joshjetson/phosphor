@@ -22,9 +22,19 @@ use phosphor_app::state::{Clip, PickerPurpose};
 
 use crate::state::undo::StateSlice;
 
-/// The widest the bottom bar's words are made, so they read whole in the
-/// smallest terminal.
-const WORDS: usize = 60;
+/// The columns the bottom bar's mode tag takes with the space before it
+/// and the gap after (` -- SELECT --   `), and the last column, where the
+/// bar marks a message it had to cut: what the words beside it cannot have.
+const MODE_TAG: u16 = 17;
+
+impl App {
+    /// How wide the import's words are made: the bar's room beside its
+    /// mode tag, 43 columns in the smallest terminal and never past the
+    /// 60 every message keeps to.
+    fn words_width(&self) -> usize {
+        usize::from(self.screen_w.saturating_sub(MODE_TAG).clamp(40, 60))
+    }
+}
 
 /// An import under way, and where it was asked for: the tick its clips
 /// start on and the track the cursor was on — kept by the track's id, so
@@ -79,7 +89,7 @@ impl App {
         crate::debug_log::user(&format!("import audio \u{2192} {} file(s) into {}", requests.len(), folder.display()));
         match ImportJob::start(requests) {
             Ok(job) => {
-                self.flash(job.line(WORDS));
+                self.flash(job.line(self.words_width()));
                 let at = self.grid_place(self.engine.transport.position_ticks());
                 let track = self.nav.current_track().and_then(|t| t.mixer_id);
                 self.audio_import = AudioImport { job: Some(job), at, track };
@@ -98,7 +108,8 @@ impl App {
     pub(crate) fn cancel_audio_import(&mut self) {
         if let Some(job) = &self.audio_import.job {
             job.cancel();
-            self.flash(job.line(WORDS));
+            let line = job.line(self.words_width());
+            self.flash(line);
         }
     }
 
@@ -114,7 +125,7 @@ impl App {
     pub(crate) fn poll_audio_import(&mut self) {
         let Some(job) = &self.audio_import.job else { return };
         if !job.finished() {
-            let line = job.line(WORDS);
+            let line = job.line(self.words_width());
             return self.flash(line);
         }
         let Some(job) = self.audio_import.job.take() else { return };
@@ -143,7 +154,7 @@ impl App {
         let mut words = if let [one] = read.as_slice() {
             let (clip, bars) = imported_clip(one, at, &self.nav.tempo);
             let target = self.nav.import_target(asked, clip.start_tick, clip.end_tick());
-            let words = import_words(one, &clip, bars, target, WORDS);
+            let words = import_words(one, &clip, bars, target, self.words_width());
             match target {
                 ImportTarget::Track(track) => match self.land_clips(&[], vec![ClipLanding { track, clip }], None, "import audio") {
                     Ok(landed) => self.select_landed(&landed.at),
@@ -160,7 +171,7 @@ impl App {
         };
         if let Some(first) = failed.first() {
             words = if failed.len() == 1 { format!("{words} \u{00b7} {first}") } else { format!("{words} \u{00b7} {} could not be read", failed.len()) };
-            words = phosphor_app::state::elide_right(&words, WORDS);
+            words = phosphor_app::state::elide_right(&words, self.words_width());
         }
         self.flash(words);
     }
@@ -210,6 +221,12 @@ impl App {
     /// the drop answers). Anything else is typed, key by key, exactly as
     /// the terminal sent a paste before it marked them.
     pub(crate) fn take_paste(&mut self, text: &str) {
+        // A question is answered by a key the player meant, never by a
+        // letter that happens to be in a path or a paste.
+        if self.nav.confirm_modal.open {
+            crate::debug_log::user("paste ignored: a y/n question is up");
+            return;
+        }
         let picker_waits = self.nav.file_picker.open && self.nav.file_picker.purpose == PickerPurpose::Import;
         if !self.nav.keys_spoken_for() || picker_waits {
             if let Some(files) = dropped_files(text) {
@@ -229,6 +246,9 @@ impl App {
                 return;
             }
         }
+        // A line ends once, however the clipboard ended it: `\r\n` is one
+        // Enter, not two.
+        let text = text.replace("\r\n", "\n");
         for c in text.chars() {
             let code = match c {
                 '\r' | '\n' => KeyCode::Enter,

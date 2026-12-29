@@ -143,6 +143,7 @@ impl NavState {
                 if let Some(up) = self.prev_shown(self.track_cursor) {
                     self.track_cursor = up;
                     self.keep_cursor_in_view();
+                    self.clip_view_follows_cursor();
                 }
             }
             Pane::Tracks => {
@@ -190,6 +191,7 @@ impl NavState {
                 if let Some(down) = self.next_shown(self.track_cursor) {
                     self.track_cursor = down;
                     self.keep_cursor_in_view();
+                    self.clip_view_follows_cursor();
                 }
             }
             Pane::Tracks => {
@@ -546,6 +548,24 @@ impl NavState {
     /// track made was a sampler, would leave the pad map showing with
     /// nothing on it and the mode tag still saying PADS. Such a tab falls
     /// back to the instrument's panel, which every track has.
+    /// The clip view, while it is up, onto the track the cursor has moved
+    /// to: its tabs, its instrument panel and the keys all speak for the
+    /// cursor's track, so the clip it shows has to be that track's too — a
+    /// roll still showing the last track under another track's tabs is two
+    /// tracks on one screen. Only the clip shown moves: the keys stay in the
+    /// tracks pane.
+    fn clip_view_follows_cursor(&mut self) {
+        if !self.clip_view_visible || self.clip_view_target.is_some_and(|(t, _)| t == self.track_cursor) {
+            return;
+        }
+        self.clip_view_target = self
+            .tracks
+            .get(self.track_cursor)
+            .filter(|t| t.is_live() && !t.clips.is_empty())
+            .map(|_| (self.track_cursor, 0));
+        self.fit_clip_tab();
+    }
+
     pub fn fit_clip_tab(&mut self) {
         let Some(track) = self.tracks.get(self.track_cursor) else { return };
         // A strip with no clips has its own page and an effect's, and a

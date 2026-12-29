@@ -35,13 +35,14 @@ pub fn load_sound(path: &Path) -> Result<Arc<SamplePcm>, String> {
     }
 }
 
-/// [`load_sound`] from a reader already open on the file `path` names — the
-/// path says which decoder, and is what the error begins with — a WAV
-/// held to `max_frames`, an MP3 to its own hour.
-pub fn read_sound(source: impl std::io::Read, path: &Path, max_frames: u32) -> Result<Arc<SamplePcm>, String> {
+/// [`load_sound`] from a reader already open on the file `path` names,
+/// `len` bytes long — the path says which decoder, and is what the error
+/// begins with — a WAV held to `max_frames`, an MP3 to its own hour.
+pub fn read_sound(source: impl std::io::Read, path: &Path, max_frames: u32, len: Option<u64>) -> Result<crate::sampler::wav::Decoded, String> {
     if is_mp3(path) {
-        mp3::decode(source).map_err(|why| format!("{}: {why}", path.display()))
+        let pcm = mp3::decode(source).map_err(|why| format!("{}: {why}", path.display()))?;
+        Ok(crate::sampler::wav::Decoded { pcm, cut_short: false })
     } else {
-        crate::sampler::wav::read_wav(source, path, max_frames)
+        crate::sampler::wav::read_wav(source, path, max_frames, len)
     }
 }

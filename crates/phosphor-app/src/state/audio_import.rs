@@ -10,11 +10,13 @@
 //!   frozen, with nothing on the bars the clip will cover. Anything else
 //!   is a new audio track: an import is new material, and it never cuts a
 //!   clip that is already there.
-//! - A loop — a whole number of bars at the tempo it was guessed at —
-//!   starts synced by `beats`, as a loop loaded into the sampler or the
-//!   playground does, and lasts its bars at the song's tempo. Anything
-//!   else plays as it is, as long as it lasts in time, the guessed tempo
-//!   kept so that `w` syncs it from the right one.
+//! - Only what is plainly a loop starts synced (`stretch::guess::auto_sync`):
+//!   a name that says its tempo, or a whole-bar length whose hits are a
+//!   beat on the grid — by `beats` for a beat, `smooth` for held, tonal
+//!   material — and it lasts its bars at the song's tempo. A pad or a vocal
+//!   that happens to be whole bars long plays as it is, as long as it
+//!   lasts in time, the guessed tempo kept so that `w` syncs it from the
+//!   right one.
 
 use phosphor_core::tempo_map::TempoMap;
 
@@ -57,9 +59,10 @@ pub fn imported_clip(imported: &Imported, start: i64, map: &TempoMap) -> (Clip, 
     audio.bpm = imported.guess.map(|g| crate::stretch::clamp_source_bpm(g.bpm));
     let bar = map.signature_at(start).bar_ticks();
     let quarters = bar as f64 / phosphor_core::transport::Transport::PPQ as f64;
-    let (length, bars) = match (imported.guess, audio.bpm) {
-        (Some(g), Some(bpm)) if g.is_loop => {
-            audio.sync = SyncMode::Beats;
+    let sync = imported.guess.as_ref().map_or(SyncMode::Off, guess::auto_sync);
+    let (length, bars) = match audio.bpm {
+        Some(bpm) if sync != SyncMode::Off => {
+            audio.sync = sync;
             let bars = guess::bars_at(bpm, imported.seconds(), quarters).round().max(1.0) as u32;
             (bar * i64::from(bars), Some(bars))
         }
@@ -72,36 +75,49 @@ pub fn imported_clip(imported: &Imported, start: i64, map: &TempoMap) -> (Clip, 
 }
 
 /// What the bottom bar says once a file has landed, in at most `width`
-/// columns: `imported loop · 2 bars, 92 bpm, synced · w`, `imported vox
-/// · 1:42 · plays as is · w syncs it`, with ` · on a new track` when it
-/// went on one. What matters is kept and the rest let go, last first —
-/// the channels left out, then the key — and then the name is shortened.
+/// columns: `imported loop · 2 bars at 92, synced · w`, `imported vox
+/// · 1:42, plays as is · w syncs`, with ` · on a new track` when it went
+/// on one, a warning when the file was cut short and a note when it had
+/// more channels than two. The warning and the key are kept; the new
+/// track (which is on the screen) is let go first, then the note, then
+/// the name is shortened.
 #[must_use]
 pub fn import_words(imported: &Imported, clip: &Clip, bars: Option<u32>, target: ImportTarget, width: usize) -> String {
     let (what, key) = match (bars, clip.audio.as_ref().and_then(|a| a.bpm)) {
         (Some(bars), Some(bpm)) => {
             let unit = if bars == 1 { "bar" } else { "bars" };
-            (format!("{bars} {unit}, {} bpm, synced", crate::stretch::bpm_label(bpm)), " \u{b7} w")
+            (format!("{bars} {unit} at {}, synced", crate::stretch::bpm_label(bpm)), " \u{b7} w")
         }
         _ => {
             let seconds = imported.seconds().round() as u64;
-            (format!("{}:{:02} \u{b7} plays as is", seconds / 60, seconds % 60), " \u{b7} w syncs it")
+            (format!("{}:{:02}, plays as is", seconds / 60, seconds % 60), " \u{b7} w syncs")
         }
     };
     let place = match target {
         ImportTarget::Track(_) => "",
         ImportTarget::NewTrack => " \u{b7} on a new track",
     };
-    let left_out = if imported.channels_left_out > 0 { " \u{b7} its first 2 channels" } else { "" };
+    // What was lost is said before anything; that channels were left out is
+    // only worth the room left over.
+    let lost = if imported.cut_short { " \u{b7} the file was cut short" } else { "" };
+    let note = if imported.channels_left_out > 0 { " \u{b7} its first 2 channels" } else { "" };
     // Each a version of the line with one more thing let go.
-    let lines = [format!("{key}{place}{left_out}"), format!("{key}{place}"), place.to_string()];
-    let name = imported.name.chars().count().min(12);
+    let lines = [
+        format!("{lost}{key}{note}{place}"),
+        format!("{lost}{key}{note}"),
+        format!("{lost}{key}"),
+        lost.to_string(),
+        key.to_string(),
+    ];
+    // The new track is only said beside a name that is not cut much; the
+    // rest go with as little as three letters of it.
+    let name = imported.name.chars().count();
     let rest = lines
         .iter()
-        .map(|tail| format!(" \u{b7} {what}{tail}"))
-        .find(|rest| "imported ".len() + name + rest.chars().count() <= width)
-        .unwrap_or_else(|| format!(" \u{b7} {what}{place}"));
-    let room = width.saturating_sub("imported ".len() + rest.chars().count()).max(4);
+        .map(|tail| (tail.ends_with(place) && !place.is_empty(), format!(" \u{b7} {what}{tail}")))
+        .find(|(placed, rest)| "imported ".len() + name.min(if *placed { 12 } else { 3 }) + rest.chars().count() <= width)
+        .map_or_else(|| format!(" \u{b7} {what}"), |(_, rest)| rest);
+    let room = width.saturating_sub("imported ".len() + rest.chars().count()).max(3);
     format!("imported {}{rest}", super::elide_right(&imported.name, room))
 }
 
@@ -130,7 +146,12 @@ mod tests {
             guess,
             converted_from: None,
             channels_left_out: 0,
+            cut_short: false,
         }
+    }
+
+    fn guessed(bpm: f64, is_loop: bool, source: Source, percussive: bool) -> Option<Guess> {
+        Some(Guess { bpm, is_loop, source, percussive })
     }
 
     fn nav_with(track: TrackState) -> NavState {
@@ -141,8 +162,9 @@ mod tests {
 
     #[test]
     fn a_loop_lands_synced_for_its_bars_and_a_long_file_plays_as_is() {
-        // Two bars at 92 bpm, in a 120 song: two bars long on the lanes.
-        let loop_guess = Some(Guess { bpm: 92.0, is_loop: true, source: Source::Bars });
+        // Two bars of a beat at 92 bpm, in a 120 song: two bars long on the
+        // lanes, synced by beats.
+        let loop_guess = guessed(92.0, true, Source::Bars, true);
         let (clip, bars) = imported_clip(&imported(2.0 * 4.0 * 60.0 / 92.0, loop_guess), BAR, &TempoMap::default());
         assert_eq!((clip.start_tick, clip.length_ticks, bars), (BAR, 2 * BAR, Some(2)));
         let audio = clip.audio.as_ref().unwrap();
@@ -150,12 +172,30 @@ mod tests {
 
         // Three seconds at 120 bpm is a bar and a half, unsynced, its
         // guessed tempo kept for `w`.
-        let beat = Some(Guess { bpm: 100.0, is_loop: false, source: Source::Beat });
+        let beat = guessed(100.0, false, Source::Beat, true);
         let (clip, bars) = imported_clip(&imported(3.0, beat), 0, &TempoMap::default());
         assert_eq!((clip.length_ticks, bars), (BAR * 3 / 2, None));
         let audio = clip.audio.as_ref().unwrap();
         assert_eq!((audio.sync, audio.bpm), (SyncMode::Off, Some(100.0)));
         assert_eq!(audio.engine().unwrap().source_start, 0);
+    }
+
+    /// An eight-second pad is four bars at 120 to the frame — and still a
+    /// pad: with no beat in it, a whole-bar length is not a loop, and it
+    /// plays as it is. A held sound whose name says its tempo follows, by
+    /// `smooth`, which keeps it whole.
+    #[test]
+    fn only_plain_loops_sync_and_held_sounds_are_never_sliced() {
+        let pad = guessed(120.0, true, Source::Bars, false);
+        let (clip, bars) = imported_clip(&imported(8.0, pad), 0, &TempoMap::default());
+        assert_eq!((clip.audio.as_ref().unwrap().sync, bars), (SyncMode::Off, None));
+        assert_eq!(clip.length_ticks, 4 * BAR, "an unsynced pad lasts its time");
+        let keys = guessed(92.0, true, Source::Name, false);
+        let (clip, _) = imported_clip(&imported(2.0 * 4.0 * 60.0 / 92.0, keys), 0, &TempoMap::default());
+        assert_eq!(clip.audio.as_ref().unwrap().sync, SyncMode::Smooth);
+        let named_beat = guessed(92.0, true, Source::Name, true);
+        let (clip, _) = imported_clip(&imported(2.0 * 4.0 * 60.0 / 92.0, named_beat), 0, &TempoMap::default());
+        assert_eq!(clip.audio.as_ref().unwrap().sync, SyncMode::Beats);
     }
 
     #[test]
@@ -180,25 +220,33 @@ mod tests {
         assert_eq!(nav.import_target(Some(0), BAR * 4, BAR * 5), ImportTarget::NewTrack, "a frozen track was landed on");
     }
 
-    /// Every flash fits a 60-column terminal, the name shortened to make
-    /// room.
+    /// Every flash fits the room a 60-column terminal leaves beside its mode
+    /// tag — 43 columns — with the `w` that changes the sync still in it,
+    /// and a cut-short file's warning kept before anything else.
     #[test]
-    fn the_words_fit_sixty_columns() {
-        let loop_guess = Some(Guess { bpm: 92.5, is_loop: true, source: Source::Name });
+    fn the_words_fit_a_small_terminal_and_keep_the_key() {
+        let loop_guess = guessed(92.5, true, Source::Name, true);
         for (file, target) in [
             (imported(2.0 * 4.0 * 60.0 / 92.5, loop_guess), ImportTarget::NewTrack),
             (imported(102.0, None), ImportTarget::Track(0)),
             (Imported { channels_left_out: 4, ..imported(3_599.0, None) }, ImportTarget::NewTrack),
         ] {
             let (clip, bars) = imported_clip(&file, 0, &TempoMap::default());
-            let words = import_words(&file, &clip, bars, target, 60);
-            assert!(words.chars().count() <= 60, "{words}");
-            assert!(words.starts_with("imported a_"), "{words}");
+            for width in [43, 60] {
+                let words = import_words(&file, &clip, bars, target, width);
+                assert!(words.chars().count() <= width, "{words}");
+                assert!(words.starts_with("imported a_"), "{words}");
+                assert!(words.contains(" \u{b7} w"), "the key was cut: {words}");
+            }
         }
         let (clip, bars) = imported_clip(&imported(102.0, None), 0, &TempoMap::default());
         assert_eq!(
             import_words(&imported(102.0, None), &clip, bars, ImportTarget::Track(0), 80),
-            "imported a_very_long_drum_loop_name \u{b7} 1:42 \u{b7} plays as is \u{b7} w syncs it"
+            "imported a_very_long_drum_loop_name \u{b7} 1:42, plays as is \u{b7} w syncs"
         );
+        let short = Imported { cut_short: true, ..imported(102.0, None) };
+        let words = import_words(&short, &clip, bars, ImportTarget::NewTrack, 60);
+        assert!(words.contains("the file was cut short"), "{words}");
+        assert!(words.chars().count() <= 60, "{words}");
     }
 }
