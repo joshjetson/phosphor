@@ -15,6 +15,36 @@ use super::devices::{Chosen, DevicePicker, Side};
 /// machine and its interface, not to any song.
 pub const NUDGE_KEY: &str = "latency_nudge_ms";
 
+/// Where each input device's own nudge is kept, by the device's name: a
+/// correction measured on one interface is wrong on another.
+pub const NUDGE_BY_INPUT_KEY: &str = "latency_nudge_by_input";
+
+/// The nudge for the input called `name`, from what `config.json` holds
+/// under [`NUDGE_BY_INPUT_KEY`] (`by_input`) and [`NUDGE_KEY`] (`single`,
+/// from before nudges were per input). An input with its own is given it;
+/// with no per-input nudges kept yet, the single one becomes the first
+/// input's — the one it was measured on — and the map to keep comes back
+/// with it; any other input starts at none.
+#[must_use]
+pub fn nudge_for(by_input: Option<&serde_json::Value>, single: Option<&serde_json::Value>, name: &str) -> (i32, Option<serde_json::Value>) {
+    let as_ms = |v: &serde_json::Value| v.as_i64().map_or(0, |ms| ms.clamp(-i64::from(NUDGE_RANGE_MS), i64::from(NUDGE_RANGE_MS)) as i32);
+    match by_input.and_then(serde_json::Value::as_object) {
+        Some(map) => (map.get(name).map_or(0, as_ms), None),
+        None => {
+            let ms = single.map_or(0, as_ms);
+            (ms, (ms != 0).then(|| with_nudge(None, name, ms)))
+        }
+    }
+}
+
+/// `by_input` with the input called `name` nudged `ms`.
+#[must_use]
+pub fn with_nudge(by_input: Option<serde_json::Value>, name: &str, ms: i32) -> serde_json::Value {
+    let mut map = by_input.and_then(|v| v.as_object().cloned()).unwrap_or_default();
+    map.insert(name.to_string(), serde_json::Value::from(ms));
+    serde_json::Value::Object(map)
+}
+
 /// How far the nudge goes either way, in milliseconds.
 pub const NUDGE_RANGE_MS: i32 = 100;
 
@@ -173,6 +203,19 @@ impl AudioSetup {
         self.row = if down { (self.row + 1).min(last) } else { self.row.min(last).saturating_sub(1) };
     }
 
+    /// What is said when the output has just moved to `name`: that it
+    /// plays, or — the cue set for outputs 3/4 and the new device opened
+    /// with fewer — that the cue has nowhere to go now, and the way on.
+    #[must_use]
+    pub fn switched_words(&self, name: &str) -> String {
+        let rest = if self.cue.route() == CueRoute::Outs34 && self.outputs < 4 {
+            format!(" \u{b7} {} outputs, no cue \u{b7} o for split", self.outputs)
+        } else {
+            " \u{b7} playing through it".to_string()
+        };
+        super::devices::fit(name, &rest)
+    }
+
     /// The inputs a track can choose between: the open input's, or the
     /// first two while none is open.
     #[must_use]
@@ -190,7 +233,7 @@ impl AudioSetup {
         if self.chosen.missing(side) {
             // Not plugged in, or would not open: either way it is not
             // what is heard, and the default is.
-            return Some((fit_to(chosen, " not found \u{b7} system default", width), true));
+            return Some((fit_to(chosen, " unavailable \u{b7} system default", width), true));
         }
         let open = match side {
             Side::Input => self.input.as_ref().map(|i| i.name.as_str()),
@@ -350,7 +393,7 @@ mod tests {
         setup.chosen.input = Some("UMC404HD 192k".into());
         setup.chosen.input_missing = true;
         let (words, red) = setup.device_note(Side::Input, ROOM).unwrap();
-        assert!(red && words == "UMC404HD 192k not found \u{b7} system default", "{words}");
+        assert!(red && words == "UMC404HD 192k unavailable \u{b7} system default", "{words}");
         setup.chosen.output = Some("UMC404HD 192k".into());
         let (words, red) = setup.device_note(Side::Output, ROOM).unwrap();
         assert!(!red && words == "UMC404HD 192k chosen \u{b7} used after a restart", "{words}");
@@ -363,6 +406,37 @@ mod tests {
         assert!(setup.device_note(Side::Input, ROOM).is_some_and(|(w, red)| !red && w.contains("restart")));
         setup.input = None;
         assert_eq!(setup.device_note(Side::Input, ROOM), None, "an input not open says why on its own row");
+    }
+
+    /// An output switched live with the cue set for outputs 3/4: a device
+    /// with four keeps it, one with two says the cue has gone and the way on.
+    #[test]
+    fn a_live_switch_says_when_the_cue_has_nowhere_to_go() {
+        let mut setup = AudioSetup { outputs: 4, ..AudioSetup::default() };
+        assert!(setup.switched_words("UMC404HD 192k").ends_with("playing through it"));
+        setup.cue.set_route(CueRoute::Outs34);
+        assert!(setup.switched_words("UMC404HD 192k").ends_with("playing through it"));
+        setup.outputs = 2;
+        let words = setup.switched_words("MacBook Pro Speakers");
+        assert_eq!(words, "MacBook Pro Speakers \u{b7} 2 outputs, no cue \u{b7} o for split");
+        assert!(words.chars().count() <= super::super::devices::MESSAGE_WIDTH);
+    }
+
+    /// Each input keeps its own nudge; the single nudge from before goes
+    /// to the first input opened, and no other.
+    #[test]
+    fn the_nudge_belongs_to_its_input() {
+        use serde_json::json;
+        let old = json!(7);
+        let (ms, keep) = nudge_for(None, Some(&old), "MacBook Pro Microphone");
+        assert_eq!(ms, 7);
+        let map = keep.expect("the old nudge was not given to the input it was measured on");
+        assert_eq!(nudge_for(Some(&map), Some(&old), "UMC404HD 192k").0, 0, "the old nudge carried over to another input");
+        assert_eq!(nudge_for(Some(&map), Some(&old), "MacBook Pro Microphone"), (7, None));
+        let map = with_nudge(Some(map), "UMC404HD 192k", -3);
+        assert_eq!(nudge_for(Some(&map), None, "UMC404HD 192k").0, -3);
+        assert_eq!(nudge_for(Some(&map), None, "MacBook Pro Microphone").0, 7);
+        assert_eq!(nudge_for(None, None, "anything"), (0, None));
     }
 
     /// The card's cursor walks its rows and stops at the ends.

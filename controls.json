@@ -527,7 +527,7 @@
   "audio_setup": {
     "description": "Space+G: the input and output devices, the input's meters (one per input, up to four), the measured round trip and the nudge, how late plugins make the mix (the delay row, shown when they do), the plugin scan, a test tone.",
     "j/k": "the row under the cursor: input, output, latency, tone, cue, plugins",
-    "Enter": "the row's job: on input or output the device list (mode tag -- AUDIO · INPUT -- / -- AUDIO · OUTPUT --); on tone, cue and plugins what t, o and s do",
+    "Enter": "the row's job: on input or output the device list (mode tag -- INPUT -- / -- OUTPUT --); on tone, cue and plugins what t, o and s do",
     "i / O": "the input's / the output's device list, from any row",
     "device list": "system default first (follows the computer's setting, and names what that is now), then every device with inputs (or outputs) — its channels and rate (UMC404HD 192k · 4 in · 48k) — the one in force marked •; j/k move, Enter picks, Esc backs out with nothing changed. Kept for this computer in config.json by name; a chosen device that is not plugged in shows red (gone) in the list and on the card, the system default stands in, and the choice is kept: plug it in and pick it again, or restart",
     "input switch": "at once, the old stream stopped and the new one handed to the engine; armed tracks, takes and monitoring carry on. A track's input picker offers what the device has: in1 · in2 · 1+2, then in3 · in4 · 3+4 on a four-input interface (up to eight)",

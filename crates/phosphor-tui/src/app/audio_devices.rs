@@ -22,7 +22,7 @@ use std::sync::Arc;
 use super::*;
 
 use phosphor_app::audio_track::devices::{self, input_mismatch, output_plan, DevicePicker, OutputPlan, Side};
-use phosphor_app::audio_track::setup::OpenInput;
+use phosphor_app::audio_track::setup::{nudge_for, OpenInput, NUDGE_BY_INPUT_KEY, NUDGE_KEY};
 use phosphor_core::devices::AudioDevices;
 
 impl App {
@@ -89,12 +89,16 @@ impl App {
             return;
         }
         let name = Side::Input.device(&list, choice.as_deref()).map_or_else(|| "the system default".into(), |d| d.name.clone());
-        self.nav.audio_setup.chosen.set(Side::Input, choice.as_deref());
         if self.input_handoff.is_none() {
+            // Nothing to try it on this run: kept, and tried at the next.
+            self.nav.audio_setup.chosen.set(Side::Input, choice.as_deref());
             return self.flash(self.kept_for_later(&name));
         }
+        // Kept only once it has opened: a device that will not open is
+        // not one to come back to every launch.
         match self.open_input_device(choice.as_deref()) {
             Ok(()) => {
+                self.nav.audio_setup.chosen.set(Side::Input, choice.as_deref());
                 let channels = self.nav.audio_setup.input_channels();
                 self.flash(devices::fit(&name, &format!(" \u{b7} {channels} in \u{b7} listening")));
                 if let Some(reason) = self.guard_monitoring() {
@@ -118,11 +122,22 @@ impl App {
         if handoff.is_full() {
             return Err("the input is still changing \u{b7} try again".into());
         }
-        let (input, receiver, status) = phosphor_core::cpal_input::CpalInput::open(self.nav.audio_setup.sample_rate, name)?;
+        let (input, receiver, status) = self.devices.open_input(self.nav.audio_setup.sample_rate, name)?;
         if handoff.try_send(receiver).is_err() {
             return Err("the input is still changing \u{b7} try again".into());
         }
         crate::debug_log::log("AUDIO", &format!("input: {}, {} channel(s)", input.device.name, input.device.channels));
+        // This input's own latency nudge: one measured on another device
+        // is wrong here.
+        let (ms, keep) = nudge_for(
+            phosphor_app::config::read(NUDGE_BY_INPUT_KEY).as_ref(),
+            phosphor_app::config::read(NUDGE_KEY).as_ref(),
+            &input.device.name,
+        );
+        if let Some(map) = keep {
+            phosphor_app::config::write(NUDGE_BY_INPUT_KEY, map);
+        }
+        self.nav.audio_setup.nudge_ms = ms;
         self.nav.audio_setup.input = Some(OpenInput { name: input.device.name.clone(), channels: input.device.channels, status });
         self.nav.audio_setup.no_input = None;
         self.audio_input = Some(input);
@@ -154,7 +169,7 @@ impl App {
             Ok(()) => {
                 self.nav.audio_setup.chosen.set(Side::Output, choice.as_deref());
                 let shown = self.nav.audio_setup.output.clone().unwrap_or(name);
-                self.flash(devices::fit(&shown, " \u{b7} playing through it"));
+                self.flash(self.nav.audio_setup.switched_words(&shown));
                 if let Some(reason) = self.guard_monitoring() {
                     self.flash(reason);
                 }
@@ -173,6 +188,8 @@ impl App {
         let rate = self.nav.audio_setup.sample_rate;
         let shown = name.unwrap_or("the system default");
         let wide = self.nav.audio_setup.cue.route() == phosphor_core::cue::CueRoute::Outs34;
+        // A device that will not open wide for the cue opens as it is; the
+        // outputs it came with say what became of the cue (`switched_words`).
         let (opened, _) = phosphor_core::cpal_backend::wide_or_as_is(wide, |w| CpalBackend::open(self.request, w, name));
         let mut fresh = opened.map_err(|e| devices::fit(&format!("{e}"), " \u{b7} the output is as it was"))?;
         if fresh.sample_rate() != rate {

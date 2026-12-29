@@ -55,7 +55,7 @@ mod tests {
         assert!(shown.contains("system default \u{b7} MacBook Pro Microphone"), "{shown}");
         assert!(shown.contains("UMC404HD 192k \u{b7} 4 in \u{b7} 48k"), "{shown}");
         assert!(!shown.contains("MacBook Pro Speakers \u{b7}"), "an output in the input list:\n{shown}");
-        assert!(shown.contains("-- AUDIO \u{b7} INPUT --"), "no mode tag:\n{shown}");
+        assert!(shown.contains("-- INPUT --"), "no mode tag:\n{shown}");
         press(&mut app, KeyCode::Esc);
         assert!(app.nav.audio_setup.picker.is_none() && app.nav.audio_setup.open, "Esc did not back out to the card");
         assert_eq!(app.nav.audio_setup.chosen.input, None, "Esc chose something");
@@ -129,7 +129,7 @@ mod tests {
         app.nav.audio_setup.chosen.input = Some("UMC404HD 192k".into());
         app.nav.audio_setup.chosen.input_missing = true;
         let shown = screen(&app, 100, 30);
-        assert!(shown.contains("UMC404HD 192k not found \u{b7} system default"), "{shown}");
+        assert!(shown.contains("UMC404HD 192k unavailable \u{b7} system default"), "{shown}");
         press(&mut app, KeyCode::Enter);
         let picker = app.nav.audio_setup.picker.as_ref().unwrap();
         assert_eq!(picker.current().map(|r| r.text.as_str()), Some("UMC404HD 192k (gone)"), "the cursor is not on the choice");
@@ -203,6 +203,112 @@ mod tests {
         }
         let shown = screen(&app, 60, 16);
         assert!(shown.contains("UMC404HD"), "the cursor's line scrolled away:\n{shown}");
+    }
+
+    /// The made-up desk with one device that is there but will not open —
+    /// busy in another application.
+    struct Busy(DeviceList, &'static str);
+
+    impl phosphor_core::devices::AudioDevices for Busy {
+        fn list(&self) -> DeviceList {
+            self.0.clone()
+        }
+
+        fn open_input(&self, rate: u32, name: Option<&str>) -> Result<phosphor_core::cpal_input::Opened, String> {
+            if name == Some(self.1) {
+                return Err(format!("{} is busy", self.1));
+            }
+            self.0.open_input(rate, name)
+        }
+    }
+
+    /// The card open with a stand-in for the engine's input handoff, so
+    /// inputs open — on the made-up list, with no stream behind them.
+    fn card_with_input(devices: impl phosphor_core::devices::AudioDevices + 'static) -> (App, crossbeam_channel::Receiver<phosphor_core::audio_input::InputReceiver>) {
+        let mut app = card(DeviceList::default());
+        app.devices = Box::new(devices);
+        let (handoff, engine) = crossbeam_channel::bounded(1);
+        app.input_handoff = Some(handoff);
+        (app, engine)
+    }
+
+    /// An input that will not open is not kept: the one there was keeps
+    /// running, and nothing is saved to fail again at every launch.
+    #[test]
+    fn an_input_that_will_not_open_is_not_kept() {
+        let (mut app, engine) = card_with_input(Busy(desk(RATE), "UMC404HD 192k"));
+        app.choose_input(None);
+        let _ = engine.try_recv();
+        assert_eq!(app.nav.audio_setup.input.as_ref().map(|i| i.name.as_str()), Some("MacBook Pro Microphone"));
+        app.choose_input(Some("UMC404HD 192k".into()));
+        assert!(app.live_status().is_some_and(|s| s.contains("busy")), "{:?}", app.live_status());
+        assert_eq!(app.nav.audio_setup.chosen.input, None, "a device that would not open was saved");
+        assert_eq!(app.nav.audio_setup.input.as_ref().map(|i| i.name.as_str()), Some("MacBook Pro Microphone"), "the working input was lost");
+    }
+
+    /// A saved input that is plugged in but will not open when something
+    /// first wants the input gives way to the system default, red on the
+    /// card, the choice kept — never no input.
+    #[test]
+    fn a_saved_input_that_will_not_open_falls_back_to_the_default() {
+        let (mut app, _engine) = card_with_input(Busy(desk(RATE), "UMC404HD 192k"));
+        app.nav.audio_setup.input = None;
+        app.nav.audio_setup.chosen.input = Some("UMC404HD 192k".into());
+        assert!(app.ensure_input(), "no input because of a preference");
+        assert_eq!(app.nav.audio_setup.input.as_ref().map(|i| i.name.as_str()), Some("MacBook Pro Microphone"));
+        assert!(app.nav.audio_setup.chosen.input_missing);
+        assert_eq!(app.nav.audio_setup.chosen.input.as_deref(), Some("UMC404HD 192k"), "the choice was lost");
+        assert!(screen(&app, 100, 30).contains("UMC404HD 192k unavailable \u{b7} system default"));
+        // Now at another rate: the same.
+        let mut moved = desk(44_100);
+        moved.default_input = Some("MacBook Pro Microphone".into());
+        let (mut app, _engine) = card_with_input(moved);
+        app.nav.audio_setup.chosen.input = Some("UMC404HD 192k".into());
+        assert!(app.ensure_input());
+        assert!(app.nav.audio_setup.chosen.input_missing);
+    }
+
+    /// Each input keeps its own latency nudge: moving to another device
+    /// does not carry it over, and coming back finds it.
+    #[test]
+    fn the_latency_nudge_stays_with_its_input() {
+        let mut list = desk(RATE);
+        for d in &mut list.devices {
+            d.name = d.name.replace("MacBook Pro", "Nudge Test");
+        }
+        list.default_input = Some("Nudge Test Microphone".into());
+        let (mut app, engine) = card_with_input(list);
+        app.choose_input(None);
+        let _ = engine.try_recv();
+        let first = app.nav.audio_setup.nudge_ms;
+        for _ in 0..3 {
+            press(&mut app, KeyCode::Char('l'));
+        }
+        assert_eq!(app.nav.audio_setup.nudge_ms, first + 3);
+        app.choose_input(Some("UMC404HD 192k".into()));
+        let _ = engine.try_recv();
+        assert_eq!(app.nav.audio_setup.nudge_ms, 0, "the nudge carried over to another input");
+        app.choose_input(Some("Nudge Test Microphone".into()));
+        assert_eq!(app.nav.audio_setup.nudge_ms, first + 3, "the input's own nudge was lost");
+    }
+
+    /// In a 60-column terminal the device list's mode tag fits its cell,
+    /// with room before the first hint.
+    #[test]
+    fn the_device_list_mode_tag_fits_sixty_columns() {
+        let mut app = card(desk(RATE));
+        for open in ['i', 'O'] {
+            if open == 'O' {
+                press_shift(&mut app, 'O');
+            } else {
+                press(&mut app, KeyCode::Char('i'));
+            }
+            let shown = screen(&app, 60, 16);
+            let bar = shown.lines().last().unwrap();
+            let tag = if open == 'i' { "-- INPUT -- " } else { "-- OUTPUT -- " };
+            assert!(bar.contains(tag), "the tag ran into the hints: {bar:?}");
+            press(&mut app, KeyCode::Esc);
+        }
     }
 
     /// The card's pictures for the owner, when `PHOS_SHOTS` names a folder:

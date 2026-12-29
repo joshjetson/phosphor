@@ -31,9 +31,15 @@ pub struct InputDevice {
 
 /// A running input stream. Dropping it stops the input.
 pub struct CpalInput {
-    _stream: Stream,
+    /// `None` for an input a made-up device list opened — see
+    /// [`crate::devices::AudioDevices::open_input`].
+    _stream: Option<Stream>,
     pub device: InputDevice,
 }
+
+/// An input opened: the stream, the ring's far end for the engine, and
+/// what both ends report into.
+pub type Opened = (CpalInput, InputReceiver, Arc<InputStatus>);
 
 /// The largest device block the conversion scratch is sized for up front.
 const SCRATCH_FRAMES: usize = 8192;
@@ -42,7 +48,7 @@ impl CpalInput {
     /// Open the input called `name` — the system's default for `None` —
     /// at `rate`, and push every block it delivers into a ring of its own.
     /// The error is a sentence for the player.
-    pub fn open(rate: u32, name: Option<&str>) -> Result<(Self, InputReceiver, Arc<InputStatus>), String> {
+    pub fn open(rate: u32, name: Option<&str>) -> Result<Opened, String> {
         let host = cpal::default_host();
         let device = match name {
             Some(name) => crate::devices::find(&host, name, true).ok_or_else(|| format!("{name} is not plugged in"))?,
@@ -115,7 +121,16 @@ impl CpalInput {
         stream.play().map_err(|e| format!("{name}: {e}"))?;
         tracing::info!("Audio input: {name}, {channels} channel(s) at {rate} Hz");
         let device = InputDevice { name, channels, sample_rate: rate };
-        Ok((Self { _stream: stream, device }, rx, status))
+        Ok((Self { _stream: Some(stream), device }, rx, status))
+    }
+
+    /// An input with no stream behind it, its ring as wide as `device`'s
+    /// channels: what a made-up device list opens, so the choosing can be
+    /// tried with no sound card.
+    #[must_use]
+    pub fn without_stream(device: InputDevice) -> Opened {
+        let (_, rx, status) = wide_input_ring(device.sample_rate, ring_width(device.channels));
+        (Self { _stream: None, device }, rx, status)
     }
 }
 

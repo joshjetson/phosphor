@@ -26,7 +26,19 @@ impl App {
         // The input this computer chose, if it is plugged in; else the
         // system default, and the choice kept for when it is back.
         let name = super::audio_devices::resolve_saved(&mut self.nav.audio_setup.chosen, Side::Input, self.devices.as_ref());
-        match self.open_input_device(name.as_deref()) {
+        let mut tried = name;
+        let mut opened = self.open_input_device(tried.as_deref());
+        // A chosen input that is here but will not open — busy, or now at
+        // another rate — gives way to the system default, as a missing one
+        // does: shown red, and kept for when it works. Never no input
+        // because of a preference.
+        if let (Err(reason), Some(chosen)) = (&opened, tried.as_deref()) {
+            crate::debug_log::log("AUDIO", &format!("chosen input {chosen}: {reason}"));
+            self.nav.audio_setup.chosen.input_missing = true;
+            tried = None;
+            opened = self.open_input_device(None);
+        }
+        match opened {
             Ok(()) => {
                 if cfg!(target_os = "macos") {
                     self.flash(format!(
@@ -44,7 +56,7 @@ impl App {
             Err(reason) => {
                 // A rate the engine does not run at: the fix, in a line.
                 let list = self.devices.list();
-                let reason = input_mismatch(&list, name.as_deref(), self.nav.audio_setup.sample_rate)
+                let reason = input_mismatch(&list, tried.as_deref(), self.nav.audio_setup.sample_rate)
                     .map_or(reason, |m| m.reason);
                 crate::debug_log::log("AUDIO", &format!("no input: {reason}"));
                 self.flash(reason.clone());
@@ -55,10 +67,18 @@ impl App {
     }
 
     /// Move the latency nudge `steps` milliseconds and remember it for this
-    /// machine.
+    /// machine — for the open input, by its name, or with none open, as the
+    /// one nudge there was before.
     pub(crate) fn step_latency_nudge(&mut self, steps: i32) {
+        use phosphor_app::audio_track::setup::{with_nudge, NUDGE_BY_INPUT_KEY};
         let ms = self.nav.audio_setup.step_nudge(steps);
-        phosphor_app::config::write(NUDGE_KEY, serde_json::Value::from(ms));
+        match self.nav.audio_setup.input.as_ref() {
+            Some(input) => {
+                let map = with_nudge(phosphor_app::config::read(NUDGE_BY_INPUT_KEY), &input.name, ms);
+                phosphor_app::config::write(NUDGE_BY_INPUT_KEY, map);
+            }
+            None => phosphor_app::config::write(NUDGE_KEY, serde_json::Value::from(ms)),
+        }
         self.flash(format!("latency nudge {ms:+} ms \u{b7} recordings land {}", match ms {
             0 => "where measured".to_string(),
             ms if ms > 0 => format!("{ms} ms earlier"),

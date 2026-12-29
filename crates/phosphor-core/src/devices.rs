@@ -74,15 +74,35 @@ impl DeviceList {
     }
 }
 
-/// Where a list of devices comes from: the system's, or one made up.
+/// Where a list of devices comes from, and where an input is opened: the
+/// system's, or a made-up one.
 pub trait AudioDevices {
     fn list(&self) -> DeviceList;
+
+    /// Open the input called `name` — the default for `None` — at `rate`.
+    /// The error is a sentence for the player.
+    fn open_input(&self, rate: u32, name: Option<&str>) -> Result<crate::cpal_input::Opened, String>;
 }
 
-/// A list is its own source: what tests, and a run with no audio, use.
+/// A list is its own source: what tests, and a run with no audio, use. Its
+/// inputs open with no stream behind them, refused as the system's would
+/// be — not there, or at another rate.
 impl AudioDevices for DeviceList {
     fn list(&self) -> DeviceList {
         self.clone()
+    }
+
+    fn open_input(&self, rate: u32, name: Option<&str>) -> Result<crate::cpal_input::Opened, String> {
+        let wanted = name.or(self.default_input.as_deref()).ok_or("no input found")?;
+        let device = self.named(wanted).filter(|d| d.inputs > 0).ok_or_else(|| format!("{wanted} is not plugged in"))?;
+        match device.input_rate {
+            Some(theirs) if theirs != rate => Err(rate_mismatch(&device.name, theirs, rate)),
+            _ => Ok(crate::cpal_input::CpalInput::without_stream(crate::cpal_input::InputDevice {
+                name: device.name.clone(),
+                channels: device.inputs,
+                sample_rate: rate,
+            })),
+        }
     }
 }
 
@@ -113,6 +133,10 @@ impl AudioDevices for SystemDevices {
             })
             .unwrap_or_default();
         DeviceList { devices, default_input: named(host.default_input_device()), default_output: named(host.default_output_device()) }
+    }
+
+    fn open_input(&self, rate: u32, name: Option<&str>) -> Result<crate::cpal_input::Opened, String> {
+        crate::cpal_input::CpalInput::open(rate, name)
     }
 }
 

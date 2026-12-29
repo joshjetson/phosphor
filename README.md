@@ -2612,7 +2612,9 @@ start with **system default**, which follows whatever the computer is set
 to. The choice is kept for this computer, not the song. Start Phosphor
 with the interface unplugged and it uses the system default and shows the
 device red on the card; the choice is kept, so plug it in and pick it again
-(or restart) and it is back.
+(or restart) and it is back. Devices are remembered by name, so with two
+identical interfaces plugged in, the first one the computer lists is used.
+The latency nudge (`h`/`l`) is kept for each input device on its own.
 
 On an interface with four inputs, a track's input picker (`Enter` on `in1`)
 goes on past 1+2 to **in3**, **in4** and **3+4**.
