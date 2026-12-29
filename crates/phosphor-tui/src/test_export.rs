@@ -500,6 +500,20 @@ mod tests {
         assert!(!app.nav.file_picker.unreadable);
     }
 
+    /// A folder opened so its date can be set: Windows opens a folder only
+    /// when asked to with the backup-semantics flag.
+    fn open_folder(path: &std::path::Path) -> std::fs::File {
+        let mut options = std::fs::File::options();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+            options.write(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+        }
+        options.open(path).unwrap()
+    }
+
     /// A stems export a crash cut short left `jam stems.part`: Space then
     /// small b sweeps it, and the next folder is `jam stems`, not
     /// `jam stems 2`. One written since this run began is left alone —
@@ -514,7 +528,7 @@ mod tests {
         std::fs::write(&stem, b"half a stem").unwrap();
         let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
         std::fs::File::options().write(true).open(&stem).unwrap().set_modified(old).unwrap();
-        std::fs::File::open(&stale).unwrap().set_modified(old).unwrap();
+        open_folder(&stale).set_modified(old).unwrap();
         let live = dir.join("other stems 2.part");
         std::fs::create_dir_all(&live).unwrap();
         std::fs::write(live.join("01 a.wav.part"), b"being written").unwrap();
