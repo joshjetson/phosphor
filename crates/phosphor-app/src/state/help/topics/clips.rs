@@ -94,6 +94,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("d D", "duplicate \u{b7} linked copy"),
         Key("t S", "split here \u{b7} split at playhead"),
         Key("o c", "loop \u{b7} unlink"),
+        Key("f F", "fades \u{b7} fade to playhead (audio clips)"),
         Key("spc 3 # `", "open in clip view \u{b7} snap \u{b7} grid \u{25b8}"),
         Key("spc d", "delete\u{2026} \u{b7} delete clips\u{2026} \u{b7} delete track\u{2026}"),
         Key("p dbl-click", "paste here \u{b7} new clip here (a lane)"),

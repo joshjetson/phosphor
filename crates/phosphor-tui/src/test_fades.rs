@@ -216,6 +216,76 @@ mod tests {
         assert_eq!(status(&app), "fades are for audio clips");
     }
 
+    /// The fade-in's handle is the clip's top-left cell: dragged two beats
+    /// along, the fade-in is two beats — what `l` twice on a beat grid
+    /// makes — as one undo step; then its handle sits at the knee, and the
+    /// fade-out's handle dragged in from the top-right corner.
+    #[test]
+    fn dragging_the_fade_handles_sets_their_lengths() {
+        use crate::test_mouse::{frame, mouse};
+        use crate::test_mouse_edit::beats_along;
+        use crate::ui::hit::{Edge, Target};
+        use crossterm::event::{MouseButton, MouseEventKind};
+        let (mut app, track) = app_with(&[(0, 16, 0)]);
+        frame(&mut app);
+        let handle = |app: &App, edge| app.mouse.hits.find(Target::FadeHandle(track, 0, edge)).expect("no fade handle");
+        let at = handle(&app, Edge::Left);
+        let body = app.mouse.hits.find(Target::Track(track, TrackElement::Clip(0))).unwrap();
+        assert_eq!((at.x, at.y), (body.x, body.y), "the fade-in's handle is not the top-left cell");
+        let to = beats_along(&app, at.x, 2);
+        let steps = crate::test_mouse_edit::steps(&app);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.x, at.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (at.x + 1, at.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (to, at.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (to, at.y), KeyModifiers::NONE);
+        frame(&mut app);
+        assert_eq!(fades(&app, track, 0).fade_in.ticks, 2 * BEAT);
+        assert_eq!(crate::test_mouse_edit::steps(&app), steps + 1, "the drag was not one step");
+        assert!(handle(&app, Edge::Left).x > at.x, "the handle did not move to the knee");
+        let out = handle(&app, Edge::Right);
+        let from = beats_along(&app, out.x, -3);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (out.x, out.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (from, out.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (from, out.y), KeyModifiers::NONE);
+        assert!(fades(&app, track, 0).fade_out.ticks >= 2 * BEAT, "{:?}", fades(&app, track, 0));
+        app.perform_undo();
+        assert!(!fades(&app, track, 0).fade_out.is_on());
+        // Esc mid-drag takes the drag back.
+        frame(&mut app);
+        let at = handle(&app, Edge::Right);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.x, at.y), KeyModifiers::NONE);
+        let to = beats_along(&app, at.x, -4);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (to, at.y), KeyModifiers::NONE);
+        assert!(fades(&app, track, 0).fade_out.is_on());
+        press(&mut app, KeyCode::Esc);
+        assert!(!fades(&app, track, 0).fade_out.is_on(), "Esc did not call the drag off");
+    }
+
+    /// A crossfade's handle is the seam's top cell, and widens both ways.
+    #[test]
+    fn dragging_a_crossfades_handle_widens_it_both_ways() {
+        use crate::test_mouse::{frame, mouse};
+        use crate::test_mouse_edit::beats_along;
+        use crate::ui::hit::{Edge, Target};
+        use crossterm::event::{MouseButton, MouseEventKind};
+        let (mut app, track) = app_with(&[(0, 8, 0), (8, 8, 10 * 22_050)]);
+        app.nav.track_element = TrackElement::Clip(1);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('f'));
+        press(&mut app, KeyCode::Char('x'));
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Esc);
+        frame(&mut app);
+        assert!(app.mouse.hits.find(Target::FadeHandle(track, 0, Edge::Right)).is_none(), "the left clip has a handle of its own on a crossfade");
+        let at = app.mouse.hits.find(Target::FadeHandle(track, 1, Edge::Left)).unwrap();
+        let to = beats_along(&app, at.x, 2);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.x, at.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (to, at.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (to, at.y), KeyModifiers::NONE);
+        let f = fades(&app, track, 1);
+        assert!(f.cross && f.fade_in.ticks == 4 * BEAT, "{f:?}");
+    }
+
     /// The mode, its tag and its keys at the smallest screen, and the
     /// shape's use first on the hint bar.
     #[test]

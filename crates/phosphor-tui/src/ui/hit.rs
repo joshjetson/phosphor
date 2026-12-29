@@ -126,6 +126,10 @@ pub(crate) enum Target {
     /// A clip's first or last column on its lane, by track and clip: the
     /// edge a drag trims or stretches.
     ClipEdge(usize, usize, Edge),
+    /// An audio clip's fade handle on its top row, by track and clip: the
+    /// fade-in's (`Left`) or the fade-out's (`Right`), at the fade's knee —
+    /// or, on a crossfade, the seam. A drag sets the fade's length.
+    FadeHandle(usize, usize, Edge),
     /// A track's automation lane, by the track's index: a click adds a
     /// point on the line, a press on a point picks it up and a drag moves
     /// it, a drag from empty lane draws a ramp, a right-click deletes a
@@ -374,7 +378,7 @@ impl Target {
             | Self::Overview
             | Self::Mixer(MixHit::Room) => false,
             Self::Mixer(_) => true,
-            Self::Track(_, TrackElement::Clip(_)) | Self::ClipEdge(..) | Self::PianoKey(..) | Self::Control(_) => true,
+            Self::Track(_, TrackElement::Clip(_)) | Self::ClipEdge(..) | Self::FadeHandle(..) | Self::PianoKey(..) | Self::Control(_) => true,
             Self::Playground(Spot::Circle(_) | Spot::Add) => true,
             _ => rect.height == 1,
         }
@@ -508,7 +512,7 @@ impl HitMap {
             // A clip's handle, and a note's, sits inside the clip's tint or
             // the note's colour, where an underline is hard to see: it is
             // lit whole instead, so the pointer shows which edge it holds.
-            let handle = matches!(target, Target::ClipEdge(..) | Target::NoteStart(_) | Target::NoteEnd(_));
+            let handle = matches!(target, Target::ClipEdge(..) | Target::FadeHandle(..) | Target::NoteStart(_) | Target::NoteEnd(_));
             let ring = if handle { Modifier::REVERSED } else { Modifier::UNDERLINED };
             let area = rect.intersection(buf.area);
             for x in area.left()..area.right() {
@@ -639,7 +643,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         // of keys says what moves the markers.
         Target::Ruler | Target::RollRow { .. } | Target::LaneRow { .. } | Target::Wave => return None,
         Target::MasterReading => format!("loudness {d} click measures again from now {d} key enter"),
-        Target::Track(track, TrackElement::Clip(_)) | Target::ClipEdge(track, ..) if nav.razor.on => {
+        Target::Track(track, TrackElement::Clip(_)) | Target::ClipEdge(track, ..) | Target::FadeHandle(track, ..) if nav.razor.on => {
             return super::hit_tips::razor_tip(track, nav);
         }
         Target::LaneCell { value, .. } => format!("{value} {d} click sets it {d} drag draws a line {d} key kj"),
@@ -664,6 +668,16 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::SeqLane(_) => format!("lane {d} click selects it {d} key [ ]"),
         Target::ClipEdge(_, _, Edge::Left) => format!("clip start {d} drag trims it {d} key ctrl+h/l held"),
         Target::ClipEdge(_, _, Edge::Right) => format!("clip end {d} drag stretches it {d} key H/L held"),
+        Target::FadeHandle(track, clip, edge) => {
+            let crossing = edge == Edge::Left
+                && nav.tracks.get(track).is_some_and(|t| phosphor_app::state::audio_fade::crossing_in(&t.clips, clip));
+            let what = match (crossing, edge) {
+                (true, _) => "crossfade",
+                (false, Edge::Left) => "fade in",
+                (false, Edge::Right) => "fade out",
+            };
+            format!("{what} {d} drag sets its length {d} key f held")
+        }
         Target::Brace(BracePart::Start) => format!("loop start {d} drag moves it {d} key h/l"),
         Target::Brace(BracePart::End) => format!("loop end {d} drag moves it {d} key H/L"),
         Target::Brace(BracePart::Body) => format!("loop {d} drag slides it {d} key j/k"),

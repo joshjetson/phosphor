@@ -309,6 +309,7 @@ impl App {
             | Target::Step(..)
             | Target::SeqLane(_)
             | Target::ClipEdge(..)
+            | Target::FadeHandle(..)
             | Target::Ruler
             | Target::Brace(_)
             | Target::Section(_)

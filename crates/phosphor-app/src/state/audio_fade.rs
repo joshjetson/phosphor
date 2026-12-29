@@ -53,19 +53,27 @@ pub struct FadeSlot {
     pub cross: bool,
 }
 
-/// The audio clip ending exactly where clip `idx` starts.
+/// The audio clip ending exactly where clip `idx` starts. Found by halving
+/// the track's clips, which are kept in order of their start — the search
+/// the engine makes, so the two always find the same neighbour; asked for
+/// every clip drawn, every frame.
 #[must_use]
 pub fn butting_before(clips: &[Clip], idx: usize) -> Option<usize> {
     let clip = clips.get(idx)?;
-    clips.iter().position(|c| c.audio.is_some() && c.start_tick + c.length_ticks == clip.start_tick && c.length_ticks > 0)
+    let at = clips.partition_point(|c| c.start_tick < clip.start_tick);
+    let before = at.checked_sub(1)?;
+    let c = &clips[before];
+    (before != idx && c.audio.is_some() && c.start_tick + c.length_ticks == clip.start_tick).then_some(before)
 }
 
-/// The audio clip starting exactly where clip `idx` ends.
+/// The audio clip starting exactly where clip `idx` ends — the next one
+/// along, as the engine finds it.
 #[must_use]
 pub fn butting_after(clips: &[Clip], idx: usize) -> Option<usize> {
     let clip = clips.get(idx)?;
-    let end = clip.start_tick + clip.length_ticks;
-    clips.iter().enumerate().position(|(i, c)| i != idx && c.audio.is_some() && c.start_tick == end && c.length_ticks > 0)
+    let at = clips.partition_point(|c| c.start_tick <= clip.start_tick);
+    let c = clips.get(at)?;
+    (at != idx && c.audio.is_some() && c.start_tick == clip.start_tick + clip.length_ticks).then_some(at)
 }
 
 fn fades(clips: &[Clip], idx: usize) -> Option<ClipFades> {

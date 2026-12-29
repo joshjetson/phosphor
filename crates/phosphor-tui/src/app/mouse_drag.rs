@@ -296,6 +296,7 @@ impl App {
             Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.drag_triangles(grab),
             Target::Step(..) => self.drag_steps(grab),
             Target::Track(_, crate::state::TrackElement::Clip(_)) | Target::ClipEdge(..) => self.drag_clip(grab),
+            Target::FadeHandle(..) => self.drag_fade(grab),
             Target::Track(_, crate::state::TrackElement::Label) => self.drag_band(grab),
             Target::Brace(_) => self.drag_brace(grab),
             Target::Wave => self.drag_wave(grab),
@@ -401,6 +402,7 @@ impl App {
             Target::Track(track, crate::state::TrackElement::Clip(clip)) | Target::ClipEdge(track, clip, _) => {
                 self.press_clip(target, event, track, clip, double);
             }
+            Target::FadeHandle(track, clip, _) => self.press_fade(target, event, track, clip),
             // An empty stretch of lane: a box drawn from it selects the
             // clips it meets. A double click there still makes a clip.
             Target::Track(track, crate::state::TrackElement::Label)
