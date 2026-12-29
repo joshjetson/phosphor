@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.170 — Bring in your audio
+
+Drop a WAV or an MP3 on the window, or press Space then small i (or I on the tracks pane), and it lands on an audio track at the playhead: on the audio track under the cursor if there's room, or on a new track named after the file. It never covers a clip that's already there. A file at another sample rate is converted once with a clean, high-quality converter, long files come in on their own with a progress line while the song keeps playing (Esc stops it and leaves nothing behind), and the song keeps its own copy, so your original file is never touched. A drum loop that is clearly a loop comes in synced to the song; a vocal or a pad plays as it is (w syncs it later). The whole import is one u. A WAV that was cut short or written as a stream brings in what's there and says so, and a recording cut short by a crash now opens and says so instead of going missing.
+
 ## 0.3.169 — Quieter on the CPU, cleaner synths, and fixes from full songs
 
 An idle Phosphor no longer burns your computer: a song sitting stopped used two to three whole processor cores, and now uses about a tenth of one — cooler, quieter fans and longer battery, and far better on a Raspberry Pi. Busy songs are as quick as before and use about a third less processor.
