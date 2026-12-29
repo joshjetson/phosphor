@@ -295,6 +295,98 @@ fn a_cut_inside_a_fade_or_a_crossfade_changes_nothing() {
     }
 }
 
+/// A crossfade longer than the clip beside it is heard no further than
+/// that clip's run goes: with an eighth of a beat on one side and four
+/// beats asked for, nothing sounds before the short clip starts or after it
+/// ends — the crossfade slides onto the long side instead.
+#[test]
+fn a_crossfade_never_sounds_outside_both_clips() {
+    let (long, short) = (noise(BEAT_FRAMES * 12, 51), noise(BEAT_FRAMES * 12, 52));
+    let eighth = BEAT / 8;
+    let four = ClipFades { fade_in: Fade { ticks: 4 * BEAT, shape: FadeShape::EqualPower }, cross: true, ..ClipFades::NONE };
+    // A short clip, then a long one crossing into it: nothing before the
+    // short one starts.
+    let pieces = [
+        Piece { start: 4 * BEAT - eighth, length: eighth, pcm: Arc::clone(&short), source_start: 0, fades: ClipFades::NONE },
+        Piece { start: 4 * BEAT, length: 4 * BEAT, pcm: Arc::clone(&long), source_start: (4 * BEAT_FRAMES) as i64, fades: four },
+    ];
+    let out = render(&pieces, BEAT_FRAMES * 9);
+    let starts = (4 * BEAT - eighth) as usize * 25;
+    assert!(out[..starts].iter().all(|&s| s == 0.0), "the long clip sounds before the short one starts");
+    assert!(out[starts..starts + 3_000].iter().any(|&s| s != 0.0));
+    // A long clip, then a short one crossing into it: nothing after the
+    // short one ends.
+    let pieces = [
+        Piece { start: 0, length: 4 * BEAT, pcm: Arc::clone(&long), source_start: 0, fades: ClipFades::NONE },
+        Piece { start: 4 * BEAT, length: eighth, pcm: Arc::clone(&short), source_start: (4 * BEAT_FRAMES) as i64, fades: four },
+    ];
+    let out = render(&pieces, BEAT_FRAMES * 9);
+    let ends = (4 * BEAT + eighth) as usize * 25;
+    assert!(out[ends..].iter().all(|&s| s == 0.0), "the long clip rings past the short one's end");
+    assert!(out[ends - 3_000..ends].iter().any(|&s| s != 0.0));
+}
+
+/// Five hundred razor pieces of one take — a comp — told their run, play
+/// exactly what the uncut take plays, and the run's ends are read rather
+/// than walked: a block asks the join test as often with 500 pieces as
+/// with 50.
+#[test]
+fn a_long_run_of_pieces_plays_the_take_and_costs_the_same_as_a_short_one() {
+    use super::audio_clips::JOINS_ASKED;
+    use crate::clip::ClipRun;
+    let take = noise(BEAT_FRAMES * 80, 61);
+    let fades = ClipFades {
+        fade_in: Fade { ticks: 2 * BEAT, shape: FadeShape::Linear },
+        fade_out: Fade { ticks: 2 * BEAT, shape: FadeShape::SCurve },
+        cross: false,
+    };
+    let whole = Piece { start: 0, length: 64 * BEAT, pcm: Arc::clone(&take), source_start: 0, fades };
+    // Pieces of `piece` ticks, the run told to every one of them; a block
+    // count of frames from `from`, and how many join tests they asked.
+    let comp = |count: i64, from: usize| {
+        let piece = 64 * BEAT / count;
+        let mut pieces = Vec::new();
+        let mut rest = whole.clone();
+        for k in 1..count {
+            let (left, right) = rest.cut(k * piece);
+            pieces.push(left);
+            rest = right;
+        }
+        pieces.push(rest);
+        let mut rig = Rig::new();
+        for (i, p) in pieces.iter().enumerate() {
+            rig.faded(i, p.start, p.length, &p.pcm, p.source_start, p.fades);
+        }
+        let run = ClipRun { head: 0, tail: pieces.len() - 1, start: 0, end: 64 * BEAT };
+        for clip_index in 0..pieces.len() {
+            rig.tx.send(MixerCommand::SetClipRun { track_id: 0, clip_index, run: Some(run) }).unwrap();
+        }
+        rig.mixer.apply_pending();
+        rig.transport.set_position(from as i64 / 25);
+        rig.transport.play();
+        let before = JOINS_ASKED.with(std::cell::Cell::get);
+        let out = rig.run(BEAT_FRAMES * 2, 512);
+        (out, JOINS_ASKED.with(std::cell::Cell::get) - before)
+    };
+    // From the top, through the fade-in, and at the end, through the
+    // fade-out: as the uncut take.
+    for from in [0, BEAT_FRAMES * 62] {
+        let mut rig = Rig::new();
+        rig.faded(0, whole.start, whole.length, &whole.pcm, whole.source_start, whole.fades);
+        rig.transport.set_position(from as i64 / 25);
+        rig.transport.play();
+        let uncut = rig.run(BEAT_FRAMES * 2, 512);
+        let (cut, _) = comp(500, from);
+        for (i, (x, y)) in uncut.iter().zip(&cut).enumerate() {
+            assert!(x.to_bits() == y.to_bits(), "from {from}: {x} became {y} at frame {i}");
+        }
+    }
+    let (_, fifty) = comp(50, BEAT_FRAMES * 30);
+    let (_, five_hundred) = comp(500, BEAT_FRAMES * 30);    // A block reaches a piece or two either way; the join test is asked
+    // for those alone, never down the run.
+    assert!(five_hundred <= fifty * 2 + 8, "500 pieces asked {five_hundred} join tests, 50 asked {fifty}");
+}
+
 /// Playing from the middle of a crossfade, or looping on its seam, never
 /// clicks: the transport's own fades still apply on top of the curve.
 #[test]

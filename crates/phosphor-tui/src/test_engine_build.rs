@@ -186,6 +186,7 @@ mod tests {
             MixerCommand::RemoveClip { track_id, clip_index } => {
                 format!("RemoveClip t{track_id} #{clip_index}")
             }
+            MixerCommand::SetClipRun { track_id, clip_index, run } => format!("SetClipRun t{track_id} #{clip_index} {run:?}"),
             MixerCommand::SetClipAudio { track_id, clip_index, audio } => match audio {
                 Some(a) => format!(
                     "SetClipAudio t{track_id} #{clip_index} frames={} from={} gain={}",

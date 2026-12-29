@@ -130,6 +130,24 @@ pub struct MidiClip {
     /// start inside it, a jump, a loop's seam and a stop make are the
     /// transport's and happen either way. See `mixer::audio_clips`.
     pub edge_fades: bool,
+    /// The run of razor pieces this audio clip plays in, as the front end
+    /// worked it out when the clips last changed — so the audio thread
+    /// reads its ends instead of walking the pieces. `None` for a clip
+    /// alone, or one not told yet.
+    pub run: Option<ClipRun>,
+}
+
+/// A run of audio clips that play one recording on from each other — the
+/// pieces the razor cut from one clip: its first and last clip, by their
+/// place in the track's list, and the ticks it starts and ends on. The
+/// ticks let the engine see a run gone stale (a clip moved, one added
+/// before it) and fall back to finding it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClipRun {
+    pub head: usize,
+    pub tail: usize,
+    pub start: i64,
+    pub end: i64,
 }
 
 /// Which controller stream an event belongs to, for thinning and for
@@ -177,7 +195,7 @@ pub fn clip_events_sorted(events: &[ClipEvent]) -> bool {
 impl MidiClip {
     pub fn new(start_tick: i64, length_ticks: i64, mut events: Vec<ClipEvent>) -> Self {
         sort_clip_events(&mut events);
-        Self { start_tick, length_ticks, events, audio: None, edge_fades: true }
+        Self { start_tick, length_ticks, events, audio: None, edge_fades: true, run: None }
     }
 
     /// End tick (exclusive).

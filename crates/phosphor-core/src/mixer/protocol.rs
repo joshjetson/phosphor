@@ -83,6 +83,15 @@ pub enum MixerCommand {
         clip_index: usize,
         audio: Option<crate::clip::ClipAudio>,
     },
+    /// Tell a clip the run of razor pieces it plays in, worked out by the
+    /// front end whenever the track's clips change, so the audio thread
+    /// reads the run's ends rather than walking its pieces. `None`: a clip
+    /// alone. Plain data, nothing to free.
+    SetClipRun {
+        track_id: usize,
+        clip_index: usize,
+        run: Option<crate::clip::ClipRun>,
+    },
     /// Throw away whatever the recorder is holding, but keep recording.
     ///
     /// This is undo's reach into the pass that has not committed yet: the

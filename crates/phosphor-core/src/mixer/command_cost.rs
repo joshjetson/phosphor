@@ -86,6 +86,8 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // A recording handed to a clip is an `Arc` moved in, and the one it
         // replaces goes home down the retire channel.
         | MixerCommand::SetClipAudio { .. }
+        // A run's two indices and two ticks stored on a clip.
+        | MixerCommand::SetClipRun { .. }
         // A block copied into a player that already exists — the first one
         // wakes the player built with the track. 2.4 kB of copy, a fraction
         // of a microsecond.

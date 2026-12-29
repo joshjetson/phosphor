@@ -86,6 +86,31 @@ fn a_cut_fade_is_one_curve_drawn_in_two_parts() {
     assert_eq!(parts, vec![Some((0, 2 * BEAT, 0, BEAT)), Some((0, 2 * BEAT, BEAT, 2 * BEAT))]);
 }
 
+/// The engine's run table: the razor's three pieces of one take share a
+/// run, ends and ticks; a clip of another take beside them is alone.
+#[test]
+fn the_run_table_names_each_pieces_run_and_leaves_a_clip_alone() {
+    let take = pcm(8);
+    let whole = clip(&take, 0, 6, 0);
+    let (a, rest) = whole.cut_at(2 * BEAT, &steady()).unwrap();
+    let (b, c) = rest.cut_at(4 * BEAT, &steady()).unwrap();
+    let other = clip(&pcm(4), 6, 2, 0);
+    let table = runs(&[a, b, c, other], &steady());
+    let run = phosphor_core::clip::ClipRun { head: 0, tail: 2, start: 0, end: 6 * BEAT };
+    assert_eq!(table, vec![Some(run), Some(run), Some(run), None]);
+}
+
+/// A crossfade beside a clip shorter than it reaches no further than that
+/// clip: the screen's split stops where the engine's does.
+#[test]
+fn a_crossfade_stops_at_a_short_neighbours_edge() {
+    let take = pcm(12);
+    let clips = vec![clip(&pcm(2), 0, 1, 0), crossed(clip(&take, 1, 4, 4 * BEAT_FRAMES), 4 * BEAT)];
+    let (before, after) = crossing_ticks(&clips, 1, &steady()).unwrap();
+    assert!(before <= BEAT, "it reaches {before} ticks back past a one-beat clip");
+    assert!(before + after <= 4 * BEAT + 1);
+}
+
 #[test]
 fn a_crossfade_says_why_it_cannot_be() {
     let take = pcm(4);

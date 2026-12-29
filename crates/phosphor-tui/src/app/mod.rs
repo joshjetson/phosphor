@@ -348,6 +348,10 @@ pub struct App {
     /// The held clip's run of h/l, J/K or edge keys, one gesture — see
     /// `clip_ride`.
     pub(crate) clip_ride: Option<clip_ride::Ride>,
+    /// The runs of razor pieces each audio track's engine clips were last
+    /// told, by mixer id — so a run is sent only when the clips change it.
+    /// See `App::reconcile_fades`.
+    pub(crate) sent_runs: std::collections::HashMap<usize, Vec<Option<phosphor_core::clip::ClipRun>>>,
     /// Set by `Y`: the yanked clip is to be laid down linked to the clip
     /// it came from. `y` clears it — a plain copy is the safe default.
     pub(crate) yanked_link: Option<crate::state::LinkedYank>,
@@ -859,6 +863,7 @@ impl App {
             yanked_clips: Vec::new(),
             yanked_rows: Vec::new(),
             clip_ride: None,
+            sent_runs: std::collections::HashMap::new(),
             yanked_link: None,
             sampler_clip: None,
             panel_clip: None,

@@ -212,6 +212,11 @@ impl Mixer {
                     }
                 }
             }
+            MixerCommand::SetClipRun { track_id, clip_index, run } => {
+                if let Some(clip) = self.tracks.iter_mut().find(|t| t.id == track_id).and_then(|t| t.clips.get_mut(clip_index)) {
+                    clip.run = run;
+                }
+            }
             MixerCommand::DiscardRecording => {
                 self.discard_recording = true;
             }

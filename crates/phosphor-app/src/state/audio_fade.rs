@@ -9,7 +9,7 @@
 //! and shape are the neighbour's fade-in; and a crossfade whose join has
 //! broken is that clip's plain fade-in again.
 
-use phosphor_core::clip::ClipAudio;
+use phosphor_core::clip::{ClipAudio, ClipRun};
 use phosphor_core::fade::{crossing, ClipFades, Fade, FadeShape, Placed, Ramp, Ramps, MAX_CROSS_TICKS};
 use phosphor_core::tempo_map::TempoMap;
 
@@ -172,8 +172,24 @@ fn heard(clips: &[Clip], idx: usize) -> Option<(i64, i64, ClipAudio)> {
     Some((clip.start_tick, clip.length_ticks, clip.audio.as_ref()?.engine()?))
 }
 
-fn placed(h: &(i64, i64, ClipAudio)) -> Placed<'_> {
-    Placed { start: h.0, length: h.1, audio: &h.2 }
+/// Clip `idx` as its fades see it: heard, with the ticks its run starts
+/// and ends on.
+struct Seen {
+    heard: (i64, i64, ClipAudio),
+    run: (i64, i64),
+}
+
+impl Seen {
+    fn of(clips: &[Clip], idx: usize, map: &TempoMap) -> Option<Self> {
+        let heard = heard(clips, idx)?;
+        let (head, tail) = run_ends(clips, idx, map);
+        let run = (clips.get(head)?.start_tick, clips.get(tail).map(|c| c.start_tick + c.length_ticks)?);
+        Some(Self { heard, run })
+    }
+
+    fn placed(&self) -> Placed<'_> {
+        Placed { start: self.heard.0, length: self.heard.1, audio: &self.heard.2, run_start: self.run.0, run_end: self.run.1 }
+    }
 }
 
 /// Whether clip `right` plays on from clip `left` — the razor's two pieces
@@ -207,6 +223,32 @@ pub fn run_ends(clips: &[Clip], idx: usize, map: &TempoMap) -> (usize, usize) {
     (head, tail)
 }
 
+/// The run of razor pieces each of a track's clips plays in, as the
+/// engine is told it (`MidiClip::run`) so the audio thread reads it rather
+/// than walking the pieces: `None` for a clip alone. Worked out here, on
+/// the screen's side, whenever the clips change. Each run is walked once.
+#[must_use]
+pub fn runs(clips: &[Clip], map: &TempoMap) -> Vec<Option<ClipRun>> {
+    let mut table = vec![None; clips.len()];
+    let mut idx = 0;
+    while idx < clips.len() {
+        let (head, tail) = run_ends(clips, idx, map);
+        if head != tail {
+            let run = ClipRun {
+                head,
+                tail,
+                start: clips[head].start_tick,
+                end: clips[tail].start_tick + clips[tail].length_ticks,
+            };
+            for slot in &mut table[head..=tail] {
+                *slot = Some(run);
+            }
+        }
+        idx = tail.max(idx) + 1;
+    }
+    table
+}
+
 /// The fade-in and fade-out clip `idx` plays — its run's, see
 /// [`run_ends`] — worked out by the engine's own [`Ramps::of`] in the
 /// recording's frames and laid back on the song's ticks for the screen, so
@@ -215,12 +257,12 @@ pub fn run_ends(clips: &[Clip], idx: usize, map: &TempoMap) -> (usize, usize) {
 #[must_use]
 pub fn drawn(clips: &[Clip], idx: usize, map: &TempoMap) -> (Option<DrawnFade>, Option<DrawnFade>) {
     let (head_idx, tail_idx) = run_ends(clips, idx, map);
-    let (Some(head), Some(tail)) = (heard(clips, head_idx), heard(clips, tail_idx)) else { return (None, None) };
-    let left = butting_before(clips, head_idx).filter(|_| head.2.fades.crosses()).and_then(|i| heard(clips, i));
-    let right = butting_after(clips, tail_idx).and_then(|i| heard(clips, i));
-    let rate = head.2.pcm.sample_rate;
-    let ramps = Ramps::of(placed(&head), left.as_ref().map(placed), placed(&tail), right.as_ref().map(placed), frames_at(map, rate), rate as u32);
-    let tick = |frame: f64| tick_after_frames(map, head.0, frame.round() as i64, rate);
+    let (Some(head), Some(tail)) = (Seen::of(clips, head_idx, map), Seen::of(clips, tail_idx, map)) else { return (None, None) };
+    let left = butting_before(clips, head_idx).filter(|_| head.heard.2.fades.crosses()).and_then(|i| Seen::of(clips, i, map));
+    let right = butting_after(clips, tail_idx).and_then(|i| Seen::of(clips, i, map));
+    let rate = head.heard.2.pcm.sample_rate;
+    let ramps = Ramps::of(head.placed(), left.as_ref().map(Seen::placed), tail.placed(), right.as_ref().map(Seen::placed), frames_at(map, rate), rate as u32);
+    let tick = |frame: f64| tick_after_frames(map, head.heard.0, frame.round() as i64, rate);
     // Shown on this clip only — but past its ends where it is heard there:
     // a crossfade into the run before the first piece, out of it after the
     // last.
@@ -244,10 +286,10 @@ pub fn crossing_ticks(clips: &[Clip], idx: usize, map: &TempoMap) -> Option<(i64
     if !crossing_in(clips, idx) {
         return None;
     }
-    let (left, right) = (heard(clips, butting_before(clips, idx)?)?, heard(clips, idx)?);
-    let rate = right.2.pcm.sample_rate;
-    let (ahead, behind, _) = crossing(placed(&left), placed(&right), frames_at(map, rate), rate as u32)?;
-    let seam = right.0;
+    let (left, right) = (Seen::of(clips, butting_before(clips, idx)?, map)?, Seen::of(clips, idx, map)?);
+    let rate = right.heard.2.pcm.sample_rate;
+    let (ahead, behind, _) = crossing(left.placed(), right.placed(), frames_at(map, rate), rate as u32)?;
+    let seam = right.heard.0;
     let tick = |frames: f64| tick_after_frames(map, seam, frames.round() as i64, rate);
     Some((seam - tick(-ahead), tick(behind) - seam))
 }
@@ -264,20 +306,20 @@ pub fn cross_refusal(clips: &[Clip], idx: usize, map: &TempoMap) -> Option<&'sta
     let Some(left_idx) = butting_before(clips, idx) else {
         return Some("no clip ends where this one starts");
     };
-    let (Some(left), Some(mut right)) = (heard(clips, left_idx), heard(clips, idx)) else {
+    let (Some(left), Some(mut right)) = (Seen::of(clips, left_idx, map), Seen::of(clips, idx, map)) else {
         return Some("a recording here is missing");
     };
     // The engine's own test, at the recording's rate so a frame is a
     // frame, on the two as cut — the fades being set here aside.
-    let rate = left.2.pcm.sample_rate;
+    let rate = left.heard.2.pcm.sample_rate;
     let frames = frames_at(map, rate);
     let bare = |a: &ClipAudio| ClipAudio::plain(a.pcm.clone(), a.source_start, a.gain);
-    if bare(&left.2).plays_on(frames(left.0, right.0), &bare(&right.2), rate as u32) {
+    if bare(&left.heard.2).plays_on(frames(left.heard.0, right.heard.0), &bare(&right.heard.2), rate as u32) {
         return Some("these pieces already join seamlessly");
     }
-    right.2.fades.cross = true;
-    right.2.fades.fade_in.ticks = right.2.fades.fade_in.ticks.max(FIRST_TICKS);
-    crossing(placed(&left), placed(&right), frames, rate as u32)
+    right.heard.2.fades.cross = true;
+    right.heard.2.fades.fade_in.ticks = right.heard.2.fades.fade_in.ticks.max(FIRST_TICKS);
+    crossing(left.placed(), right.placed(), frames, rate as u32)
         .is_none()
         .then_some("no audio past the edges \u{b7} trim a clip first")
 }

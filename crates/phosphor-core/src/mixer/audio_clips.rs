@@ -308,11 +308,20 @@ impl AudioPlayhead {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many times [`joins`] has been asked on this thread: what a test
+    /// counts to see the run walk's work stay flat as a run grows.
+    pub(super) static JOINS_ASKED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 /// Whether clip `after` plays on from the very frame clip `before` stops:
 /// it starts on `before`'s last tick and [`ClipAudio::plays_on`] from it.
 ///
 /// [`ClipAudio::plays_on`]: crate::clip::ClipAudio::plays_on
 fn joins(before: &MidiClip, after: &MidiClip, clock: Clock, rate: u32) -> bool {
+    #[cfg(test)]
+    JOINS_ASKED.with(|n| n.set(n.get() + 1));
     if std::ptr::eq(before, after) {
         return false;
     }
@@ -332,6 +341,42 @@ fn joined_before<'a>(clips: &'a [MidiClip], clip: &MidiClip, clock: Clock, rate:
 /// The clip that plays on from `clip`, the other way round.
 fn joined_after<'a>(clips: &'a [MidiClip], clip: &MidiClip, clock: Clock, rate: u32) -> Option<&'a MidiClip> {
     clip_fades::after(clips, clip).filter(|after| joins(clip, after, clock, rate))
+}
+
+/// The first and last clips of the run of razor pieces `clip` plays in
+/// (itself twice, alone). Read in constant time from the run the front end
+/// worked out when the clips last changed (`MidiClip::run`), checked
+/// against the clips as they are; only a clip not told yet, or told
+/// before a change it has not caught up with, is found the old way — a
+/// walk of [`joins`] out from it, one lookup each way for a clip alone.
+pub(super) fn run_ends<'a>(clips: &'a [MidiClip], clip: &'a MidiClip, clock: Clock, rate: u32) -> (&'a MidiClip, &'a MidiClip) {
+    if let Some(run) = clip.run {
+        if let (Some(head), Some(tail)) = (clips.get(run.head), clips.get(run.tail)) {
+            let fits = head.start_tick == run.start
+                && tail.start_tick + tail.length_ticks == run.end
+                && head.start_tick <= clip.start_tick
+                && clip.start_tick + clip.length_ticks <= run.end
+                && head.audio.is_some()
+                && tail.audio.is_some();
+            if fits {
+                return (head, tail);
+            }
+        }
+    }
+    let (mut head, mut tail) = (clip, clip);
+    for _ in 0..clips.len() {
+        match joined_before(clips, head, clock, rate) {
+            Some(before) => head = before,
+            None => break,
+        }
+    }
+    for _ in 0..clips.len() {
+        match joined_after(clips, tail, clock, rate) {
+            Some(next) => tail = next,
+            None => break,
+        }
+    }
+    (head, tail)
 }
 
 /// A run of frames inside one block with no loop wrap in it.
@@ -392,16 +437,10 @@ impl Span {
         // read through the first of the run of them (`head`), so every
         // piece rounds the playhead the same way and the boundary between
         // two is one frame of the take — never a frame played twice or
-        // skipped — and no fade marks it. Two lookups in the track's clips,
-        // kept in order, per piece back to the head: only for the few
-        // clips the run reaches.
-        let mut head = clip;
-        for _ in 0..clips.len() {
-            match joined_before(clips, head, clock, rate) {
-                Some(before) => head = before,
-                None => break,
-            }
-        }
+        // skipped — and no fade marks it. The run's ends are read in
+        // constant time from what the front end worked out (`run_ends`),
+        // however many pieces it has.
+        let (head, tail) = run_ends(clips, clip, clock, rate);
         let head_audio = head.audio.as_ref().unwrap_or(audio);
         let mut at = clock.frames(head.start_tick, self.tick, rate) + residual;
         // A recording at the device's own rate is read sample for sample:
@@ -428,16 +467,8 @@ impl Span {
             None => own_frames,
         };
         let joined_out = after.is_some();
-        // The last piece of the run, the way the head is its first: the
-        // fade-out and a crossfade out of the run are the tail's.
-        let mut tail = clip;
-        for _ in 0..clips.len() {
-            match joined_after(clips, tail, clock, rate) {
-                Some(next) => tail = next,
-                None => break,
-            }
-        }
-        // The run's fades, and how far a crossfade carries its first or
+        // The run's fades — the fade-in its head's, the fade-out its
+        // tail's — and how far a crossfade carries its first or
         // last piece past the run's ends into the audio it hides.
         let ramps = clip_fades::ramps(head, tail, clips, clock, rate);
         let reaches_before = std::ptr::eq(head, clip) && ramps.from < 0.0;
