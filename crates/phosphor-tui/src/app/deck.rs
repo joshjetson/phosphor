@@ -93,6 +93,7 @@ impl App {
                 }
             }
         }
+        self.mouse.hold_view = false;
         self.after_input();
     }
 
@@ -163,10 +164,15 @@ impl App {
         self.nav.settle_mod(on_panel);
         self.reconcile_ruler();
         self.reconcile_razor();
+        // A crossfade whose join a move, a trim or an undo broke is a plain
+        // fade again; the fades mode goes with the clip it was on.
+        self.reconcile_fades();
         // Whatever moved the cursor — a key, an undo, a track added or
         // taken away — its row is one the pane draws.
         self.nav.keep_cursor_in_view();
-        self.nav.follow_focus();
+        if !self.mouse.hold_view {
+            self.nav.follow_focus();
+        }
         self.refresh_deck();
     }
 

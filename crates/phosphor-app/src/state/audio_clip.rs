@@ -20,6 +20,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use phosphor_core::clip::ClipAudio;
+use phosphor_core::fade::ClipFades;
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_plugin::sample::SamplePcm;
 
@@ -73,6 +74,10 @@ pub struct AudioClip {
     pub sync: SyncMode,
     /// The tempo the recording was made at, once something knows it.
     pub bpm: Option<f64>,
+    /// The player's fade-in and fade-out, and whether the fade-in crosses
+    /// with the clip before — see [`super::audio_fade`]. Per clip, never
+    /// shared by linked copies: a fade belongs to where a clip is placed.
+    pub fades: ClipFades,
     /// What it plays in place of its take to follow the tempo map — see
     /// [`crate::stretch::follow`]: derived, rebuilt, never saved.
     pub follow: Option<Follow>,
@@ -89,6 +94,7 @@ impl PartialEq for AudioClip {
             && self.gain == other.gain
             && self.sync == other.sync
             && self.bpm == other.bpm
+            && self.fades == other.fades
     }
 }
 
@@ -113,6 +119,16 @@ pub fn cut(clip: &super::Clip, from: i64, to: i64, map: &TempoMap) -> Option<sup
     }
     let mut audio = audio.clone();
     audio.shift_start(clip.start_tick, start, map);
+    // A piece keeps the fade of each end it keeps; a cut edge has none —
+    // it joins the piece beside it seamlessly, or, where a cover took the
+    // rest, keeps the anti-click fade every edge has.
+    if start != clip.start_tick {
+        audio.fades.fade_in = phosphor_core::fade::Fade::default();
+        audio.fades.cross = false;
+    }
+    if end != clip.start_tick + clip.length_ticks {
+        audio.fades.fade_out = phosphor_core::fade::Fade::default();
+    }
     Some(super::Clip { number: clip.number, ..super::Clip::of_audio(start, end - start, audio) })
 }
 
@@ -132,7 +148,7 @@ impl AudioClip {
     /// A clip of one take, at unity, playing it.
     #[must_use]
     pub fn of_take(take: AudioTake) -> Self {
-        Self { takes: vec![take], active: 0, trim: 0, gain: 1.0, sync: SyncMode::Off, bpm: None, follow: None }
+        Self { takes: vec![take], active: 0, trim: 0, gain: 1.0, sync: SyncMode::Off, bpm: None, fades: ClipFades::NONE, follow: None }
     }
 
     /// The take that plays.
@@ -158,12 +174,14 @@ impl AudioClip {
         let take = self.active_take()?;
         let pcm = take.pcm.as_ref()?;
         let source_start = take.skip + self.trim;
-        Some(match &self.follow {
+        let mut heard = match &self.follow {
             Some(f) if self.sync != SyncMode::Off && f.is_of(pcm) => {
-                ClipAudio { pcm: Arc::clone(&f.pcm), source_start: f.moved(source_start), gain: self.gain }
+                ClipAudio::plain(Arc::clone(&f.pcm), f.moved(source_start), self.gain)
             }
-            _ => ClipAudio { pcm: Arc::clone(pcm), source_start, gain: self.gain },
-        })
+            _ => ClipAudio::plain(Arc::clone(pcm), source_start, self.gain),
+        };
+        heard.fades = self.fades;
+        Some(heard)
     }
 
     /// Stack a take recorded from song tick `take_start` onto this clip,

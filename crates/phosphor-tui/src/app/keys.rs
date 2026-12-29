@@ -12,6 +12,11 @@ impl App {
     /// key belongs in this function, where it cannot be skipped by an early
     /// return somebody adds next year.
     pub(crate) fn handle_event(&mut self, event: Event) {
+        // A key lets the lanes follow the cursor again after a press on a
+        // clip held them still (see `Mouse::hold_view`).
+        if matches!(event, Event::Key(_)) {
+            self.mouse.hold_view = false;
+        }
         // A message belongs to the mode it was said in. The key that leaves
         // that mode takes it away — "h/l move" said by the ruler is wrong
         // over the export panel — unless that key said something new.
@@ -885,6 +890,10 @@ impl App {
                 return;
             }
             if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
+                // The fades mode has the clip's keys while it is on.
+                if self.fade_mode_key(key) {
+                    return;
+                }
                 let shift = key.modifiers.contains(KeyModifiers::SHIFT);
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                 match key.code {
@@ -933,6 +942,9 @@ impl App {
                     // The razor: cut it at the playhead, or the mode.
                     KeyCode::Char('S') => self.split_at_playhead(idx),
                     KeyCode::Char('t') => self.toggle_razor(),
+                    // Its fades: the mode, or one straight to the playhead.
+                    KeyCode::Char('f') => self.enter_fades(idx),
+                    KeyCode::Char('F') => self.fade_to_playhead(idx),
                     // An audio clip's own: the take it plays, its gain, and
                     // how it follows the tempo.
                     code if self.audio_clip_tempo_key(idx, code) => {}
@@ -1168,7 +1180,7 @@ impl App {
                     (self.nav.element_locked, self.nav.track_element)
                 {
                     if self.audio_clip(idx).is_some() {
-                        self.flash("audio clip: h/l move \u{b7} [ ] take \u{b7} j/k gain \u{b7} w sync \u{b7} esc");
+                        self.flash("audio clip: hl move \u{b7} f fades \u{b7} [] take \u{b7} jk gain \u{b7} w sync");
                     }
                 }
             }

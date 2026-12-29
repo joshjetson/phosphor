@@ -101,7 +101,7 @@ mod tests {
         MixerCommand::SetClipAudio {
             track_id: 0,
             clip_index: 0,
-            audio: Some(ClipAudio { pcm: Arc::clone(pcm), source_start: 0, gain: 1.0 }),
+            audio: Some(ClipAudio::plain(Arc::clone(pcm), 0, 1.0)),
         }
     }
 

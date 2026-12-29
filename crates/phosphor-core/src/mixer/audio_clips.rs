@@ -35,12 +35,18 @@
 //! a start inside it, a jump, a seam, a stop. Nor does the edge between
 //! two clips the razor cut from one recording, where the second plays on
 //! from the frame the first stops — see [`joins`].
-
-use std::sync::Arc;
+//!
+//! The player's own fades and crossfades ([`crate::fade`]) ride on top, as
+//! ramps over a clip's frames (`clip_fades`): the edge fade stays under
+//! them as a floor, and a crossfade carries a clip past its own ends into
+//! the audio it hides. A clip with none plays exactly as it did before
+//! fades existed.
 
 use crate::clip::MidiClip;
 use crate::tempo_map::TempoMap;
 use crate::transport::Transport;
+
+use super::clip_fades;
 
 /// The fade at every edge of what a clip plays, in milliseconds.
 pub(crate) const CLIP_FADE_MS: f64 = 5.0;
@@ -71,7 +77,7 @@ impl Clock<'_> {
     }
 
     /// Frames, fractional, from tick `from` to tick `to`.
-    fn frames(self, from: i64, to: i64, rate: u32) -> f64 {
+    pub(crate) fn frames(self, from: i64, to: i64, rate: u32) -> f64 {
         (self.seconds(to) - self.seconds(from)) * f64::from(rate)
     }
 
@@ -303,22 +309,16 @@ impl AudioPlayhead {
 }
 
 /// Whether clip `after` plays on from the very frame clip `before` stops:
-/// it starts on `before`'s last tick, in the same buffer at the same gain,
-/// from where `before` has reached in it — to within the frame a cut's
-/// rounding leaves. What the razor leaves when it cuts a recording, and
-/// nothing else can make by chance.
+/// it starts on `before`'s last tick and [`ClipAudio::plays_on`] from it.
+///
+/// [`ClipAudio::plays_on`]: crate::clip::ClipAudio::plays_on
 fn joins(before: &MidiClip, after: &MidiClip, clock: Clock, rate: u32) -> bool {
     if std::ptr::eq(before, after) {
         return false;
     }
     let (Some(a), Some(b)) = (&before.audio, &after.audio) else { return false };
     let seam = before.start_tick + before.length_ticks;
-    if after.start_tick != seam || !Arc::ptr_eq(&a.pcm, &b.pcm) || a.gain != b.gain {
-        return false;
-    }
-    let ratio = f64::from(a.pcm.sample_rate) / f64::from(rate.max(1));
-    let reached = a.source_start as f64 + clock.frames(before.start_tick, seam, rate) * ratio;
-    (reached - b.source_start as f64).abs() <= 1.0
+    after.start_tick == seam && a.plays_on(clock.frames(before.start_tick, seam, rate), b, rate)
 }
 
 /// The clip `clip` plays on from — the one ending on its first tick that
@@ -326,14 +326,12 @@ fn joins(before: &MidiClip, after: &MidiClip, clock: Clock, rate: u32) -> bool {
 /// keeps in order of their start. Out of order, the search may miss one:
 /// the edge then fades as any other, never joins wrongly.
 fn joined_before<'a>(clips: &'a [MidiClip], clip: &MidiClip, clock: Clock, rate: u32) -> Option<&'a MidiClip> {
-    let at = clips.partition_point(|c| c.start_tick < clip.start_tick);
-    clips[..at].last().filter(|before| joins(before, clip, clock, rate))
+    clip_fades::before(clips, clip).filter(|before| joins(before, clip, clock, rate))
 }
 
 /// The clip that plays on from `clip`, the other way round.
 fn joined_after<'a>(clips: &'a [MidiClip], clip: &MidiClip, clock: Clock, rate: u32) -> Option<&'a MidiClip> {
-    let at = clips.partition_point(|c| c.start_tick <= clip.start_tick);
-    clips.get(at).filter(|after| joins(clip, after, clock, rate))
+    clip_fades::after(clips, clip).filter(|after| joins(clip, after, clock, rate))
 }
 
 /// A run of frames inside one block with no loop wrap in it.
@@ -385,7 +383,9 @@ impl Span {
         // A clip the run cannot reach — give or take the frame a join below
         // can move an edge by — is passed by before anything is looked up.
         let rough = clock.frames(clip_start, self.tick, rate) + residual;
-        if rough >= own_frames + 2.0 || rough + self.frames as f64 <= -2.0 {
+        if (rough >= own_frames + 2.0 || rough + self.frames as f64 <= -2.0)
+            && !clip_fades::may_reach(clip, clip_start - self.tick, self.tick - clip_end)
+        {
             return;
         }
         // Clips the razor cut from one recording play it as one: each is
@@ -411,12 +411,15 @@ impl Span {
             at = at.round();
         }
         let shift = (source_start - head_audio.source_start as f64) / ratio;
+        // The run's fades are read where the head's clock puts the frame,
+        // before the piece's own shift, so every piece of a cut fade
+        // evaluates the curve at the very number the uncut clip did.
+        let head_at = at;
         at -= shift;
         // The transport's loop wrapping on the boundary is a cut after all.
         let loop_at = |tick: i64, edge: fn((i64, i64)) -> i64| looped.is_some_and(|l| edge(l) == tick);
         let joined_in = !std::ptr::eq(head, clip) && !loop_at(clip_start, |l| l.0);
         let after = joined_after(clips, clip, clock, rate).filter(|_| !loop_at(clip_end, |l| l.1));
-        let mut from = 0.0f64;
         let clip_frames = match after.and_then(|a| a.audio.as_ref()) {
             Some(next) => (next.source_start as f64 - source_start) / ratio,
             // Its own end, where the head's clock puts it: the end the
@@ -424,29 +427,53 @@ impl Span {
             None if !std::ptr::eq(head, clip) => clock.frames(head.start_tick, clip_end, rate) - shift,
             None => own_frames,
         };
-        let mut to = clip_frames;
         let joined_out = after.is_some();
+        // The last piece of the run, the way the head is its first: the
+        // fade-out and a crossfade out of the run are the tail's.
+        let mut tail = clip;
+        for _ in 0..clips.len() {
+            match joined_after(clips, tail, clock, rate) {
+                Some(next) => tail = next,
+                None => break,
+            }
+        }
+        // The run's fades, and how far a crossfade carries its first or
+        // last piece past the run's ends into the audio it hides.
+        let ramps = clip_fades::ramps(head, tail, clips, clock, rate);
+        let reaches_before = std::ptr::eq(head, clip) && ramps.from < 0.0;
+        let reaches_after = std::ptr::eq(tail, clip) && ramps.to - shift > clip_frames;
+        let mut from = if reaches_before { ramps.from } else { 0.0 };
+        let mut to = if reaches_after { ramps.to - shift } else { clip_frames };
         // The recording runs out before the clip does when the clip was
         // drawn longer than the take...
         to = to.min((total - source_start) / ratio);
         // ...and begins after the clip does when it is a later take
-        // stacked on an earlier one: silence until it starts.
-        if source_start < 0.0 {
-            from = from.max(-source_start / ratio);
-        }
+        // stacked on an earlier one: silence until it starts. Nor does a
+        // crossfade reach before the recording's first frame.
+        from = from.max(-source_start / ratio);
+        // The interpolator reads no earlier than the first frame heard: the
+        // head of a run of razor cuts, or where a crossfade reaches back to.
+        let first_heard = (head_audio.source_start as f64).min(source_start + from * ratio).max(0.0);
         // A clip running across a loop seam is faded at the seam, so the
         // wrap is a seam rather than a click.
         //
         // Which of the two ends is a seam is remembered: a seam always
         // fades, a region's own edge only when the region asks for it.
         let (mut seam_from, mut seam_to) = (false, false);
+        // A crossfade's reach counts: the loop's start falling in the audio
+        // a clip plays before its own start is a seam too.
         if let Some((loop_start, loop_end)) = looped {
-            if clip_start < loop_start && clip_end > loop_start {
+            let inside = |seam: f64, from: f64, to: f64| from < seam && seam < to;
+            if clip_start < loop_start && clip_end > loop_start
+                || reaches_before && inside(clock.frames(clip_start, loop_start, rate), from, to)
+            {
                 let seam = clock.frames(clip_start, loop_start, rate);
                 seam_from = seam >= from;
                 from = from.max(seam);
             }
-            if clip_end > loop_end && clip_start < loop_end {
+            if clip_end > loop_end && clip_start < loop_end
+                || reaches_after && inside(clock.frames(clip_start, loop_end, rate), from, to)
+            {
                 let seam = clock.frames(clip_start, loop_end, rate);
                 seam_to = seam <= to;
                 to = to.min(seam);
@@ -477,12 +504,16 @@ impl Span {
             if let Some(tail) = self.tail {
                 edge = edge.min((tail - i as f64) / fade);
             }
-            let gain = edge.clamp(0.0, 1.0) as f32 * audio.gain;
+            // The anti-click fade stays a floor under the player's own — the
+            // quieter of the two — so even a fade a tick long cannot click,
+            // and a long one is heard as drawn. With no fades of the
+            // player's the ramps are exactly one.
+            let gain = (edge.clamp(0.0, 1.0) as f32).min(ramps.gain_at(head_at + i as f64)) * audio.gain;
             if gain == 0.0 {
                 continue;
             }
             let source = source_start + offset * ratio;
-            let (l, r) = pcm.read_cubic(source, (head_audio.source_start as f64).max(0.0), total);
+            let (l, r) = pcm.read_cubic(source, first_heard, total);
             let at = self.first + i;
             out_l[at] += l * gain;
             out_r[at] += r * gain;

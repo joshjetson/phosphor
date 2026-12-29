@@ -81,6 +81,8 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::SplitAtPlayhead => on_clip('S'),
         MenuAction::Loop => held('o'),
         MenuAction::Unlink => held('c'),
+        MenuAction::Fades => held('f'),
+        MenuAction::FadeToPlayhead => held('F'),
         MenuAction::Open => (Spot::Clip, vec![ch(' '), ch('3')]),
         // Space D deletes what the cursor is on: the clips, or the track
         // from its name.
@@ -136,6 +138,7 @@ impl App {
             target,
             Target::Track(..)
                 | Target::ClipEdge(..)
+                | Target::FadeHandle(..)
                 | Target::Ruler
                 | Target::Strip(_)
                 | Target::Brace(_)
@@ -208,7 +211,7 @@ impl App {
             return true;
         }
         let (track, clip) = match target {
-            Target::Track(t, TrackElement::Clip(c)) | Target::ClipEdge(t, c, _) => (t, Some(c)),
+            Target::Track(t, TrackElement::Clip(c)) | Target::ClipEdge(t, c, _) | Target::FadeHandle(t, c, _) => (t, Some(c)),
             Target::Track(t, _) => (t, None),
             Target::Ruler | Target::Brace(_) | Target::Section(_) => return self.open_ruler_menu(target, at),
             Target::Strip(row) => return self.open_strip_menu(row, at),
@@ -325,6 +328,8 @@ impl App {
             MenuAction::Loop => (audio, Some(looped)),
             MenuAction::Unlink => (!linked, None),
             MenuAction::SplitHere => (!splits, None),
+            // Fades are an audio clip's.
+            MenuAction::Fades | MenuAction::FadeToPlayhead => (!audio, None),
             _ => (false, None),
         });
         let mut menu = ContextMenu::new(scope, title, track, at, standing);
@@ -679,7 +684,9 @@ impl App {
         for (code, modifiers) in keys {
             self.press_code(code, modifiers);
         }
-        if matches!(spot, Spot::Held) && self.nav.element_locked && !self.nav.question_is_up() {
+        // The fades mode the menu opened stays open, its clip held: the
+        // menu was the way in, the keys or the handles are the rest.
+        if matches!(spot, Spot::Held) && self.nav.element_locked && !self.nav.question_is_up() && self.nav.fade_mode.is_none() {
             self.press_code(ESC.0, ESC.1);
         }
     }

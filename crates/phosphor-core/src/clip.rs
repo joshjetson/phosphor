@@ -79,6 +79,38 @@ pub struct ClipAudio {
     pub source_start: i64,
     /// Clip gain, linear.
     pub gain: f32,
+    /// The player's fades, and whether the fade-in crosses with the clip
+    /// before — see [`crate::fade`].
+    pub fades: crate::fade::ClipFades,
+}
+
+impl ClipAudio {
+    /// `pcm` from `source_start` at `gain`, with no fades of the player's.
+    #[must_use]
+    pub fn plain(pcm: Arc<SamplePcm>, source_start: i64, gain: f32) -> Self {
+        Self { pcm, source_start, gain, fades: crate::fade::ClipFades::NONE }
+    }
+
+    /// Whether `next`, starting where this ends `frames` engine frames
+    /// after this one's first tick at `rate`, plays on from the very frame
+    /// this stops: the same buffer at the same gain, from where this has
+    /// reached in it — to within the frame a cut's rounding leaves — with
+    /// no fade of the player's on the seam. What the razor leaves when it
+    /// cuts a recording, and nothing else can make by chance: such a seam
+    /// is no edge at all.
+    #[must_use]
+    pub fn plays_on(&self, frames: f64, next: &ClipAudio, rate: u32) -> bool {
+        if !Arc::ptr_eq(&self.pcm, &next.pcm) || self.gain != next.gain {
+            return false;
+        }
+        // A fade the player put on the seam makes it an edge after all.
+        if self.fades.fade_out.is_on() || next.fades.fade_in.is_on() {
+            return false;
+        }
+        let ratio = f64::from(self.pcm.sample_rate) / f64::from(rate.max(1));
+        let reached = self.source_start as f64 + frames * ratio;
+        (reached - next.source_start as f64).abs() <= 1.0
+    }
 }
 
 /// A recorded MIDI clip.

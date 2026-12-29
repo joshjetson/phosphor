@@ -6,6 +6,7 @@
 use super::*;
 
 use phosphor_app::audio_track::setup::input_label;
+use phosphor_app::state::audio_fade;
 
 /// Rows the waveform takes when there is room for it.
 const WAVE_ROWS: usize = 4;
@@ -67,16 +68,30 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
             } else {
                 Line::from(Span::styled(format!(" {path}"), theme::dim()))
             });
+            // Its fades, as the engine plays them.
+            let index = nav.clip_view_target.map(|(_, c)| c);
+            let fades = index.map_or((None, None), |c| audio_fade::drawn(&track.clips, c, &nav.tempo));
+            if let Some(c) = index.filter(|_| audio.fades.any() || fades.1.is_some()) {
+                lines.push(Line::from(Span::styled(format!(" {}", fades_words(&track.clips, c, nav)), theme::normal())));
+            }
             let rows = WAVE_ROWS.min(h.saturating_sub(lines.len() + 1));
             if rows > 0 {
                 let mut view = nav.timeline;
                 view.fit(clip.start_tick, clip.start_tick + clip.length_ticks, &nav.tempo);
-                let dots = wave_dots(&view.window(&nav.tempo), clip, audio, w, rows, &nav.tempo);
-                let ink = Style::default().fg(tc);
-                for row in dots {
-                    let text: String =
-                        row.iter().map(|&bits| super::kit::plot::braille_char(bits)).collect();
-                    lines.push(Line::from(Span::styled(text, ink)));
+                let window = view.window(&nav.tempo);
+                let dots = wave_dots(&window, clip, audio, w, rows, &nav.tempo, &fades);
+                let curve = super::fade_marks::curve_dots(&window, &fades, w, rows);
+                let (ink, amber) = (Style::default().fg(tc), Style::default().fg(theme::glow().playhead));
+                for (row, marks) in dots.iter().zip(&curve) {
+                    let spans: Vec<Span> = row
+                        .iter()
+                        .zip(marks)
+                        .map(|(&bits, &mark)| {
+                            let glyph = super::kit::plot::braille_char(bits | mark).to_string();
+                            Span::styled(glyph, if mark != 0 { amber } else { ink })
+                        })
+                        .collect();
+                    lines.push(Line::from(spans));
                 }
             }
         }
@@ -108,6 +123,24 @@ fn sync_line<'a>(clip: &Clip, audio: &phosphor_app::state::AudioClip, nav: &NavS
         if waiting { " \u{b7} \u{2026}" } else { "" }
     );
     Line::from(Span::styled(text, if audio.sync == SyncMode::Off { theme::dim() } else { theme::normal() }))
+}
+
+/// The clip's two fades in a line: "fade in 1 beat linear · crossfade 1/8
+/// equal power" — `f` held changes them.
+fn fades_words(clips: &[Clip], idx: usize, nav: &NavState) -> String {
+    use audio_fade::FadeEnd;
+    let part = |end: FadeEnd| {
+        let slot = audio_fade::slot(clips, idx, end);
+        let fade = audio_fade::fade_of(clips, slot);
+        let what = if slot.cross { "crossfade" } else { end.words() };
+        let Some(clip) = clips.get(slot.clip).filter(|_| fade.is_on()) else { return format!("{what} off") };
+        let span = match slot.end {
+            FadeEnd::In => (clip.start_tick, clip.start_tick + fade.ticks),
+            FadeEnd::Out => (clip.end_tick() - fade.ticks, clip.end_tick()),
+        };
+        format!("{what} {} {}", phosphor_app::state::span_words(&nav.tempo, span.0, span.1), fade.shape.name())
+    };
+    format!("{} \u{b7} {}", part(FadeEnd::In), part(FadeEnd::Out))
 }
 
 /// A clip gain as the panel says it.

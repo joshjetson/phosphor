@@ -117,11 +117,7 @@ fn a_clips_recording_replaced_frees_nothing_there() {
     tx.send(mixer.track_shape().built(MixerCommand::AddTrack { kind: TrackKind::Audio, handle })).unwrap();
     tx.send(MixerCommand::CreateClip { track_id: 0, start_tick: 0, length_ticks: 960 }).unwrap();
     mixer.apply_pending();
-    let recording = || ClipAudio {
-        pcm: Arc::new(SamplePcm { data: vec![0.0; 48_000], channels: 1, sample_rate: 48_000.0 }),
-        source_start: 0,
-        gain: 1.0,
-    };
+    let recording = || ClipAudio::plain(Arc::new(SamplePcm { data: vec![0.0; 48_000], channels: 1, sample_rate: 48_000.0 }), 0, 1.0);
     // The clip holds the only reference to each, so letting one go here
     // would be the free of the whole recording.
     let set = |audio| vec![MixerCommand::SetClipAudio { track_id: 0, clip_index: 0, audio }];

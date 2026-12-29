@@ -193,6 +193,7 @@ Tell us what you think, and what you're making, on
 
 **Recording and arranging** — [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) ·
 [Import a WAV or MP3](#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i) ·
+[Fades and crossfades](#fades-and-crossfades--smooth-edges-on-audio-clips-f) ·
 [Tempo and time signatures](#tempo-changes-and-time-signatures--the-ruler) ·
 [Time-stretch](#time-stretch--loops-follow-the-tempo) ·
 [Arranging](#arranging--sections-groups-freeze)
@@ -2010,7 +2011,7 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 
 | Right-click on | The menu |
 |---|---|
-| A clip | cut `^X`, copy `y`, paste after `p`, duplicate `d`, linked copy `D`, split here `t`, split at playhead `S`, loop `o`, unlink `c`, open in clip view `Space 3`, snap `#`, grid ▸ `` ` ``, delete… `Space d` |
+| A clip | cut `^X`, copy `y`, paste after `p`, duplicate `d`, linked copy `D`, split here `t`, split at playhead `S`, loop `o`, unlink `c`, fades `f`, fade to playhead `F`, open in clip view `Space 3`, snap `#`, grid ▸ `` ` ``, delete… `Space d` |
 | Several clips | cut, copy, duplicate, snap, grid ▸, delete clips… |
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
 | A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, bounce to audio `b`, bounce in place… `B`, group `g`, delete track… `Space d` |
@@ -2628,6 +2629,50 @@ puts it back.
 - If the song's copy goes missing, the clip keeps its place, drawn red and
   silent, and the song says so when it opens.
 - Export and freeze play it exactly as you hear it.
+
+## Fades and crossfades — smooth edges on audio clips (`f`)
+
+Fade a vocal in, let a drum loop die away, or blend one take into the next.
+
+1. **Lock the audio clip:** on its track, `h`/`l` to the clip, `Enter`.
+2. **`f`** opens the fades mode (`-- FADES --` at the bottom left).
+3. **`l`** makes the fade-in longer, a grid step a press, and `h` shorter.
+   **`H`** makes the fade-out longer and `L` shorter.
+4. **`j`/`k`** change the shape of the fade you last moved: linear,
+   equal power, log (rises early), exp (rises late), S-curve.
+5. **`Esc`** when you are done. The clip stays locked; one `u` takes back
+   everything you did in the mode.
+
+`Backspace` clears the fade you are on. `F` on a locked clip is the quick
+way: it fades to the playhead from whichever end is nearer. With snap off
+(`#`), the keys move a fade by a column. The bottom bar says each fade in
+beats and in milliseconds.
+
+**With the mouse,** lock the clip (`Enter`), then drag its top corner
+sideways. Once a fade is there, its handle stays on the top cell where the
+fade ends, locked or not. A clip without fades still moves by any cell,
+corners included, as it always has.
+
+**Crossfades.** Where one clip ends exactly where the next starts, press
+`x` in the fades mode (on the end that meets the other clip). The two
+sounds blend over a beat, centred on the join; `H`/`L` (or `h`/`l` on the
+right clip) and the handle on the join make it longer or shorter. A
+crossfade plays a little of the sound each clip hides past its edge, so
+the clips need some: trim the clip first if it says `no audio past the
+edges`. The two halves of one recording cut with the razor already join
+seamlessly and need none. Pull the clips apart and the crossfade becomes a
+plain fade-in.
+
+**Which shape?** For two different sounds, keep **equal power**: the level
+stays even all the way through. For one recording cut in two, use
+**linear**: equal power would make it 3 dB louder in the middle.
+
+- Fades move, copy and paste with their clip. Trimming an edge keeps its
+  fade. Cutting a clip with the razor keeps each fade on its own end.
+- Several clips selected? A fade set on one is set on all of them.
+- A clip with no fade of yours still gets a tiny anti-click fade at each
+  edge, as it always has. Old songs play exactly as before.
+- Export and freeze play the fades exactly as you hear them.
 
 ## MIDI files — bring a song in, send one out
 
@@ -5043,6 +5088,13 @@ loop comes in synced to the tempo. A progress line shows while it reads;
 `Esc` stops it. `u` takes it back. Full section:
 [Import a WAV or MP3](#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i).
 
+**Fades and crossfades (audio clips)** — Select the track, `h`/`l` to an
+audio clip, `Enter` to lock it, `f`: the `-- FADES --` mode. `h`/`l` set
+the fade-in, `H`/`L` the fade-out, `j`/`k` the shape, `x` crosses with the
+clip it butts, `Backspace` clears, `Esc` is done. `F` (on the locked clip)
+fades to the playhead. Or, on the locked clip, drag its top corner. See
+[Fades and crossfades](#fades-and-crossfades--smooth-edges-on-audio-clips-f).
+
 **Favourites (instruments, kits, patches)** — In the add browser
 (`Space` then small `a`), `f` stars the row under the cursor — an instrument, a kit, or
 one patch in its patch list. The **Favourites** family lists them; `f`
@@ -6008,6 +6060,8 @@ in a mix.
 | `<` / `>` | Audio clips: the tempo it was made at, down / up by 1 |
 | `{` / `}` | Audio clips: that tempo halved / doubled |
 | `0`–`9` | Audio clips: type that tempo |
+| `f` | Audio clips: the fades mode — `h`/`l` fade in, `H`/`L` fade out, `j`/`k` shape, `x` crossfade, `Backspace` clear, `Esc` done |
+| `F` | Audio clips: a fade to the playhead from the nearer end |
 | `Esc` | Unlock clip (back to element navigation) |
 
 Clips never overlap: the clip you move wins. See

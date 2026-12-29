@@ -191,6 +191,9 @@ impl App {
                     && nav.track_cursor == track
                     && nav.track_element == element
             }
+            // A fade handle of the clip the keys are on — held, its handles
+            // are what a press there is for, and the hold stays.
+            Target::FadeHandle(track, clip, _) => self.is_picked(Target::Track(track, TrackElement::Clip(clip))),
             Target::Transport(element) => {
                 nav.focused_pane == Pane::Transport && nav.transport_ui.element == element
             }
@@ -237,7 +240,7 @@ impl App {
     pub(super) fn holds(&self, target: Target) -> bool {
         let cv = &self.nav.clip_view;
         match target {
-            Target::Track(..) | Target::ClipEdge(..) => self.nav.element_locked,
+            Target::Track(..) | Target::ClipEdge(..) | Target::FadeHandle(..) => self.nav.element_locked,
             Target::Transport(_) => self.nav.transport_ui.editing,
             Target::Control(Control::Pad(_)) => cv.sampler.locked,
             Target::Control(Control::Seq(..)) => cv.sequencer.locked,

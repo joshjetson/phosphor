@@ -13,7 +13,9 @@
 //! about where a tick is.
 
 use super::*;
+use super::fade_marks::Fades;
 use super::kit::plot::{braille_bit, braille_char};
+use phosphor_app::state::audio_fade;
 
 /// The narrowest a clip is drawn, in cells, with drag handles at its ends:
 /// two ends and at least two cells of body between them to move it by.
@@ -83,6 +85,9 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     // struck a note a moment ago (full motion's flash).
     let mut lit: Option<(usize, usize)> = None;
     let mut flash = false;
+    // The fades of the audio clips drawn, for their curves, laid over every
+    // clip once all are down: a crossfade's reach runs into its neighbour.
+    let mut faded: Vec<Fades> = Vec::new();
     for (ci, clip) in track.clips.iter().enumerate() {
         // Clips selected beside the cursor's look as it does: what y, d
         // and a drag will take is in sight. A handful of marks, checked
@@ -98,7 +103,8 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
         flash |= playing && super::motion::sparks::lane_flash(nav, snap, clip);
         // Where it was drawn is where a click finds it: its body and the
         // underline on the floor under it, every cell of them.
-        if let Some((a, b)) = draw_clip(&mut grid, &view, clip, look, body_rows, &nav.tempo) {
+        let fades: Fades = if clip.audio.is_some() { audio_fade::drawn(&track.clips, ci, &nav.tempo) } else { (None, None) };
+        if let Some((a, b)) = draw_clip(&mut grid, &view, clip, look, body_rows, &nav.tempo, &fades) {
             if playing {
                 lit = Some((a, b));
             }
@@ -119,8 +125,57 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
                 if view.column(clip.start_tick + clip.length_ticks, w) <= w as i64 {
                     hits.add(edge(b - 1), Target::ClipEdge(index, ci, Edge::Right));
                 }
+                // An audio clip's fade handles, on the top row as Live's
+                // are. The mouse only adds: a clip moves by every cell of
+                // its body as it always did, so a handle is there only
+                // where a fade of the clip's own is — at its knee, the
+                // seam's cell for a crossfade — or, on the clip held for
+                // editing, at the top corners too, where a fade starts
+                // from nothing. The fade-in's in the left half, the
+                // fade-out's in the right; a crossfade is the clip
+                // after's alone.
+                if let Some(own) = clip.audio.as_ref().map(|a| a.fades) {
+                    let held = nav.track_cursor == index
+                        && nav.track_selected
+                        && nav.element_locked
+                        && nav.track_element == TrackElement::Clip(ci);
+                    let top = |x: usize| Rect::new(area.x + x as u16, area.y, 1, 1);
+                    let mid = a + (b - a) / 2;
+                    let crossing_in = audio_fade::crossing_in(&track.clips, ci);
+                    let crossing_out = audio_fade::butting_after(&track.clips, ci).is_some_and(|n| audio_fade::crossing_in(&track.clips, n));
+                    let knee = |tick: i64| view.column(tick, w).clamp(a as i64, b as i64 - 1) as usize;
+                    let at_in = if crossing_in {
+                        a
+                    } else if own.fade_in.is_on() {
+                        knee(clip.start_tick + own.fade_in.ticks).min(mid.saturating_sub(1).max(a))
+                    } else {
+                        a
+                    };
+                    // Each end's handle only while that end is on screen.
+                    if (held || crossing_in || own.fade_in.is_on()) && view.column(clip.start_tick, w) >= 0 {
+                        hits.add(top(at_in), Target::FadeHandle(index, ci, Edge::Left));
+                    }
+                    if (held || own.fade_out.is_on()) && !crossing_out && view.column(clip.end_tick(), w) <= w as i64 {
+                        let at_out = if own.fade_out.is_on() { knee(clip.end_tick() - own.fade_out.ticks).max(mid) } else { b - 1 };
+                        hits.add(top(at_out), Target::FadeHandle(index, ci, Edge::Right));
+                    }
+                }
             }
+            // Narrower than that, the curve would be noise: the taper says it.
+            if b - a >= MIN_HANDLED_CELLS && (fades.0.is_some() || fades.1.is_some()) {
+                faded.push(fades);
+            }
+        } else if fades.0.is_some_and(|r| r.lo < clip.start_tick) || fades.1.is_some_and(|f| f.hi > clip.end_tick()) {
+            // Off screen itself, its crossfade's reach may not be.
+            faded.push(fades);
         }
+    }
+    // The curves, in the theme's bright accent — the one colour every
+    // theme keeps apart from a track's: one over the taper, and a
+    // crossfade's two crossing at its seam.
+    for fades in &faded {
+        let dots = super::fade_marks::curve_dots(&view, fades, w, body_rows);
+        super::fade_marks::overlay(&mut grid, &dots, theme::glow().playhead);
     }
 
     draw_razor(&mut grid, &view, nav, index, body_rows);
@@ -310,7 +365,15 @@ impl ClipLook {
     }
 }
 
-fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, look: ClipLook, rows: usize, map: &phosphor_core::tempo_map::TempoMap) -> Option<(usize, usize)> {
+fn draw_clip(
+    grid: &mut [Vec<(char, Style)>],
+    view: &LaneWindow,
+    clip: &Clip,
+    look: ClipLook,
+    rows: usize,
+    map: &phosphor_core::tempo_map::TempoMap,
+    fades: &Fades,
+) -> Option<(usize, usize)> {
     let w = grid.first().map_or(0, Vec::len);
     let end = clip.start_tick + clip.length_ticks;
     let (a, b) = span_columns(view, clip.start_tick, end, w)?;
@@ -324,7 +387,7 @@ fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, lo
     }
 
     let dots = match &clip.audio {
-        Some(audio) => wave_dots(view, clip, audio, w, rows, map),
+        Some(audio) => wave_dots(view, clip, audio, w, rows, map, fades),
         None => note_dots(view, clip, w, rows),
     };
     // A looped clip's repeats are drawn dimmer than its first time round,
@@ -402,7 +465,8 @@ fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, lo
 /// down from the clip's middle the way a recording looks in any DAW. Read
 /// from the take's peak pyramid, so a column costs the same at any zoom.
 /// Scaled by the take's own loudest sample: a quiet recording still fills
-/// the lane, and a quiet passage in a loud one still looks quiet.
+/// the lane, and a quiet passage in a loud one still looks quiet — and by
+/// the clip's `fades`, so a fade tapers the waveform as it tapers the sound.
 pub(super) fn wave_dots(
     view: &LaneWindow,
     clip: &Clip,
@@ -410,6 +474,7 @@ pub(super) fn wave_dots(
     w: usize,
     rows: usize,
     map: &phosphor_core::tempo_map::TempoMap,
+    fades: &Fades,
 ) -> Vec<Vec<u8>> {
     let mut dots = vec![vec![0u8; w]; rows];
     // What plays, not what was recorded: a clip following the tempo is
@@ -434,7 +499,8 @@ pub(super) fn wave_dots(
         if t1 <= t0 {
             continue;
         }
-        let reach = peaks.as_ref().map_or(f32::MIN_POSITIVE, |p| (p.peak(at(t0), at(t1)) * scale * middle).min(middle));
+        let taper = super::fade_marks::gain(fades, t0 + (t1 - t0) / 2);
+        let reach = peaks.as_ref().map_or(f32::MIN_POSITIVE, |p| (p.peak(at(t0), at(t1)) * scale * middle).min(middle)) * taper;
         if reach <= 0.0 {
             continue;
         }

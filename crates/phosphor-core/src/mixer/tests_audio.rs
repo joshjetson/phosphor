@@ -5,20 +5,22 @@ use super::*;
 use crate::clip::ClipAudio;
 use phosphor_plugin::sample::SamplePcm;
 
-const RATE: u32 = 48_000;
+pub(super) const RATE: u32 = 48_000;
 /// One beat at 120 bpm, 960 ticks: half a second, 24 000 frames.
-const BEAT: i64 = Transport::PPQ;
-const BEAT_FRAMES: usize = 24_000;
+pub(super) const BEAT: i64 = Transport::PPQ;
+pub(super) const BEAT_FRAMES: usize = 24_000;
 
-struct Rig {
-    mixer: Mixer,
-    tx: Sender<MixerCommand>,
-    transport: Arc<Transport>,
+/// One audio track at unity, played through the whole mixer — shared with
+/// the fades' tests.
+pub(super) struct Rig {
+    pub(super) mixer: Mixer,
+    pub(super) tx: Sender<MixerCommand>,
+    pub(super) transport: Arc<Transport>,
     _clips: Takes,
 }
 
 impl Rig {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (tx, rx) = mixer_command_channel();
         let (clip_tx, clip_rx) = clip_snapshot_channel();
         let mixer = Mixer::offline(rx, Arc::new(VuLevels::new()), clip_tx, RATE, 512, 1);
@@ -32,13 +34,13 @@ impl Rig {
 
     /// A clip of `pcm` from `start` for `length` ticks, heard from
     /// `source_start`.
-    fn clip(&mut self, index: usize, start: i64, length: i64, pcm: &Arc<SamplePcm>, source_start: i64) {
+    pub(super) fn clip(&mut self, index: usize, start: i64, length: i64, pcm: &Arc<SamplePcm>, source_start: i64) {
         self.tx.send(MixerCommand::CreateClip { track_id: 0, start_tick: start, length_ticks: length }).unwrap();
         self.tx
             .send(MixerCommand::SetClipAudio {
                 track_id: 0,
                 clip_index: index,
-                audio: Some(ClipAudio { pcm: Arc::clone(pcm), source_start, gain: 1.0 }),
+                audio: Some(ClipAudio::plain(Arc::clone(pcm), source_start, 1.0)),
             })
             .unwrap();
         self.mixer.apply_pending();
@@ -46,7 +48,7 @@ impl Rig {
 
     /// `frames` frames of the left channel, in blocks of `block`, the
     /// transport advanced after each the way the engine does.
-    fn run(&mut self, frames: usize, block: usize) -> Vec<f32> {
+    pub(super) fn run(&mut self, frames: usize, block: usize) -> Vec<f32> {
         let mut left = Vec::with_capacity(frames);
         let mut out = vec![0.0f32; block * 2];
         while left.len() < frames {
@@ -108,7 +110,7 @@ fn a_loop_across_a_tempo_change_carries_straight_on() {
     }
 }
 
-fn mono(data: Vec<f32>, rate: f32) -> Arc<SamplePcm> {
+pub(super) fn mono(data: Vec<f32>, rate: f32) -> Arc<SamplePcm> {
     Arc::new(SamplePcm { data, channels: 1, sample_rate: rate })
 }
 
@@ -289,7 +291,7 @@ fn an_instrument_track_does_not_play_a_recording() {
     tx.send(MixerCommand::SetClipAudio {
         track_id: 0,
         clip_index: 0,
-        audio: Some(ClipAudio { pcm: mono(vec![0.5; 48_000], RATE as f32), source_start: 0, gain: 1.0 }),
+        audio: Some(ClipAudio::plain(mono(vec![0.5; 48_000], RATE as f32), 0, 1.0)),
     })
     .unwrap();
     mixer.apply_pending();

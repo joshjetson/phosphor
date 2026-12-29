@@ -38,6 +38,10 @@ pub enum MenuAction {
     SplitAtPlayhead,
     Loop,
     Unlink,
+    /// An audio clip's fades mode, as `f` on the held clip opens it.
+    Fades,
+    /// A fade to the playhead, as `F` on the held clip makes it.
+    FadeToPlayhead,
     Open,
     Snap,
     /// The grid list, opened over the menu.
@@ -133,6 +137,8 @@ pub const CLIP: &[Line] = &[
     Line::Rule,
     item(A::Loop, "loop", "o"),
     item(A::Unlink, "unlink", "c"),
+    item(A::Fades, "fades", "f"),
+    item(A::FadeToPlayhead, "fade to playhead", "F"),
     Line::Rule,
     item(A::Open, "open in clip view", "spc 3"),
     Line::Rule,

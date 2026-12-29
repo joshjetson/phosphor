@@ -63,9 +63,22 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         // On a fader, pan or send, `M` teaches a controller's knob to
         // move it.
         vec![("hl", "clip"), ("~", "lfo"), ("M", "learn knob"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("esc", "back")]
+    } else if let Some(mode) = nav.fade_mode.filter(|_| nav.element_locked) {
+        // The fades mode: first what the shape in focus is for — on a
+        // crossfade, the material its law suits — then the handles.
+        let mut keys = Vec::new();
+        if let (TrackElement::Clip(idx), Some(track)) = (nav.track_element, nav.current_track()) {
+            let slot = phosphor_app::state::audio_fade::slot(&track.clips, idx, mode.end);
+            let fade = phosphor_app::state::audio_fade::fade_of(&track.clips, slot);
+            if fade.is_on() {
+                keys.push((fade.shape.name(), fade.shape.use_words(slot.cross)));
+            }
+        }
+        keys.extend([("hl", "fade in"), ("H/L", "fade out"), ("jk", "shape"), ("x", "cross"), ("\u{232b}", "clear"), ("esc", "done")]);
+        keys
     } else if nav.element_locked && nav.active_clip().is_some_and(|c| c.audio.is_some()) {
         // An audio clip held: its own keys, not a roll's.
-        vec![("hl", "move"), ("[]", "take"), ("jk", "gain"), ("w", "sync"), ("<>", "bpm"), ("y/p", "copy"), ("esc", "release")]
+        vec![("hl", "move"), ("f", "fades"), ("[]", "take"), ("jk", "gain"), ("w", "sync"), ("y/p", "copy"), ("esc", "release"), ("F", "fade to \u{25b6}"), ("<>", "bpm")]
     } else if held_clip && nav.clip_view_target.is_some_and(|(t, c)| !nav.link_copies(t, c).is_empty()) {
         // A MIDI clip held: the keys that move, trim, copy and double it —
         // not the row's mute, solo and arm, which a held clip ignores. A

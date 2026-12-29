@@ -58,6 +58,7 @@ pub(crate) use note_inspector::inspector_width as note_inspector_width;
 pub(crate) mod kit;
 mod knobs;
 mod lanes;
+mod fade_marks;
 use lanes::*;
 pub(crate) use lanes::{brace_shown, span_columns};
 mod lfo;
