@@ -458,6 +458,11 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState, hits: &mut H
         if entry.pinned {
             row.push(Span::styled("  this session's takes", theme::dim()));
         }
+        // A song's saved versions are not a place to open a song from but
+        // a way back to an older one, and say so.
+        if entry.older_saves {
+            row.push(Span::styled(" \u{2014} older saves", theme::dim()));
+        }
         lines.push(Line::from(row));
     }
 

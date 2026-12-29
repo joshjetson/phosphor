@@ -36,6 +36,8 @@
 //! * Directories first, then files, each half alphabetical and
 //!   case-insensitive — `Drums` and `drums` sit together where a player
 //!   looks for them rather than in two blocks either side of `Zither`.
+//!   On the project pickers a song's own `<song>.versions` folder comes
+//!   last of all, labelled — see [`Entry::older_saves`].
 //! * Dot-prefixed names are skipped. They are the platform's business.
 //! * Files are filtered by what the picker is *for* — see
 //!   [`PickerPurpose::shows`] — but **directories are always shown**, so
@@ -78,6 +80,11 @@ pub struct Entry {
     /// folder — the session's own takes directory. Drawn with a word beside
     /// it, because a row that is not where it appears to be needs one.
     pub pinned: bool,
+    /// A song's own saved versions — `neon.versions` beside `neon.phos` —
+    /// listed to open a project: sorted after the songs and drawn with
+    /// words, because opening one goes back to an older save, and a folder
+    /// that sorted first put a habitual Enter, Enter, `y` there.
+    pub older_saves: bool,
 }
 
 impl Entry {
@@ -87,7 +94,7 @@ impl Entry {
         let name = path
             .file_name()
             .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-        Self { name, path, is_dir: true, pinned }
+        Self { name, path, is_dir: true, pinned, older_saves: false }
     }
 }
 
@@ -122,24 +129,29 @@ pub fn read_dir_sorted(dir: &Path, purpose: PickerPurpose) -> std::io::Result<Ve
         // session came to be saved inside another session's samples folder.
         // It stays visible in the sample picker, which is how a player
         // reaches the takes it holds.
-        if is_dir && purpose.is_session() && is_sidecar_dir(dir, &name) {
+        if is_dir && purpose.is_session() && is_sidecar_dir(dir, &name, ".samples") {
             continue;
         }
-        entries.push(Entry { name, path, is_dir, pinned: false });
+        let older_saves = is_dir && purpose.is_session() && is_sidecar_dir(dir, &name, crate::versions::SUFFIX);
+        entries.push(Entry { name, path, is_dir, pinned: false, older_saves });
     }
     // Cached keys: a sort calls its comparator many times per element, and
     // lower-casing a name inside one would build the same string over and
-    // over. `!is_dir` sorts false before true, which puts folders first.
-    entries.sort_by_cached_key(|entry| (!entry.is_dir, entry.name.to_lowercase()));
+    // over. Folders first, then files, then a song's saved versions — the
+    // song before its older saves, always.
+    entries.sort_by_cached_key(|entry| {
+        let rank = if entry.older_saves { 2 } else { u8::from(!entry.is_dir) };
+        (rank, entry.name.to_lowercase())
+    });
     Ok(entries)
 }
 
-/// Whether `name` is a session's own `.samples` sidecar living beside it —
-/// `918.samples` next to `918.phos`. Precise on purpose: a folder a player
-/// happened to call `drum.samples` with no `drum.phos` beside it is theirs,
-/// and stays listed.
-fn is_sidecar_dir(parent: &Path, name: &str) -> bool {
-    name.strip_suffix(".samples").is_some_and(|stem| {
+/// Whether `name` is one of a session's own folders living beside it —
+/// `918.samples` or `918.versions` next to `918.phos`, by `suffix`. Precise
+/// on purpose: a folder a player happened to call `drum.samples` with no
+/// `drum.phos` beside it is theirs, and stays listed as any folder is.
+fn is_sidecar_dir(parent: &Path, name: &str, suffix: &str) -> bool {
+    name.strip_suffix(suffix).is_some_and(|stem| {
         parent.join(stem).with_extension(crate::paths::SESSION_EXT).exists()
     })
 }

@@ -26,6 +26,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("quit or open anyway let go. Beside the song in"),
         Note("<song>.versions/; the newest 20 and a day's last for"),
         Note("two weeks. After a crash the next start offers one."),
+        Note("Space+O lists the song first, its versions last."),
         Key("j / k", "walk the list, newest first"),
         Key("enter", "go back to it \u{2014} asks; now is kept too"),
         Key("ctrl+s", "afterwards: make it the song"),
