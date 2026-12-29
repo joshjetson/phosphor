@@ -299,7 +299,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+a", "add track", "instrument, drums, audio or plugin, after this track"),
     ("spc+s", "save",      "save the project under a name"),
     ("spc+o", "open",      "a project, or a .mid as a new song"),
-    ("spc+i", "import",    "a .mid file's tracks into the song"),
+    ("spc+i", "import",    "a .wav or .mp3 as a clip, or a .mid's tracks"),
     ("spc+b", "export",    "the song as a wav, mp3 or midi file"),
     ("spc+u", "versions",  "saved versions: go back to one"),
     ("spc+z", "history",   "undo history: go back to any step"),

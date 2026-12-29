@@ -192,6 +192,7 @@ Tell us what you think, and what you're making, on
 [MIDI files](#midi-files--bring-a-song-in-send-one-out)
 
 **Recording and arranging** — [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) ·
+[Import a WAV or MP3](#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i) ·
 [Tempo and time signatures](#tempo-changes-and-time-signatures--the-ruler) ·
 [Time-stretch](#time-stretch--loops-follow-the-tempo) ·
 [Arranging](#arranging--sections-groups-freeze)
@@ -2533,13 +2534,63 @@ computer.
   (`w`), when it follows the tempo: see
   [Time-stretch](#time-stretch--loops-follow-the-tempo).
 
+## Import a WAV or MP3 — a sound file on a track (Space+I, `I`)
+
+Bring a drum loop, a vocal, a sample pack's one-shot or a bounce from
+another DAW straight onto an audio track.
+
+1. **Put the cursor on an audio track** (or on any track — a new one is
+   made for the file) and move the playhead to where it should start.
+2. **`Space+I`**, or **`I`** on the tracks pane. The list shows the
+   `.wav`, `.mp3` and `.mid` files in the folder; walk to yours (`h` goes
+   up a folder, `/` types a path) and press **`Enter`**.
+3. Or **drag the file from your file manager onto the terminal window**.
+   Drop several and each gets a track of its own.
+
+The bottom bar shows how far it has got (`importing vox.mp3 · reading
+43% · esc stops`); **`Esc`** stops it and nothing is added. The song keeps
+playing while it reads.
+
+**Where it lands.** On the grid line at or before the playhead (exactly
+at it with snap off). On the audio track you are on, if nothing is already
+there; otherwise on a new audio track just below, named after the file.
+An import never cuts or covers a clip you already have.
+
+**Loops follow the tempo.** A file that is a whole number of bars long —
+or says its tempo in its name, like `break_92bpm.wav` — comes in synced
+(`beats`), so it plays in time with your song at its tempo, and the bar
+says what it heard: `imported break · 2 bars, 92 bpm, synced · w`. Any
+other file plays as it is, for as long as it lasts: `w` on the clip syncs
+it later. Your song's tempo is never changed.
+
+**It's a clip like any other.** Move it, trim it, copy it with `y`/`p`, cut
+it with the razor, turn it up or down with `j`/`k` on the locked clip.
+One `u` takes the whole import back — the new track too — and `Ctrl+R`
+puts it back.
+
+- **Your file is never changed.** The song keeps its own copy in
+  `<song>.samples` beside it (before the first save, in a scratch folder
+  the save moves it out of), so the project opens anywhere.
+- A file at another sample rate than the song's is converted once, with
+  a high-quality filter, as it comes in. Mono stays mono; a file with more
+  than two channels keeps its first two.
+- WAV (16-, 24- or 32-bit, any rate) and MP3 import. FLAC, AIFF and OGG
+  can't be read yet — save them as WAV first.
+- Up to an hour per file: the sound is held in memory while you work, as a
+  recording is.
+- If the song's copy goes missing, the clip keeps its place, drawn red and
+  silent, and the song says so when it opens.
+- Export and freeze play it exactly as you hear it.
+
 ## MIDI files — bring a song in, send one out
 
 A MIDI file (`.mid`) holds the notes of a song, not its sound. Every DAW
 reads and writes them, and the internet is full of them.
 
 **Bring one in — `Space+I`.** A list of the `.mid` files in your projects
-folder opens (`/` types a path instead). Pick one and press `Enter`:
+folder opens, with the audio files beside them (see
+[Import a WAV or MP3](#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i);
+`/` types a path instead). Pick one and press `Enter`:
 
 - Each part of the file becomes a track, with one clip holding its notes,
   mod wheel, pitch bend and pressure (the channel's, and each key's on
@@ -4849,6 +4900,13 @@ bar (`/` types a path). `u` takes the whole import back. `Space+O` on a
 `.mid` opens it as a new song instead. Full section:
 [MIDI files](#midi-files--bring-a-song-in-send-one-out).
 
+**Import a WAV or MP3** — `Space+I` from anywhere, or `I` on the tracks
+pane: `Enter` on a `.wav` or `.mp3` lands it at the playhead, on the audio
+track you are on or a new one below; or drop the file on the window. A
+loop comes in synced to the tempo. A progress line shows while it reads;
+`Esc` stops it. `u` takes it back. Full section:
+[Import a WAV or MP3](#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i).
+
 **Favourites (instruments, kits, patches)** — In the add browser
 (`Space` then small `a`), `f` stars the row under the cursor — an instrument, a kit, or
 one patch in its patch list. The **Favourites** family lists them; `f`
@@ -5423,7 +5481,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `a` | Add a track — the add browser: families (recent, favourites, synths, drum kits, samplers, plugins, audio track · sequencer · group), `l` for an instrument's patches, `/` searches every patch name, `Enter` adds after the track you are on; see [Adding a track](#adding-a-track--space-then-small-a) |
 | `Space` `s` | Save project — the save picker: the folder listed, a name line to type into |
 | `Space` `o` | Open project — a list of that same folder; `/` types a path instead. A `.mid` there opens as a new song. Asks first if the open song has unsaved changes |
-| `Space` `i` | Import a MIDI file — its tracks join the song; see [MIDI files](#midi-files--bring-a-song-in-send-one-out) |
+| `Space` `i` | Import — a `.wav` or `.mp3` as a clip on an audio track, or a `.mid` file's tracks into the song; see [Import a WAV or MP3](#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i) and [MIDI files](#midi-files--bring-a-song-in-send-one-out) |
 | `Space` `d` | Delete selected track/clip (with confirmation) |
 | `Space` `e` | Enter edit mode (note-level piano roll editing) |
 | `Space` `q` | Quantize notes to grid |
@@ -5486,7 +5544,7 @@ patch when one does.
 | Key | Action |
 |-----|--------|
 | `j` / `k` | Move the cursor — arrows, `Ctrl+N`/`Ctrl+P` and `PgUp`/`PgDn` too |
-| `Enter` | A folder: walk into it. A file: open the project (a `.mid` opens as a new song), import the MIDI file (Space+I), or land the sound |
+| `Enter` | A folder: walk into it. A file: open the project (a `.mid` opens as a new song), import the file (Space+I: an audio file as a clip, a MIDI file's tracks), or land the sound |
 | `h` | Up one folder (`←` too) — it stops at the top of the filesystem |
 | `g` / `G` | Top / bottom of the list |
 | *typing* | Narrow the list: letters, digits, space, `.`, `-`, `_` |
@@ -5497,7 +5555,8 @@ patch when one does.
 One folder at a time, listed: folders first and then files, each half
 alphabetical whatever case it was typed in, with dot-prefixed names skipped.
 Files are filtered by what the picker is for — `.phos` for projects, `.wav`
-for sounds, either case — and **folders are always shown**, so you can walk
+for sounds, `.wav`, `.mp3` and `.mid` for importing, either case — and
+**folders are always shown**, so you can walk
 from where it opened to wherever you actually keep things.
 
 `j` and `k` are the way down a list and also letters in a filename, and it
@@ -5750,6 +5809,7 @@ step), `_` ties the previous step. `r` again to disarm.
 | `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 |
 | `Enter` on `fol` | Instrument tracks: follow the chord track — off → scale → chords → voicing |
 | `i` | Audio tracks: monitoring on / off |
+| `I` | Import a `.wav`, `.mp3` or `.mid` — the Space+I list; an audio file lands at the playhead on this audio track, or a new one below |
 | `~` on `vol`, pan or a send | An LFO on it · `~` again shapes it; the cell reads where it is now |
 
 The lanes are a window on the song. They follow what you are doing — the
