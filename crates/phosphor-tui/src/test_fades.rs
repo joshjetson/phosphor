@@ -282,8 +282,49 @@ mod tests {
         mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.x, at.y), KeyModifiers::NONE);
         mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (to, at.y), KeyModifiers::NONE);
         mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (to, at.y), KeyModifiers::NONE);
+        // From the beat it had, two beats along widen it two each way.
         let f = fades(&app, track, 1);
-        assert!(f.cross && f.fade_in.ticks == 4 * BEAT, "{f:?}");
+        assert!(f.cross && f.fade_in.ticks == 5 * BEAT, "{f:?}");
+        // Dragged back past where it was pressed, through nothing, it stays
+        // a crossfade's drag and comes back the same.
+        let to_left = beats_along(&app, at.x, -1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.x, at.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (to_left, at.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (at.x, at.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (at.x, at.y), KeyModifiers::NONE);
+        let f = fades(&app, track, 1);
+        assert!(f.cross && f.fade_in.ticks == 5 * BEAT, "{f:?}");
+    }
+
+    /// A clip running past the right of the lanes: pressing its crossfade
+    /// handle selects it without turning the lanes to show all of it, so
+    /// the handle stays under the pointer and the drag means what it shows.
+    #[test]
+    fn a_long_clips_handle_stays_under_the_pointer() {
+        use crate::test_mouse::{frame, mouse};
+        use crate::test_mouse_edit::beats_along;
+        use crate::ui::hit::{Edge, Target};
+        use crossterm::event::{MouseButton, MouseEventKind};
+        let (mut app, track) = app_with(&[(0, 8, 0), (8, 200, 10 * 22_050)]);
+        let take_crossing = |app: &mut App| {
+            let a = app.nav.tracks[track].clips[1].audio.as_mut().unwrap();
+            a.fades.cross = true;
+            a.fades.fade_in = Fade { ticks: BEAT, shape: FadeShape::EqualPower };
+        };
+        take_crossing(&mut app);
+        app.nav.track_selected = false;
+        frame(&mut app);
+        let at = app.mouse.hits.find(Target::FadeHandle(track, 1, Edge::Left)).expect("no seam handle");
+        let first = app.nav.timeline;
+        // A whole bar along: on the grid at any zoom this one shows.
+        let to = beats_along(&app, at.x, 4);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.x, at.y), KeyModifiers::NONE);
+        frame(&mut app);
+        assert_eq!(app.nav.timeline, first, "the press turned the lanes");
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (to, at.y), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (to, at.y), KeyModifiers::NONE);
+        // A beat long when pressed, a bar's drag widens it a bar each way.
+        assert_eq!(fades(&app, track, 1).fade_in.ticks, 9 * BEAT, "both ways from the seam");
     }
 
     /// The mode, its tag and its keys at the smallest screen, and the

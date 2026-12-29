@@ -22,6 +22,9 @@ impl App {
         if !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
             return;
         }
+        // Selecting a clip longer than the lanes show would turn them to
+        // show it, moving the handle out from under the pointer mid-drag.
+        self.mouse.hold_view = true;
         let selection = self.nav.selected_clips();
         let in_selection = selection.len() > 1 && selection.contains(&(track, clip));
         self.click_track(track, TrackElement::Clip(clip), false);
@@ -29,7 +32,12 @@ impl App {
             self.nav.mark_clips(&selection);
         }
         let Some(tick) = self.lane_tick(event.column) else { return };
-        self.take_hold(target, event, (tick, 0));
+        // Where the press landed and how long the fade was then: a
+        // crossfade's handle sits on its seam, not at its length, so its
+        // drag is counted from the press rather than read off the pointer.
+        let end = if matches!(target, Target::FadeHandle(_, _, Edge::Left)) { FadeEnd::In } else { FadeEnd::Out };
+        let was = self.nav.tracks.get(track).map_or(0, |t| audio_fade::fade_of(&t.clips, audio_fade::slot(&t.clips, clip, end)).ticks);
+        self.take_hold(target, event, (tick, was));
     }
 
     /// The pointer moved with a fade handle held: the fade's knee to the
@@ -43,7 +51,9 @@ impl App {
         let end = if edge == Edge::Left { FadeEnd::In } else { FadeEnd::Out };
         let slot = audio_fade::slot(clips, clip, end);
         let ticks = match end {
-            _ if slot.cross => 2 * (at - clips.get(slot.clip).map_or(c.start_tick, |s| s.start_tick)).abs(),
+            // Rightwards widens it both ways from the seam, leftwards
+            // narrows it, from the length it had when pressed.
+            _ if slot.cross => grab.origin.1 + 2 * (at - self.grid_place(grab.origin.0)),
             FadeEnd::In => at - c.start_tick,
             FadeEnd::Out => c.end_tick() - at,
         };

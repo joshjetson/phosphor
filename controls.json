@@ -488,7 +488,7 @@
     "law": "equal power: the gains' squares sum to one, so two different sounds keep their level through it (the same take crossing itself rises 3 dB at the middle); linear and S-curve: the gains sum to one, so the same take is perfectly flat (different sounds dip 3 dB at the middle)",
     "several": "with several clips selected, a length or a shape set on one is set on every selected audio clip's same end",
     "edits": "fades move, copy (y/p) and undo with their clip; trimming an edge keeps its fade's length; a clip shrunk under its fades plays them scaled to meet, the lengths kept for stretching back; the razor keeps each fade on the piece that keeps its end, the cut edges joining seamlessly; linked copies keep their own fades",
-    "drawn": "on the lanes the waveform tapers under a fade and the curve is drawn over it in amber, a crossfade as an X; below 4 cells only the taper; the clip view's panel says both fades in words and draws them on its waveform",
+    "drawn": "on the lanes the waveform tapers under a fade and the curve is drawn over it in the theme's accent, a crossfade as an X; below 4 cells only the taper; the clip view's panel says both fades in words and draws them on its waveform",
     "saved": "in the song as fade_in / fade_out on the clip, absent with none — older songs open and play exactly as before; exports and renders play the fades as heard"
   },
   "audio_import": {

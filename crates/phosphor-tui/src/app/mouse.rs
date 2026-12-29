@@ -58,6 +58,11 @@ pub(crate) struct Mouse {
     /// The wheel's last notch and whether its run turns a control — see
     /// [`App::wheel_turns`].
     pub(crate) wheel_run: Option<(Instant, bool)>,
+    /// A clip, its edge or a fade handle was pressed: the lanes hold still
+    /// under the pointer, rather than turning to show the whole clip the
+    /// press selected, until the next key — what the hand took stays under
+    /// it.
+    pub(crate) hold_view: bool,
 }
 
 impl Mouse {

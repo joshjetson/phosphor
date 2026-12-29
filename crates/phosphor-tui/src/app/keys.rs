@@ -12,6 +12,11 @@ impl App {
     /// key belongs in this function, where it cannot be skipped by an early
     /// return somebody adds next year.
     pub(crate) fn handle_event(&mut self, event: Event) {
+        // A key lets the lanes follow the cursor again after a press on a
+        // clip held them still (see `Mouse::hold_view`).
+        if matches!(event, Event::Key(_)) {
+            self.mouse.hold_view = false;
+        }
         // A message belongs to the mode it was said in. The key that leaves
         // that mode takes it away — "h/l move" said by the ruler is wrong
         // over the export panel — unless that key said something new.
@@ -1164,7 +1169,7 @@ impl App {
                     (self.nav.element_locked, self.nav.track_element)
                 {
                     if self.audio_clip(idx).is_some() {
-                        self.flash("audio clip: h/l move \u{b7} [ ] take \u{b7} j/k gain \u{b7} w sync \u{b7} esc");
+                        self.flash("audio clip: h/l move \u{b7} f fades \u{b7} [ ] take \u{b7} j/k gain \u{b7} esc");
                     }
                 }
             }

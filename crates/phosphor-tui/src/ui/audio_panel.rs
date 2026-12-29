@@ -81,7 +81,7 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
                 let window = view.window(&nav.tempo);
                 let dots = wave_dots(&window, clip, audio, w, rows, &nav.tempo, &fades);
                 let curve = super::fade_marks::curve_dots(&window, &fades, w, rows);
-                let (ink, amber) = (Style::default().fg(tc), Style::default().fg(theme::amber_val()));
+                let (ink, amber) = (Style::default().fg(tc), Style::default().fg(theme::glow().playhead));
                 for (row, marks) in dots.iter().zip(&curve) {
                     let spans: Vec<Span> = row
                         .iter()

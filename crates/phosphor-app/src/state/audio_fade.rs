@@ -80,11 +80,13 @@ fn fades(clips: &[Clip], idx: usize) -> Option<ClipFades> {
     Some(clips.get(idx)?.audio.as_ref()?.fades)
 }
 
-/// Whether clip `idx`'s fade-in is crossing now: marked so, with a clip
-/// ending on its first tick.
+/// Whether clip `idx`'s fade-in is a crossfade now: marked so, with a clip
+/// ending on its first tick. Marked even while it is dragged down to
+/// nothing, so a drag through zero stays a crossfade's drag; the engine
+/// plays one only while it has a length.
 #[must_use]
 pub fn crossing_in(clips: &[Clip], idx: usize) -> bool {
-    fades(clips, idx).is_some_and(ClipFades::crosses) && butting_before(clips, idx).is_some()
+    fades(clips, idx).is_some_and(|f| f.cross) && butting_before(clips, idx).is_some()
 }
 
 /// The fade the `end` of clip `idx` is.

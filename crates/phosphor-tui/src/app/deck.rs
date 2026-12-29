@@ -93,6 +93,7 @@ impl App {
                 }
             }
         }
+        self.mouse.hold_view = false;
         self.after_input();
     }
 
@@ -169,7 +170,9 @@ impl App {
         // Whatever moved the cursor — a key, an undo, a track added or
         // taken away — its row is one the pane draws.
         self.nav.keep_cursor_in_view();
-        self.nav.follow_focus();
+        if !self.mouse.hold_view {
+            self.nav.follow_focus();
+        }
         self.refresh_deck();
     }
 

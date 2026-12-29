@@ -156,11 +156,12 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
             faded.push(fades);
         }
     }
-    // The curves, in the playhead's amber: one over the taper, and a
+    // The curves, in the theme's bright accent — the one colour every
+    // theme keeps apart from a track's: one over the taper, and a
     // crossfade's two crossing at its seam.
     for fades in &faded {
         let dots = super::fade_marks::curve_dots(&view, fades, w, body_rows);
-        super::fade_marks::overlay(&mut grid, &dots, theme::amber_val());
+        super::fade_marks::overlay(&mut grid, &dots, theme::glow().playhead);
     }
 
     draw_razor(&mut grid, &view, nav, index, body_rows);

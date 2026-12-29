@@ -42,6 +42,10 @@ impl App {
         if !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
             return;
         }
+        // What was pressed is on screen: the lanes hold still under it
+        // rather than turning to show the whole of a long clip, which moved
+        // an edge out from under the pointer mid-drag.
+        self.mouse.hold_view = true;
         // Alt or Ctrl: a copy, dropped where the button comes up — or, let
         // go where it was pressed, the clip added to the selection. Ctrl as
         // well as Alt because the Mac's terminals keep Option for selecting

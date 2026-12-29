@@ -96,8 +96,9 @@ fn the_same_take_crossing_itself_is_flat_on_equal_gain_and_bumps_on_equal_power(
         let gain = rms(middle) / rms(&take.data[seam - 480..seam + 480]);
         assert!((db(gain) - want_middle_db).abs() < 0.1, "{}: {:.2} dB at the middle", shape.name(), db(gain));
         if want_middle_db == 0.0 {
-            for i in BEAT_FRAMES..BEAT_FRAMES * 3 {
-                assert!((out[i] - take.data[i]).abs() < 1e-5, "{} is not the take at {i}", shape.name());
+            let span = BEAT_FRAMES..BEAT_FRAMES * 3;
+            for (i, (heard, played)) in out[span.clone()].iter().zip(&take.data[span]).enumerate() {
+                assert!((heard - played).abs() < 1e-5, "{} is not the take {i} frames in", shape.name());
             }
         }
     }
@@ -146,8 +147,8 @@ fn a_crossfade_slides_to_the_side_with_hidden_audio() {
     let seam = BEAT_FRAMES * 2;
     // Before the seam: the left clip alone, whole, its anti-click fade not
     // there because it plays on.
-    for i in seam - 2_000..seam {
-        assert!((out[i] - a.data[i]).abs() < 1e-5, "the left clip was touched before the seam at {i}");
+    for (heard, played) in out[seam - 2_000..seam].iter().zip(&a.data[seam - 2_000..seam]) {
+        assert!((heard - played).abs() < 1e-5, "the left clip was touched before the seam");
     }
     // After it: both, by the curve, over a whole beat.
     for i in (seam + 300..seam + BEAT_FRAMES).step_by(53) {
@@ -155,8 +156,9 @@ fn a_crossfade_slides_to_the_side_with_hidden_audio() {
         let want = a.data[i] * FadeShape::EqualPower.fall(x) + b.data[i - seam] * FadeShape::EqualPower.rise(x);
         assert!((out[i] - want).abs() < 1e-4, "at {i}: {} not {want}", out[i]);
     }
-    for i in seam + BEAT_FRAMES..seam + BEAT_FRAMES + 2_000 {
-        assert!((out[i] - b.data[i - seam]).abs() < 1e-5, "the left clip is still heard at {i}");
+    let after = seam + BEAT_FRAMES;
+    for (heard, played) in out[after..after + 2_000].iter().zip(&b.data[BEAT_FRAMES..BEAT_FRAMES + 2_000]) {
+        assert!((heard - played).abs() < 1e-5, "the left clip is still heard after the crossfade");
     }
 }
 
