@@ -346,6 +346,12 @@ pub struct App {
     /// The song's edit id when frozen tracks' keys were last looked at:
     /// an edit anywhere may have changed what one of them keys off.
     pub(crate) frozen_keys_seen: u64,
+    /// The key being handled, while it is: what a question it raises can
+    /// play again once answered.
+    pub(crate) key_in_hand: Option<crossterm::event::KeyEvent>,
+    /// The key whose edit asked to unfreeze its track: a yes unfreezes and
+    /// then makes the edit, so the key pressed is not lost.
+    pub(crate) unfreeze_replay: Option<crossterm::event::KeyEvent>,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
@@ -891,6 +897,8 @@ impl App {
             bounce_job: None,
             engine_frozen: Vec::new(),
             frozen_keys_seen: 0,
+            key_in_hand: None,
+            unfreeze_replay: None,
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),

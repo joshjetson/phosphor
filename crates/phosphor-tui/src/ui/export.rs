@@ -115,14 +115,33 @@ fn settings_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
             }
         })
         .collect();
+    // Warnings wrap rather than lose their end — "the file sounds as you
+    // hear it now" is the half that says what to expect — and where one
+    // has to break, it breaks between its sentences first.
+    let wrapped = |text: &str| -> Vec<Line<'static>> {
+        let parts: Vec<String> = if text.chars().count() <= width {
+            vec![text.to_string()]
+        } else {
+            let mut parts: Vec<String> = text.split(" \u{b7} ").map(|p| format!("{p} \u{b7}")).collect();
+            if let Some(last) = parts.last_mut() {
+                last.truncate(last.len() - " \u{b7}".len());
+            }
+            parts
+        };
+        parts
+            .iter()
+            .flat_map(|part| phosphor_app::state::wrap(part, width))
+            .map(|l| Line::from(Span::styled(l, theme::amber())))
+            .collect()
+    };
     if let Some(warning) = export_panel::mix_warning(&nav.tracks) {
         lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled(elide_right(&warning, width), theme::amber())));
+        lines.extend(wrapped(&warning));
     }
     // What stems are and are not, said before they are made.
     if panel.settings.stems() {
         if let Some(solo) = stems::solo_note(&nav.tracks) {
-            lines.push(Line::from(Span::styled(elide_right(&solo, width), theme::amber())));
+            lines.extend(wrapped(&solo));
         }
         lines.push(Line::from(Span::styled(elide_right(stems::SKIPS_MASTER, width), theme::dim())));
     }

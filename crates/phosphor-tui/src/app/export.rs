@@ -95,6 +95,10 @@ impl App {
         let folder = phosphor_app::paths::browse_dir(self.nav.export.folder.clone());
         let purpose = PickerPurpose::Export(self.nav.export.settings.format);
         self.nav.file_picker.show(purpose, folder, None);
+        // Stems go in a folder of their own, the mix's Master.wav with them.
+        if self.nav.export.settings.stems() {
+            self.nav.file_picker.stems = Some(phosphor_app::export::stems::plan(&self.nav).len() + 1);
+        }
         if let Some(stem) = target.file_stem() {
             self.nav.file_picker.suggest_name(&stem.to_string_lossy());
         }

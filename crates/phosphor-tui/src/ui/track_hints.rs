@@ -116,9 +116,11 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         vec![("esc", "close scope"), ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("?", "menu")]
     } else {
         vec![
-            ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("I", "import"), ("A", "automation"),
-            ("g", "group"), ("f", "fold"), ("F", "freeze"), ("b", "bounce"), ("z/Z", "zoom"), ("[]", "scroll"), ("t", "razor"), ("?", "menu"),
-            ("#", "snap"),
+            // Bounce and freeze early: they are what a track row is for
+            // once its part is done, and the bar keeps only what fits.
+            ("jk", "track"), ("enter", "sel"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("b", "bounce"), ("F", "freeze"), ("R", "rec"),
+            ("I", "import"), ("A", "automation"), ("g", "group"), ("f", "fold"), ("z/Z", "zoom"), ("[]", "scroll"), ("t", "razor"),
+            ("?", "menu"), ("#", "snap"),
         ]
     }
 }

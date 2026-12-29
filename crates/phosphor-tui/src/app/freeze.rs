@@ -220,6 +220,18 @@ impl App {
         });
     }
 
+    /// "unfreeze it to edit?" answered yes: unfrozen, and the key that
+    /// asked is played again, so the edit it was for happens — one undo
+    /// step for each, the edit's first.
+    pub(crate) fn unfreeze_and_replay(&mut self) {
+        self.unfreeze_current();
+        if let Some(key) = self.unfreeze_replay.take() {
+            let answering = self.key_in_hand.replace(key);
+            self.take_event(crossterm::event::Event::Key(key));
+            self.key_in_hand = answering;
+        }
+    }
+
     /// Unfreeze the track under the cursor: its instrument and inserts play
     /// again. One undo step, which freezes it again without rendering.
     pub(crate) fn unfreeze_current(&mut self) {
@@ -343,6 +355,8 @@ impl App {
     pub(crate) fn ask_unfreeze_to_edit(&mut self, index: usize) -> bool {
         let Some(track) = self.nav.tracks.get(index).filter(|t| t.frozen.is_some()) else { return false };
         let question = format!("{} is frozen \u{00b7} unfreeze it to edit?  y/n", track.name);
+        // A yes makes the edit the key asked for, after unfreezing.
+        self.unfreeze_replay = self.key_in_hand;
         self.nav.track_cursor = index;
         self.nav.confirm_modal.show(ConfirmKind::Unfreeze, &question);
         true

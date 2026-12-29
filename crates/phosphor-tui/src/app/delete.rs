@@ -51,21 +51,24 @@ impl App {
             }
 
             // Otherwise delete the track itself
-            if let Some(track) = self.nav.tracks.get(self.nav.track_cursor) {
-                if !track.is_bus() {
-                    let msg = format!("Delete track '{}'?  y/n", track.name);
-                    dbg::user(&format!("delete request: track {}", self.nav.track_cursor));
-                    self.nav.confirm_modal.show(ConfirmKind::DeleteTrack, &msg);
-                }
-            }
+            dbg::user(&format!("delete request: track {}", self.nav.track_cursor));
+            self.ask_delete_track();
         } else if self.nav.focused_pane == Pane::Tracks && !self.nav.track_selected {
             // Track not selected but cursor is on it — delete the track
-            if let Some(track) = self.nav.tracks.get(self.nav.track_cursor) {
-                if !track.is_bus() {
-                    let msg = format!("Delete track '{}'?  y/n", track.name);
-                    self.nav.confirm_modal.show(ConfirmKind::DeleteTrack, &msg);
-                }
-            }
+            self.ask_delete_track();
+        }
+    }
+
+    /// Ask to delete the track under the cursor — saying which effect
+    /// loses its key when another track's compressor or vocoder keys off
+    /// it.
+    fn ask_delete_track(&mut self) {
+        let index = self.nav.track_cursor;
+        if self.nav.tracks.get(index).is_none_or(|t| t.is_bus()) {
+            return;
+        }
+        if let Some(question) = phosphor_app::sidechain::delete_question(&self.nav.tracks, index) {
+            self.nav.confirm_modal.show(ConfirmKind::DeleteTrack, &question);
         }
     }
 
@@ -107,7 +110,7 @@ impl App {
             ConfirmKind::PasteRulerPoints => self.paste_ruler_points(),
             ConfirmKind::StampSection => self.stamp_section_here(),
             ConfirmKind::Ungroup => self.ungroup_here(),
-            ConfirmKind::Unfreeze => self.unfreeze_current(),
+            ConfirmKind::Unfreeze => self.unfreeze_and_replay(),
             ConfirmKind::CancelFreeze => self.cancel_freeze(),
             ConfirmKind::BounceInPlace => self.start_bounce(true),
             ConfirmKind::CancelBounce => self.cancel_bounce(),

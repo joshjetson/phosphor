@@ -185,6 +185,7 @@ impl App {
         written += phosphor_app::sampler::sidecar::write_recordings(
             path,
             &phosphor_app::audio_track::scratch::folder(),
+            self.session_path.as_deref(),
             recordings,
         )?;
         // One sweep for the whole sidecar, told about every pad and every
