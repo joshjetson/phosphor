@@ -59,7 +59,7 @@ cargo install phosphor-studio --locked && phosphor
   a MIDI controller, wobble them with an LFO, save them with the song.
 - 🎹 **Synths that aren't stock filler.** Faithful recreations, each built
   from the original's own data and measurements: a **DX7** with all 256
-  factory voices, a **Prophet-6** with all 500 factory programs, an
+  factory voices, a **Prophet-6** with 1,000 programs across 10 banks, an
   **Oberheim TEO-5** with all 256, a **Jupiter-8**, a **Juno-60** with
   Roland's own patches, a **Juno-106** with all 128 of its factory patches,
   an **ARP Odyssey** with all three filter revisions, a **Little Phatty**, a
@@ -917,7 +917,7 @@ tone plays, start Phosphor again.
 | **Juno-60** | DCO poly | 6 | **56** | All 56 factory patches, read off Roland's patch charts; complete 25-control front panel measured against the hardware |
 | **Juno-106** | DCO poly | 6 | **128** | All 128 factory patches in the instrument's own bytes; every envelope, LFO and filter move worked out the way its CPU does, 236 times a second; the bass-boosting high-pass; POLY 1, POLY 2, unison and portamento |
 | **Little Phatty** | Mono Moog | 1 | **100** | Continuously morphing oscillators (triangle→saw→square→pulse, band-limited at every position in between), hard sync, 1/2/3/4-pole ladder, pre- and post-filter overload, the one-bus mod matrix with its spare destination, glide, and the three keyboard priorities |
-| **Prophet-6** | Analog poly | 6 | **500** | All 500 factory programs, decoded from Sequential's own SysEx. Morphing oscillators with a triangle sub, resonant high-pass *and* SSM2040-lineage low-pass in series, poly mod (filter envelope and oscillator 2 into oscillator 1's frequency, shape and width and into both filters, at audio rate), per-oscillator slop, unison with chord memory, aftertouch, analog distortion |
+| **Prophet-6** | Analog poly | 6 | **1,000** | 500 factory programs plus 500 more in 5 themed banks (`leads & bass`, `motion pads`, `bass & pluck`, `brass & pads`, `motion & fx`). Morphing oscillators with a triangle sub, resonant high-pass *and* SSM2040-lineage low-pass in series, poly mod (filter envelope and oscillator 2 into oscillator 1's frequency, shape and width and into both filters, at audio rate), per-oscillator slop, unison with chord memory, aftertouch, analog distortion |
 | **CS-80** | Analog poly | 8 × 2 | **742** | Two complete synthesizers on every key, each with a high-pass and a low-pass filter and the IL-AL filter envelope; key-by-key after touch, the ribbon, the sub oscillator, the ring modulator and the chorus/tremolo; the owner's manual's 22 factory voicings read from its chart, 16 of Phosphor's own, and 715 more in 18 banks by sound (brass, strings, pads, leads, basses, keys, plucks, percussion, sequences, effects) |
 | **TEO-5** | Analog poly | 5 | **256** | All 256 factory programs, decoded from Oberheim's own SysEx. The SEM state-variable filter, whose state control morphs continuously from low pass through notch to high pass with band pass on a switch; through-zero FM between the oscillators; three independently mixable waveshapes each, hard sync, a square sub and white or pink noise; two OB-8-curve DADSR envelopes; a global LFO and a per-voice one; a 16-slot modulation matrix of 20 sources against 65 destinations; twelve effect algorithms; unison with stored chord memory |
 
@@ -6669,7 +6669,7 @@ by stepping through it.
 - `H`/`L` on the program change the bank and keep the program number —
   program 7 of bank 2 goes to program 7 of bank 3. A shorter bank stops on
   its last program. After the last bank comes the first.
-- The Prophet-6, TEO-5 and DX7 also have their own bank control; `h`/`l`
+- The Prophet-6 (banks 1–5, then `leads & bass`, `motion pads`, `bass & pluck`, `brass & pads`, `motion & fx`), TEO-5 and DX7 also have their own bank control; `h`/`l`
   on it changes the bank the same way.
 - The Jupiter-8 (11–88), Juno-60 (11–78), Juno-106 (A11–B88), the Phosphor
   Synth (P, A, B, M, W) and the CS-80 (A, B, then brass, pad 1 and the

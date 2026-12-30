@@ -357,7 +357,7 @@ SetSends t9 none
 AddTrack Instrument id=10 muted=false soloed=false armed=true volume=0.7943282
 SetInstrument t10 Prophet-6
 SetParameter t10 0=0.005
-SetParameter t10 1=0.1
+SetParameter t10 1=0.05
 SetParameter t10 2=0.2
 SetParameter t10 3=1
 SetParameter t10 4=0.5137255
