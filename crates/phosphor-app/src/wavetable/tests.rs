@@ -38,7 +38,7 @@ fn a_mixers_build_delivers_the_tables_after_the_panel() {
     track.instrument_type = Some(InstrumentType::Wavetable);
     track.synth_params = panel(5);
     let mut out = Vec::new();
-    crate::engine_build::body(&track, &mut out);
+    crate::engine_build::body(&track, &phosphor_core::tempo_map::TempoMap::default(), &mut out);
     let last_param = out.iter().rposition(|c| matches!(c, MixerCommand::SetParameter { .. })).unwrap();
     let delivered: Vec<(usize, usize, u64)> = out
         .iter()

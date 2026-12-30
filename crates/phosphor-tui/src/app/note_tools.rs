@@ -466,7 +466,7 @@ impl App {
         let (base, base_groove) = (clip.notes.clone(), clip.groove);
         if groove {
             self.nav.card_settings.groove = base_groove.unwrap_or(phosphor_core::groove::Groove {
-                shift: 0,
+                push_ms: 0,
                 swing: phosphor_core::groove::MIN_SWING,
                 ..self.nav.card_settings.groove
             });
@@ -510,7 +510,7 @@ impl App {
         let rows = self.nav.card_settings.rows(card, &ctx).len();
         let at = open.row;
         let turn = |app: &mut Self, dir: i32, big: bool| {
-            app.nav.card_settings.adjust(card, at, dir, big, &ctx);
+            app.nav.card_settings.adjust(card, at, dir, big);
             app.preview_card();
         };
         match key.code {
@@ -569,7 +569,7 @@ impl App {
         let n = applied.changed;
         self.flash(match open.card {
             Card::Quantize => quantize_words(&settings.quantize, n, open.whole),
-            Card::Groove => match phosphor_app::state::groove::groove_words(&settings.groove, open.ctx.bpm, false) {
+            Card::Groove => match phosphor_app::state::groove::groove_words(&settings.groove, false) {
                 Some(words) => format!("{words} \u{b7} plays swung, notes stay put"),
                 None => "groove off \u{b7} the clip plays straight".to_string(),
             },
@@ -590,7 +590,8 @@ impl App {
         // What the card plays is the clip's groove now; the print takes it
         // from there, inside the card's one undo step.
         let Some(_open) = self.nav.note_card.take() else { return };
-        let moved = self.nav.active_clip_mut().map_or(0, crate::state::Clip::print_groove);
+        let map = std::sync::Arc::clone(&self.nav.tempo);
+        let moved = self.nav.active_clip_mut().map_or(0, |clip| clip.print_groove(&map));
         self.send_clip_update();
         self.drop_held_edit();
         self.flash(if moved == 0 {

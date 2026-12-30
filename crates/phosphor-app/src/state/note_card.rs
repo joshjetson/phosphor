@@ -17,7 +17,7 @@ use phosphor_core::clip::NoteSnapshot;
 use phosphor_core::groove::{Groove, DETENTS, MAX_SWING, MIN_SWING};
 
 use crate::note_tools::{self, Humanize, Pivot, Quantize, SelectBy, GRIDS};
-use crate::state::groove::{ms_to_ticks, ticks_to_ms, MAX_SHIFT_MS, SWING_GRIDS};
+use crate::state::groove::{ms_to_ticks, MAX_PUSH_MS, SWING_GRIDS};
 
 /// Which card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -207,7 +207,7 @@ impl CardSettings {
                 vec![
                     row("swing", swing_words(g.swing)),
                     row("on", grid),
-                    row("push", format!("{:+} ms", ticks_to_ms(i64::from(g.shift), ctx.bpm))),
+                    row("push", format!("{:+} ms", g.push_ms)),
                 ]
             }
             Card::Invert => vec![
@@ -251,7 +251,7 @@ impl CardSettings {
 
     /// Row `at` of `card` turned one way (`dir` is -1 or 1), `big` for the
     /// capitals' stride.
-    pub fn adjust(&mut self, card: Card, at: usize, dir: i32, big: bool, ctx: &CardContext) {
+    pub fn adjust(&mut self, card: Card, at: usize, dir: i32, big: bool) {
         match (card, at) {
             (Card::Quantize, 0) => {
                 self.quantize.grid = nudge(self.quantize.grid as i64, dir, 1, 0, GRIDS.len() as i64 - 1) as usize;
@@ -268,9 +268,8 @@ impl CardSettings {
                 self.groove.step = SWING_GRIDS[next].1;
             }
             (Card::Groove, 2) => {
-                let ms = ticks_to_ms(i64::from(self.groove.shift), ctx.bpm);
-                let ms = nudge(i64::from(ms), dir, if big { 5 } else { 1 }, -i64::from(MAX_SHIFT_MS), i64::from(MAX_SHIFT_MS));
-                self.groove.shift = ms_to_ticks(ms as f64, ctx.bpm) as i32;
+                let (by, most) = (if big { 5 } else { 1 }, i64::from(MAX_PUSH_MS));
+                self.groove.push_ms = nudge(i64::from(self.groove.push_ms), dir, by, -most, most) as i16;
             }
             (Card::Invert, 0) => self.pivot_cursor = !self.pivot_cursor,
             (Card::Invert, 1) => self.invert_in_scale = !self.invert_in_scale,
@@ -389,15 +388,15 @@ mod tests {
     #[test]
     fn the_capitals_walk_the_mpc_detents() {
         let mut s = CardSettings::default();
-        s.adjust(Card::Quantize, 1, 1, true, &CTX);
+        s.adjust(Card::Quantize, 1, 1, true);
         assert_eq!(s.quantize.swing, 54);
         s.quantize.swing = 60;
-        s.adjust(Card::Quantize, 1, 1, true, &CTX);
+        s.adjust(Card::Quantize, 1, 1, true);
         assert_eq!(s.quantize.swing, 62, "a value between two goes to the next");
-        s.adjust(Card::Quantize, 1, -1, false, &CTX);
+        s.adjust(Card::Quantize, 1, -1, false);
         assert_eq!(s.quantize.swing, 61);
         for _ in 0..10 {
-            s.adjust(Card::Quantize, 1, 1, true, &CTX);
+            s.adjust(Card::Quantize, 1, 1, true);
         }
         assert_eq!(s.quantize.swing, MAX_SWING);
     }
@@ -407,7 +406,7 @@ mod tests {
         let mut s = CardSettings::default();
         s.quantize.grid = GRIDS.iter().position(|(w, _)| *w == "1/8T").unwrap();
         assert!(!s.rows(Card::Quantize, &CTX)[1].live);
-        s.adjust(Card::Quantize, 1, 1, false, &CTX);
+        s.adjust(Card::Quantize, 1, 1, false);
         assert_eq!(s.quantize.swing, MIN_SWING);
     }
 
@@ -415,18 +414,18 @@ mod tests {
     fn the_push_turns_in_milliseconds_and_stops_at_thirty() {
         let mut s = CardSettings::default();
         for _ in 0..8 {
-            s.adjust(Card::Groove, 2, 1, true, &CTX);
+            s.adjust(Card::Groove, 2, 1, true);
         }
-        assert_eq!(ticks_to_ms(i64::from(s.groove.shift), 120.0), MAX_SHIFT_MS);
+        assert_eq!(s.groove.push_ms, MAX_PUSH_MS);
         assert_eq!(s.rows(Card::Groove, &CTX)[2].value, "+30 ms");
     }
 
     #[test]
     fn velocity_set_steps_out_of_as_played_and_back() {
         let mut s = CardSettings::default();
-        s.adjust(Card::Velocity, 0, 1, false, &CTX);
+        s.adjust(Card::Velocity, 0, 1, false);
         assert_eq!(s.vel_set, Some(1));
-        s.adjust(Card::Velocity, 0, -1, false, &CTX);
+        s.adjust(Card::Velocity, 0, -1, false);
         assert_eq!(s.vel_set, None);
     }
 }

@@ -59,7 +59,7 @@ mod tests {
         assert_eq!(said(&app), "clip length: 16 beats \u{b7} loop \u{d7}4");
         let clip = &app.nav.tracks[ti].clips[0];
         assert_eq!(clip.loop_ticks, Some(BAR));
-        let heard: Vec<(i64, u8)> = clip.events_for_audio().iter().filter(|e| e.status == 0x90).map(|e| (e.tick, e.data1)).collect();
+        let heard: Vec<(i64, u8)> = clip.events_for_audio(&phosphor_core::tempo_map::TempoMap::default()).iter().filter(|e| e.status == 0x90).map(|e| (e.tick, e.data1)).collect();
         assert_eq!(heard, vec![(0, 60), (BAR, 60), (2 * BAR, 60), (3 * BAR, 60)]);
 
         // The engine was told the repeats.
@@ -68,7 +68,7 @@ mod tests {
             phosphor_core::mixer::MixerCommand::UpdateClip { events, .. } => Some(events.clone()),
             _ => None,
         });
-        assert_eq!(last.unwrap(), app.nav.tracks[ti].clips[0].events_for_audio());
+        assert_eq!(last.unwrap(), app.nav.tracks[ti].clips[0].events_for_audio(&phosphor_core::tempo_map::TempoMap::default()));
 
         press(&mut app, KeyCode::Char('o'));
         assert_eq!(said(&app), "clip 1 stops looping \u{b7} its span stays");
@@ -131,7 +131,7 @@ mod tests {
         let clips = &app.nav.tracks[ti].clips;
         assert_eq!(clips.len(), 2);
         assert_eq!(clips[1].loop_ticks, Some(BAR));
-        assert_eq!(clips[1].events_for_audio(), clips[0].events_for_audio());
+        assert_eq!(clips[1].events_for_audio(&phosphor_core::tempo_map::TempoMap::default()), clips[0].events_for_audio(&phosphor_core::tempo_map::TempoMap::default()));
     }
 
     fn scratch(tag: &str) -> std::path::PathBuf {
@@ -163,7 +163,7 @@ mod tests {
         let ti = opened.nav.tracks.iter().position(|t| !t.clips.is_empty()).unwrap();
         let back = &opened.nav.tracks[ti].clips[0];
         assert_eq!(back.loop_ticks, Some(BAR));
-        assert_eq!(back.events_for_audio(), saved.events_for_audio());
+        assert_eq!(back.events_for_audio(&phosphor_core::tempo_map::TempoMap::default()), saved.events_for_audio(&phosphor_core::tempo_map::TempoMap::default()));
 
         // The bars the shrink hid were saved with it: ending the loop in
         // the reopened song gives them back.

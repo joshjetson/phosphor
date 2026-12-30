@@ -184,8 +184,10 @@ pub(super) fn render_bottom_bar(
     // A newer version is on crates.io. A courtesy, not an alarm: it names the
     // one command that updates and how to wave it away, and it yields the bar
     // to a live status message above and to a typed clip number, both of which
-    // are the moment's business in a way a standing notice is not.
-    if let Some(newer) = nav.update_notice().filter(|_| nav.number_buf.display().is_empty()) {
+    // are the moment's business in a way a standing notice is not — and so
+    // are the keys of a note tool's card or a menu while one is up.
+    let own_keys = nav.note_card.is_some() || nav.context_menu.is_some();
+    if let Some(newer) = nav.update_notice().filter(|_| nav.number_buf.display().is_empty() && !own_keys) {
         let rest = Rect::new(
             cols[1].x,
             area.y,
@@ -732,7 +734,7 @@ pub(super) fn render_bottom_bar(
                 // The zoom next: a long clip is the reason to look down here.
                 let mut keys = vec![("hl","col"),("z/Z","zoom"),("H/L","highlight"),
                      ("f", if nav.clip_view.piano_roll.folded { "unfold" } else { "fold" }),
-                     ("?","tools"),("w","whole"),("()","clip"),("G","bar"),
+                     ("F","fit"),("?","tools"),("w","whole"),("()","clip"),("G","bar"),
                      ("d","del hl"),("A","lane"),(",.","vel"),("1-9","jump"),("enter","sel")];
                 if nav.clip_view.piano_roll.snap_enabled {
                     keys.push(("#", "snap off"));

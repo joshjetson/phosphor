@@ -124,8 +124,8 @@ mod tests {
                 _ => None,
             })
         };
-        assert_eq!(told(a).unwrap(), app.nav.tracks[a].clips[0].events_for_audio());
-        assert_eq!(told(b).unwrap(), app.nav.tracks[b].clips[0].events_for_audio());
+        assert_eq!(told(a).unwrap(), app.nav.tracks[a].clips[0].events_for_audio(&phosphor_core::tempo_map::TempoMap::default()));
+        assert_eq!(told(b).unwrap(), app.nav.tracks[b].clips[0].events_for_audio(&phosphor_core::tempo_map::TempoMap::default()));
 
         app.perform_undo();
         assert!(!app.nav.tracks[a].clips[0].notes.iter().any(|n| n.note == 72));
@@ -180,7 +180,7 @@ mod tests {
         let clips = &app.nav.tracks[a].clips;
         assert_eq!((clips[0].start_tick, clips[1].start_tick), (BEAT, 2 * BAR + BEAT));
         assert!(clips[0].same_content(&clips[1]));
-        assert_eq!(clips[0].events_for_audio(), clips[1].events_for_audio());
+        assert_eq!(clips[0].events_for_audio(&phosphor_core::tempo_map::TempoMap::default()), clips[1].events_for_audio(&phosphor_core::tempo_map::TempoMap::default()));
     }
 
     #[test]

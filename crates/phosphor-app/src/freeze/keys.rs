@@ -155,6 +155,12 @@ fn sound(print: &mut Print, track: &TrackState, chords: &ChordMap) {
         print.int(clip.start_tick);
         print.int(clip.length_ticks);
         print.debug(&clip.loop_ticks);
+        // The groove, when there is one, so a swing turned on the key puts
+        // its frozen tracks out of date; none prints nothing, as a print
+        // saved before grooves read.
+        if let Some(groove) = &clip.groove {
+            print.debug(groove);
+        }
         print.debug(&clip.notes);
         print.debug(&clip.controls);
         if let Some(audio) = &clip.audio {

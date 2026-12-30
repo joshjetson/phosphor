@@ -68,7 +68,7 @@ fn an_edit_spreads_to_every_copy_and_each_keeps_its_place() {
         assert!(copy.same_content(&nav.tracks[1].clips[0]));
     }
     assert_eq!(nav.tracks[0].clips[1].start_tick, 2 * BAR, "a copy moved with the edit");
-    assert_eq!(nav.tracks[0].clips[1].events_for_audio(), nav.tracks[1].clips[0].events_for_audio());
+    assert_eq!(nav.tracks[0].clips[1].events_for_audio(&phosphor_core::tempo_map::TempoMap::default()), nav.tracks[1].clips[0].events_for_audio(&phosphor_core::tempo_map::TempoMap::default()));
 }
 
 #[test]

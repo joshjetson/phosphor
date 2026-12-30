@@ -83,6 +83,42 @@ impl Warp {
         let k = (self.invert(tick) as f64 / self.step as f64).round() as i64;
         self.line(k)
     }
+
+    /// Line `k` of a bar `len` ticks long: the bar's end — the next
+    /// downbeat — never moves, and no line passes it.
+    fn line_in(&self, k: i64, len: i64) -> i64 {
+        if k * self.step >= len { len } else { self.line(k).min(len) }
+    }
+
+    /// [`Self::apply`] inside one bar `len` ticks long, `tick` from its
+    /// start: the pairs count from the downbeat, so a bar of an odd number
+    /// of steps (7/8 under an eighth swing) leaves the next bar's pairs as
+    /// they were.
+    #[must_use]
+    pub fn apply_in(&self, tick: i64, len: i64) -> i64 {
+        if !(0..len).contains(&tick) {
+            return tick;
+        }
+        let k = tick.div_euclid(self.step);
+        let (from, to) = (self.line_in(k, len), self.line_in(k + 1, len));
+        let (start, end) = (k * self.step, ((k + 1) * self.step).min(len));
+        from + scale(to - from, tick - start, end - start)
+    }
+
+    /// [`Self::apply_in`] the other way.
+    #[must_use]
+    pub fn invert_in(&self, at: i64, len: i64) -> i64 {
+        if !(0..len).contains(&at) {
+            return at;
+        }
+        let mut k = (at.div_euclid(self.step) + 1).min((len - 1).div_euclid(self.step));
+        while k > 0 && self.line_in(k, len) > at {
+            k -= 1;
+        }
+        let (from, to) = (self.line_in(k, len), self.line_in(k + 1, len));
+        let (start, end) = (k * self.step, ((k + 1) * self.step).min(len));
+        start + scale(end - start, at - from, (to - from).max(1))
+    }
 }
 
 /// `a * b / c` to the nearest tick: rounded both ways, so a tick sent
@@ -102,40 +138,57 @@ pub struct Groove {
     /// The grid the swing moves the second line of each pair of: a 1/16
     /// or a 1/8, in ticks.
     pub step: i64,
-    /// Ticks the clip plays late (or, below zero, early).
-    pub shift: i32,
+    /// Milliseconds the clip plays late (or, below zero, early) — kept in
+    /// time, not in ticks, so +8 ms is 8 ms at any tempo.
+    pub push_ms: i16,
 }
 
 impl Groove {
     /// Straight and on the beat, on a grid of `step`.
     #[must_use]
     pub const fn straight(step: i64) -> Self {
-        Self { swing: MIN_SWING, step, shift: 0 }
+        Self { swing: MIN_SWING, step, push_ms: 0 }
     }
 
     /// Whether it moves nothing.
     #[must_use]
     pub fn is_off(&self) -> bool {
-        self.swing <= MIN_SWING && self.shift == 0
+        self.swing <= MIN_SWING && self.push_ms == 0
     }
 
     fn warp(&self) -> Warp {
         Warp::swing(self.swing, self.step)
     }
 
-    /// Where a tick of the clip plays.
-    #[must_use]
-    pub fn play(&self, tick: i64) -> i64 {
-        self.warp().apply(tick) + i64::from(self.shift)
+    /// The push in ticks at song tick `tick`, at the tempo there.
+    fn push_ticks(&self, tick: i64, map: &TempoMap) -> i64 {
+        let ticks_per_ms = map.bpm_at(tick) * crate::transport::Transport::PPQ as f64 / 60_000.0;
+        (f64::from(self.push_ms) * ticks_per_ms).round() as i64
     }
 
-    /// The tick of the clip that plays at `at`: what a note recorded
-    /// against the groove is kept as.
+    /// Where song tick `tick` plays: swung inside its bar, the pairs
+    /// counted from the bar's downbeat, then pushed.
     #[must_use]
-    pub fn unplay(&self, at: i64) -> i64 {
-        self.warp().invert(at - i64::from(self.shift))
+    pub fn play(&self, tick: i64, map: &TempoMap) -> i64 {
+        let bar = map.bar_at(tick);
+        let start = map.bar_start(bar);
+        let len = map.bar_start(bar + 1) - start;
+        start + self.warp().apply_in(tick - start, len) + self.push_ticks(tick, map)
+    }
+
+    /// The song tick that plays at `at`: what a note recorded against the
+    /// groove is kept as.
+    #[must_use]
+    pub fn unplay(&self, at: i64, map: &TempoMap) -> i64 {
+        let unpushed = at - self.push_ticks(at, map);
+        let bar = map.bar_at(unpushed);
+        let start = map.bar_start(bar);
+        let len = map.bar_start(bar + 1) - start;
+        start + self.warp().invert_in(unpushed - start, len)
     }
 }
+
+use crate::tempo_map::TempoMap;
 
 #[cfg(test)]
 mod tests {
@@ -178,25 +231,73 @@ mod tests {
 
     #[test]
     fn a_played_tick_comes_back_where_it_was_played() {
-        for swing in [54, 62, 71, 75] {
-            for step in [240, 480] {
-                let g = Groove { swing, step, shift: 9 };
-                for t in (-500..4000).step_by(7) {
-                    let back = g.play(g.unplay(t));
-                    assert!((back - t).abs() <= 1, "{swing}% on {step}: {t} came back as {back}");
-                }
-                for t in [0, step, 2 * step, 3 * step] {
-                    assert_eq!(g.unplay(g.play(t)), t, "a grid line is exact");
+        let maps = [TempoMap::default(), odd_bar()];
+        for map in &maps {
+            for swing in [54, 62, 71, 75] {
+                for step in [240, 480] {
+                    let g = Groove { swing, step, push_ms: 5 };
+                    for t in (0..6 * BAR).step_by(7) {
+                        let back = g.play(g.unplay(t, map), map);
+                        assert!((back - t).abs() <= 1, "{swing}% on {step}: {t} came back as {back}");
+                    }
+                    let straight = Groove { push_ms: 0, ..g };
+                    for t in [0, step, 2 * step, 3 * step, 5 * BAR] {
+                        assert_eq!(straight.unplay(straight.play(t, map), map), t, "a grid line is exact");
+                    }
                 }
             }
         }
     }
 
     #[test]
-    fn a_groove_with_no_swing_and_no_shift_is_off() {
+    fn a_groove_with_no_swing_and_no_push_is_off() {
         assert!(Groove::straight(240).is_off());
-        assert!(!Groove { shift: -4, ..Groove::straight(240) }.is_off());
-        assert_eq!(Groove { shift: -4, ..Groove::straight(240) }.play(960), 956);
+        assert!(!Groove { push_ms: -4, ..Groove::straight(240) }.is_off());
+    }
+
+    const BAR: i64 = 3840;
+
+    /// Four bars of 4/4, a bar of 7/8 (seven eighths), then 4/4 again.
+    fn odd_bar() -> TempoMap {
+        use crate::tempo_map::{MeterPoint, Signature, TempoPoint};
+        TempoMap::new(
+            vec![TempoPoint { tick: 0, centibpm: 12_000, ramp: false }],
+            vec![
+                MeterPoint { tick: 0, sig: Signature::COMMON },
+                MeterPoint { tick: 4 * BAR, sig: Signature::new(7, 8).unwrap() },
+                MeterPoint { tick: 4 * BAR + 7 * 480, sig: Signature::COMMON },
+            ],
+        )
+    }
+
+    #[test]
+    fn the_pairs_start_again_at_every_bar_so_an_odd_bar_flips_nothing_after_it() {
+        let map = odd_bar();
+        let g = Groove { swing: 66, ..Groove::straight(480) };
+        let bar6 = 4 * BAR + 7 * 480;
+        // Bar 6's downbeat and its "and"s on the beat stay put; its
+        // off-eighths are pushed, as in every 4/4 bar before the 7/8.
+        for beat in 0..4 {
+            let on = bar6 + beat * 960;
+            assert_eq!(g.play(on, &map), on, "bar 6 beat {} moved", beat + 1);
+            assert_eq!(g.play(on + 480, &map) - (on + 480), g.play(480, &map) - 480, "bar 6's pairs are not bar 1's");
+        }
+        // Inside the 7/8 the seventh eighth is a pair's first: it stays.
+        assert_eq!(g.play(4 * BAR + 6 * 480, &map), 4 * BAR + 6 * 480);
+    }
+
+    #[test]
+    fn the_push_is_milliseconds_at_any_tempo() {
+        use crate::tempo_map::{MeterPoint, Signature, TempoPoint};
+        let g = Groove { push_ms: 30, ..Groove::straight(240) };
+        let at = |centibpm: u32| {
+            let map = TempoMap::new(vec![TempoPoint { tick: 0, centibpm, ramp: false }], vec![MeterPoint { tick: 0, sig: Signature::COMMON }]);
+            g.play(960, &map) - 960
+        };
+        // 30 ms is 57.6 ticks at 120 bpm and 28.8 at 60.
+        assert_eq!(at(12_000), 58);
+        assert_eq!(at(6_000), 29);
+        assert_eq!(Groove { push_ms: -30, ..g }.play(0, &TempoMap::default()), -58, "an early push plays before the clip's start");
     }
 
     #[test]

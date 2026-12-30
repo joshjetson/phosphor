@@ -146,20 +146,17 @@ impl Clip {
     /// ordered so that offs lead, controllers set their state, and ons
     /// strike last on any shared tick. The one way a UI clip's events are
     /// built — a site that rebuilds from notes alone is a site that erases
-    /// a recorded sweep.
+    /// a recorded sweep. `map` is the song's: a groove swings on its bars
+    /// and pushes by the tempo there.
     #[must_use]
-    pub fn events_for_audio(&self) -> Vec<phosphor_core::clip::ClipEvent> {
+    pub fn events_for_audio(&self, map: &phosphor_core::tempo_map::TempoMap) -> Vec<phosphor_core::clip::ClipEvent> {
         use phosphor_core::clip::{sort_clip_events, NoteSnapshot};
         // Tiled when the clip loops: every repeat is in the events, so the
         // audio thread, a render and a file all play them without knowing
-        // a loop exists.
-        // Swung by the groove before they are tiled, so every time round
-        // a loop swings alike — see `groove`.
-        let swung = self.grooved_notes();
-        let notes: Vec<NoteSnapshot> = match &swung {
-            Some(swung) => self.tile(swung).collect(),
-            None => self.tiled_notes().collect(),
-        };
+        // a loop exists. Then swung by the groove, each time round on its
+        // own bars — see `groove`.
+        let mut notes: Vec<NoteSnapshot> = self.tiled_notes().collect();
+        self.swing(&mut notes, map);
         let mut events = NoteSnapshot::to_clip_events(&notes, self.length_ticks);
         events.extend(self.tiled_controls());
         sort_clip_events(&mut events);

@@ -627,19 +627,25 @@ pub struct SessionClip {
 pub struct SessionGroove {
     pub swing: u8,
     pub step: i64,
+    /// The push in milliseconds, late above zero.
     #[serde(default, skip_serializing_if = "no_push")]
+    pub push_ms: i16,
+    /// The push as ticks, as a build before the milliseconds wrote it.
+    /// Still read — at 120 bpm, the tempo it was set at in every song made
+    /// then — and never written.
+    #[serde(default, skip_serializing)]
     pub shift: i32,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
-fn no_push(v: &i32) -> bool {
+fn no_push(v: &i16) -> bool {
     *v == 0
 }
 
 impl SessionGroove {
     #[must_use]
     pub fn of(g: &phosphor_core::groove::Groove) -> Option<Self> {
-        (!g.is_off()).then_some(Self { swing: g.swing, step: g.step, shift: g.shift })
+        (!g.is_off()).then_some(Self { swing: g.swing, step: g.step, push_ms: g.push_ms, shift: 0 })
     }
 
     /// The groove, when it is one this build could have written: a swing
@@ -647,10 +653,12 @@ impl SessionGroove {
     #[must_use]
     pub fn to_groove(&self) -> Option<phosphor_core::groove::Groove> {
         use phosphor_core::groove::{Groove, MAX_SWING, MIN_SWING};
-        let on_grid = crate::state::groove::SWING_GRIDS.iter().any(|(_, t)| *t == self.step);
-        let pushed = i64::from(self.shift).abs() <= 2 * phosphor_core::transport::Transport::PPQ;
-        (on_grid && pushed && (MIN_SWING..=MAX_SWING).contains(&self.swing))
-            .then_some(Groove { swing: self.swing, step: self.step, shift: self.shift })
+        use crate::state::groove::{MAX_PUSH_MS, SWING_GRIDS};
+        let ticks_ms = (f64::from(self.shift) * 60_000.0 / (120.0 * phosphor_core::transport::Transport::PPQ as f64)).round() as i16;
+        let push_ms = if self.push_ms != 0 { self.push_ms } else { ticks_ms };
+        let on_grid = SWING_GRIDS.iter().any(|(_, t)| *t == self.step);
+        (on_grid && push_ms.abs() <= MAX_PUSH_MS && (MIN_SWING..=MAX_SWING).contains(&self.swing))
+            .then_some(Groove { swing: self.swing, step: self.step, push_ms })
             .filter(|g| !g.is_off())
     }
 }

@@ -39,7 +39,7 @@ mod tests {
     /// The pressure the clip plays: (tick, key, value).
     fn pressure(app: &App, ti: usize) -> Vec<(i64, u8, u8)> {
         app.nav.tracks[ti].clips[0]
-            .events_for_audio()
+            .events_for_audio(&phosphor_core::tempo_map::TempoMap::default())
             .iter()
             .filter(|e| phosphor_core::clip::is_key_pressure(e.status))
             .map(|e| (e.tick, e.data1, e.data2))
@@ -106,13 +106,13 @@ mod tests {
         let (app, ti) = pressed_song();
         let clip = &app.nav.tracks[ti].clips[0];
         let (left, right) = clip.cut_at(120, &app.nav.tempo).expect("the cut");
-        let left_pressure: Vec<_> = left.events_for_audio().iter().filter(|e| e.status == 0xA0).map(|e| (e.tick, e.data2)).collect();
+        let left_pressure: Vec<_> = left.events_for_audio(&phosphor_core::tempo_map::TempoMap::default()).iter().filter(|e| e.status == 0xA0).map(|e| (e.tick, e.data2)).collect();
         assert_eq!(left_pressure, vec![(0, 20)], "the left half played pressure past its cut");
         assert!(right.notes.iter().all(|n| n.note != 60), "C4 went on past the cut");
 
         let span = phosphor_app::render::Span { start: 120, end: BAR, tail: false };
         let fitted = phosphor_app::render::prepare(&app.nav.tracks, span);
-        let played: Vec<_> = fitted[ti].clips[0].events_for_audio().iter().filter(|e| e.status == 0xA0).map(|e| (e.tick, e.data2)).collect();
+        let played: Vec<_> = fitted[ti].clips[0].events_for_audio(&phosphor_core::tempo_map::TempoMap::default()).iter().filter(|e| e.status == 0xA0).map(|e| (e.tick, e.data2)).collect();
         assert_eq!(played, vec![(120, 20), (240, 80)], "the chased note lost the pressure in force at the start");
     }
 

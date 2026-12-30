@@ -167,7 +167,7 @@ fn the_groove_swings_what_plays_and_the_notes_stay_put() {
     let clip = &app.nav.tracks[ti].clips[0];
     assert_eq!(clip.groove, Some(Groove { swing: 62, ..Groove::straight(240) }));
     assert_eq!(notes(&app, ti), drawn, "the groove moved the drawn notes");
-    let ons: Vec<i64> = clip.events_for_audio().iter().filter(|e| e.status & 0xF0 == 0x90).map(|e| e.tick).take(4).collect();
+    let ons: Vec<i64> = clip.events_for_audio(&app.nav.tempo).iter().filter(|e| e.status & 0xF0 == 0x90).map(|e| e.tick).take(4).collect();
     assert_eq!(ons, vec![0, 297, 480, 777]);
     frame(&mut app);
     let shot = screen(&app, 140, 40);
@@ -206,7 +206,7 @@ fn a_take_recorded_into_a_swung_clip_plays_where_it_was_played() {
     assert!(clip.groove.is_some(), "the take landed the clip straight");
     let stored: Vec<i64> = clip.notes.iter().filter(|n| n.note >= 60).map(|n| n.start_tick).collect();
     assert_eq!(stored, vec![240, 960 + 720], "the take was not kept on the grid it was played against");
-    let ons: Vec<i64> = clip.events_for_audio().iter().filter(|e| e.status & 0xF0 == 0x90 && e.data1 >= 60).map(|e| e.tick).collect();
+    let ons: Vec<i64> = clip.events_for_audio(&app.nav.tempo).iter().filter(|e| e.status & 0xF0 == 0x90 && e.data1 >= 60).map(|e| e.tick).collect();
     assert_eq!(ons, vec![297, 960 + 720 + 57], "the take does not play where it was played");
 }
 
@@ -321,6 +321,18 @@ fn the_cards_are_whole_on_the_smallest_screen() {
 }
 
 #[test]
+fn a_card_s_keys_win_the_hint_bar_over_the_update_notice() {
+    let (mut app, _) = roll(sloppy());
+    app.nav.update_available = Some("9.9.9".into());
+    frame_at(&mut app, 60, 16);
+    assert!(screen(&app, 60, 16).contains("9.9.9"), "the notice is not up to begin with");
+    space(&mut app, 'q');
+    let shot = screen(&app, 60, 16);
+    let bar = shot.lines().last().unwrap();
+    assert!(bar.contains("esc") && bar.contains("keep") && !bar.contains("9.9.9"), "the notice hid the card's keys:\n{bar}");
+}
+
+#[test]
 fn edit_mode_tools_act_on_the_selected_notes() {
     let (mut app, ti) = roll(sloppy());
     app.enter_edit_mode();
@@ -336,14 +348,14 @@ fn played_timing_and_the_groove_survive_a_save() {
     let dir = phosphor_app::paths::ScratchDir::new("phosphor-note-tools");
     let (mut app, ti) = roll(sloppy());
     press_shift(&mut app, 'Q');
-    app.nav.tracks[ti].clips[0].groove = Some(Groove { swing: 58, shift: 9, ..Groove::straight(480) });
+    app.nav.tracks[ti].clips[0].groove = Some(Groove { swing: 58, push_ms: 9, ..Groove::straight(480) });
     let path = dir.join("tools.phos");
     assert!(app.do_save(&path.display().to_string()));
     let mut opened = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
     opened.do_load(&path.display().to_string());
     let ti = opened.nav.tracks.iter().position(|t| !t.clips.is_empty()).unwrap();
     let clip = &opened.nav.tracks[ti].clips[0];
-    assert_eq!(clip.groove, Some(Groove { swing: 58, shift: 9, step: 480 }));
+    assert_eq!(clip.groove, Some(Groove { swing: 58, push_ms: 9, step: 480 }));
     let played: Vec<i64> = clip.notes.iter().map(phosphor_core::clip::NoteSnapshot::played_start).collect();
     assert_eq!(played, vec![250, 470, 1010], "the played timing was not saved");
 }

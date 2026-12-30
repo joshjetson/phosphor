@@ -561,7 +561,7 @@ impl App {
         let Some(track) = self.nav.tracks.get(track_index) else { return };
         let map = std::sync::Arc::clone(&self.nav.tempo);
         let built = self.send_built(|out| {
-            let built = engine_build::body(track, out);
+            let built = engine_build::body(track, &map, out);
             // Its fresh clips told the runs of razor pieces they play in.
             if let (true, Some(id)) = (track.is_audio(), track.mixer_id) {
                 engine_build::clip_runs(id, &track.clips, &map, out);

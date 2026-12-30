@@ -128,7 +128,7 @@ pub fn song_to_midi(
     let mut melodic = 0usize;
     for (index, track) in audible {
         let dice = phosphor_core::chance::Dice::first_pass(track.seat(index));
-        let Played { mut events, stopped, rolled } = played(track, chords, span, dice);
+        let Played { mut events, stopped, rolled } = played(track, (map, chords), span, dice);
         summary.stopped_patterns += usize::from(stopped);
         summary.chance |= rolled;
         if events.is_empty() {
@@ -203,7 +203,7 @@ fn melodic_channel(n: usize) -> u8 {
 /// ([`crate::render::fit_to_span`]), so a pad held into the brace is in
 /// the file of the brace as it is in its audio. Chance is thrown with
 /// `dice` — the first time through, which is what a render plays too.
-fn played(track: &TrackState, chords: &ChordMap, span: Span, dice: phosphor_core::chance::Dice) -> Played {
+fn played(track: &TrackState, (map, chords): (&TempoMap, &ChordMap), span: Span, dice: phosphor_core::chance::Dice) -> Played {
     let mut events: Vec<ClipEvent> = Vec::new();
     let mut rolled = false;
     for clip in &track.clips {
@@ -211,7 +211,7 @@ fn played(track: &TrackState, chords: &ChordMap, span: Span, dice: phosphor_core
         rolled |= crate::chance::left_to_chance(&fitted.notes) > 0;
         crate::render::fit_to_span(&mut fitted, span, dice.seat);
         phosphor_core::chance::first_pass(&mut fitted.notes, dice.seat, clip.start_tick);
-        events.extend(fitted.events_for_audio().into_iter().map(|e| ClipEvent { tick: e.tick + clip.start_tick, ..e }));
+        events.extend(fitted.events_for_audio(map).into_iter().map(|e| ClipEvent { tick: e.tick + clip.start_tick, ..e }));
     }
     let mut stopped = false;
     if let Some(sequencer) = track.sequencer.as_deref() {

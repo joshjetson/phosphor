@@ -727,7 +727,7 @@ mod tests {
         for _ in 0..30 { app.nudge_velocity(-24); }
         assert_eq!(app.nav.tracks[ti].clips[0].notes[0].velocity, 1, "the floor gave way");
         // And what goes to the audio thread is still a note-on.
-        let events = app.nav.tracks[ti].clips[0].events_for_audio();
+        let events = app.nav.tracks[ti].clips[0].events_for_audio(&phosphor_core::tempo_map::TempoMap::default());
         assert!(
             events.iter().any(|e| e.status == 0x90 && e.data2 > 0),
             "a floored note became a note-off on the wire"
@@ -760,7 +760,7 @@ mod tests {
         app.handle_edit_mode_keys(percent);
         assert_eq!(chances(&app), vec![50, 50, 100]);
         // What the audio thread is told carries it.
-        let events = app.nav.tracks[ti].clips[0].events_for_audio();
+        let events = app.nav.tracks[ti].clips[0].events_for_audio(&phosphor_core::tempo_map::TempoMap::default());
         assert_eq!(events.iter().filter(|e| e.status == 0x90 && e.chance == 50).count(), 2);
 
         app.perform_undo();
@@ -878,7 +878,7 @@ mod tests {
         assert!(clip.notes[0].muted, "the cursor note did not mute");
         assert!(!clip.notes[1].muted, "mute leaked onto the other note");
         assert_eq!(
-            clip.events_for_audio().len(), 2,
+            clip.events_for_audio(&phosphor_core::tempo_map::TempoMap::default()).len(), 2,
             "the muted note still reaches the audio thread"
         );
 
@@ -887,7 +887,7 @@ mod tests {
             !app.nav.tracks[ti].clips[0].notes[0].muted,
             "undo did not unmute"
         );
-        assert_eq!(app.nav.tracks[ti].clips[0].events_for_audio().len(), 4);
+        assert_eq!(app.nav.tracks[ti].clips[0].events_for_audio(&phosphor_core::tempo_map::TempoMap::default()).len(), 4);
     }
 
     /// A mixed selection settles to the cursor note's direction in one

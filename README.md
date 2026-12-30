@@ -2369,7 +2369,12 @@ back. The notes stay where you drew them on the grid; the clip *plays*
 swung — and exports, freezes and MIDI files play it the same. The header
 over the roll says `swing 62 1/16`; click it to change it. In the card,
 `c` writes the groove into the notes for good. Record over a swung clip
-and your notes play back exactly where you played them.
+and your notes play back exactly where you played them. The swing pairs
+start again on every bar, so a 7/8 bar doesn't turn the rest of the song
+inside out; the push stays the same number of milliseconds when the tempo
+changes. Pushed ahead of the beat, a clip's first note starts just before
+the clip — so with the loop brace starting exactly on that clip, the very
+first note is heard on the way in rather than on each pass round.
 
 **Pitch.** With a highlight, `{` and `}` move the notes an octave. With the
 rows folded to the song key (`f`), `j`/`k` move them a step of the key.

@@ -268,7 +268,7 @@ pub struct ClipSnapshot {
 ///
 /// `PartialEq` is exact, which is right for the one place it is used:
 /// deciding whether an undo checkpoint saw any change at all.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct NoteSnapshot {
     pub note: u8,
     pub velocity: u8,
@@ -293,6 +293,27 @@ pub struct NoteSnapshot {
     /// quantize never moved. It rides with the note through a move or a
     /// paste.
     pub played: Played,
+}
+
+/// Written as the derived form was before a note kept where it was played,
+/// naming `played` only when it says something: a frozen track's saved
+/// print of its key's notes is a hash of this text, so an old freeze
+/// stays in date.
+impl std::fmt::Debug for NoteSnapshot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut s = f.debug_struct("NoteSnapshot");
+        s.field("note", &self.note)
+            .field("velocity", &self.velocity)
+            .field("start_tick", &self.start_tick)
+            .field("duration_ticks", &self.duration_ticks)
+            .field("muted", &self.muted)
+            .field("chance", &self.chance)
+            .field("pressure", &self.pressure);
+        if !self.played.is_none() {
+            s.field("played", &self.played);
+        }
+        s.finish()
+    }
 }
 
 /// A note's played start and end, each as ticks from where the note

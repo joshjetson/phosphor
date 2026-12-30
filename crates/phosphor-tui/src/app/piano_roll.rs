@@ -180,7 +180,7 @@ impl App {
         if let Some((track_idx, clip_idx)) = self.nav.clip_view_target {
             if let Some(track) = self.nav.tracks.get(track_idx) {
                 if let (Some(mixer_id), Some(clip)) = (track.mixer_id, track.clips.get(clip_idx)) {
-                    let events = clip.events_for_audio();
+                    let events = clip.events_for_audio(&self.nav.tempo);
                     dbg::system(&format!(
                         "send_clip_update: track={} clip={} mixer={} notes={} events={}",
                         track_idx, clip_idx, mixer_id, clip.notes.len(), events.len()

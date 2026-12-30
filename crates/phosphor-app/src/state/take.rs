@@ -69,7 +69,7 @@ impl NavState {
         let mut snap = snap;
         let groove = self.take_groove(track_idx, &snap);
         if let Some(g) = groove {
-            super::groove::unswing(&g, &mut snap.notes, snap.start_tick);
+            super::groove::unswing(&g, &mut snap.notes, snap.start_tick, &self.tempo);
         }
         if let Some(grid) = self.clip_view.piano_roll.record_quantize {
             let all: Vec<usize> = (0..snap.notes.len()).collect();
@@ -95,6 +95,7 @@ impl NavState {
         let mut absorbed_count = 0usize;
         let landed_start;
         {
+            let tempo = std::sync::Arc::clone(&self.tempo);
             let track = &mut self.tracks[track_idx];
             let ppq = phosphor_core::transport::Transport::PPQ;
             let snap_end = snap.start_tick + snap.length_ticks;
@@ -150,7 +151,7 @@ impl NavState {
                 // Merged into the groove they all play, the notes stay as
                 // drawn; merged straight, each clip's are written in as
                 // they were heard. Either way the clip sounds as they did.
-                let notes = if groove.is_some() { std::borrow::Cow::Borrowed(c.notes.as_slice()) } else { c.heard_notes() };
+                let notes = if groove.is_some() { std::borrow::Cow::Borrowed(c.notes.as_slice()) } else { c.heard_notes(&tempo) };
                 for n in notes.iter() {
                     let mut n = n.clone();
                     n.start_tick += c.start_tick - union_start;

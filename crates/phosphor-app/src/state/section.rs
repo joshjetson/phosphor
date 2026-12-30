@@ -124,8 +124,9 @@ impl NavState {
             // section is the music heard there, a groove's swing written
             // into it.
             for clip in &track.clips {
-                let heard = clip.heard_notes();
-                for mut n in clip.tile(&heard) {
+                let mut heard: Vec<NoteSnapshot> = clip.tiled_notes().collect();
+                clip.swing(&mut heard, &self.tempo);
+                for mut n in heard {
                     let abs = clip.start_tick + n.start_tick;
                     if abs >= start && abs < end {
                         n.start_tick = abs - start;
@@ -279,7 +280,7 @@ impl NavState {
                 }
                 // As heard: the union plays straight, so a groove is
                 // written into the notes it swung.
-                for n in c.heard_notes().iter() {
+                for n in c.heard_notes(&self.tempo).iter() {
                     let mut n = n.clone();
                     n.start_tick += c.start_tick - union_start;
                     absorbed_notes.push(n);

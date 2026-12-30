@@ -71,8 +71,15 @@ pub(super) fn render_note_card(frame: &mut Frame, nav: &NavState, open: &OpenCar
     let foot_line = Line::from(foot_spans);
     let body = inner.height.saturating_sub(1) as usize;
     lines.truncate(body);
-    // The card's own ground under every cell, words and gaps alike.
+    // The card's own ground under every cell, words and gaps alike — a
+    // theme's word styles carry the pane's ground, which would show
+    // through the card in patches.
     let ground = Style::default().bg(theme::overlay_bg());
+    let on_ground = |line: Line<'static>| -> Line<'static> {
+        Line::from(line.spans.into_iter().map(|s| { let style = s.style.bg(theme::overlay_bg()); s.style(style) }).collect::<Vec<_>>())
+    };
+    let lines: Vec<Line> = lines.into_iter().map(on_ground).collect();
+    let foot_line = on_ground(foot_line);
     frame.render_widget(Paragraph::new(lines).style(ground), inner);
     if inner.height > 0 {
         let line = Rect::new(inner.x, inner.bottom() - 1, inner.width, 1);

@@ -74,7 +74,7 @@ impl App {
             self.resync_track_clips_to_audio(track_idx, clip_index);
         } else if let Some(track) = self.nav.tracks.get(track_idx) {
             if let (Some(mixer_id), Some(clip)) = (track.mixer_id, track.clips.get(clip_index)) {
-                self.send_built(|out| engine_build::new_clip(mixer_id, clip_index, clip, out));
+                self.send_built(|out| engine_build::new_clip(mixer_id, clip_index, clip, &self.nav.tempo, out));
             }
         }
         let clips = &self.nav.tracks[track_idx].clips;
@@ -203,7 +203,7 @@ impl App {
                     .rev()
                     .map(|clip_index| MixerCommand::RemoveClip { track_id: mixer_id, clip_index }),
             );
-            engine_build::clips(mixer_id, clips, out);
+            engine_build::clips(mixer_id, clips, &self.nav.tempo, out);
             // The clips made afresh know no runs: told the ones they are
             // in, as the run table last sent already says.
             engine_build::clip_runs(mixer_id, clips, &self.nav.tempo, out);
@@ -227,7 +227,7 @@ impl App {
                     length_ticks: clip.length_ticks,
                 });
                 // Update events
-                let events = clip.events_for_audio();
+                let events = clip.events_for_audio(&self.nav.tempo);
                 let event_count = events.len();
                 let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::UpdateClip {
                     track_id: mixer_id,
@@ -275,7 +275,7 @@ impl App {
                     let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::UpdateClip {
                         track_id: mid,
                         clip_index: ci,
-                        events: clip.events_for_audio(),
+                        events: clip.events_for_audio(&self.nav.tempo),
                     });
                     self.send_built(|out| engine_build::clip_audio(mid, ci, clip, out));
                 }
