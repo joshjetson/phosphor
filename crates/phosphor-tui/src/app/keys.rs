@@ -251,6 +251,7 @@ impl App {
                     // as it was — name and all — because "no" means "not that
                     // file", not "start again".
                     self.nav.preset_modal.pending_name.clear();
+                    self.nav.favourites_view.pending = None;
                     self.pending_save = None;
                     self.pending_version = None;
                 }
@@ -358,6 +359,7 @@ impl App {
                             }
                             InputModalKind::Open => self.request_open(&path),
                             InputModalKind::PresetName => self.request_preset_save(&path),
+                            InputModalKind::PresetRename => self.do_rename_preset(&path),
                             InputModalKind::KitName => self.request_kit_save(&path),
                             InputModalKind::RenameTrack => self.do_rename_track(&path),
                             InputModalKind::ProgressionName => {
@@ -432,6 +434,26 @@ impl App {
         // underneath when they close.
         if self.nav.preset_modal.open {
             use crate::state::PresetRow;
+            // While `/` narrows the list every letter types; the arrows
+            // move and Esc gives the whole list back.
+            if self.nav.preset_modal.filter.is_some() {
+                match key.code {
+                    KeyCode::Esc => self.nav.preset_modal.clear_filter(),
+                    KeyCode::Backspace => self.nav.preset_modal.type_filter(None),
+                    KeyCode::Down => self.nav.preset_modal.move_down(),
+                    KeyCode::Up => self.nav.preset_modal.move_up(),
+                    KeyCode::Enter => match self.nav.preset_modal.row() {
+                        PresetRow::Preset(_) => self.load_selected_preset(),
+                        PresetRow::Save => self.request_preset_name(),
+                        _ => {}
+                    },
+                    KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        self.nav.preset_modal.type_filter(Some(ch));
+                    }
+                    _ => {}
+                }
+                return;
+            }
             match key.code {
                 KeyCode::Esc => {
                     dbg::user("preset browser: close");
@@ -439,9 +461,16 @@ impl App {
                 }
                 KeyCode::Char('j') | KeyCode::Down => self.nav.preset_modal.move_down(),
                 KeyCode::Char('k') | KeyCode::Up => self.nav.preset_modal.move_up(),
+                KeyCode::Char('/') => self.nav.preset_modal.start_filter(),
+                KeyCode::Char('n') => self.request_preset_rename(),
+                KeyCode::Char('f') => self.star_preset_row(),
+                KeyCode::Char('F') => {
+                    self.nav.preset_modal.close();
+                    self.open_favourites();
+                }
                 KeyCode::Enter => match self.nav.preset_modal.row() {
                     PresetRow::Save => self.request_preset_name(),
-                    PresetRow::Preset(index) => self.do_load_preset(index),
+                    PresetRow::Preset(_) => self.load_selected_preset(),
                     PresetRow::SaveKit => self.request_kit_name(),
                     PresetRow::Kit(_) => {
                         if let Some(name) = self.nav.preset_modal.selected_kit() {
@@ -456,6 +485,13 @@ impl App {
                 },
                 _ => {}
             }
+            return;
+        }
+
+        // The favourites, for the preset browser's reason: the remove
+        // question is raised from here and takes the keys while it is up.
+        if self.nav.favourites_view.open {
+            self.handle_favourites_key(key);
             return;
         }
 
@@ -1319,6 +1355,13 @@ impl App {
                     if self.nav.clip_view.fx_panel_tab == FxPanelTab::Synth && !self.nav.synth_column_is_index() =>
                 {
                     self.stride_synth(c == 'L');
+                }
+                // The panel's sound keys, as on the [inst] tab: this column
+                // is the same panel, and where Space 3 lands.
+                KeyCode::Char('w' | 'W' | 'f' | 'F')
+                    if self.nav.clip_view.fx_panel_tab == FxPanelTab::Synth && !self.nav.synth_column_is_index() =>
+                {
+                    self.sound_keys(key);
                 }
                 // A sampler's panel is also where sounds go on — and this
                 // strip is where a fresh, clipless track lands, so the

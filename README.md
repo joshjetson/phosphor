@@ -164,6 +164,7 @@ Tell us what you think, and what you're making, on
 
 **Sounds** — [Instruments](#instruments) ·
 [Adding a track](#adding-a-track--space-then-small-a) ·
+[Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w-f-spacef) ·
 [Plugins — CLAP and VST3](#plugins--clap-and-vst3) ·
 [Sampler](#sampler--a-sound-on-every-key) ·
 [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
@@ -1427,10 +1428,14 @@ program with `program` — stepping the program stays in its bank (see
   list are the same folder by construction, so what you saved is in what you
   are shown. See [Where files live](#where-files-live)
 
-**User Presets**
-- `Space` then small `w` opens a preset browser for the selected instrument
-- Every instrument has its own bank, the drum rack included — the whole parameter
-  block, including the factory patch it was dialled in from
+**User Presets** — see [Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w-f-spacef)
+- `w` on any instrument's panel (or `Space` then small `w`) opens a preset browser for it;
+  `W` saves without it
+- Every instrument has its own bank, the drum rack and every plugin included — the whole
+  parameter block, including the factory patch it was dialled in from, and a plugin's own
+  state
+- Every song on the computer sees the same presets: save a sound in one song, load it in
+  the next
 - One human-readable file per instrument (`<app dir>/presets/<instrument>.json`),
   atomic writes, so a DX7 preset can never be offered to a Juno
 - Presets sit beside the factory tables rather than extending them, so adding one
@@ -1440,7 +1445,14 @@ program with `program` — stepping the program stays in its bank (see
 - A kit, a patch or a cartridge is stored by **which one it is**, the same as a
   session stores it, so a preset saved on the 909 opens on the 909 after the rack
   has grown a kit rather than on whatever now sits at that fraction of the knob
-- 128 presets per instrument, 32 characters per name
+- Listed A to Z, `/` finds one, `n` renames; up to 10,000 per instrument, 32 characters
+  per name
+
+**Favourites**
+- `f` stars any sound — a factory patch, a library bank's patch, your preset, your kit —
+  and `Space` then capital `F` lists every star of every instrument in one place
+- Kept by name (synth, bank, patch), so a bank that grows never moves a favourite; one
+  whose sound has gone shows red and keeps its place
 
 **Undo/Redo**
 - `u` undoes the last action, `Ctrl+R` redoes (`Ctrl+Z` and `Ctrl+Y` too)
@@ -1519,8 +1531,9 @@ How to use it:
 - `/` searches the instruments, the kits and every patch name as you type —
   `bass` finds the bass patches on every synth. While searching every letter
   types, so the arrows move. `Esc` clears the search; a second `Esc` closes.
-- `f` stars the row as a favourite — an instrument, a kit or one patch.
-  Favourites are kept on this computer, like the theme.
+- `f` stars the row as a favourite — an instrument, a kit (yours too) or one
+  patch. Favourites are kept on this computer, like the theme, and are the
+  same list as `Space` then capital `F` — your starred presets show here too.
 - `1`–`4` add one of your last four adds again. Before you've added
   anything, `1` is an audio track, `2` the Phosphor Synth and `3` a drum
   kit, so `Space` then small `a` `1` makes a track to record your voice.
@@ -1529,6 +1542,47 @@ How to use it:
 On a small terminal the card folds into two lines at the bottom. A sampler
 pad's `i` opens the same browser, with only the synths and the kits, to pick
 what the pad records from.
+
+## Presets and favourites — your sounds in every song (`w`, `f`, Space+F)
+
+Made a sound you like? Keep it, and use it in any song on this computer.
+
+**Save it.** On the instrument's panel (`Space` `3`, the `[inst]` tab) press
+`w`. The preset window opens on that instrument's sounds. `Enter` on the top
+row, type a name, `Enter`. That's it — the sound is now in every song.
+`W` does the same without the window: it saves over the preset the track is
+playing (it asks first), or asks for a name.
+
+**Load it.** In any song, on the same instrument, press `w` and pick it with
+`j`/`k` and `Enter`. One `u` takes it back. The patch control then reads
+`user: your name`, and so does the track's row.
+
+- Every instrument has presets: every built-in synth, the drum machines, the
+  sampler's two globals and your CLAP and VST3 plugins (with the plugin's own
+  state, so its samples and modes come back too).
+- The list is A to Z. `/` finds one as you type, `n` renames, `d` deletes
+  (it asks).
+
+**Star it.** `f` on the panel stars the sound it is — the factory patch it is
+on, any patch in the big library banks, or your preset. A star never saves
+anything: if you turned knobs since, the bar tells you `W` saves your changes.
+`f` works in the preset window and the add browser too, and a click on a
+row's star does the same.
+
+**Find your stars.** `Space` then capital `F` (or `F` on the panel) opens the
+favourites: every star of every instrument, grouped by instrument.
+
+- `Enter` on a sound of the instrument this track plays loads it here and
+  keeps the list open, so you can try the next one.
+- `Enter` on another instrument's sound adds a new track with it, after the
+  one you are on. `a` always adds a new track. One `u` undoes either.
+- `d` takes a star off (it asks). `/` finds by name, bank or instrument.
+
+Stars are kept by name — the instrument, the bank and the patch — so new
+banks never move one. If a sound goes away (a preset you deleted or renamed
+outside Phosphor), its star turns red and keeps its place until you take it
+off. Presets live in `<app dir>/presets/`, favourites in
+`<app dir>/favourites.json`; both are yours to back up.
 
 ## Plugins — CLAP and VST3
 
@@ -1558,8 +1612,9 @@ effect, and the knob keeps its control even if an update reorders the
 plugin's. Values read the way the plugin writes them ("-6.0 dB", "Saw").
 On a long panel, `/` finds a control as you type its name: the arrows go
 to the next match, `Enter` keeps it, `Esc` goes back. Controls a plugin
-keeps hidden or read-only are left out. `Space` then small `w` keeps presets of the
-panel, a bank for each plugin. Plugin windows do not open — the panel is
+keeps hidden or read-only are left out. `Space` then small `w` (or `w` on the panel)
+keeps presets of the panel and the plugin's own state, a bank for each plugin;
+loading one builds the plugin again from that state. Plugin windows do not open — the panel is
 the plugin. What a plugin prints for its makers never draws over the
 screen: it goes to `phosphor_debug.log` when Phosphor runs with
 `PHOSPHOR_DEBUG=1`, and nowhere otherwise (macOS and Linux).
@@ -2111,7 +2166,7 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | The ruler's tempo row (`Space t`) | tempo here… `a`, ramp to the next `r`, delete change… `d` |
 | The ruler's time sig row | time sig here… `a`, delete change… `d` |
 | The ruler's chords row | chord here… `a`, progression… `P`, track follows chords `f`, delete chord… `d` |
-| An instrument's patch, or the bank over it | next bank `L`, previous bank `H`, next patch in bank `l`, previous patch in bank `h`, pick bank… (double-click: type its name, like `A2`) |
+| An instrument's patch, or the bank over it | next bank `L`, previous bank `H`, next patch in bank `l`, previous patch in bank `h`, pick bank… (double-click: type its name, like `A2`), presets… `w`, save as preset… `W`, favourite on/off `f`, favourites… `F` |
 | The strip over the piano roll | zoom in `z`, zoom out `Z`, whole clip or highlight `w`, go to bar… `G`, go to playhead `g`, previous clip `(`, next clip `)` |
 | A take's row in the take lanes (`e`) | this take whole `w`, swipe from here `enter`, this take over the brace `t`, hear it alone `s`, print the comp `c`, delete take… `d` |
 
@@ -4704,11 +4759,11 @@ while the mode is on, which is the point: they used to be, over a slot
 holding a synth, so turning `level` sent an unlabelled patch change to an
 instrument nobody was looking at.
 
-One gap, honestly: the preset browser (`Space` then small `w`) cannot be opened while the mode
-is on, because `Space` is refused from every tab while the slot is on loan.
-The factory patch selector at the top of the panel is how a sound is chosen
-here; a named user preset has to wait for the browser to grow a door that
-does not go through the space menu.
+One gap, honestly: the preset browser (`Space` then small `w`, or `w` on the
+panel) cannot be opened while the mode is on — the panel is on loan to the
+source, and a preset loaded there would land on the sampler's track. The
+factory patch selector at the top of the panel is how a sound is chosen
+here; `w` and `f` say so.
 
 Recording into a **zone** works the same way, and it is how a multisampled
 instrument gets built: split the bed with `s`, stand in each range and record
@@ -4895,7 +4950,7 @@ acting, and the sentence it says names `Tab` as the way to the panel.
 
 ## Fingers — the practice room
 
-A jazz-piano technique trainer built into the DAW. Press **`Space+F`** on any
+A jazz-piano technique trainer built into the DAW. Press **`Space` then small `f`** on any
 instrument track and the practice room opens over it: your MIDI controller
 keeps sounding that track's synth — the Rhodes, the DX7, whatever you chose —
 while the room listens to what you play and judges it, from the same
@@ -4911,7 +4966,7 @@ lights up with the finger number that belongs on it, 1 = thumb through
 ### Getting started
 
 1. Add or select an instrument track (`Space` then small `a` if you don't have one).
-2. Press `Space+F`. The drill list opens.
+2. Press `Space` then small `f`. The drill list opens.
 3. Pick **major scale · C** (the top row), leave it on **RH** and **wait**
    mode, and press `Enter`.
 4. Play the scale on your controller. Time stops until you play the right
@@ -5010,7 +5065,7 @@ the keys, and drops the hands, the bar and the hints.
 
 | Key | Action |
 |-----|--------|
-| `Space+F` | Open the room (on an instrument track) |
+| `Space` then small `f` | Open the room (on an instrument track) |
 | `j` / `k` | Choose a drill |
 | `<` / `>` | Walk the key, in fourths |
 | `h` | Cycle hands: RH → LH → hands together |
@@ -5551,12 +5606,18 @@ clip it butts, `Backspace` clears, `Esc` is done. `F` (on the locked clip)
 fades to the playhead. Or, on the locked clip, drag its top corner. See
 [Fades and crossfades](#fades-and-crossfades--smooth-edges-on-audio-clips-f).
 
-**Favourites (instruments, kits, patches)** — In the add browser
-(`Space` then small `a`), `f` stars the row under the cursor — an instrument, a kit, or
-one patch in its patch list. The **Favourites** family lists them; `f`
-again takes the star off. Kept on this computer, not in the song.
+**Favourites (instruments, kits, patches, presets)** — `f` stars a sound
+wherever it is: on an instrument's panel (`Space+3`, `Tab` to `[inst]`) the
+patch or preset it plays; in the add browser (`Space` then small `a`) the row
+under the cursor — an instrument, a kit, or one patch in its patch list; in
+the preset window a preset. `Space` then capital `F` (or `F` on the panel)
+lists every star of every instrument, grouped by instrument: `Enter` loads
+one onto the track (or adds a track when it is another instrument's), `a`
+adds a track, `d` takes the star off (it asks), `/` finds. The add browser's
+**Favourites** family is the same list. Kept on this computer, not in the
+song; a star whose sound has gone shows red.
 
-**Fingers (practice room)** — Select an instrument track, then `Space+F`
+**Fingers (practice room)** — Select an instrument track, then `Space` then small `f`
 from anywhere. `j`/`k` pick a drill, `<`/`>` walk the key through the
 circle of fourths, `h` cycles RH → LH → hands together, `w` toggles wait
 mode (time stops until you play the right note) and flow mode (the click
@@ -5814,9 +5875,17 @@ the list, `Enter` picks; **rescan** at the bottom looks again. Its panel is the
 same keys as any instrument's or effect's. See
 [Plugins](#plugins--clap-and-vst3).
 
-**Presets** — Select an instrument track, `Space` then small `w`: its preset browser
-opens. `j`/`k` rows, `Enter` on a preset loads it, `Enter` on the save row
-names and saves the current panel, `d` deletes (confirmed), `Esc` closes.
+**Presets** — Select an instrument track, `Space` then small `w` (or `w` on its
+panel): its preset browser opens. `j`/`k` rows, `Enter` on a preset loads it,
+`Enter` on the save row names and saves the current panel, `/` finds, `n`
+renames, `f` stars, `d` deletes (confirmed), `Esc` closes. `W` on the panel
+saves without the window. See
+[Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w-f-spacef).
+
+**Favourites** — `f` on an instrument's panel stars the sound it is; `Space`
+then capital `F` lists every star of every instrument. `Enter` loads one onto
+the track (or adds a track when it is another instrument's), `a` always adds a
+track, `d` takes it off (confirmed).
 
 **Programs and banks (factory sounds)** — Select an instrument track,
 `Space+3`, `Tab` to `[inst]`, `k` up to the program. `h`/`l` step the
@@ -6156,7 +6225,8 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `d` | Delete selected track/clip (with confirmation) |
 | `Space` `e` | Enter edit mode (note-level piano roll editing) |
 | `Space` `q` | Quantize notes to grid |
-| `Space` `w` | Instrument presets — save / load / delete |
+| `Space` `w` | Instrument presets — save / load / find / rename / delete, for every song on this computer (`w` on the panel too); see [Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w-f-spacef) |
+| `Space` then capital `F` | Favourites — every starred sound of every instrument; `Enter` loads one, `a` adds a track with it (a small `f` is the practice room) |
 | `Space`, then `Enter` on **bounce** | Bounce the track you're on to audio on a new track, the original muted — the same as `b` on its row. It has no letter after `Space`, so a slip on the way to export can't bounce; see [Bounce](#bounce--a-track-to-audio) |
 | `Space` `v` | Cycle color theme |
 | `Space` `M` | Mouse on or off (capital M), remembered; see [Using the mouse](#using-the-mouse--click-what-youd-press) |
@@ -6176,14 +6246,19 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `z` | Undo history — every step, newest first; `Enter` moves the song to one; see [Undo history](#undo-history--spacez) |
 | `Space` `h` | Open help — a topic for every part of the program, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
-### Preset Browser (Space then small w, on an instrument track)
+### Preset Browser (Space then small w, or `w` on an instrument's panel)
 
 | Key | Action |
 |-----|--------|
 | `j` / `k` | Navigate rows |
 | `Enter` on the top row | Name and save the current panel |
 | `Enter` on a preset | Load it into the track |
+| `/` | Find a preset by name as you type; `Esc` gives the whole list back |
+| `f` | Star the preset (a click on its star too) |
+| `n` | Rename it — its star follows |
 | `d` | Delete the selected preset (`y`/`n`) |
+| `F` | The favourites, every instrument's |
+| `W` (on the panel) | Save without the window: over the preset the track plays (it asks), or under a new name |
 | `Enter` on `[ save pads as a drum kit ]` | On a sampler: name and save its pads as a drum kit |
 | `Enter` on a drum kit | On a sampler: open the kit on the pads to edit it |
 | `d` on a drum kit | Delete the kit (`y`/`n`) |
@@ -6196,7 +6271,7 @@ one puts the panel back exactly where it was.
 
 Names are slots: saving under a name the bank already holds rewrites that preset,
 after a confirmation, rather than adding a second row you cannot tell from the first.
-128 presets per instrument, 32 characters per name.
+Up to 10,000 presets per instrument, listed A to Z, 32 characters per name.
 
 A preset saved for a different instrument, with a different number of controls, or
 against an older panel layout is **refused** rather than loaded — a block that does
@@ -6990,6 +7065,7 @@ Inside it:
 ```
 <app dir>/config.json                    theme preference
 <app dir>/presets/<instrument>.json      one user preset bank per instrument
+<app dir>/favourites.json                every instrument's favourites, by name
 <app dir>/kits/<name>.json               your own drum kits, each with a <name>.samples/ folder of its sounds
 <app dir>/samples/                       the folder `a` lists on a sampler pad
 <app dir>/sessions/                      the one projects folder — `Space+S` saves into it, `Space+O` lists it

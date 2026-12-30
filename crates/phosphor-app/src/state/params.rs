@@ -213,11 +213,26 @@ impl NavState {
     /// A patch recalled is no hand on a knob either: the track's lanes
     /// forget what they saw, so the controls the patch moved stay theirs,
     /// as in Ableton (see `envelope::follow`).
+    ///
+    /// And the panel is no longer the user preset it was loaded from: it
+    /// reads as the factory patch it is now on, and `W` asks for a name.
     fn patch_recalled(&mut self, instrument: InstrumentType) {
-        let own = self.panel_source().is_none();
-        let Some(track) = self.tracks.get_mut(self.track_cursor) else { return };
+        if self.panel_source().is_none() {
+            self.recall_patch_on(self.track_cursor, instrument);
+        } else if let Some(track) = self.tracks.get_mut(self.track_cursor) {
+            track.automation.forget_seen();
+        }
+    }
+
+    /// What a factory patch recalled onto track `track_idx`'s own panel
+    /// does to the track beyond its knobs: the lanes let the patch's
+    /// controls be, the preset's name goes, and a wavetable synth's own
+    /// tables go with the patch they belonged to.
+    pub fn recall_patch_on(&mut self, track_idx: usize, instrument: InstrumentType) {
+        let Some(track) = self.tracks.get_mut(track_idx) else { return };
         track.automation.forget_seen();
-        if instrument == InstrumentType::Wavetable && own {
+        track.preset = None;
+        if instrument == InstrumentType::Wavetable {
             track.user_tables = Default::default();
         }
     }
@@ -283,6 +298,10 @@ impl NavState {
         let choice =
             crate::kits::step(&self.kit_library, builtin, track.user_kit().map(|k| &**k), up);
         let track = &mut self.tracks[self.track_cursor];
+        // Another kit is another sound: the preset's name goes with it.
+        if choice.is_some() {
+            track.preset = None;
+        }
         match choice {
             Some(crate::kits::KitChoice::BuiltIn(index)) => {
                 track.synth_params[P_KIT] = kit_knob(index);

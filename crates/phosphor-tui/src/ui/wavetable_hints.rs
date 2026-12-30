@@ -63,6 +63,11 @@ pub(super) fn with_page_keys(nav: &NavState, mut keys: Vec<Hint>) -> Vec<Hint> {
     } else {
         &[]
     };
+    // An oscillator's page writes its table with `w`, so the panel's own
+    // `w` (the presets) is not offered there.
+    if nav.osc_page_here().is_some() {
+        keys.retain(|hint| *hint != ("w", "presets"));
+    }
     let at = keys.iter().position(|hint| hint.0 == "A").map_or(keys.len(), |at| at + 1);
     keys.splice(at..at, page.iter().copied());
     keys

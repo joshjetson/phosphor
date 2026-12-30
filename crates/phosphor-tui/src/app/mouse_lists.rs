@@ -117,6 +117,7 @@ impl App {
             }
             List::FxMenu => nav.fx_menu.cursor,
             List::Presets => nav.preset_modal.cursor,
+            List::Favourites => nav.favourites_view.cursor,
             List::Files => nav.file_picker.cursor,
             List::Versions => nav.versions.cursor,
             List::History => nav.history.cursor(&nav.undo_stack),

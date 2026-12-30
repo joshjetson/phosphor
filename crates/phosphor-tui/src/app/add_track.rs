@@ -35,10 +35,19 @@ impl App {
                 self.nav.instrument_modal.prefs.remember(pick);
             }
             Pick::Sound { instrument, patch } => {
-                self.add_instrument_track(instrument, patch, None);
+                self.add_instrument_track(instrument, patch.map_or(NewSound::First, NewSound::Patch));
                 self.nav.instrument_modal.prefs.remember(pick);
             }
         }
+    }
+
+    /// A favourite preset of an instrument the track is not: a new track
+    /// after this one, playing it — one undo step, as any add is.
+    pub(crate) fn add_preset_track(&mut self, instrument: InstrumentType, name: &str) {
+        if let Some(id) = instrument.plugin().filter(|&id| !phosphor_app::plugins::is_installed(id)) {
+            return self.flash(plugin_failed(id));
+        }
+        self.add_instrument_track(instrument, NewSound::Preset(name));
     }
 
     /// [`App::create_audio_track`], as the player's own act from Space A:
@@ -91,7 +100,7 @@ impl App {
     /// "add track" per session track would bury the player's history under
     /// it.
     pub(crate) fn create_instrument_track_undoable(&mut self, instrument: InstrumentType) {
-        self.add_instrument_track(instrument, None, None);
+        self.add_instrument_track(instrument, NewSound::First);
     }
 
     /// Enter on one of the player's own kits: a Drum Rack playing it, the
@@ -99,22 +108,21 @@ impl App {
     pub(crate) fn add_user_kit_track(&mut self, index: usize) {
         let Some(kit) = self.nav.kit_library.get(index).cloned() else { return };
         self.nav.instrument_modal.close();
-        self.add_instrument_track(InstrumentType::DrumRack, None, Some(kit));
+        self.add_instrument_track(InstrumentType::DrumRack, NewSound::Kit(kit));
         self.reconcile_user_kits();
     }
 
-    /// An instrument track after the selected one, on its factory sound at
-    /// `patch` (its place in the bank) or on its first — or, a Drum Rack,
-    /// on one of the player's own `kit`s: armed, the panel showing, one undo
-    /// step.
-    fn add_instrument_track(
-        &mut self,
-        instrument: InstrumentType,
-        patch: Option<usize>,
-        kit: Option<Arc<phosphor_app::kits::UserKit>>,
-    ) {
+    /// An instrument track after the selected one, on `sound`: armed, the
+    /// panel showing, one undo step.
+    fn add_instrument_track(&mut self, instrument: InstrumentType, sound: NewSound) {
         let landing = self.nav.new_track_landing();
-        self.create_instrument_track(instrument);
+        // A plugin takes its state when it is made, so a preset that keeps
+        // one is read before the track is.
+        let preset_plugin = match &sound {
+            NewSound::Preset(name) if instrument.plugin().is_some() => self.preset_plugin_slot(instrument, name),
+            _ => None,
+        };
+        self.create_instrument_track_with(instrument, preset_plugin.as_ref());
         let made = self.nav.track_cursor;
         // A plugin that would not load is not a new track: the player
         // picked a sound, and a silent red lane is not one. Taken straight
@@ -125,17 +133,39 @@ impl App {
             return;
         }
         let idx = self.land(landing);
-        // An instrument row adds on the first patch, the one the card
-        // names, rather than on whatever the panel's defaults happen to be.
-        let patch = patch.or_else(|| phosphor_app::state::add_browser::catalog::first_patch(instrument));
-        if let Some(sound) = patch.and_then(|p| phosphor_app::factory::sound(instrument, p)) {
-            if let Some(track) = self.nav.tracks.get_mut(idx) {
-                track.synth_params = sound.params;
+        let preset_name = match sound {
+            NewSound::Preset(name) => Some(name),
+            _ => None,
+        };
+        match sound {
+            NewSound::Preset(name) => {
+                // Refused — a panel that has changed since — is no track:
+                // the reason is said, and nothing is left behind.
+                if !self.lay_preset_on_new(idx, name) {
+                    self.remove_track(idx);
+                    return;
+                }
             }
-            self.push_params_to_audio(idx);
-        }
-        if let (Some(kit), Some(track)) = (kit, self.nav.tracks.get_mut(idx)) {
-            track.kit = Some(kit);
+            NewSound::Kit(kit) => {
+                if let Some(track) = self.nav.tracks.get_mut(idx) {
+                    track.kit = Some(kit);
+                }
+            }
+            NewSound::First | NewSound::Patch(_) => {
+                // An instrument row adds on the first patch, the one the
+                // card names, rather than on whatever the panel's defaults
+                // happen to be.
+                let patch = match sound {
+                    NewSound::Patch(patch) => Some(patch),
+                    _ => phosphor_app::state::add_browser::catalog::first_patch(instrument),
+                };
+                if let Some(sound) = patch.and_then(|p| phosphor_app::factory::sound(instrument, p)) {
+                    if let Some(track) = self.nav.tracks.get_mut(idx) {
+                        track.synth_params = sound.params;
+                    }
+                    self.push_params_to_audio(idx);
+                }
+            }
         }
         let late = instrument.plugin().and_then(|_| {
             use phosphor_app::plugins::latency;
@@ -146,6 +176,10 @@ impl App {
         if let Some(late) = late {
             let name = phosphor_app::state::elide_right(&instrument.label(), 20);
             self.flash(format!("{name}: {late}, the mix kept in time"));
+        } else if let Some(name) = preset_name {
+            let synth = phosphor_app::state::elide_right(&instrument.label(), 16);
+            let name = phosphor_app::state::elide_right(name, 24);
+            self.flash(format!("added {synth}: {name} \u{00b7} u undoes"));
         }
     }
 
@@ -161,6 +195,18 @@ impl App {
         idx
     }
 
+}
+
+/// The sound a new instrument track starts on.
+pub(crate) enum NewSound<'a> {
+    /// The instrument's first factory patch, the one its card names.
+    First,
+    /// A factory patch, by its place in the bank.
+    Patch(usize),
+    /// One of the player's own drum kits, on a Drum Rack.
+    Kit(Arc<phosphor_app::kits::UserKit>),
+    /// One of the player's own presets, by name.
+    Preset(&'a str),
 }
 
 /// What can be heard of a new audio track: why its monitoring is off, if

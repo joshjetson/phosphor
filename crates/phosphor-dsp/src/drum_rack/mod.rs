@@ -310,6 +310,12 @@ pub fn kit_knob(index: usize) -> f32 {
     knob_at(index, KIT_COUNT)
 }
 
+/// The kit slot knob position `value` selects — [`kit_knob`] read back.
+#[must_use]
+pub fn kit_index(value: f32) -> usize {
+    selector(value, KIT_COUNT)
+}
+
 /// Which parameter indices are switches (rendered as labels, not bars).
 #[must_use]
 pub fn is_discrete(index: usize) -> bool {

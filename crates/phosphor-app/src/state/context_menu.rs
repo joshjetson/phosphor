@@ -104,6 +104,9 @@ pub enum MenuAction {
     PrevPatch,
     /// A bank by its name, typed into the bank row as a double click asks.
     PickBank,
+    /// One of the sound keys every instrument's panel answers — the
+    /// presets, save, the star, the favourites — pressed on that panel.
+    SoundKey(char),
     /// The piano roll's overview strip's: its navigation keys.
     ZoomIn,
     ZoomOut,
@@ -292,6 +295,11 @@ pub const PROGRAM: &[Line] = &[
     item(A::PrevPatch, "previous patch in bank", "h"),
     Line::Rule,
     item(A::PickBank, "pick bank\u{2026}", "dbl-click"),
+    Line::Rule,
+    item(A::SoundKey('w'), "presets\u{2026}", "w"),
+    item(A::SoundKey('W'), "save as preset\u{2026}", "W"),
+    item(A::SoundKey('f'), "favourite on/off", "f"),
+    item(A::SoundKey('F'), "favourites\u{2026}", "F"),
 ];
 
 /// The piano roll's overview strip's menu: getting about the clip, and

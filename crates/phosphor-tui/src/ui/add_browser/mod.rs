@@ -177,7 +177,11 @@ fn families(buf: &mut Buffer, nav: &NavState, area: Rect, hits: &mut HitMap) {
         if family == Family::Synths && modal.families().len() > 2 && !short && area.height > 12 {
             y += 1;
         }
-        let count = modal.family_items(family, plugins).iter().filter(|i| matches!(i, Item::Pick(_) | Item::UserKit(_))).count();
+        let count = modal
+            .family_items(family, plugins)
+            .iter()
+            .filter(|i| matches!(i, Item::Pick(_) | Item::UserKit(_) | Item::Favourite(_)))
+            .count();
         let open = family == modal.family;
         let focus = open && modal.column == Column::Families;
         let row_bg = if focus { lighten(theme::bg_val(), 16) } else if open { lighten(theme::bg_val(), 9) } else { bg };
@@ -225,6 +229,15 @@ fn enter_sentence(nav: &NavState) -> (&'static str, String) {
         Some(Item::UserKit(index)) => {
             let name = nav.kit_library.get(index).map_or("", |k| k.name.as_str());
             return ("enter", format!("adds a Drum Rack playing your kit {name}, landing {} \u{b7} one u undoes it", lands(nav, false)));
+        }
+        Some(Item::Favourite(at)) => {
+            return match modal.favourite_row(at) {
+                Some((name, Some(instrument), Some(_))) => (
+                    "enter",
+                    format!("adds {} playing your preset {name}, landing {} \u{b7} one u undoes it", instrument.label(), lands(nav, false)),
+                ),
+                _ => ("f", "takes the star off \u{b7} this sound is no longer there".to_string()),
+            };
         }
         Some(Item::Pick(_)) => {}
     }

@@ -245,6 +245,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::SaveAs => " save project ",
         InputModalKind::Open => " open project ",
         InputModalKind::PresetName => " name preset ",
+        InputModalKind::PresetRename => " rename preset ",
         InputModalKind::KitName => " name drum kit ",
         InputModalKind::RenameTrack => " rename track ",
         InputModalKind::ProgressionName => " name progression ",
@@ -277,7 +278,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
     let prompt = match nav.input_modal.kind {
         InputModalKind::SaveAs => "name: ",
         InputModalKind::Open => "path: ",
-        InputModalKind::PresetName | InputModalKind::KitName => "name: ",
+        InputModalKind::PresetName | InputModalKind::PresetRename | InputModalKind::KitName => "name: ",
         InputModalKind::RenameTrack => "name: ",
         InputModalKind::ProgressionName => "name: ",
         InputModalKind::SamplePath
@@ -372,7 +373,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
 /// The file picker: one folder, listed.
 ///
 /// The preset browser's box and the preset browser's keys — see
-/// [`render_preset_modal`] — because it is the same kind of thing: a list
+/// `presets::render` — because it is the same kind of thing: a list
 /// with a cursor in it and one answer. What it adds is a header naming the
 /// folder, a filter line for what has been typed, and a footer that names
 /// the way out to a typed path, which is the one thing a list cannot do.
@@ -529,7 +530,7 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState, hits: &mut H
 
 /// A box's line of keys and their words, as line `row` of its text in
 /// `inner` past a two-cell indent — each key a button where it is drawn.
-fn keys_line(hits: &mut HitMap, inner: Rect, row: usize, pairs: &[(&'static str, &'static str)]) -> Line<'static> {
+pub(super) fn keys_line(hits: &mut HitMap, inner: Rect, row: usize, pairs: &[(&'static str, &'static str)]) -> Line<'static> {
     // Only whole keys: a pair that would be cut off is left out, with
     // those after it — the footers put the way out ahead of the extras.
     let room = usize::from(inner.width.saturating_sub(2));
@@ -554,115 +555,6 @@ fn keys_line(hits: &mut HitMap, inner: Rect, row: usize, pairs: &[(&'static str,
         keys.push(Span::styled(*what, theme::muted()));
     }
     Line::from(keys)
-}
-
-/// The preset box's keys, said once for its footer and the bottom bar —
-/// the way out before `d`, so a narrow bar keeps it.
-pub(super) const PRESET_KEYS: &[(&str, &str)] =
-    &[("j/k", " nav  "), ("enter", " save/load  "), ("esc", " close  "), ("d", " delete")];
-
-pub(super) fn render_preset_modal(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
-    let pm = &nav.preset_modal;
-    let area = frame.area();
-    let mw = 46u16.min(area.width.saturating_sub(4));
-
-    // The save row plus one line per preset, then the hint line if there is
-    // one, a blank, and the footer. Capped to the terminal, so a full bank
-    // scrolls inside the modal rather than drawing off the bottom.
-    // On a sampler, one more footer line says what the kit rows do — they
-    // are the one place in this list where Enter does not load a preset. An
-    // empty bank is said beside its own save row there instead of under the
-    // list, where it would read as being about the kits.
-    let kit_footer = pm.kits.is_some();
-    let hint = pm.error.is_some() || (pm.entries.is_empty() && !kit_footer);
-    let content = pm.item_count() + usize::from(hint) + 2 + usize::from(kit_footer);
-    // Never larger than the terminal: a modal taller than the buffer it is
-    // drawn into is an index past the end of the buffer.
-    let mh = (content.min(u16::MAX as usize) as u16 + 2).min(area.height.saturating_sub(2));
-    let mx = (area.width.saturating_sub(mw)) / 2;
-    let my = (area.height.saturating_sub(mh)) / 2;
-    let menu_area = Rect::new(mx, my, mw, mh);
-
-    frame.render_widget(Clear, menu_area);
-    let title = match pm.instrument {
-        Some(inst) => format!(" presets \u{2014} {} ", inst.label()),
-        None => " presets ".to_string(),
-    };
-    let block = Block::default()
-        .style(Style::default().bg(theme::overlay_bg()))
-        .borders(ratatui::widgets::Borders::ALL)
-        .border_style(theme::border_style())
-        .title(Span::styled(title, theme::amber_bright().add_modifier(Modifier::BOLD)));
-    frame.render_widget(block, menu_area);
-
-    let inner = Rect::new(mx + 2, my + 1, mw.saturating_sub(4), mh.saturating_sub(2));
-    // Reserve the blank line, the footer, and the hint line if it is showing.
-    let reserved = 2 + u16::from(hint) + u16::from(kit_footer);
-    let list_rows = inner.height.saturating_sub(reserved).max(1) as usize;
-
-    // Scroll the list so the cursor stays on screen in a long bank.
-    let first = pm.cursor.saturating_sub(list_rows.saturating_sub(1));
-
-    let row_style = |selected: bool| -> (Style, &'static str) {
-        if selected {
-            (theme::amber_bright().add_modifier(Modifier::BOLD), "\u{25B6} ")
-        } else {
-            (theme::normal(), "  ")
-        }
-    };
-
-    let mut lines: Vec<Line> = Vec::new();
-    for row in first..pm.item_count() {
-        if lines.len() >= list_rows { break; }
-        hits.line(inner, lines.len(), Target::Row(List::Presets, row));
-        let (style, indicator) = row_style(pm.cursor == row);
-        let mut spans = vec![Span::styled(indicator, style)];
-        match pm.row_at(row) {
-            PresetRow::Save => {
-                spans.push(Span::styled("[ save current panel ]", style));
-                if kit_footer && pm.entries.is_empty() && pm.error.is_none() {
-                    spans.push(Span::styled("  no presets yet", theme::dim()));
-                }
-            }
-            PresetRow::Preset(i) => spans.push(Span::styled(pm.entries[i].as_str(), style)),
-            PresetRow::SaveKit => {
-                spans.push(Span::styled("[ save pads as a drum kit ]", style));
-                if pm.kits.as_ref().is_some_and(Vec::is_empty) {
-                    spans.push(Span::styled("  no kits yet", theme::dim()));
-                }
-            }
-            PresetRow::Kit(i) => {
-                let name = pm.kits.as_ref().and_then(|k| k.get(i)).map_or("", String::as_str);
-                spans.push(Span::styled(name, style));
-                spans.push(Span::styled("  drum kit", theme::dim()));
-            }
-        }
-        lines.push(Line::from(spans));
-    }
-
-    if let Some(err) = &pm.error {
-        lines.push(Line::from(Span::styled(
-            err.as_str(),
-            Style::default().fg(theme::rec_active_val()),
-        )));
-    } else if hint {
-        lines.push(Line::from(Span::styled(
-            "  no saved presets yet",
-            theme::dim(),
-        )));
-    }
-
-    lines.push(Line::from(""));
-    lines.push(keys_line(hits, inner, lines.len(), PRESET_KEYS));
-    if kit_footer {
-        lines.push(Line::from(vec![
-            Span::styled("  drum kit: ", theme::muted()),
-            Span::styled("enter", theme::dim()),
-            Span::styled(" opens it on the pads", theme::muted()),
-        ]));
-    }
-
-    frame.render_widget(Paragraph::new(lines), inner);
 }
 
 pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {

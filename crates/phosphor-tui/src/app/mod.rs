@@ -58,6 +58,7 @@ mod envelopes;
 mod mouse_envelope;
 mod export;
 mod fades;
+mod favourites;
 mod mouse_fades;
 mod file_picker;
 mod freeze;

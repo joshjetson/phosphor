@@ -213,6 +213,20 @@ pub fn index_of(instrument: InstrumentType, params: &[f32]) -> Option<usize> {
     index
 }
 
+/// [`index_of`] in constant time, off each instrument's own selector
+/// arithmetic rather than a walk of its positions: what a star drawn beside
+/// the patch control asks every frame.
+#[must_use]
+pub fn place(instrument: InstrumentType, params: &[f32]) -> Option<usize> {
+    match instrument {
+        InstrumentType::DrumRack => {
+            let knob = params.get(phosphor_dsp::drum_rack::P_KIT).copied().unwrap_or(0.0);
+            Some(phosphor_dsp::drum_rack::kit_index(knob))
+        }
+        other => crate::program_bank::selected(other, params),
+    }
+}
+
 /// A fresh instrument at `sample_rate`, with `params` on its panel and
 /// nothing sounding: what a track holds the moment a patch is loaded, and
 /// what an offline render starts from.
@@ -272,6 +286,17 @@ mod tests {
         assert!(sound(InstrumentType::Juno60, juno::PATCH_COUNT).is_none());
         assert!(sound(InstrumentType::DrumRack, 15).is_none(), "a retired kit loaded");
         assert!(sound(InstrumentType::Sampler, 0).is_none());
+    }
+
+    /// The constant-time reading agrees with the walk on every factory
+    /// sound of every instrument.
+    #[test]
+    fn place_is_index_of_without_the_walk() {
+        for &instrument in InstrumentType::ALL.iter().filter(|i| !i.is_sequencer()) {
+            for sound in sounds(instrument) {
+                assert_eq!(place(instrument, &sound.params), index_of(instrument, &sound.params), "{}", sound.name(instrument));
+            }
+        }
     }
 
     /// Each one is a different panel — a walk that set the selector and then

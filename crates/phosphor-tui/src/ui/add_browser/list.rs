@@ -161,6 +161,13 @@ fn item_row(buf: &mut Buffer, nav: &NavState, r: Rect, item: Item, here: bool, f
             let Some(kit) = nav.kit_library.get(index) else { return };
             (kit.name.clone(), String::new(), "your own kit".to_string(), true)
         }
+        Item::Favourite(at) => match nav.instrument_modal.favourite_row(at) {
+            Some((name, Some(instrument), Some(_))) => {
+                (name, String::new(), format!("your preset \u{b7} {}", instrument.label()), true)
+            }
+            Some((name, ..)) => (name, String::new(), "gone \u{b7} f unstars it".to_string(), false),
+            None => return,
+        },
         Item::Pick(pick) => {
             let (name, count, words, alive) = pick_words(pick);
             // The instrument the pad already records from, said on its row:
@@ -174,7 +181,13 @@ fn item_row(buf: &mut Buffer, nav: &NavState, r: Rect, item: Item, here: bool, f
             }
         }
     };
-    let fav = item.pick().is_some_and(|p| nav.instrument_modal.prefs.is_favourite(p));
+    let fav = match item {
+        Item::Favourite(_) => true,
+        Item::UserKit(index) => nav.kit_library.get(index).is_some_and(|k| {
+            nav.favourites().contains(&phosphor_app::sound_ref::SoundRef::Kit { name: k.name.clone() })
+        }),
+        _ => item.pick().is_some_and(|p| nav.instrument_modal.prefs.is_favourite(p)),
+    };
     if fav {
         text(buf, r.x + 1, r.y, "\u{2605}", Style::default().fg(blend(bg, accent, 80)).bg(row_bg));
     }

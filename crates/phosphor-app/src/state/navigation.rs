@@ -42,6 +42,8 @@ impl NavState {
             'e' => Some(SpaceAction::EditMode),
             'q' => Some(SpaceAction::Quantize),
             'w' => Some(SpaceAction::Presets),
+            // A capital, as K and M are: f is the practice room.
+            'F' => Some(SpaceAction::Favourites),
             'f' => Some(SpaceAction::Fingers),
             'x' => Some(SpaceAction::Playground),
             'c' => Some(SpaceAction::MidiMap),

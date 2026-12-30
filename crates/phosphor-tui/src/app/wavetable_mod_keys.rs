@@ -157,9 +157,10 @@ impl App {
                 self.open_table_import();
                 Step::default()
             }
-            // `w` writes, as Space+W writes a patch: the table to the
-            // library, under a name.
-            (None, KeyCode::Char('w')) => {
+            // `w` writes, as Space+W writes a patch: on an oscillator's
+            // page, its table to the library, under a name. Off those
+            // pages it is every panel's `w`, the presets.
+            (None, KeyCode::Char('w')) if self.nav.osc_page_here().is_some() => {
                 self.ask_table_name();
                 Step::default()
             }

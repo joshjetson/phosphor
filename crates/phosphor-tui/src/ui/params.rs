@@ -73,7 +73,17 @@ pub(crate) fn selector_label(
             return Some(reading);
         }
     }
-    discrete_label(instrument, params, index).map(str::to_string)
+    // The patch control says what the sound is: the player's preset by its
+    // name where the panel was loaded from one, and a star where it is a
+    // favourite.
+    let own = instrument.and_then(phosphor_app::factory::patch_selector) == Some(index) && nav.panel_source().is_none();
+    let star = if own && nav.panel_starred(nav.track_cursor) { "\u{2605} " } else { "" };
+    let preset = nav.tracks.get(nav.track_cursor).and_then(|t| t.preset.as_deref()).filter(|_| own);
+    if let Some(name) = preset {
+        return Some(format!("{star}user: {name}"));
+    }
+    let label = discrete_label(instrument, params, index)?;
+    Some(if star.is_empty() { label.to_string() } else { format!("{star}{label}") })
 }
 
 /// Whether control `index` is a wavetable oscillator's table knob reading a

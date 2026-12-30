@@ -224,6 +224,13 @@ pub struct SessionTrack {
     /// every track in every session written before kits existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<crate::kits::SessionKit>,
+    /// The user preset the panel was loaded from or saved as, by name — a
+    /// label, not the sound: the panel above is the sound, so a preset
+    /// edited or deleted later leaves this song as it was. Absent on every
+    /// track on a factory patch, which is every track of every session
+    /// written before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
     /// A wavetable synth's drawn LFO curves. Absent until one is drawn,
     /// which is every track of every session written before they existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -832,6 +839,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
                 // great deal to say with no pad occupied at all.
                 .filter(|s| !s.is_untouched()),
             kit: track.user_kit().map(|kit| crate::kits::SessionKit::from_kit(kit)),
+            preset: track.preset.clone(),
             lfo_curves: track.drawn_curves().map(|c| crate::wavetable::saved::SavedCurves::from_curves(c)),
             user_tables: crate::wavetable::saved::saved_tables(track),
             fx,
@@ -1193,6 +1201,7 @@ mod tests {
                     sequencer: None,
                     sampler: None,
                     kit: None,
+                    preset: None,
                     lfo_curves: None,
                     user_tables: Vec::new(),
                     midi_fx: Vec::new(),
@@ -1331,6 +1340,7 @@ mod tests {
                 sequencer: None,
                 sampler: None,
                 kit: None,
+                preset: None,
                 lfo_curves: None,
                 user_tables: Vec::new(),
                 midi_fx: Vec::new(),

@@ -59,8 +59,12 @@ pub enum Item {
     Skipped(usize),
     /// One of the player's own drum kits, by its place in the kit library.
     /// Not a [`Pick`]: a kit of the player's can be renamed or deleted, so
-    /// it is never kept among the recents or the favourites.
+    /// it is never kept among the recents. A favourite keeps it by name.
     UserKit(usize),
+    /// A favourite that is not a pick as it is, by its place in the
+    /// favourites list: one of the player's presets, or a sound that is no
+    /// longer there (drawn red).
+    Favourite(usize),
 }
 
 impl Item {
@@ -201,7 +205,7 @@ impl InstrumentModal {
         let picks = |list: Vec<Pick>| list.into_iter().filter(keep).map(Item::Pick).collect::<Vec<_>>();
         match family {
             Family::Recent => picks(self.prefs.recent.clone()),
-            Family::Favourites => picks(self.prefs.favourites_in_order()),
+            Family::Favourites => self.favourite_items(plugins, wanted.as_deref()),
             Family::Plugins => {
                 let browser = PluginBrowser { instrument: true, filter: wanted.unwrap_or_default(), cursor: 0 };
                 browser
@@ -230,6 +234,47 @@ impl InstrumentModal {
                 items
             }
         }
+    }
+
+    /// The Favourites family: every favourite, in family order and in the
+    /// order starred within a family — a pick where the browser adds it as
+    /// it is, a kit by its place in the library, and the rest (presets, and
+    /// sounds that are gone) as rows of the list's own.
+    fn favourite_items(&self, plugins: Plugins, wanted: Option<&str>) -> Vec<Item> {
+        let mut rows: Vec<(usize, Item)> = Vec::new();
+        for (at, sound) in self.prefs.favourites.list().iter().enumerate() {
+            let resolved = sound.resolve();
+            let (item, family) = match resolved.as_ref().map(|r| (Pick::of(r), r)) {
+                Some((Some(pick), _)) => (Item::Pick(pick), pick.family()),
+                Some((None, crate::sound_ref::Resolved::Kit(name))) => {
+                    let found = plugins.kits.iter().position(|k| &k.name == name);
+                    (found.map_or(Item::Favourite(at), Item::UserKit), Family::Drums)
+                }
+                Some((None, r)) => (Item::Favourite(at), r.instrument().map_or(Family::Synths, |i| Pick::instrument(i).family())),
+                None => (Item::Favourite(at), Family::Synths),
+            };
+            let shown = match item {
+                Item::Pick(pick) => wanted.is_none_or(|w| filter::matches(pick, w)),
+                _ => wanted.is_none_or(|w| filter::find(&sound.name(), w).is_some()),
+            };
+            if shown {
+                rows.push((family.index(), item));
+            }
+        }
+        rows.sort_by_key(|&(family, _)| family);
+        rows.into_iter().map(|(_, item)| item).collect()
+    }
+
+    /// A favourite row of the list's own ([`Item::Favourite`]): its name,
+    /// the instrument it plays when this build knows it, and the preset it
+    /// is when it is one. A sound gone is a name with neither.
+    #[must_use]
+    pub fn favourite_row(&self, at: usize) -> Option<(String, Option<InstrumentType>, Option<String>)> {
+        let sound = self.prefs.favourites.list().get(at)?;
+        Some(match sound.resolve() {
+            Some(crate::sound_ref::Resolved::Preset(instrument, name)) => (sound.name(), Some(instrument), Some(name)),
+            _ => (sound.name(), None, None),
+        })
     }
 
     /// The rows of the open family.
@@ -462,10 +507,24 @@ impl crate::state::NavState {
         }
     }
 
-    /// f in the browser — see [`InstrumentModal::toggle_favourite`].
-    pub fn add_browser_favourite(&mut self) -> Option<(Pick, bool)> {
+    /// f in the browser: star or unstar the row — a pick, one of the
+    /// player's kits, or a favourite of the list's own. Answers its name
+    /// and whether it is a favourite now.
+    pub fn add_browser_favourite(&mut self) -> Option<(String, bool)> {
         let plugins = Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins, kits: &self.kit_library };
-        self.instrument_modal.toggle_favourite(plugins)
+        let modal = &mut self.instrument_modal;
+        let own = match modal.selected_item(plugins).filter(|_| modal.column != Column::Patches) {
+            Some(Item::UserKit(index)) => {
+                plugins.kits.get(index).map(|kit| crate::sound_ref::SoundRef::Kit { name: kit.name.clone() })
+            }
+            Some(Item::Favourite(at)) => modal.prefs.favourites.list().get(at).cloned(),
+            _ => None,
+        };
+        if let Some(sound) = own {
+            let name = sound.name();
+            return Some((name, modal.prefs.favourites.toggle(sound)));
+        }
+        modal.toggle_favourite(plugins).map(|(pick, starred)| (pick.label(), starred))
     }
 
     /// What Enter in the browser would add now.

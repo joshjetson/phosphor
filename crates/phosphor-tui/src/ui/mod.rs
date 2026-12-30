@@ -29,6 +29,7 @@ use mode_tag::Where;
 mod deck_strip;
 use deck_strip::*;
 mod export;
+mod favourites;
 pub(crate) mod hit;
 use hit::{BracePart, Control, Edge, HitMap, KeyRoom, List, Target, ViewTab};
 mod hit_tips;
@@ -79,6 +80,7 @@ pub(crate) mod meters;
 mod params;
 mod plugin_browser;
 mod plugin_panel;
+mod presets;
 pub(crate) use plugin_panel::{missing_lines, missing_reason, missing_style, plugin_fx_hint, plugin_value_text};
 mod sequencer;
 mod sequencer_labels;
@@ -447,7 +449,10 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         add_browser::render(frame, nav, hits);
     } else if nav.preset_modal.open {
         cover(hits);
-        render_preset_modal(frame, nav, hits);
+        presets::render(frame, nav, hits);
+    } else if nav.favourites_view.open {
+        cover(hits);
+        favourites::render(frame, nav, hits);
     } else if nav.midi_learn.list_open {
         cover(hits);
         render_midi_map(frame, nav);

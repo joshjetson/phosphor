@@ -350,6 +350,8 @@ pub(crate) enum List {
     FxMenu,
     /// The preset list.
     Presets,
+    /// The favourites view, by entry (its group names are not rows).
+    Favourites,
     /// The file picker, and the save picker.
     Files,
     /// Saved versions, Space+U.

@@ -32,6 +32,7 @@ mod section;
 mod clip_view;
 mod chop_view;
 pub mod export_panel;
+pub mod favourites_view;
 mod file_picker;
 mod help;
 pub mod history;
@@ -248,6 +249,9 @@ pub struct NavState {
     pub export: export_panel::ExportPanel,
     /// User preset browser for the track under the cursor.
     pub preset_modal: PresetModal,
+    /// Every favourite of every instrument (Space F). The list itself is
+    /// the add browser's — `instrument_modal.prefs.favourites`.
+    pub favourites_view: favourites_view::FavouritesView,
     /// The player's own drum kits, in list order — what a Drum Rack's kit
     /// knob steps into past the machines. Read from disk at startup and
     /// again after a kit is saved or deleted; see [`crate::kits`].
@@ -507,6 +511,7 @@ impl NavState {
             quantize_modal: QuantizeModal::new(),
             export: export_panel::ExportPanel::default(),
             preset_modal: PresetModal::new(),
+            favourites_view: favourites_view::FavouritesView::default(),
             kit_library: Vec::new(),
             element_locked: false,
             recording_grace: 0,

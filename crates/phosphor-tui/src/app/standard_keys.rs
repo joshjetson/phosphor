@@ -121,6 +121,7 @@ impl App {
             && !nav.fx_menu.open
             && !nav.quantize_modal.open
             && !nav.preset_modal.open
+            && !nav.favourites_view.open
             && !nav.midi_learn.list_open
             && !nav.versions.open
             && !nav.history.open

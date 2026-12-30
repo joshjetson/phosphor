@@ -6,6 +6,7 @@
 //! grows the browser with it.
 
 use crate::plugins::{self, PluginId};
+use crate::sound_ref::{Resolved, SoundRef, TrackKind};
 use crate::state::InstrumentType;
 
 /// A family on the browser's left. In the order they sit down the screen.
@@ -142,6 +143,33 @@ impl Pick {
     #[must_use]
     pub fn is_available(self) -> bool {
         self.plugin().is_none_or(plugins::is_installed)
+    }
+
+    /// The name a favourite keeps it by. `None` for a plugin this run
+    /// cannot name.
+    #[must_use]
+    pub fn sound_ref(self) -> Option<SoundRef> {
+        Some(match self {
+            Self::AudioTrack => SoundRef::Track { track: TrackKind::Audio },
+            Self::Group => SoundRef::Track { track: TrackKind::Group },
+            Self::Return => SoundRef::Track { track: TrackKind::Return },
+            Self::Sound { instrument, patch: Some(patch) } => SoundRef::factory(instrument, patch)?,
+            Self::Sound { instrument, patch: None } => SoundRef::instrument(instrument)?,
+        })
+    }
+
+    /// The pick a favourite adds, where the browser adds it as it is: a
+    /// preset or a kit of the player's is a row of its own.
+    #[must_use]
+    pub fn of(resolved: &Resolved) -> Option<Self> {
+        Some(match *resolved {
+            Resolved::Instrument(instrument) => Self::instrument(instrument),
+            Resolved::Factory(instrument, patch) => Self::Sound { instrument, patch: Some(patch) },
+            Resolved::Track(TrackKind::Audio) => Self::AudioTrack,
+            Resolved::Track(TrackKind::Group) => Self::Group,
+            Resolved::Track(TrackKind::Return) => Self::Return,
+            Resolved::Preset(..) | Resolved::Kit(_) => return None,
+        })
     }
 }
 

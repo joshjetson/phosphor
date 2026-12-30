@@ -107,6 +107,8 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("L H", "next bank \u{b7} previous bank"),
         Key("l h", "next patch in bank \u{b7} previous patch in bank"),
         Key("dbl-click", "pick bank\u{2026}: type its name, A2 or 3"),
+        Key("w W", "presets\u{2026} \u{b7} save as preset\u{2026}"),
+        Key("f F", "favourite on/off \u{b7} favourites\u{2026}"),
         Gap,
         Heading("elsewhere"),
         Key("1-9", "jump to a clip by number"),

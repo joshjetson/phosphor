@@ -41,6 +41,7 @@ impl App {
             && !n.space_menu.open
             && !n.fx_menu.open
             && !n.preset_modal.open
+            && !n.favourites_view.open
             && !n.prog_editor.open
             && !n.quantize_modal.open
             && !n.export.open

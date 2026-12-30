@@ -27,6 +27,18 @@ dispatch_event	PageDown	scroll shortcut: the arrows reach the same place
 dispatch_event	PageUp	scroll shortcut: the arrows reach the same place
 handle_add_browser_key	Backspace	typing a search: needs the on-screen keyboard; the deck walks the families and lists without one
 handle_add_browser_key	Char('f')	a favourite: a preference, starred from a keyboard; the deck adds from the families as they are
+dispatch_event	Char('f')	a preset starred in the preset window: a preference, starred from a keyboard or a click on its star
+dispatch_event	Char('F')	the favourites view from the preset window: a keyboard's or the patch control's right-click menu; the deck plays what is on the panel
+sound_keys	Char('f')	the panel's sound starred: a preference, starred from a keyboard or the patch control's right-click menu
+sound_keys	Char('F')	the favourites view: a keyboard's or the patch control's right-click menu; the deck plays what is on the panel
+sound_keys	Char('W')	the panel saved as a preset: needs a keyboard to name it; w opens the preset window, where ENTER on its save row asks
+handle_clip_view_keys	Char('F')	the favourites view from the [synth] column, as sound_keys' F: a keyboard's or the patch control's right-click menu
+handle_clip_view_keys	Char('W')	saving as a preset from the [synth] column, as sound_keys' W: needs a keyboard to name it
+handle_favourites_key	Backspace	typing a find: needs the on-screen keyboard; the deck walks the list without one
+handle_favourites_key	Char('G')	scroll shortcut: the arrows reach the same place
+handle_favourites_key	Char('q')	alias of Esc: BACK does the same
+handle_favourites_key	End	scroll shortcut: the arrows reach the same place
+handle_favourites_key	Home	scroll shortcut: the arrows reach the same place
 handle_add_browser_key	Ctrl+Char('j')	moving while typing a search: the deck's NAVIGATE moves anyway
 handle_add_browser_key	Ctrl+Char('k')	moving while typing a search: the deck's NAVIGATE moves anyway
 handle_add_browser_key	Ctrl+Char('n')	moving while typing a search: the deck's NAVIGATE moves anyway

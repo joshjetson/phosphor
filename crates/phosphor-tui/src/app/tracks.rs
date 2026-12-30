@@ -126,6 +126,7 @@ impl App {
             SpaceAction::Presets => {
                 self.open_preset_browser();
             }
+            SpaceAction::Favourites => self.open_favourites(),
             SpaceAction::Fingers => {
                 self.open_practice();
             }
@@ -176,6 +177,11 @@ impl App {
     /// The step sequencer is a choice in this menu but not an instrument: it
     /// makes an ordinary instrument track carrying its default child, with a
     /// pattern player in front of it. See [`phosphor_app::sequencer`].
+    ///
+    /// The tests' door: the player's adds go through `add_instrument_track`,
+    /// which builds with [`App::create_instrument_track_with`] so a preset
+    /// can hand a plugin its state as it is made.
+    #[cfg(test)]
     pub(crate) fn create_instrument_track(&mut self, instrument: InstrumentType) {
         self.create_instrument_track_with(instrument, None);
     }

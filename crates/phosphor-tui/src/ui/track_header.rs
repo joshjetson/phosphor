@@ -132,6 +132,10 @@ pub(super) fn device_words(nav: &NavState, index: usize) -> std::borrow::Cow<'st
     if let Some(kit) = track.user_kit() {
         return Cow::Owned(kit.name.clone());
     }
+    // The player's preset by its own name, as the patch control reads it.
+    if let Some(name) = &track.preset {
+        return Cow::Owned(format!("{} \u{00b7} {name}", instrument.label()));
+    }
     let patch = phosphor_app::factory::patch_selector(instrument)
         .and_then(|p| super::params::discrete_label(Some(instrument), &track.synth_params, p));
     match (instrument, patch) {

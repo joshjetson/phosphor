@@ -1,12 +1,20 @@
 //! App methods: user presets.
 //!
-//! The browser is opened with Space+W on an instrument track. It reads and
-//! writes `<app dir>/presets/<instrument>.json` from the UI thread; the
-//! audio thread never sees a file. Applying a preset goes out as one
-//! `SetParameter` per control down the same command channel a knob turn uses.
+//! The browser is opened with Space+W, or `w` on an instrument's panel. It
+//! reads and writes `<app dir>/presets/<instrument>.json` from the UI
+//! thread; the audio thread never sees a file. Applying a preset goes out
+//! as one `SetParameter` per control down the same command channel a knob
+//! turn uses — or, for a plugin whose preset keeps the plugin's own state,
+//! as the plugin rebuilt from that state, the way an undo brings one back.
+//!
+//! A preset is found by its name, never by a row: the window lists A to Z
+//! and narrows as `/` is typed, and the file is in the order presets were
+//! saved, so a row is a place in neither.
 
 use super::*;
-use phosphor_app::preset::{self, PresetError, StoreOutcome};
+use crate::state::undo::StateSlice;
+use phosphor_app::preset::{self, LoadedPreset, PresetError, StoreOutcome};
+use phosphor_app::sound_ref::SoundRef;
 
 impl App {
     /// Where preset banks live. `None` when the environment names no home
@@ -21,37 +29,41 @@ impl App {
         use crate::debug_log as dbg;
 
         let track_idx = self.nav.track_cursor;
-        let Some(instrument) = self
-            .nav
-            .tracks
-            .get(track_idx)
-            .and_then(|t| t.instrument_type)
-        else {
-            self.status_message = Some((
-                "presets: select an instrument track first".into(),
-                std::time::Instant::now(),
-            ));
-            return;
-        };
+        let Some(instrument) = self.presets_for(track_idx) else { return };
+        // `presets_for` read the bank; open on it, standing on the preset
+        // the track plays when it plays one.
+        self.nav.preset_modal.open = true;
+        let playing = self.nav.tracks.get(track_idx).and_then(|t| t.preset.clone());
+        if let Some(row) = playing.and_then(|name| self.nav.preset_modal.preset_row(&name)) {
+            self.nav.preset_modal.cursor = row;
+        }
+        dbg::user(&format!(
+            "preset browser: {:?}, {} saved",
+            instrument,
+            self.nav.preset_modal.entries.len()
+        ));
+        self.show_kit_section();
+    }
 
+    /// Aim the preset browser's state at track `track_idx`'s bank, read A
+    /// to Z, without opening it: the browser opens on it, and `W` saves
+    /// through it. Says why and answers `None` where there is no bank.
+    fn presets_for(&mut self, track_idx: usize) -> Option<InstrumentType> {
+        let Some(instrument) = self.nav.tracks.get(track_idx).and_then(|t| t.instrument_type) else {
+            self.flash("presets: select an instrument track first");
+            return None;
+        };
+        if instrument == InstrumentType::External {
+            self.flash("an external synth keeps its sounds on the synth");
+            return None;
+        }
         let Some(dir) = self.preset_dir().map(std::path::Path::to_path_buf) else {
-            self.status_message = Some((
-                "presets: no home directory, nowhere to keep them".into(),
-                std::time::Instant::now(),
-            ));
-            return;
+            self.flash("presets: no home directory, nowhere to keep them");
+            return None;
         };
-
         match preset::load_bank(&dir, instrument) {
             Ok(bank) => {
-                let names: Vec<String> = bank.presets.iter().map(|p| p.name.clone()).collect();
-                dbg::user(&format!(
-                    "preset browser: {:?}, {} saved",
-                    instrument,
-                    names.len()
-                ));
-                self.nav.preset_modal.show(instrument, track_idx, names);
-                self.show_kit_section();
+                self.nav.preset_modal.show(instrument, track_idx, bank.sorted_names());
             }
             Err(e) => {
                 // The bank exists but does not parse. Open anyway so the
@@ -66,30 +78,44 @@ impl App {
                     .unwrap_or_default();
                 self.nav.preset_modal.show(instrument, track_idx, Vec::new());
                 self.nav.preset_modal.error = Some(format!("{file} is unreadable"));
-                // The kits are not in the broken bank, and stay reachable.
-                self.show_kit_section();
             }
         }
+        self.nav.preset_modal.open = false;
+        Some(instrument)
     }
 
     /// Enter on the save row: ask for a name.
     pub(crate) fn request_preset_name(&mut self) {
         if self.nav.preset_modal.error.is_some() {
-            self.status_message = Some((
-                "presets: fix the bank file before saving over it".into(),
-                std::time::Instant::now(),
-            ));
+            self.flash("presets: fix the bank file before saving over it");
             return;
         }
         self.nav.input_modal.open_preset_name();
+    }
+
+    /// `W` on an instrument's panel: save the sound as a preset without the
+    /// window — over the preset the track plays, after asking, or under a
+    /// new name.
+    pub(crate) fn quick_save_preset(&mut self) {
+        let track_idx = self.nav.track_cursor;
+        if self.presets_for(track_idx).is_none() {
+            return;
+        }
+        match self.nav.tracks.get(track_idx).and_then(|t| t.preset.clone()) {
+            Some(name) if self.nav.preset_modal.error.is_none() => {
+                let msg = format!("Save over preset '{name}'?  y/n");
+                self.nav.preset_modal.pending_name = name;
+                self.nav.confirm_modal.show(ConfirmKind::OverwritePreset, &msg);
+            }
+            _ => self.request_preset_name(),
+        }
     }
 
     /// A name came back from the input modal. Confirm first if it is taken.
     pub(crate) fn request_preset_save(&mut self, name: &str) {
         let name = name.trim().to_string();
         if name.is_empty() {
-            self.status_message =
-                Some(("presets: a preset needs a name".into(), std::time::Instant::now()));
+            self.flash("presets: a preset needs a name");
             return;
         }
 
@@ -120,10 +146,10 @@ impl App {
         let track_idx = self.nav.preset_modal.track_idx;
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
         let params = track.synth_params.clone();
-        let extra = match phosphor_app::wavetable::saved::preset_extra(track) {
+        let extra = match preset_extra(track) {
             Ok(extra) => extra,
             Err(e) => {
-                self.status_message = Some((format!("preset not saved: {e}"), std::time::Instant::now()));
+                self.flash(format!("preset not saved: {e}"));
                 return;
             }
         };
@@ -134,8 +160,7 @@ impl App {
         let mut bank = match preset::load_bank(&dir, instrument) {
             Ok(b) => b,
             Err(e) => {
-                self.status_message =
-                    Some((format!("preset save failed: {e}"), std::time::Instant::now()));
+                self.flash(format!("preset save failed: {e}"));
                 return;
             }
         };
@@ -143,22 +168,24 @@ impl App {
         let outcome = match bank.store_with(name, instrument, &params, extra) {
             Ok(o) => o,
             Err(e) => {
-                self.status_message =
-                    Some((format!("preset not saved: {e}"), std::time::Instant::now()));
+                self.flash(format!("preset not saved: {e}"));
                 return;
             }
         };
 
         if let Err(e) = preset::save_bank(&dir, instrument, &bank) {
-            self.status_message =
-                Some((format!("preset save failed: {e}"), std::time::Instant::now()));
+            self.flash(format!("preset save failed: {e}"));
             return;
         }
 
-        let names: Vec<String> = bank.presets.iter().map(|p| p.name.clone()).collect();
-        let row = bank.find(name).map_or(0, |i| i + 1);
-        self.nav.preset_modal.set_entries(names);
-        self.nav.preset_modal.cursor = row;
+        let name = name.trim();
+        // The panel is that preset now: its name reads on the patch
+        // control, and `W` saves over it.
+        if let Some(track) = self.nav.tracks.get_mut(track_idx) {
+            track.preset = Some(name.to_string());
+        }
+        self.nav.preset_modal.set_entries(bank.sorted_names());
+        self.nav.preset_modal.cursor = self.nav.preset_modal.preset_row(name).unwrap_or(0);
         self.nav.preset_modal.pending_name.clear();
 
         let verb = match outcome {
@@ -166,42 +193,63 @@ impl App {
             StoreOutcome::Replaced => "overwrote",
         };
         dbg::system(&format!("preset {verb}: '{name}' ({} controls)", params.len()));
-        self.status_message = Some((
-            format!("preset {verb}: {}", name.trim()),
-            std::time::Instant::now(),
-        ));
+        self.flash(format!("preset {verb}: {name}"));
     }
 
-    /// Apply the preset at `index` to the track the browser was opened on.
-    pub(crate) fn do_load_preset(&mut self, index: usize) {
-        use crate::debug_log as dbg;
-
-        let Some(instrument) = self.nav.preset_modal.instrument else { return };
-        let Some(dir) = self.preset_dir().map(std::path::Path::to_path_buf) else { return };
+    /// Enter on a preset row: load it onto the track the browser was
+    /// opened on.
+    pub(crate) fn load_selected_preset(&mut self) {
+        let Some(name) = self.nav.preset_modal.selected_name().map(str::to_string) else { return };
         let track_idx = self.nav.preset_modal.track_idx;
-        let Some(want_count) = self.nav.tracks.get(track_idx).map(|t| t.synth_params.len()) else {
-            return;
-        };
+        self.load_preset_onto(track_idx, &name);
+    }
 
+    /// Load the preset called `name` from the bank of track `track_idx`'s
+    /// instrument onto it, as one undo step. Answers whether it loaded;
+    /// when it did not, the bottom bar has said why.
+    pub(crate) fn load_preset_onto(&mut self, track_idx: usize, name: &str) -> bool {
+        let Some(instrument) = self.nav.tracks.get(track_idx).and_then(|t| t.instrument_type) else { return false };
+        let Some(want_count) = self.nav.tracks.get(track_idx).map(|t| t.synth_params.len()) else {
+            return false;
+        };
+        let Some(loaded) = self.read_preset(instrument, name, want_count) else { return false };
+
+        let plugin = loaded.extra.as_ref().and_then(|e| e.plugin.clone()).filter(|_| instrument.plugin().is_some());
+        match plugin {
+            Some(plugin) => self.rebuild_plugin_preset(track_idx, name, &loaded, &plugin),
+            None => self.apply_preset(track_idx, name, &loaded),
+        }
+        self.say_preset_loaded(name, &loaded);
+        // Last, so a row that could not follow the kit is what is said.
+        self.send_kit_rows(track_idx);
+        true
+    }
+
+    /// The preset called `name` from `instrument`'s bank, checked against a
+    /// panel of `want_count` controls — or `None`, the bottom bar having
+    /// said why.
+    fn read_preset(&mut self, instrument: InstrumentType, name: &str, want_count: usize) -> Option<LoadedPreset> {
+        let dir = self.preset_dir()?.to_path_buf();
         let bank = match preset::load_bank(&dir, instrument) {
             Ok(b) => b,
             Err(e) => {
-                self.status_message =
-                    Some((format!("preset load failed: {e}"), std::time::Instant::now()));
-                return;
+                self.flash(format!("preset load failed: {e}"));
+                return None;
             }
         };
-
-        let Some(result) = bank.params_at(index, instrument, want_count) else { return };
-        let loaded = match result {
-            Ok(p) => p,
+        let Some(result) = bank.params_named(name, instrument, want_count) else {
+            let shown = phosphor_app::state::elide_right(name, 24);
+            self.flash(format!("preset '{shown}' is gone \u{00b7} renamed or deleted"));
+            return None;
+        };
+        match result {
+            Ok(p) => Some(p),
             Err(e) => {
                 // Same shape as a session whose parameter block does not fit
                 // the instrument: say so and change nothing. Loading a block
                 // of the wrong length or the wrong order produces a plausible
                 // sound that is not the one that was saved, with nothing on
                 // screen to say it happened.
-                let name = bank.presets[index].name.clone();
                 tracing::warn!("preset '{name}': {e} — not loaded");
                 let detail = match &e {
                     PresetError::LayoutMismatch { .. } => {
@@ -212,39 +260,103 @@ impl App {
                 // "not loaded" leads, because the bottom bar is narrow and a
                 // message whose first half is a preset name reads, when it is
                 // cut off, as though the preset loaded.
-                self.status_message = Some((
-                    format!("not loaded: '{name}' \u{2014} {detail}"),
-                    std::time::Instant::now(),
-                ));
-                return;
+                self.flash(format!("not loaded: '{name}' \u{2014} {detail}"));
+                None
             }
-        };
+        }
+    }
 
-        let name = bank.presets[index].name.clone();
+    /// The plugin, with the state preset `name` keeps of it, ready to build
+    /// a track from — `None` when the preset keeps no state.
+    pub(crate) fn preset_plugin_slot(&self, instrument: InstrumentType, name: &str) -> Option<phosphor_app::plugins::PluginSlot> {
+        let bank = preset::load_bank(self.preset_dir()?, instrument).ok()?;
+        let plugin = bank.presets.get(bank.find(name)?)?.extra.as_ref()?.plugin.as_ref()?;
+        Some(plugin.restore(true).1)
+    }
+
+    /// A track just made, given preset `name` before its add step is taken:
+    /// no step of its own — the add is the one. Answers whether it loaded.
+    pub(crate) fn lay_preset_on_new(&mut self, track_idx: usize, name: &str) -> bool {
+        let Some(track) = self.nav.tracks.get(track_idx) else { return false };
+        let (Some(instrument), want_count) = (track.instrument_type, track.synth_params.len()) else { return false };
+        let Some(loaded) = self.read_preset(instrument, name, want_count) else { return false };
+        self.lay_preset(track_idx, name, &loaded);
+        self.reconcile_wavetables();
+        self.push_params_to_audio(track_idx);
+        true
+    }
+
+    /// Lay a loaded preset over the track's panel: one undo step, sent the
+    /// way a knob turn is.
+    fn apply_preset(&mut self, track_idx: usize, name: &str, loaded: &LoadedPreset) {
         // A drum sequencer's rows follow the kit a preset names, and come
         // back with it on undo.
         let undo_before = self.nav.undo_checkpoint(self.nav.panel_undo_scope(track_idx, None));
         let kit = self.nav.rows_kit(track_idx);
-        if let Some(track) = self.nav.tracks.get_mut(track_idx) {
-            track.synth_params.copy_from_slice(&loaded.params);
-            // A recalled sound is no turn of a knob: the lanes on its
-            // controls stay in charge, as in Ableton.
-            track.automation.forget_seen();
-            // A preset is a sound, and a Drum Rack's preset names one of its
-            // machines: loading it over a kit of the player's own plays the
-            // machine it names. The kit is a knob step (or an undo) away.
-            track.kit = None;
-            // A wavetable preset's drawn curves and own tables come with
-            // it; one without plays the defaults.
-            phosphor_app::wavetable::saved::apply_preset_extra(track, loaded.extra.as_ref());
-        }
+        self.lay_preset(track_idx, name, loaded);
         self.reconcile_wavetables();
         self.nav.follow_kit_rows(track_idx, kit);
         // A whole panel in one keypress is one step — and never folded into
         // a knob sweep beside it.
         self.nav.commit_undo(undo_before, "load preset");
         self.push_params_to_audio(track_idx);
+    }
 
+    /// The preset on the track's state, nothing sent: what a load and a
+    /// new track with a preset both do to the track.
+    fn lay_preset(&mut self, track_idx: usize, name: &str, loaded: &LoadedPreset) {
+        let Some(track) = self.nav.tracks.get_mut(track_idx) else { return };
+        track.synth_params.copy_from_slice(&loaded.params);
+        // A recalled sound is no turn of a knob: the lanes on its
+        // controls stay in charge, as in Ableton.
+        track.automation.forget_seen();
+        // A preset is a sound, and a Drum Rack's preset names one of its
+        // machines: loading it over a kit of the player's own plays the
+        // machine it names. The kit is a knob step (or an undo) away.
+        track.kit = None;
+        track.preset = Some(name.to_string());
+        // A wavetable preset's drawn curves and own tables come with
+        // it; one without plays the defaults.
+        phosphor_app::wavetable::saved::apply_preset_extra(track, loaded.extra.as_ref());
+    }
+
+    /// A plugin's preset that keeps the plugin's own state: the plugin is
+    /// built again from it — a plugin takes its state when it is made — by
+    /// the road an undo brings a track back on, as one step that undoes to
+    /// the plugin as it was heard.
+    fn rebuild_plugin_preset(
+        &mut self,
+        track_idx: usize,
+        name: &str,
+        loaded: &LoadedPreset,
+        plugin: &phosphor_app::plugins::session::SessionPlugin,
+    ) {
+        let Some(old) = self.nav.tracks.get(track_idx).map(|t| Box::new(t.with_plugins_read())) else { return };
+        let (_, slot) = plugin.restore(true);
+        let mut new = (*old).clone();
+        new.synth_params.clone_from(&loaded.params);
+        new.plugin = Some(slot);
+        new.preset = Some(name.to_string());
+        self.remove_track(track_idx);
+        self.materialize_track(track_idx, &new);
+        let Some(made) = self.nav.tracks.get(track_idx).map(|t| Box::new(t.clone())) else { return };
+        self.nav.push_undo_step(
+            StateSlice::Group(vec![
+                StateSlice::Track { track_idx, track: None },
+                StateSlice::Track { track_idx, track: Some(old) },
+            ]),
+            StateSlice::Group(vec![
+                StateSlice::Track { track_idx, track: None },
+                StateSlice::Track { track_idx, track: Some(made) },
+            ]),
+            "load preset",
+        );
+    }
+
+    /// The bottom bar after a load: the name, and whatever about the
+    /// load the player would never otherwise find out.
+    fn say_preset_loaded(&mut self, name: &str, loaded: &LoadedPreset) {
+        use crate::debug_log as dbg;
         // Both notes are about the same thing — a patch that may not be the one
         // the preset named — and the bottom bar is the only place the player
         // would ever find that out. Same wording as a session load, because it
@@ -274,15 +386,25 @@ impl App {
         // A retired kit has the line to itself, as on a session load.
         let line = phosphor_app::discrete::retired_note(loaded.retired_kit.as_slice())
             .unwrap_or_else(|| format!("preset loaded: {name}{note}"));
-        self.status_message = Some((line, std::time::Instant::now()));
-        // Last, so a row that could not follow the kit is what is said.
-        self.send_kit_rows(track_idx);
+        self.flash(line);
     }
 
-    /// `d` on a preset row: confirm, then delete.
+    /// `d` on a preset row: confirm, then delete. A starred preset says so:
+    /// its favourite will show red.
     pub(crate) fn request_preset_delete(&mut self) {
         let Some(name) = self.nav.preset_modal.selected_name().map(str::to_string) else { return };
-        let msg = format!("Delete preset '{name}'?  y/n");
+        let starred = self
+            .nav
+            .preset_modal
+            .instrument
+            .and_then(|i| SoundRef::preset(i, &name))
+            .is_some_and(|sound| self.nav.favourites().contains(&sound));
+        let msg = if starred {
+            let shown = phosphor_app::state::elide_right(&name, 26);
+            format!("Delete starred preset '{shown}'?  y/n")
+        } else {
+            format!("Delete preset '{name}'?  y/n")
+        };
         self.nav.preset_modal.pending_name = name;
         self.nav.confirm_modal.show(ConfirmKind::DeletePreset, &msg);
     }
@@ -302,31 +424,68 @@ impl App {
         let mut bank = match preset::load_bank(&dir, instrument) {
             Ok(b) => b,
             Err(e) => {
-                self.status_message =
-                    Some((format!("preset delete failed: {e}"), std::time::Instant::now()));
+                self.flash(format!("preset delete failed: {e}"));
                 return;
             }
         };
 
         let Some(index) = bank.find(&name) else {
-            self.status_message = Some((
-                format!("preset '{name}' is already gone"),
-                std::time::Instant::now(),
-            ));
+            self.flash(format!("preset '{name}' is already gone"));
             return;
         };
         bank.remove(index);
 
         if let Err(e) = preset::save_bank(&dir, instrument, &bank) {
-            self.status_message =
-                Some((format!("preset delete failed: {e}"), std::time::Instant::now()));
+            self.flash(format!("preset delete failed: {e}"));
             return;
         }
 
-        let names: Vec<String> = bank.presets.iter().map(|p| p.name.clone()).collect();
-        self.nav.preset_modal.set_entries(names);
+        self.nav.preset_modal.set_entries(bank.sorted_names());
         dbg::system(&format!("preset deleted: '{name}'"));
-        self.status_message = Some((format!("preset deleted: {name}"), std::time::Instant::now()));
+        self.flash(format!("preset deleted: {name}"));
+    }
+
+    /// `n` on a preset row: ask for its new name.
+    pub(crate) fn request_preset_rename(&mut self) {
+        if self.nav.preset_modal.error.is_some() {
+            self.flash("presets: fix the bank file before changing it");
+            return;
+        }
+        let Some(name) = self.nav.preset_modal.selected_name().map(str::to_string) else {
+            self.flash("n renames a preset \u{00b7} move onto one");
+            return;
+        };
+        self.nav.preset_modal.pending_name.clone_from(&name);
+        self.nav.input_modal.open_named(InputModalKind::PresetRename, &name);
+    }
+
+    /// The new name came back: rename the preset in its bank, and its star
+    /// and every track reading as it follow.
+    pub(crate) fn do_rename_preset(&mut self, to: &str) {
+        let from = std::mem::take(&mut self.nav.preset_modal.pending_name);
+        let Some(instrument) = self.nav.preset_modal.instrument else { return };
+        let Some(dir) = self.preset_dir().map(std::path::Path::to_path_buf) else { return };
+        let mut bank = match preset::load_bank(&dir, instrument) {
+            Ok(b) => b,
+            Err(e) => return self.flash(format!("preset rename failed: {e}")),
+        };
+        if let Err(e) = bank.rename(&from, to) {
+            return self.flash(format!("not renamed: {e}"));
+        }
+        if let Err(e) = preset::save_bank(&dir, instrument, &bank) {
+            return self.flash(format!("preset rename failed: {e}"));
+        }
+        let to = to.trim();
+        self.nav.favourites_mut().rename_preset(instrument, &from, to);
+        for track in self.nav.tracks.iter_mut().filter(|t| t.instrument_type == Some(instrument)) {
+            if track.preset.as_deref() == Some(from.as_str()) {
+                track.preset = Some(to.to_string());
+            }
+        }
+        self.nav.preset_modal.set_entries(bank.sorted_names());
+        self.nav.preset_modal.cursor = self.nav.preset_modal.preset_row(to).unwrap_or(0);
+        self.say_favourites_error();
+        self.flash(format!("preset renamed: {to}"));
     }
 
     /// Push a track's whole parameter block to the audio thread.
@@ -354,4 +513,15 @@ impl App {
         };
         self.send_built(|out| engine_build::params(mixer_id, params, out));
     }
+}
+
+/// What a preset keeps of `track` beyond its knobs: a wavetable synth's
+/// drawn curves and own tables, a plugin's own state read back from the
+/// live plugin — or `None` with nothing to keep.
+fn preset_extra(track: &crate::state::TrackState) -> Result<Option<preset::PresetExtra>, String> {
+    let extra = phosphor_app::wavetable::saved::preset_extra(track)?;
+    let Some(id) = track.instrument_type.and_then(InstrumentType::plugin) else { return Ok(extra) };
+    let read = track.with_plugins_read();
+    let plugin = phosphor_app::plugins::session::SessionPlugin::from_slot(id, read.plugin.as_ref());
+    Ok(Some(preset::PresetExtra { plugin, ..extra.unwrap_or_default() }))
 }

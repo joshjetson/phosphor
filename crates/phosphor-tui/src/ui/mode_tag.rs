@@ -84,6 +84,13 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
             (_, false) => ("-- PAD SOURCE --", theme::amber_bright()),
             (_, true) => ("-- PAD \u{b7} FILTER --", theme::amber_bright()),
         }
+    } else if nav.favourites_view.open || (nav.preset_modal.open && nav.preset_modal.filter.is_some()) {
+        // Typing narrows either list: the tag every find wears.
+        if nav.favourites_view.filter.is_some() || nav.preset_modal.filter.is_some() {
+            ("-- FIND --", theme::amber_bright())
+        } else {
+            ("-- FAVOURITES --", theme::amber_bright())
+        }
     } else if nav.lfo.open.is_some() {
         ("-- LFO --", theme::amber_bright())
     } else if let Some(tag) = modulation_tag(nav) {

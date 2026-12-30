@@ -119,7 +119,7 @@ pub fn preset_extra(track: &TrackState) -> Result<Option<crate::preset::PresetEx
         }
     }
     let lfo_curves = track.drawn_curves().map(|c| SavedCurves::from_curves(c));
-    Ok((lfo_curves.is_some() || !tables.is_empty()).then_some(crate::preset::PresetExtra { lfo_curves, tables }))
+    Ok((lfo_curves.is_some() || !tables.is_empty()).then_some(crate::preset::PresetExtra { lfo_curves, tables, plugin: None }))
 }
 
 /// A loaded preset's extra put on `track`: its drawn curves, or the

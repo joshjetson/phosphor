@@ -248,7 +248,9 @@ pub(super) fn render_bottom_bar(
     } else if nav.file_picker.open {
         footer(nav.file_picker.footer())
     } else if nav.preset_modal.open {
-        footer(super::overlays::PRESET_KEYS)
+        footer(super::presets::keys(nav))
+    } else if nav.favourites_view.open {
+        footer(super::favourites::keys(nav))
     } else if !nav.space_menu.open
         && (nav.quantize_modal.open || nav.prog_editor.open || nav.midi_learn.list_open
             || nav.fx_menu.open || nav.plugin_browser().is_some())
@@ -456,17 +458,17 @@ pub(super) fn render_bottom_bar(
                     vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
                          ("b","byp"),("{}","device"),("v","panel"),("~","lfo"),("esc","back")]
                 } else if nav.organ_face_here() {
-                    vec![("jk","control"),("hl","turn"),("t","leslie"),("[]","page"),("enter","type"),
-                         ("{}","device"),("v","panel"),("M","learn"),("esc","back")]
+                    vec![("jk","control"),("hl","turn"),("w","presets"),("t","leslie"),("[]","page"),("enter","type"),
+                         ("{}","device"),("v","panel"),("M","learn"),("esc","back"),("f","star"),("F","faves")]
                 } else if let Some(channel_page) = cs80_page(nav) {
-                    cs80_keys(vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
-                         ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")], channel_page)
+                    cs80_keys(vec![("jk","knob"),("hl","turn"),("w","presets"),("H/L","stride"),("[]","page"),("enter","type"),
+                         ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back"),("f","star"),("F","faves")], channel_page)
                 } else if nav.wavetable_panel().is_some() {
-                    with_page_keys(nav, vec![("jk","knob"),("hl","turn"),("a","mod"),("A","routings"),("[]","page"),("enter","type"),
-                         ("H/L","stride"),("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")])
+                    with_page_keys(nav, vec![("jk","knob"),("hl","turn"),("w","presets"),("a","mod"),("A","routings"),("[]","page"),("enter","type"),
+                         ("H/L","stride"),("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back"),("f","star"),("F","faves")])
                 } else {
-                    vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
-                         ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")]
+                    vec![("jk","knob"),("hl","turn"),("w","presets"),("H/L","stride"),("[]","page"),("enter","type"),
+                         ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back"),("f","star"),("F","faves")]
                 },
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll
@@ -672,17 +674,17 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig =>
                 if let Some(channel_page) = cs80_page(nav) {
-                    cs80_keys(vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),
-                         ("v","face"),("~","lfo"),("M","learn"),("esc","back")], channel_page)
+                    cs80_keys(vec![("jk","select"),("hl","adjust"),("w","presets"),("H/L","stride"),("[]","section"),("enter","hold"),
+                         ("v","face"),("~","lfo"),("M","learn"),("esc","back"),("f","star"),("F","faves")], channel_page)
                 } else if nav.wavetable_panel().is_some() {
-                    with_page_keys(nav, vec![("jk","select"),("hl","adjust"),("a","mod"),("A","routings"),("[]","section"),
-                         ("enter","hold"),("v","face"),("~","lfo"),("H/L","stride"),("M","learn"),("esc","back")])
+                    with_page_keys(nav, vec![("jk","select"),("hl","adjust"),("w","presets"),("a","mod"),("A","routings"),("[]","section"),
+                         ("enter","hold"),("v","face"),("~","lfo"),("H/L","stride"),("M","learn"),("esc","back"),("f","star"),("F","faves")])
                 } else if nav.face_device_here().is_some() {
-                    vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),
-                         ("v","face"),("~","lfo"),("M","learn"),("esc","back")]
+                    vec![("jk","select"),("hl","adjust"),("w","presets"),("H/L","stride"),("[]","section"),("enter","hold"),
+                         ("v","face"),("~","lfo"),("M","learn"),("esc","back"),("f","star"),("F","faves")]
                 } else {
-                    vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),
-                         ("~","lfo"),("M","learn"),("esc","back")]
+                    vec![("jk","select"),("hl","adjust"),("w","presets"),("H/L","stride"),("[]","section"),("enter","hold"),
+                         ("~","lfo"),("M","learn"),("esc","back"),("f","star"),("F","faves")]
                 },
             // The roll's settings: a short list, its own keys — not the
             // roll's, which this tab shares a focus with.
@@ -729,7 +731,8 @@ pub(super) fn render_bottom_bar(
             }
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::Synth =>
-                vec![("jk","nav"),("hl","panel"),("~","lfo"),("M","learn"),("tab","tabs"),("esc","back")],
+                vec![("jk","nav"),("hl","panel"),("w","presets"),("~","lfo"),("M","learn"),("tab","tabs"),("esc","back"),
+                     ("f","star"),("F","faves")],
             Pane::ClipView => vec![("jk","nav"),("hl","panel"),("tab","tabs"),("esc","back")],
         }
     };

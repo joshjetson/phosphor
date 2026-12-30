@@ -1,14 +1,22 @@
 //! The browser's two lists of the player's own: the last few things added,
-//! and the favourites. Preferences of the machine's, kept in `config.json`
-//! like the theme — not part of any song, so not undo steps.
+//! and the favourites. Preferences of the machine's — not part of any song,
+//! so not undo steps.
 //!
-//! A pick is kept by name, never by a place in a list: `juno60#12` is the
-//! Juno-60 on its thirteenth patch whatever order the browser draws in, and
-//! a plugin is kept as `plugin:clap:com.vendor.id`, the way the recent
-//! plugins are.
+//! The recents are kept in `config.json` like the theme, by name rather
+//! than by a place in a list: `juno60#12` is the Juno-60 on its thirteenth
+//! patch whatever order the browser draws in, and a plugin is kept as
+//! `plugin:clap:com.vendor.id`, the way the recent plugins are.
+//!
+//! The favourites are the one list every instrument shares —
+//! [`crate::favourites`] — kept by a name that survives a bank growing. The
+//! browser used to keep its own in `config.json` in the recents' spelling;
+//! [`legacy_favourites`] reads that list once, for the first run that has
+//! no favourites file of its own.
 
 use serde_json::Value;
 
+use crate::favourites::Favourites;
+use crate::sound_ref::SoundRef;
 use crate::state::InstrumentType;
 
 use super::catalog::Pick;
@@ -17,6 +25,7 @@ use super::catalog::Pick;
 pub const RECENT_COUNT: usize = 4;
 
 const RECENT_KEY: &str = "add_recent";
+/// Where the browser kept its favourites before they were everyone's.
 const FAVOURITES_KEY: &str = "add_favourites";
 
 /// The player's recents and favourites.
@@ -24,21 +33,38 @@ const FAVOURITES_KEY: &str = "add_favourites";
 pub struct Prefs {
     /// Newest first, at most [`RECENT_COUNT`].
     pub recent: Vec<Pick>,
-    /// In the order they were starred; drawn in family order.
-    pub favourites: Vec<Pick>,
+    /// Every instrument's favourites — the browser's star and the
+    /// favourites view's list.
+    pub favourites: Favourites,
+}
+
+/// The browser's old favourites list, carried over to stable names: what a
+/// first run with no favourites file starts from. Empty on a run that does
+/// not write the player's files, so a test never sees the player's own.
+#[must_use]
+pub fn legacy_favourites() -> Vec<SoundRef> {
+    if !crate::plugins::armed() {
+        return Vec::new();
+    }
+    match crate::config::read(FAVOURITES_KEY) {
+        Some(Value::Array(items)) => {
+            items.iter().filter_map(Value::as_str).filter_map(parse).filter_map(Pick::sound_ref).collect()
+        }
+        _ => Vec::new(),
+    }
 }
 
 impl Prefs {
-    /// Read from `config.json` on a run that writes there; empty otherwise,
-    /// so a test never sees the player's own lists.
+    /// Read on a run that writes the player's files; empty otherwise, so a
+    /// test never sees the player's own lists.
     #[must_use]
     pub fn load() -> Self {
         let mut prefs = if crate::plugins::armed() {
-            let list = |key| match crate::config::read(key) {
+            let recent = match crate::config::read(RECENT_KEY) {
                 Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).filter_map(parse).collect(),
                 _ => Vec::new(),
             };
-            Self { recent: list(RECENT_KEY), favourites: list(FAVOURITES_KEY) }
+            Self { recent, favourites: Favourites::load(Favourites::default_path()) }
         } else {
             Self::default()
         };
@@ -62,29 +88,28 @@ impl Prefs {
         save(RECENT_KEY, &self.recent);
     }
 
+    /// Whether `pick` is starred. A patch is asked by its place, which the
+    /// list keeps worked out, so a column of patches costs a lookup a row.
     #[must_use]
     pub fn is_favourite(&self, pick: Pick) -> bool {
-        self.favourites.contains(&pick)
+        match pick {
+            Pick::Sound { instrument, patch: Some(patch) } => self.favourites.has_factory(instrument, patch),
+            other => other.sound_ref().is_some_and(|sound| self.favourites.contains(&sound)),
+        }
     }
 
     /// Star it, or unstar it. Answers whether it is a favourite now.
     pub fn toggle_favourite(&mut self, pick: Pick) -> bool {
-        let starred = if self.is_favourite(pick) {
-            self.favourites.retain(|&p| p != pick);
-            false
-        } else {
-            self.favourites.push(pick);
-            true
-        };
-        save(FAVOURITES_KEY, &self.favourites);
-        starred
+        pick.sound_ref().is_some_and(|sound| self.favourites.toggle(sound))
     }
 
-    /// The favourites as the browser lists them: in family order, and in
-    /// the order they were starred within a family.
+    /// The favourites the browser can add as they are — instruments,
+    /// patches, track kinds — in family order, and in the order they were
+    /// starred within a family.
     #[must_use]
     pub fn favourites_in_order(&self) -> Vec<Pick> {
-        let mut list = self.favourites.clone();
+        let mut list: Vec<Pick> =
+            self.favourites.list().iter().filter_map(|s| s.resolve()).filter_map(|r| Pick::of(&r)).collect();
         list.sort_by_key(|p| p.family().index());
         list
     }
@@ -113,12 +138,13 @@ pub fn name(pick: Pick) -> Option<String> {
         Pick::AudioTrack => "audio".to_string(),
         Pick::Group => "group".to_string(),
         Pick::Return => "return".to_string(),
-        Pick::Sound { instrument: InstrumentType::Plugin(id), .. } => format!("plugin:{}", crate::plugins::recent::key_of(id)?),
+        // A plugin's patches are its own: the plugin alone is kept.
+        Pick::Sound { instrument: instrument @ InstrumentType::Plugin(_), .. } => crate::sound_ref::synth_key(instrument)?,
         Pick::Sound { instrument, patch } => {
-            let key = crate::session::instrument_key(instrument);
+            let key = crate::sound_ref::synth_key(instrument)?;
             match patch {
                 Some(patch) => format!("{key}#{patch}"),
-                None => key.into_owned(),
+                None => key,
             }
         }
     })
@@ -134,14 +160,15 @@ pub fn parse(text: &str) -> Option<Pick> {
         "return" => return Some(Pick::Return),
         _ => {}
     }
-    if let Some(plugin) = text.strip_prefix("plugin:") {
-        return Some(Pick::instrument(InstrumentType::Plugin(crate::plugins::recent::from_key(plugin)?)));
+    // A plugin's id may hold any character, so it is read whole.
+    if text.starts_with("plugin:") {
+        return Some(Pick::instrument(crate::sound_ref::synth_of(text)?));
     }
     let (key, patch) = match text.split_once('#') {
         Some((key, patch)) => (key, Some(patch.parse::<usize>().ok()?)),
         None => (text, None),
     };
-    let instrument = crate::session::parse_instrument_type(key)?;
+    let instrument = crate::sound_ref::synth_of(key)?;
     if let Some(patch) = patch {
         crate::factory::name(instrument, patch)?;
     }

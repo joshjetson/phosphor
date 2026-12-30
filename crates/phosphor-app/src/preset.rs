@@ -37,11 +37,11 @@ use crate::state::InstrumentType;
 
 /// Most presets one instrument's bank will hold.
 ///
-/// A hardware bank is this size and nobody dials 128 sounds by hand, so the
-/// cap is not a limit anyone reaches on purpose. It exists so a held key or a
-/// script cannot grow the file without bound, and so the browser's list has a
-/// known maximum height.
-pub const MAX_PRESETS: usize = 128;
+/// Once 128, a hardware bank's size — and a player who kept every sound
+/// they liked met it. Now a bound against a runaway file rather than a
+/// limit: the window scrolls and `/` narrows it, and a bank this size is a
+/// few megabytes of JSON read when the window opens.
+pub const MAX_PRESETS: usize = 10_000;
 
 /// Longest preset name, in characters.
 pub const MAX_NAME_LEN: usize = 32;
@@ -92,6 +92,9 @@ pub enum PresetError {
 
     #[error("this instrument already has {max} presets — delete one first")]
     BankFull { max: usize },
+
+    #[error("there is already a preset called {name}")]
+    NameTaken { name: String },
 }
 
 // ── File format ──
@@ -149,6 +152,10 @@ pub struct PresetExtra {
     /// when the preset is saved, found there when it is loaded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tables: Vec<crate::wavetable::saved::SavedTable>,
+    /// A hosted plugin's own state, in the block a session keeps it in:
+    /// its knobs alone do not bring back a plugin's samples or modes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<crate::plugins::session::SessionPlugin>,
 }
 
 /// A preset that passed [`Preset::check`], with its selectors put back.
@@ -322,6 +329,19 @@ pub fn save_bank(dir: &Path, instrument: InstrumentType, bank: &PresetFile) -> R
 
 // ── Bank operations ──
 
+/// `name` as a preset keeps it — trimmed — or why it cannot be one.
+fn check_name(name: &str) -> Result<String, PresetError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(PresetError::NameEmpty);
+    }
+    let len = name.chars().count();
+    if len > MAX_NAME_LEN {
+        return Err(PresetError::NameTooLong { len, max: MAX_NAME_LEN });
+    }
+    Ok(name.to_string())
+}
+
 impl PresetFile {
     pub fn new(instrument: InstrumentType) -> Self {
         Self {
@@ -331,9 +351,45 @@ impl PresetFile {
         }
     }
 
-    /// Preset names in file order — what the browser lists.
+    /// Preset names in file order — the order they were saved in.
     pub fn names(&self) -> Vec<&str> {
         self.presets.iter().map(|p| p.name.as_str()).collect()
+    }
+
+    /// Preset names A to Z, case ignored — what the window lists. The
+    /// file keeps save order, so nothing is rewritten to sort it.
+    #[must_use]
+    pub fn sorted_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.presets.iter().map(|p| p.name.clone()).collect();
+        names.sort_by_cached_key(|n| (n.to_lowercase(), n.clone()));
+        names
+    }
+
+    /// Rename the preset called `from` to `to`, in place.
+    ///
+    /// # Errors
+    ///
+    /// `to` is not a name a preset can have, or another preset has it.
+    /// A preset called `from` that is not there is not an error: there is
+    /// nothing to rename.
+    pub fn rename(&mut self, from: &str, to: &str) -> Result<(), PresetError> {
+        let to = check_name(to)?;
+        let Some(at) = self.find(from) else { return Ok(()) };
+        if self.find(&to).is_some_and(|other| other != at) {
+            return Err(PresetError::NameTaken { name: to });
+        }
+        self.presets[at].name = to;
+        Ok(())
+    }
+
+    /// [`Self::params_at`] for the preset called `name`.
+    pub fn params_named(
+        &self,
+        name: &str,
+        instrument: InstrumentType,
+        want_count: usize,
+    ) -> Option<Result<LoadedPreset, PresetError>> {
+        self.params_at(self.find(name)?, instrument, want_count)
     }
 
     /// Index of the preset with this name, if the bank holds one.
@@ -369,14 +425,8 @@ impl PresetFile {
         params: &[f32],
         extra: Option<PresetExtra>,
     ) -> Result<StoreOutcome, PresetError> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err(PresetError::NameEmpty);
-        }
-        let len = name.chars().count();
-        if len > MAX_NAME_LEN {
-            return Err(PresetError::NameTooLong { len, max: MAX_NAME_LEN });
-        }
+        let name = check_name(name)?;
+        let name = name.as_str();
 
         let preset = Preset {
             name: name.to_string(),
@@ -1009,5 +1059,62 @@ mod tests {
         assert_eq!(param_count(InstrumentType::Sampler), phosphor_dsp::sampler::PARAM_COUNT);
         assert_eq!(param_count(InstrumentType::LittlePhatty), phosphor_dsp::phatty::PARAM_COUNT);
         assert_eq!(param_count(InstrumentType::Prophet6), phosphor_dsp::prophet6::PARAM_COUNT);
+    }
+
+    /// The window lists A to Z whatever order they were saved in, and the
+    /// file keeps its order.
+    #[test]
+    fn the_list_reads_a_to_z_and_the_file_keeps_its_order() {
+        let mut bank = PresetFile::new(InstrumentType::Juno60);
+        for name in ["pad", "Bass", "arp", "Zap"] {
+            bank.store(name, InstrumentType::Juno60, &juno_panel()).unwrap();
+        }
+        assert_eq!(bank.sorted_names(), ["arp", "Bass", "pad", "Zap"]);
+        assert_eq!(bank.names(), ["pad", "Bass", "arp", "Zap"]);
+    }
+
+    /// A rename keeps the sound and its slot, refuses a name another preset
+    /// has, and a load by the new name finds it.
+    #[test]
+    fn a_rename_keeps_the_sound() {
+        let mut bank = PresetFile::new(InstrumentType::Juno60);
+        let mut panel = juno_panel();
+        panel[phosphor_dsp::juno::P_CUTOFF] = 0.42;
+        bank.store("first", InstrumentType::Juno60, &panel).unwrap();
+        bank.store("second", InstrumentType::Juno60, &juno_panel()).unwrap();
+        assert_eq!(
+            bank.rename("first", "second"),
+            Err(PresetError::NameTaken { name: "second".into() })
+        );
+        assert_eq!(bank.rename("first", "  "), Err(PresetError::NameEmpty));
+        bank.rename("first", " warm ").unwrap();
+        assert_eq!(bank.names(), ["warm", "second"]);
+        let loaded = bank.params_named("warm", InstrumentType::Juno60, panel.len()).unwrap().unwrap();
+        assert_eq!(loaded.params[phosphor_dsp::juno::P_CUTOFF], 0.42);
+        assert!(bank.params_named("first", InstrumentType::Juno60, panel.len()).is_none());
+        // Its own name, in other spacing, is no clash.
+        bank.rename("warm", "warm").unwrap();
+    }
+
+    /// A plugin's own state rides in the preset and comes back as it was;
+    /// a file written before plugin state was kept reads with none.
+    #[test]
+    fn a_plugin_state_rides_in_the_extra() {
+        let plugin = crate::plugins::session::SessionPlugin {
+            format: crate::plugins::Format::Clap,
+            id: "com.example.synth".into(),
+            name: "Example".into(),
+            vendor: String::new(),
+            version: String::new(),
+            path: PathBuf::new(),
+            state: "AAEC".into(),
+            controller_state: String::new(),
+        };
+        let extra = PresetExtra { plugin: Some(plugin.clone()), ..PresetExtra::default() };
+        let json = serde_json::to_string(&extra).unwrap();
+        let back: PresetExtra = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.plugin, Some(plugin));
+        let old: PresetExtra = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.plugin, None);
     }
 }

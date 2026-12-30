@@ -225,6 +225,12 @@ pub struct TrackState {
     /// knob's own position names. Shared rather than copied: a kit is many
     /// pads, and every undo step captures one of these.
     pub kit: Option<std::sync::Arc<crate::kits::UserKit>>,
+    /// The user preset this panel was last loaded from or saved as, by
+    /// name: what the patch control reads in place of the factory patch,
+    /// what `f` stars and what `W` saves over. Knob turns keep it — the
+    /// sound is still that preset, moved — and a turn of the patch control
+    /// lets go of it. `None` for a factory patch.
+    pub preset: Option<String>,
     /// A wavetable synth's drawn LFO curves, one an LFO, once any has been
     /// drawn; `None` plays the defaults. Shared, as the kit is, so an undo
     /// step captures a handle.
@@ -357,6 +363,7 @@ impl TrackState {
             sequencer: None,
             sampler: None,
             kit: None,
+            preset: None,
             lfo_curves: None,
             user_tables: Default::default(),
             plugin: None,
@@ -515,6 +522,7 @@ impl TrackState {
         // rather than with 88 empty pads.
         self.sampler = saved.sampler.clone();
         self.kit = saved.kit.clone();
+        self.preset = saved.preset.clone();
         self.lfo_curves = saved.lfo_curves.clone();
         self.user_tables = saved.user_tables.clone();
         // The plugin's saved state, but this track's own live plugin — the

@@ -50,7 +50,8 @@
     "d": "delete selected track/clip",
     "e": "enter edit mode (piano roll)",
     "q": "quantize notes to grid",
-    "w": "write/recall instrument presets",
+    "w": "presets — save and load the sound of the track's instrument, for every song on this computer (see preset_browser); w on the instrument's panel opens it too",
+    "F": "favourites — every starred sound of every instrument in one list (-- FAVOURITES --, see favourites); a capital F, since f is the practice room",
     "bounce row": "the sheet's bounce row (trk): Enter on it bounces the track the cursor is on to audio on a new track under it, the original muted — the same as b on the tracks pane (see tracks_pane.not_selected.b). No letter after Space: Space then capital B does nothing, so a Shift slip on the way to export (small b) can never bounce and mute a track",
     "v": "cycle color theme",
     "M": "the mouse on or off — a capital M, since m is the metronome; kept in config.json; see mouse",
@@ -75,7 +76,7 @@
     "h/l": "move between the columns: families · list · patches; l on an instrument opens its factory patches",
     "Enter": "add it on the highlighted patch, or on its first, right after the selected track — inside its group if it is in one, as a group's last track on a group's row, before the buses on a bus — armed, panel open; one undo step. On Group: groups the Shift+J/K selection or the track under the cursor, as g does. On a plugin: loads it (loading… on the bar). On rescan: scans again",
     "/": "search (-- ADD · FILTER --): instruments, kits, their words and tags, and every factory patch name; the matched letters light, families with nothing dim, an empty family gives way to one with hits. Every letter types, h j k l and digits too; ↑/↓ or Ctrl+J/K move, ←/→ the columns, Tab opens the patches, Enter adds, Backspace on an empty search ends it",
-    "f": "star or unstar the row — an instrument, a kit, a plugin, or one patch in the patch column; the Favourites family lists them in family order. A preference of this computer (config.json), not an undo step",
+    "f": "star or unstar the row — an instrument, a kit (yours too), a plugin, or one patch in the patch column; the Favourites family lists them in family order, your starred presets among them (Enter adds a track playing one). The same list as Space F's favourites, kept in favourites.json by name — synth, bank and patch, never a place in the bank. A preference of this computer, not an undo step",
     "1-4": "add one of the last four adds at once (the Recent family and the strip under the list); before anything has been added they are an audio track, the Phosphor Synth and the kit a Drum Rack opens on; a plugin that is no longer installed adds nothing: <name> isn't installed · rescan from Plugins",
     "Esc": "out of the patches, then clears the search, then closes; it reopens on the family and row you left (not the search)"
   },
@@ -88,16 +89,32 @@
     "Esc": "close (Space Z too)"
   },
   "preset_browser": {
-    "description": "Space then small w on an instrument track. Lists that instrument's saved presets, with a row at the top to save the current panel. Banks live in ~/.phosphor/presets/<instrument>.json, one file per instrument.",
+    "description": "Space then small w on an instrument track, or w on its panel or face. Lists that instrument's saved presets A to Z, a star on each favourite, with a row at the top to save the current panel. Every built-in synth, the drum machines, the sampler's globals and every plugin. Banks live in ~/.phosphor/presets/<instrument>.json, one file per instrument, shared by every song on this computer.",
     "j/k": "navigate rows",
     "Enter_on_save_row": "name and save the current panel",
-    "Enter_on_preset": "load the preset into the track",
-    "d": "delete the selected preset (y/n confirmation)",
+    "Enter_on_preset": "load the preset into the track — one undo step; the patch control then reads user: <name>",
+    "/": "find a preset by name as it is typed (-- FIND --): every letter types, ↑/↓ move, Enter loads, Backspace on nothing or Esc gives the whole list back",
+    "f": "star or unstar the preset under the cursor (a click on its star too); see favourites",
+    "n": "rename the preset under the cursor; its star and every track reading as it follow",
+    "d": "delete the selected preset (y/n confirmation; a starred one says so — its favourite then shows red)",
+    "F": "the favourites view",
     "Esc": "close the browser",
+    "W": "on the panel, without the window: save over the preset the track plays (Save over preset 'x'? y/n), or ask a name when it plays a factory patch",
     "overwrite": "saving under a name the bank already holds rewrites that slot, after a y/n confirmation — names are slots, so no two presets can share one",
-    "limits": "128 presets per instrument, 32 characters per name",
+    "limits": "10,000 presets per instrument (a bound against a runaway file, not a limit to meet), 32 characters per name",
     "refusals": "a preset is refused rather than loaded when it was saved for a different instrument, with a different number of controls, or against an older panel layout",
-    "plugins": "every plugin has a bank of its own, plugin-<clap|vst3>-<its id>.json, holding its panel's controls"
+    "plugins": "every plugin has a bank of its own, plugin-<clap|vst3>-<its id>.json, holding its panel's controls and the plugin's own state; loading one builds the plugin again from that state (one undo step), so its samples and modes come back too",
+    "wavetable": "on a wavetable oscillator's page w writes the oscillator's table to your library, as before; on every other page w is the presets"
+  },
+  "favourites": {
+    "description": "Space then capital F, F on an instrument's panel or in the preset window (-- FAVOURITES --): every starred sound of every instrument — factory patches, the library banks, your presets, your drum kits, whole instruments and track kinds from the add browser — grouped under each instrument in the add browser's order, the order you starred them inside a group. A row: the star, the name, its bank and what it is (factory, preset, kit, instrument, track). One list for this computer, the same in every song, kept in ~/.phosphor/favourites.json by name (synth, bank and patch name, which of the bank's same-named patches; a preset or kit by its name) so banks that grow never move a favourite; the add browser's old favourites are carried over the first time. A favourite whose sound has gone is red and keeps its place.",
+    "f": "on an instrument's panel or face: star or unstar the sound it is — the preset it was loaded from, or the factory patch it is on. Starring never saves: a panel moved off its patch says W saves your changes",
+    "j/k": "move (the group names are skipped); g / G top / bottom",
+    "Enter": "the instrument the track plays: load it there, one undo step, the view staying open to try the next · another instrument: a new track after this one playing it (one undo step), the view closes · a whole instrument or a track kind: adds it, as the add browser does · a red row: says the sound is gone",
+    "a": "always a new track playing it",
+    "d": "take it off the list (y/n); a click on its star asks too",
+    "/": "find by name, bank or instrument as it is typed (-- FIND --); Esc gives the whole list back",
+    "Esc": "close (q too)"
   },
   "plugins": {
     "description": "CLAP and VST3 instruments and effects, from the usual folders and CLAP_PATH. Space then small a: its Plugins family lists the instruments; the last row of the effect menu is plugins (effects); the first time it is opened Phosphor scans, each file in a process of its own so a plugin that crashes is skipped, and keeps what it found in plugins.json",
@@ -260,7 +277,8 @@
     "fx_panel_synth_tab": {
       "j/k": "navigate synth parameters — while the [inst] tab shows the controls, the column is their index instead: j/k jumps from section to section (OSC, FILTER, ENV…), l goes into the panel",
       "h/l": "decrease/increase parameter value — on a program control, the program before/after inside its bank",
-      "H/L": "on a program control, the bank before/after on the same program number (ten programs where there are no banks)"
+      "H/L": "on a program control, the bank before/after on the same program number (ten programs where there are no banks)",
+      "w W f F": "the panel's sound keys, as on the [inst] tab: presets, save as a preset, star the sound, the favourites (see preset_browser and favourites)"
     },
     "inst_panel": {
       "description": "the [inst] tab as a panel (v from a face): every control, boxed in the sections its front panel draws (OSC, FILTER, ENV, LFO…), with the envelope, the filter and the LFO drawn above from the instrument's own maths — the picture the cursor's section changes is lit",
@@ -270,7 +288,12 @@
       "bank row": "the Juno-60, Juno-106, Jupiter-8, Phosphor Synth and CS-80 keep their programs on one patch control numbered in banks, so the bank shows over it: on the panel it is on the patch section's rule (bank A1 of 28), in the [synth] column a row of its own, on the face a knob beside the patch. k from the patch goes up onto it, j comes back; h/l (and H/L) there step the bank on the same place in it; a click puts the cursor on it, the wheel and a drag over it turn banks; on the [inst] tab a double click (or Enter, Enter) types a bank's name, and from anywhere the right-click menu's pick bank… asks for one. Nothing is saved for it: it is the patch control turned a bank at a time, so songs open as they always did",
       "[ ]": "the section before/after",
       "Enter": "hold the control (-- HOLD --): h/l turn, j/k stay put; Enter again types a value; Esc lets go",
-      "v": "the face (on an instrument that has one)"
+      "v": "the face (on an instrument that has one)",
+      "w": "the presets of this instrument (see preset_browser) — on the panel and the face of every instrument; a wavetable oscillator's page keeps w for writing its table",
+      "W": "save the sound as a preset: over the preset the track plays, after asking, or under a new name",
+      "f": "star the sound the panel is (see favourites): the patch control then reads ★ before its name",
+      "F": "the favourites view",
+      "patch label": "the patch control reads user: <name> while the track plays one of your presets (the track header too), kept with the song; turning the patch control lets go of it"
     },
     "device_face": {
       "description": "-- FACE --: one big picture of the device and eight knobs — the face the Phosphor Synth, Juno-60, Juno-106, Jupiter-8, Odyssey, Little Phatty, Prophet-6, TEO-5, CS-80, DX7, EQ, compressor, reverb and delay open on (the B3 organ's face is its drawbars, see organ_face; the CS-80's adds its ribbon and keys, see cs80); the chain runs along the top (tiles with a small picture each on a tall pane, one line on a short one); at 60×16 the knobs fold into words and the picture steps aside",
@@ -986,7 +1009,7 @@
     "track": "a track's header: rename n · duplicate track D · mute m · solo s · arm r (on/off shown) · freeze F · bounce to audio b · bounce in place… B (asks) · group g · delete track… spc d",
     "return": "a return's header or its lane: rename n · effects spc 3 (its rack in the clip view) · mute m (on/off shown) · pre-fader sends (Enter on pst, on/off shown) · add return a · delete return… spc d — no arm, freeze or group: a return records nothing and plays into the master",
     "master": "the master's header or its lane: effects spc 3 (its rack) · mute m (on/off shown) · mono check (Enter on mono, on/off shown) · add return a · open the mixer spc 4 (every strip side by side; the master's page has the same line, clickable)",
-    "program": "an instrument's patch control, the bank row over it, or a bank knob (the [inst] tab's panel and face, and the [synth] column): next bank L · previous bank H (the stride, keeping the place in the bank) · next patch in bank l · previous patch in bank h (round inside the bank) · pick bank… dbl-click (asks for a bank by its name — A2, 3, M — on the bank row, or on the bank knob of a Prophet-6, TEO-5 or DX7); dim where the instrument has one bank",
+    "program": "an instrument's patch control, the bank row over it, or a bank knob (the [inst] tab's panel and face, and the [synth] column): next bank L · previous bank H (the stride, keeping the place in the bank) · next patch in bank l · previous patch in bank h (round inside the bank) · pick bank… dbl-click (asks for a bank by its name — A2, 3, M — on the bank row, or on the bank knob of a Prophet-6, TEO-5 or DX7); dim where the instrument has one bank · presets… w (the preset window) · save as preset… W · favourite on/off f · favourites… F",
     "ruler": "the bar numbers (the brace and the sections' names on them too), about the bar right-clicked: loop this bar spc l (the brace on that bar, the loop on, the brace's editor focused as Space L focuses it) · add section here a · song ends here e (the ruler opened on that bar's sections row, as Space T, and its own a or e pressed; add section here is dim where one starts) · snap # · grid `",
     "roll": "the piano roll's overview strip: zoom in z · zoom out Z · whole clip or highlight w · go to bar… G · go to playhead g · previous clip ( · next clip ) — each runs the roll's key",
     "take": "a take's row in a comp's take lanes (-- TAKES --), its cursor put on that take at the pointer's grid line: this take whole w · swipe from here enter · this take over the brace t (dim when the brace is off the comp) · hear it alone s · print the comp c · delete take… d — each the take lanes' own key; see comping",

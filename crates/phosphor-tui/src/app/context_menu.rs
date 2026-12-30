@@ -121,6 +121,7 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         | MenuAction::NextPatch
         | MenuAction::PrevPatch
         | MenuAction::PickBank
+        | MenuAction::SoundKey(_)
         | MenuAction::ZoomIn
         | MenuAction::ZoomOut
         | MenuAction::WholeClip
@@ -682,6 +683,10 @@ impl App {
             }
             MenuAction::NextBank | MenuAction::PrevBank | MenuAction::NextPatch | MenuAction::PrevPatch | MenuAction::PickBank => {
                 self.run_program_item(action);
+            }
+            // The panel's own key, on the panel the menu was opened over.
+            MenuAction::SoundKey(key) => {
+                self.sound_keys(crossterm::event::KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
             }
             MenuAction::ZoomIn
             | MenuAction::ZoomOut

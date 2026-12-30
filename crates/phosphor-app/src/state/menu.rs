@@ -338,7 +338,7 @@ impl FxMenu {
 
 // ── Instrument Selection Modal ──
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InstrumentType {
     Synth,
     DrumRack,
@@ -454,8 +454,13 @@ pub struct PresetModal {
     /// even if something moved the cursor while the modal was up.
     pub track_idx: usize,
     pub cursor: usize,
-    /// Preset names in bank order, read when the modal opened.
+    /// Preset names A to Z, read when the modal opened.
     pub entries: Vec<String>,
+    /// What `/` has had typed, while it is narrowing the list.
+    pub filter: Option<String>,
+    /// The entries the filter lets through, by their place in `entries`:
+    /// worked out when either changes, never while drawing.
+    shown: Vec<usize>,
     /// Why the bank could not be read, when it could not.
     pub error: Option<String>,
     /// Name waiting on an overwrite or delete confirmation — a preset's, or
@@ -472,7 +477,7 @@ pub struct PresetModal {
 pub enum PresetRow {
     /// "save the current panel".
     Save,
-    /// A preset, by its place in the bank.
+    /// A preset, by its place in [`PresetModal::entries`].
     Preset(usize),
     /// "save pads as a drum kit" — on a sampler only.
     SaveKit,
@@ -495,6 +500,8 @@ impl PresetModal {
             track_idx: 0,
             cursor: 0,
             entries: Vec::new(),
+            filter: None,
+            shown: Vec::new(),
             error: None,
             pending_name: String::new(),
             kits: None,
@@ -506,36 +513,97 @@ impl PresetModal {
         self.instrument = Some(instrument);
         self.track_idx = track_idx;
         self.cursor = 0;
-        self.entries = entries;
+        self.filter = None;
         self.error = None;
         self.pending_name.clear();
         self.kits = None;
+        self.set_entries(entries);
     }
 
     pub fn close(&mut self) {
         self.open = false;
         self.entries.clear();
+        self.shown.clear();
+        self.filter = None;
         self.error = None;
         self.pending_name.clear();
         self.cursor = 0;
         self.kits = None;
     }
 
-    /// Rows in the list: the save row plus one per preset, then — on a
-    /// sampler — the kit save row plus one per kit.
+    /// Rows in the list: the save row plus one per preset shown, then — on
+    /// a sampler — the kit save row plus one per kit.
     pub fn item_count(&self) -> usize {
-        self.entries.len() + 1 + self.kits.as_ref().map_or(0, |k| k.len() + 1)
+        self.shown.len() + 1 + self.kits.as_ref().map_or(0, |k| k.len() + 1)
+    }
+
+    /// How many presets the filter lets through.
+    #[must_use]
+    pub fn shown_count(&self) -> usize {
+        self.shown.len()
     }
 
     /// What row `index` is.
     #[must_use]
     pub fn row_at(&self, index: usize) -> PresetRow {
-        let presets = self.entries.len();
+        let presets = self.shown.len();
         match index {
             0 => PresetRow::Save,
-            i if i <= presets => PresetRow::Preset(i - 1),
+            i if i <= presets => PresetRow::Preset(self.shown[i - 1]),
             i if i == presets + 1 => PresetRow::SaveKit,
             i => PresetRow::Kit(i - presets - 2),
+        }
+    }
+
+    /// The row the preset called `name` is on, when the filter shows it.
+    #[must_use]
+    pub fn preset_row(&self, name: &str) -> Option<usize> {
+        self.shown.iter().position(|&i| self.entries[i] == name).map(|at| at + 1)
+    }
+
+    /// `/`: start narrowing the list.
+    pub fn start_filter(&mut self) {
+        self.filter = Some(String::new());
+        self.refilter();
+    }
+
+    /// A letter typed into the filter, or backspace (`None`). Backspace on
+    /// an empty filter ends it.
+    pub fn type_filter(&mut self, ch: Option<char>) {
+        let Some(text) = self.filter.as_mut() else { return };
+        match ch {
+            Some(ch) if !ch.is_control() => text.push(ch),
+            Some(_) => return,
+            None => {
+                if text.pop().is_none() {
+                    self.filter = None;
+                }
+            }
+        }
+        self.refilter();
+    }
+
+    /// Esc in the filter: the whole list again, the cursor on the preset it
+    /// was on.
+    pub fn clear_filter(&mut self) {
+        let was = self.selected_name().map(str::to_string);
+        self.filter = None;
+        self.refilter();
+        if let Some(row) = was.and_then(|name| self.preset_row(&name)) {
+            self.cursor = row;
+        }
+    }
+
+    fn refilter(&mut self) {
+        let wanted = self.filter.as_deref().map(str::to_lowercase).unwrap_or_default();
+        self.shown = (0..self.entries.len()).filter(|&i| self.entries[i].to_lowercase().contains(&wanted)).collect();
+        // Typing lands on the first match; the save row stays row 0.
+        if self.filter.is_some() {
+            self.cursor = usize::from(!self.shown.is_empty());
+        }
+        let max = self.item_count() - 1;
+        if self.cursor > max {
+            self.cursor = max;
         }
     }
 
@@ -550,7 +618,7 @@ impl PresetModal {
     #[must_use]
     pub fn kit_row(&self, name: &str) -> Option<usize> {
         let at = self.kits.as_ref()?.iter().position(|k| k == name)?;
-        Some(self.entries.len() + 2 + at)
+        Some(self.shown.len() + 2 + at)
     }
 
     /// Name of the selected drum kit, or `None` when the cursor is not on
@@ -578,22 +646,25 @@ impl PresetModal {
         if self.cursor + 1 < self.item_count() { self.cursor += 1; }
     }
 
-    /// Index into the bank for the selected row, or `None` on the save row.
-    pub fn selected_preset(&self) -> Option<usize> {
-        self.cursor.checked_sub(1).filter(|i| *i < self.entries.len())
-    }
-
-    /// Name of the selected preset, or `None` on the save row.
+    /// Name of the selected preset, or `None` off the presets.
     pub fn selected_name(&self) -> Option<&str> {
-        self.selected_preset().map(|i| self.entries[i].as_str())
+        match self.row() {
+            PresetRow::Preset(i) => self.entries.get(i).map(String::as_str),
+            _ => None,
+        }
     }
 
-    /// Replace the list after a save or delete, keeping the cursor on
-    /// something that exists.
+    /// Replace the list after a save, a rename or a delete — A to Z, as
+    /// [`crate::preset::PresetFile::sorted_names`] gives it — keeping the
+    /// filter and the cursor on something that exists.
     pub fn set_entries(&mut self, entries: Vec<String>) {
         self.entries = entries;
-        let max = self.item_count() - 1;
-        if self.cursor > max { self.cursor = max; }
+        let keep = self.cursor;
+        self.shown = (0..self.entries.len()).collect();
+        if self.filter.is_some() {
+            self.refilter();
+        }
+        self.cursor = keep.min(self.item_count() - 1);
     }
 }
 
@@ -630,6 +701,9 @@ pub enum ConfirmKind {
     /// Deleting one of the player's drum kits. A file operation, like a
     /// preset's, so it cannot be undone — which is why it asks.
     DeleteKit,
+    /// Taking a sound off the favourites list. A preference, not an edit
+    /// to the song, so not an undo step — which is why it asks.
+    RemoveFavourite,
     /// Saving over a session file that is already in the folder. The picker
     /// stays up behind the question: `n` gives the name back to the player
     /// rather than the save back to the beginning.

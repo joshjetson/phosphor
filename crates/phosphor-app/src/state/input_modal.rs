@@ -6,6 +6,8 @@ pub enum InputModalKind {
     Open,
     /// Naming a user preset from the preset browser.
     PresetName,
+    /// A new name for the preset under the preset browser's cursor (`n`).
+    PresetRename,
     /// Naming a drum kit made from a sampler's pads.
     KitName,
     /// Renaming the track under the cursor.

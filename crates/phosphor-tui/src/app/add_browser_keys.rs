@@ -65,6 +65,15 @@ impl App {
         match item {
             Some(Item::Rescan | Item::Skipped(_)) => return self.start_plugin_scan(true),
             Some(Item::UserKit(index)) => return self.add_user_kit_track(index),
+            Some(Item::Favourite(at)) => {
+                return match self.nav.instrument_modal.favourite_row(at) {
+                    Some((_, Some(instrument), Some(name))) => {
+                        self.nav.instrument_modal.close();
+                        self.add_preset_track(instrument, &name);
+                    }
+                    _ => self.flash("that sound is gone \u{b7} f takes the star off"),
+                };
+            }
             _ => {}
         }
         let Some(pick) = self.nav.add_choice() else { return };
@@ -81,8 +90,11 @@ impl App {
     /// f: star or unstar — a preference of the player's, so not an undo
     /// step.
     fn add_browser_favourite(&mut self) {
-        let Some((pick, starred)) = self.nav.add_browser_favourite() else { return };
-        let name = phosphor_app::state::elide_right(&pick.label(), 30);
+        let Some((name, starred)) = self.nav.add_browser_favourite() else { return };
+        if self.say_favourites_error() {
+            return;
+        }
+        let name = phosphor_app::state::elide_right(&name, 30);
         self.flash(if starred {
             format!("\u{2605} {name} is a favourite")
         } else {

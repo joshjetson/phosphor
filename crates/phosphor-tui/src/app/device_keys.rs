@@ -70,6 +70,27 @@ impl App {
         }
     }
 
+    /// The sound keys every instrument's panel and face answer alike:
+    /// `w` the presets, `W` save as one, `f` star the sound, `F` the
+    /// favourites. Answers whether the key was one of them.
+    pub(crate) fn sound_keys(&mut self, key: crossterm::event::KeyEvent) -> bool {
+        match key.code {
+            // A pad's source mode lends this panel to another instrument
+            // for one take: its presets and stars are that instrument's,
+            // and the sampler's track is the one a load would change.
+            KeyCode::Char('w' | 'W' | 'f' | 'F') if self.nav.panel_source().is_some() => {
+                self.flash("source mode: the patch control picks the sound");
+            }
+            KeyCode::Char('w' | 'W') if self.ask_unfreeze_to_edit(self.nav.track_cursor) => {}
+            KeyCode::Char('w') => self.open_preset_browser(),
+            KeyCode::Char('W') => self.quick_save_preset(),
+            KeyCode::Char('f') => self.star_panel(),
+            KeyCode::Char('F') => self.open_favourites(),
+            _ => return false,
+        }
+        true
+    }
+
     /// Open the device `steps` along the chain from the one open.
     fn step_device(&mut self, steps: i32) {
         let beside = self.nav.device_beside(steps);
@@ -109,7 +130,7 @@ impl App {
         if self.cs80_keys(key) || (!self.nav.clip_view.synth_locked && self.wavetable_mod_keys(key)) {
             return;
         }
-        if !self.nav.clip_view.synth_locked && self.device_keys(key) {
+        if !self.nav.clip_view.synth_locked && (self.device_keys(key) || self.sound_keys(key)) {
             return;
         }
         if self.nav.face_here().is_some() {

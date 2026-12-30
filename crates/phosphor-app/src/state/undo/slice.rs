@@ -146,6 +146,9 @@ pub enum StateSlice {
         track_idx: usize,
         params: Vec<f32>,
         kit: Option<std::sync::Arc<crate::kits::UserKit>>,
+        /// The user preset the panel reads as: a preset loaded is undone
+        /// back to the patch it replaced, name and all.
+        preset: Option<String>,
         /// A wavetable synth's drawn LFO curves.
         curves: Option<std::sync::Arc<[phosphor_plugin::curve::Curve]>>,
         /// A wavetable synth's own tables.
@@ -373,6 +376,7 @@ impl StateSlice {
                 track_idx,
                 params: nav.tracks.get(track_idx).map(|t| t.synth_params.clone()).unwrap_or_default(),
                 kit: nav.tracks.get(track_idx).and_then(|t| t.kit.clone()),
+                preset: nav.tracks.get(track_idx).and_then(|t| t.preset.clone()),
                 curves: nav.tracks.get(track_idx).and_then(|t| t.lfo_curves.clone()),
                 tables: nav.tracks.get(track_idx).map(|t| t.user_tables.clone()).unwrap_or_default(),
             },
@@ -517,11 +521,12 @@ impl StateSlice {
             // kit, and its pads are never walked to find that out. Curves
             // by their handle: every edit makes a new set.
             (
-                Self::SynthParams { track_idx: a, params: pa, kit: ka, curves: ca, tables: ta },
-                Self::SynthParams { track_idx: b, params: pb, kit: kb, curves: cb, tables: tb },
+                Self::SynthParams { track_idx: a, params: pa, kit: ka, preset: na, curves: ca, tables: ta },
+                Self::SynthParams { track_idx: b, params: pb, kit: kb, preset: nb, curves: cb, tables: tb },
             ) => {
                 a == b
                     && pa == pb
+                    && na == nb
                     && ka.as_ref().map(|k| k.id) == kb.as_ref().map(|k| k.id)
                     && crate::wavetable::same_handle(ca.as_ref(), cb.as_ref())
                     && crate::wavetable::user::same_tables(ta, tb)

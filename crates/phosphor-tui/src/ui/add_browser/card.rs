@@ -40,6 +40,11 @@ pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect, hits: &mut Hi
             wrap_into(buf, area, area.y, &said, theme::normal().bg(bg));
             return;
         }
+        Some(Item::Favourite(at)) => {
+            let said = favourite_words(modal, at);
+            wrap_into(buf, area, area.y, &said, theme::normal().bg(bg));
+            return;
+        }
         _ => {
             let said = "the plugin folders: enter looks again, and each file it skipped says why";
             wrap_into(buf, area, area.y, said, theme::normal().bg(bg));
@@ -196,6 +201,17 @@ fn patches(buf: &mut Buffer, nav: &NavState, r: Rect, count: usize, instrument: 
     last
 }
 
+/// What the card says of a favourite row of the list's own.
+fn favourite_words(modal: &phosphor_app::state::InstrumentModal, at: usize) -> String {
+    match modal.favourite_row(at) {
+        Some((name, Some(instrument), Some(_))) => {
+            format!("{name}: a preset you saved for the {}. Enter adds a track playing it.", instrument.label())
+        }
+        Some((name, ..)) => format!("{name}: this sound is no longer there. f takes the star off."),
+        None => String::new(),
+    }
+}
+
 /// The card folded to two lines, for a small terminal: the name, its count
 /// and tags; then what Enter and `l` do.
 pub(super) fn folded(buf: &mut Buffer, nav: &NavState, r: Rect) {
@@ -211,6 +227,11 @@ pub(super) fn folded(buf: &mut Buffer, nav: &NavState, r: Rect) {
             let name = nav.kit_library.get(index).map_or("", |k| k.name.as_str());
             text(buf, r.x + 1, r.y, &elide_right(name, usize::from(r.width - 2)), theme::normal().bg(band));
             text(buf, r.x + 1, r.y + 1, "your own kit \u{b7} enter adds it", theme::normal().bg(band));
+            return;
+        }
+        Some(Item::Favourite(at)) => {
+            let said = favourite_words(modal, at);
+            text(buf, r.x + 1, r.y, &elide_right(&said, usize::from(r.width - 2)), theme::normal().bg(band));
             return;
         }
         _ => {
