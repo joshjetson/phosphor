@@ -270,8 +270,62 @@ fn the_one_knob_banks_get_a_named_row() {
         ]
     );
     assert_eq!(names(I::Wavetable), ["init", "bass", "lead", "pad", "pluck", "keys", "chord", "seq", "fx", "texture"]);
-    assert_eq!(names(I::Prophet6), ["1", "2", "3", "4", "5"]);
+    assert_eq!(
+        names(I::Prophet6),
+        [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "leads & bass",
+            "motion pads",
+            "bass & pluck",
+            "brass & pads",
+            "motion & fx"
+        ]
+    );
     assert_eq!(bank_label(I::Juno106, &panel_on(I::Juno106, 8 * 9 + 3)).as_deref(), Some("B2"));
+}
+
+#[test]
+fn prophet6_steps_across_factory_and_expansion_banks() {
+    let mut panel = panel_on(InstrumentType::Prophet6, 42);
+    let bank_ctl = bank_control(InstrumentType::Prophet6).unwrap();
+    let expected = [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "leads & bass",
+        "motion pads",
+        "bass & pluck",
+        "brass & pads",
+        "motion & fx",
+    ];
+    for (bank, &label) in expected.iter().enumerate() {
+        assert_eq!(
+            selected(InstrumentType::Prophet6, &panel),
+            Some(bank * 100 + 42)
+        );
+        assert_eq!(
+            bank_label(InstrumentType::Prophet6, &panel).as_deref(),
+            Some(label)
+        );
+        assert!(step(
+            InstrumentType::Prophet6,
+            &mut panel,
+            bank_ctl,
+            true,
+            false
+        ));
+    }
+    assert_eq!(
+        selected(InstrumentType::Prophet6, &panel),
+        Some(42),
+        "wrapped back to bank 1"
+    );
 }
 
 /// Every program of every bank is its own sound: no two factory panels of
