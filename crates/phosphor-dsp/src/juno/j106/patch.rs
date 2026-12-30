@@ -8,21 +8,66 @@
 
 use crate::switch::knob_for;
 
+use super::library;
 use super::panel::{
     PARAM_COUNT, P_ATTACK, P_CHORUS, P_CUTOFF, P_DCO_LFO, P_DECAY, P_ENV_MOD, P_ENV_POLARITY, P_HPF,
     P_KEY_FOLLOW, P_LEVEL, P_LFO_DELAY, P_LFO_RATE, P_NOISE, P_PATCH, P_PULSE, P_PWM, P_PWM_MODE,
     P_RANGE, P_RELEASE, P_RESO, P_SAW, P_SUB, P_SUSTAIN, P_VCA_MODE, P_VCF_LFO,
 };
 
-pub const PATCH_COUNT: usize = 128;
-/// Two groups, A and B, of eight banks each.
-pub const BANK_COUNT: usize = 16;
+/// The 128 factory patches (A11 to B88), first so existing songs keep their
+/// indices.
+pub const FACTORY_COUNT: usize = 128;
+/// Two factory groups, A and B, of eight banks each.
+pub const FACTORY_BANKS: usize = 16;
 pub const PATCHES_PER_BANK: usize = 8;
+/// Factory patches plus the built-in library banks.
+pub const PATCH_COUNT: usize = FACTORY_COUNT + library::COUNT;
+/// Factory banks A1..B8 followed by the library banks.
+pub const BANK_COUNT: usize = FACTORY_BANKS + library::BANKS;
+
+/// Patches in each bank, A1..B8 then the library banks.
+pub const BANK_SIZES: [usize; BANK_COUNT] = {
+    let mut sizes = [PATCHES_PER_BANK; BANK_COUNT];
+    let mut b = 0;
+    while b < library::BANKS {
+        sizes[FACTORY_BANKS + b] = library::SIZES[b];
+        b += 1;
+    }
+    sizes
+};
+
+const FACTORY_BANK_NAMES: [&str; FACTORY_BANKS] = [
+    "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8",
+];
+
+/// Each bank's name, in order.
+pub const BANK_NAMES: [&str; BANK_COUNT] = {
+    let mut names = [""; BANK_COUNT];
+    let mut b = 0;
+    while b < FACTORY_BANKS {
+        names[b] = FACTORY_BANK_NAMES[b];
+        b += 1;
+    }
+    let mut b = 0;
+    while b < library::BANKS {
+        names[FACTORY_BANKS + b] = library::BANK_NAMES[b];
+        b += 1;
+    }
+    names
+};
+
+/// Bank `bank`'s name: `A1`..`B8` for the factory groups, then each
+/// library bank's own name.
+#[must_use]
+pub fn bank_name(bank: usize) -> &'static str {
+    BANK_NAMES[bank]
+}
 
 /// Bytes per patch: sixteen sliders and two switch bytes.
 pub(super) const PATCH_BYTES: usize = 18;
 
-const ROM: &[u8; PATCH_COUNT * PATCH_BYTES] = include_bytes!("patches.bin");
+const ROM: &[u8; FACTORY_COUNT * PATCH_BYTES] = include_bytes!("patches.bin");
 
 // ── The byte map ──
 //
@@ -102,10 +147,10 @@ const fn decode(patch: usize) -> [f32; PARAM_COUNT] {
     panel
 }
 
-const fn decode_all() -> [[f32; PARAM_COUNT]; PATCH_COUNT] {
-    let mut out = [[0.0; PARAM_COUNT]; PATCH_COUNT];
+const fn decode_all() -> [[f32; PARAM_COUNT]; FACTORY_COUNT] {
+    let mut out = [[0.0; PARAM_COUNT]; FACTORY_COUNT];
     let mut patch = 0;
-    while patch < PATCH_COUNT {
+    while patch < FACTORY_COUNT {
         out[patch] = decode(patch);
         patch += 1;
     }
@@ -114,7 +159,17 @@ const fn decode_all() -> [[f32; PARAM_COUNT]; PATCH_COUNT] {
 
 /// Every factory patch decoded once, when the crate is compiled: loading
 /// one is a copy.
-pub(super) const PATCH_PANELS: [[f32; PARAM_COUNT]; PATCH_COUNT] = decode_all();
+pub(super) const PATCH_PANELS: [[f32; PARAM_COUNT]; FACTORY_COUNT] = decode_all();
+
+/// Patch `index` as a panel: a copy for A11..B88, decoded in place for the
+/// library banks.
+pub(super) fn patch_panel(index: usize) -> [f32; PARAM_COUNT] {
+    if index < FACTORY_COUNT {
+        PATCH_PANELS[index]
+    } else {
+        library::panel(index - FACTORY_COUNT, knob_for(index, PATCH_COUNT))
+    }
+}
 
 /// One patch's eighteen bytes as the bank holds them.
 #[cfg(test)]
@@ -177,7 +232,7 @@ const fn hinted(number: &'static str, name: &'static str, label: &'static str, h
     Factory { number, name, label, hint: Some(hint) }
 }
 
-const FACTORY: [Factory; PATCH_COUNT] = [
+const FACTORY: [Factory; FACTORY_COUNT] = [
     row("A11", "Brass", "A11 BRASS"),
     row("A12", "Brass Swell", "A12 BRASS SW"),
     row("A13", "Trumpet", "A13 TRUMPET"),
@@ -308,37 +363,48 @@ const FACTORY: [Factory; PATCH_COUNT] = [
     row("B88", "Owgan", "B88 OWGAN"),
 ];
 
-/// The factory names, in full.
-pub const PATCH_NAMES: [&str; PATCH_COUNT] = column(Column::Name);
-
-/// The patch numbers as the instrument shows them: group, bank, patch.
-pub const PATCH_NUMBERS: [&str; PATCH_COUNT] = column(Column::Number);
-
-/// Number and name in twelve columns or fewer, for the editor.
-pub const PATCH_LABELS: [&str; PATCH_COUNT] = column(Column::Label);
-
-enum Column {
-    Name,
-    Number,
-    Label,
-}
-
-/// One column of the factory list, so a patch cannot be renamed in one
-/// table and not another.
-const fn column(which: Column) -> [&'static str; PATCH_COUNT] {
+/// Every patch's full name: the 128 factory patches, then the library banks.
+pub const PATCH_NAMES: [&str; PATCH_COUNT] = {
     let mut out = [""; PATCH_COUNT];
     let mut i = 0;
-    while i < PATCH_COUNT {
-        let f = &FACTORY[i];
-        out[i] = match which {
-            Column::Name => f.name,
-            Column::Number => f.number,
-            Column::Label => f.label,
-        };
+    while i < FACTORY_COUNT {
+        out[i] = FACTORY[i].name;
+        i += 1;
+    }
+    let mut i = 0;
+    while i < library::COUNT {
+        out[FACTORY_COUNT + i] = library::name(i);
         i += 1;
     }
     out
-}
+};
+
+/// The factory patch numbers as the instrument shows them: A11 to B88.
+pub const PATCH_NUMBERS: [&str; FACTORY_COUNT] = {
+    let mut out = [""; FACTORY_COUNT];
+    let mut i = 0;
+    while i < FACTORY_COUNT {
+        out[i] = FACTORY[i].number;
+        i += 1;
+    }
+    out
+};
+
+/// Number and name in twelve columns or fewer, for the editor.
+pub const PATCH_LABELS: [&str; PATCH_COUNT] = {
+    let mut out = [""; PATCH_COUNT];
+    let mut i = 0;
+    while i < FACTORY_COUNT {
+        out[i] = FACTORY[i].label;
+        i += 1;
+    }
+    let mut i = 0;
+    while i < library::COUNT {
+        out[FACTORY_COUNT + i] = library::label(i);
+        i += 1;
+    }
+    out
+};
 
 /// How patch `index` was meant to be played, where the factory list says:
 /// `None` for a patch played as it comes.

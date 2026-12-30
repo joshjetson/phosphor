@@ -58,7 +58,7 @@ fn silence_with_no_input() {
 
 #[test]
 fn every_factory_patch_speaks_and_stays_finite() {
-    for (patch, label) in PATCH_LABELS.iter().enumerate() {
+    for (patch, label) in PATCH_LABELS[..FACTORY_COUNT].iter().enumerate() {
         let mut s = synth(&[(P_PATCH, patch_knob(patch))]);
         let out = render(&mut s, &[note_on(60, 0), note_on(64, 0)], 2.0);
         assert!(out.iter().all(|v| v.is_finite()), "{label} is not finite");

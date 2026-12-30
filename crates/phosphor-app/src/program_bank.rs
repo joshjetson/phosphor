@@ -45,7 +45,7 @@ const JUPITER: [usize; 8] = [8; 8];
 /// 11 to 78: seven banks of eight.
 const JUNO: [usize; 7] = [8; 7];
 /// A11 to A88, then B11 to B88: sixteen banks of eight.
-const JUNO106: [usize; j106::BANK_COUNT] = [j106::PATCHES_PER_BANK; j106::BANK_COUNT];
+const JUNO106: [usize; j106::BANK_COUNT] = j106::BANK_SIZES;
 /// P.01–P.11, A.11–A.88, B.11–B.88, M.01–M.40, W.01–W.50.
 const SYNTH: [usize; 5] = [11, 64, 64, 40, 50];
 const ODYSSEY: [usize; 1] = [odyssey::PATCH_COUNT];
@@ -331,7 +331,7 @@ pub fn bank_name(instrument: InstrumentType, bank: usize) -> String {
     let first = sizes[..bank].iter().sum::<usize>();
     let prefix = |number: &str, chars: usize| number.chars().take(chars).collect::<String>();
     match instrument {
-        InstrumentType::Juno106 => prefix(j106::PATCH_NUMBERS[first], 2),
+        InstrumentType::Juno106 => j106::bank_name(bank).to_string(),
         InstrumentType::Juno60 => prefix(juno::PATCH_NUMBERS[first], 1),
         InstrumentType::Jupiter8 => prefix(jupiter::PATCH_NUMBERS[first], 1),
         InstrumentType::Synth => synth::PATCH_SLOTS[first].split('.').next().unwrap_or_default().to_string(),

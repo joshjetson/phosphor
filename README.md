@@ -915,7 +915,7 @@ tone plays, start Phosphor again.
 | **Rhodes** | Physical model | 16 | 26 | Tine and tonebar as a coupled fork, inharmonic cantilever modes, nonlinear magnetic pickup |
 | **B3 Organ** | Tonewheel organ | all keys | 28 | 91 tonewheels on the instrument's own gear ratios, two manuals and pedals with nine drawbars a set, key click, single-trigger percussion, the scanner vibrato and chorus, expression and drive, and a Leslie with a spinning horn and drum |
 | **Juno-60** | DCO poly | 6 | **56** | All 56 factory patches, read off Roland's patch charts; complete 25-control front panel measured against the hardware |
-| **Juno-106** | DCO poly | 6 | **128** | All 128 factory patches in the instrument's own bytes; every envelope, LFO and filter move worked out the way its CPU does, 236 times a second; the bass-boosting high-pass; POLY 1, POLY 2, unison and portamento |
+| **Juno-106** | DCO poly | 6 | **640** | All 128 factory patches in the instrument's own bytes plus 512 more in 12 banks by sound (bass, lead, pad, strings, brass, keys, organ, pluck, bells, synth, arp/seq, perc/fx); every envelope, LFO and filter move worked out the way its CPU does, 236 times a second; the bass-boosting high-pass; POLY 1, POLY 2, unison and portamento |
 | **Little Phatty** | Mono Moog | 1 | **100** | Continuously morphing oscillators (triangle→saw→square→pulse, band-limited at every position in between), hard sync, 1/2/3/4-pole ladder, pre- and post-filter overload, the one-bus mod matrix with its spare destination, glide, and the three keyboard priorities |
 | **Prophet-6** | Analog poly | 6 | **1,000** | 500 factory programs plus 500 more in 5 themed banks (`leads & bass`, `motion pads`, `bass & pluck`, `brass & pads`, `motion & fx`). Morphing oscillators with a triangle sub, resonant high-pass *and* SSM2040-lineage low-pass in series, poly mod (filter envelope and oscillator 2 into oscillator 1's frequency, shape and width and into both filters, at audio rate), per-oscillator slop, unison with chord memory, aftertouch, analog distortion |
 | **CS-80** | Analog poly | 8 × 2 | **742** | Two complete synthesizers on every key, each with a high-pass and a low-pass filter and the IL-AL filter envelope; key-by-key after touch, the ribbon, the sub oscillator, the ring modulator and the chorus/tremolo; the owner's manual's 22 factory voicings read from its chart, 16 of Phosphor's own, and 715 more in 18 banks by sound (brass, strings, pads, leads, basses, keys, plucks, percussion, sequences, effects) |
@@ -938,6 +938,13 @@ sweeps. Add one from `Space a`, under **analog poly**.
   `bend vcf`; the mod wheel brings in vibrato at the `lfo mod` depth.
 - **Changing patch keeps** `assign`, the portamento and the bender
   settings, as the real one does.
+- **640 patches in 28 banks.** After the 128 factory patches (banks `A1`–`B8`)
+  come 512 more in 12 banks by sound: `bass`, `lead`, `pad`, `strings`,
+  `brass`, `keys`, `organ`, `pluck`, `bells`, `synth`, `arp/seq` and
+  `perc/fx`. On the patch, `h`/`l` (or the left/right arrows) step inside
+  the bank; `k` (or the up arrow) goes up to the bank row, where `h`/`l`
+  or the arrows change bank on the same place, and so do `H`/`L`
+  (`Shift`+left/right) on the patch.
 - A few factory patches were made to be played a certain way — in unison,
   an octave up or down. The panel tells you; it never changes your
   settings for you.
@@ -6671,10 +6678,10 @@ by stepping through it.
   its last program. After the last bank comes the first.
 - The Prophet-6 (banks 1–5, then `leads & bass`, `motion pads`, `bass & pluck`, `brass & pads`, `motion & fx`), TEO-5 and DX7 also have their own bank control; `h`/`l`
   on it changes the bank the same way.
-- The Jupiter-8 (11–88), Juno-60 (11–78), Juno-106 (A11–B88), the Phosphor
+- The Jupiter-8 (11–88), Juno-60 (11–78), Juno-106 (A1–B8, then bass, lead and the rest by sound), the Phosphor
   Synth (P, A, B, M, W) and the CS-80 (A, B, then brass, pad 1 and the
   rest by sound) have one patch control
-  numbered in banks, so the bank is shown over it: **bank A1 of 16**. On
+  numbered in banks, so the bank is shown over it: **bank A1 of 28**. On
   the panel it sits on the PATCH box's top line, in the `[synth]` column it
   is the row above the patch, and on the face it is the knob beside it.
   Press `k` from the patch to go up onto the bank, then `h`/`l` change the
@@ -7162,7 +7169,7 @@ phosphor/
 │   │       ├── ladder.rs      # The IR3109 four-pole ladder, shared by the Junos and the Wavetable
 │   │       ├── juno/          # The Junos' shared DCO, high-pass, chorus and bender
 │   │       │   ├── j60/       # Juno-60 (56 factory patches)
-│   │       │   └── j106/      # Juno-106, its firmware modelled (128 factory patches in patches.bin)
+│   │       │   └── j106/      # Juno-106, its firmware modelled (128 factory patches in patches.bin + 512 library patches in library.bin)
 │   │       ├── rhodes.rs      # Rhodes tine piano, modal physical model (26 patches)
 │   │       ├── organ/         # B3 organ: tonewheels, keys and click, percussion, scanner,
 │   │       │                  #   preamp, and the Leslie (leslie/) (28 programs)
