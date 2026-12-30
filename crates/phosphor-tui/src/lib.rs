@@ -10,6 +10,7 @@ mod midi_in;
 pub mod session;
 mod splash;
 pub mod state;
+mod typing_layout;
 #[cfg(test)]
 mod test_add_browser;
 #[cfg(test)]
@@ -35,6 +36,7 @@ mod test_euclid;
 #[cfg(test)]
 mod test_groups;
 #[cfg(test)]
+mod test_audio_devices;
 mod test_audio_tracks;
 #[cfg(test)]
 mod test_audio_import;

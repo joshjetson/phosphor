@@ -13,7 +13,7 @@ use std::sync::atomic::Ordering;
 
 use super::audio_clips::AudioBlock;
 use super::AudioTrack;
-use crate::audio_input::{CHANNELS, CLIP_LEVEL};
+use crate::audio_input::{CLIP_LEVEL, LEAST_WIDTH};
 
 /// How long auto-input takes to switch between the old take and the
 /// input: five milliseconds, a clip edge's own fade.
@@ -78,22 +78,23 @@ impl AudioTrack {
         self.auto_input.clips = auto.clips;
     }
 
-    /// Meter this block's `input` (inputs 1 and 2 interleaved, or empty
-    /// when there is none), and add it to the track's buffers when the
-    /// track is armed and monitoring, turned by where auto-input has it.
-    /// Constant work per frame.
+    /// Meter this block's `input` (the interface's inputs interleaved, or
+    /// empty when there is none), and add it to the track's buffers when
+    /// the track is armed and monitoring, turned by where auto-input has
+    /// it. Constant work per frame.
     pub(super) fn take_input(&mut self, input: &[f32], frames: usize, vu_release: f32) {
         let config = &self.handle.config;
-        if input.len() < frames * CHANNELS {
+        if frames == 0 || input.len() < frames * LEAST_WIDTH {
             self.handle.input_vu.publish(0.0, 0.0, vu_release);
             return;
         }
+        let width = input.len() / frames;
         let choice = config.input();
         let monitor = config.is_armed() && config.is_monitoring();
         let mut auto = self.auto_input;
         let (mut peak_l, mut peak_r) = (0.0f32, 0.0f32);
-        for (i, pair) in input.as_chunks::<CHANNELS>().0.iter().take(frames).enumerate() {
-            let (l, r) = choice.frame(pair);
+        for (i, frame) in input.chunks_exact(width).take(frames).enumerate() {
+            let (l, r) = choice.frame(frame);
             peak_l = peak_l.max(l.abs());
             peak_r = peak_r.max(r.abs());
             if monitor {

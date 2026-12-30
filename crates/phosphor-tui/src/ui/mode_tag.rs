@@ -97,6 +97,14 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         ("-- EXPORT --", theme::amber_bright())
     } else if nav.audio_setup.open && nav.midi_out.setup_midi {
         ("-- SETUP \u{b7} MIDI --", theme::amber_bright())
+    } else if let Some(picker) = nav.audio_setup.picker.as_ref().filter(|_| nav.audio_setup.open) {
+        // The device list has the keys until a device is picked or Esc.
+        // Short enough for the tag's own cell in a 60-column terminal.
+        let tag = match picker.side {
+            phosphor_app::audio_track::devices::Side::Input => "-- INPUT --",
+            phosphor_app::audio_track::devices::Side::Output => "-- OUTPUT --",
+        };
+        (tag, theme::amber_bright())
     } else if nav.audio_setup.open {
         ("-- AUDIO --", theme::amber_bright())
     } else if nav.midi_out.chooser.is_some() && nav.current_track().is_some_and(|t| t.external_out().is_some()) {

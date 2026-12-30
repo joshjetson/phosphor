@@ -203,14 +203,15 @@ pub(super) fn render_bottom_bar(
     }
 
     let d = "\u{00B7}";
-    // The computer keyboard's hints name its keys — a learned layout's
+    // The computer keyboard's hints name its keys — this keyboard's
     // own — and say where it is: the octave and the velocity.
     let computer_keys = nav.computer_keys_play().then(|| {
         use phosphor_app::computer_keys::NOTES;
         let k = &nav.computer_keys;
+        let (first, last) = k.note_keys();
         let pair = |a: usize, b: usize| format!("{}{}", k.key(a), k.key(b));
         [
-            format!("{}\u{2013}{}", k.key(0), k.key(NOTES - 1)),
+            format!("{first}\u{2013}{last}"),
             pair(NOTES, NOTES + 1),
             phosphor_midi::note::note_name(k.base),
             pair(NOTES + 2, NOTES + 3),
@@ -296,8 +297,10 @@ pub(super) fn render_bottom_bar(
         }
     } else if nav.audio_setup.open && nav.midi_out.setup_midi {
         vec![("jk","port"),("enter","clock"),("hl","offset"),("tab","audio"),("esc","close")]
+    } else if nav.audio_setup.open && nav.audio_setup.picker.is_some() {
+        vec![("jk","move"),("enter","pick"),("esc","back")]
     } else if nav.audio_setup.open {
-        vec![("hl","nudge"),("H/L","by 10"),("t","tone"),("esc","close"),("o","cue"),("tab","midi")]
+        vec![("jk","row"),("enter","pick"),("hl","nudge"),("esc","close"),("i","input"),("O","output"),("t","tone"),("o","cue"),("tab","midi")]
     } else if nav.lfo.open.is_some_and(|open| open.held) {
         vec![("hl","turn"),("H/L","stride"),("esc","let go")]
     } else if nav.lfo.open.is_some() {

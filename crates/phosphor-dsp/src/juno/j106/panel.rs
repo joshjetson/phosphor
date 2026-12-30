@@ -6,7 +6,7 @@ use crate::switch::{self, knob_for, selector};
 
 use super::super::switches;
 use super::curves;
-use super::patch::{PATCH_COUNT, PATCH_LABELS, PATCH_PANELS};
+use super::patch::{patch_panel, PATCH_COUNT, PATCH_LABELS, PATCH_PANELS};
 
 // ── Parameter indices ──
 //
@@ -150,7 +150,7 @@ pub fn patch_index(value: f32) -> usize {
 /// which case the defaults fill the gap.
 #[must_use]
 pub fn params_for_patch_keeping(patch_value: f32, current: &[f32]) -> [f32; PARAM_COUNT] {
-    let mut params = PATCH_PANELS[patch_index(patch_value)];
+    let mut params = patch_panel(patch_index(patch_value));
     params[P_PATCH] = patch_value;
     for index in PERFORM {
         params[index] = current.get(index).copied().unwrap_or(PARAM_DEFAULTS[index]);

@@ -13,7 +13,8 @@
 //!
 //! - [`panel`]: the levers, their names and switches, the readouts.
 //! - [`curves`]: every law a lever turns into.
-//! - [`bank`]: the factory chart's eleven rows and the house bank.
+//! - [`bank`]: the factory chart's eleven rows, the house bank and the
+//!   library banks.
 //! - The M-board, one per channel voice: [`vco`], [`filters`], [`env`],
 //!   brought together in [`layer`].
 //! - [`channel`]: what a channel's voices share (its levers, the PWM
@@ -47,7 +48,9 @@ mod voice;
 #[cfg(test)]
 mod tests;
 
-pub use bank::{BANK_SIZES, HOUSE_COUNT, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, YAMAHA_COUNT};
+pub use bank::{
+    BANK_COUNT, BANK_NAMES, BANK_SIZES, FACTORY_COUNT, HOUSE_COUNT, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, YAMAHA_COUNT,
+};
 pub use panel::*;
 pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
 

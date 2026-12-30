@@ -357,7 +357,7 @@ SetSends t9 none
 AddTrack Instrument id=10 muted=false soloed=false armed=true volume=0.7943282
 SetInstrument t10 Prophet-6
 SetParameter t10 0=0.005
-SetParameter t10 1=0.1
+SetParameter t10 1=0.05
 SetParameter t10 2=0.2
 SetParameter t10 3=1
 SetParameter t10 4=0.5137255
@@ -595,7 +595,7 @@ SetPan t11 0
 SetSends t11 none
 AddTrack Instrument id=12 muted=false soloed=false armed=true volume=0.7943282
 SetInstrument t12 Juno-106
-SetParameter t12 0=0.00390625
+SetParameter t12 0=0.00078125
 SetParameter t12 1=0.15748031
 SetParameter t12 2=0.38582677
 SetParameter t12 3=0.16666667
@@ -698,7 +698,7 @@ SetPan t13 0
 SetSends t13 none
 AddTrack Instrument id=14 muted=false soloed=false armed=true volume=0.7943282
 SetInstrument t14 CS-80
-SetParameter t14 0=0.09259259
+SetParameter t14 0=0.0033692722
 SetParameter t14 1=0.5
 SetParameter t14 2=0.5
 SetParameter t14 3=0.5

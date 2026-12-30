@@ -54,3 +54,12 @@ fn an_old_song_with_two_sends_exports_as_v0_3_155_did() {
 fn an_old_song_with_no_buses_exports_as_v0_3_155_did() {
     assert_eq!(exported("v0_3_155_no_buses.phos"), 0x3601_8ffb_a8b6_12b4, "the old song with no buses no longer renders as it did");
 }
+
+/// Three CS-80 tracks saved by v0.3.177, when the patch knob held 27
+/// patches: A03, B07 with a lever moved by hand, and A11. The library banks
+/// that came after are counted on past B16, so these open on the same
+/// patches, the moved lever where it was, and export to the same bytes.
+#[test]
+fn an_old_cs80_song_exports_as_v0_3_177_did() {
+    assert_eq!(exported("v0_3_177_cs80.phos"), 0x2689_057c_5083_5099, "the old CS-80 song no longer renders as it did");
+}

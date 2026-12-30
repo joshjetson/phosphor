@@ -715,6 +715,10 @@ pub enum ConfirmKind {
     /// track already there used. Either answer leaves the vocoder in; yes
     /// makes the two one undo step.
     VoiceTrack,
+    /// An input chosen on the setup card at another rate than the output:
+    /// use its device for the output too? A preference, kept for the next
+    /// start, where both open at its rate.
+    BothOnDevice,
 }
 
 #[derive(Debug)]

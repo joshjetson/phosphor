@@ -36,10 +36,11 @@ use crate::state::InstrumentType;
 
 /// A ceiling on how far a selector will be walked.
 ///
-/// The longest in the project is the phosphor synth's 49-position coarse tune,
-/// and the widest thing this could ever reasonably be is a bank of a few
-/// hundred. It exists so that an instrument whose stepping function does not
-/// converge cannot hang the save.
+/// The longest in the project is the CS-80's patch knob, some seven hundred
+/// positions through all its banks (a test holds it under this), and the
+/// widest thing this could ever reasonably be is a bank of a few hundred
+/// more. It exists so that an instrument whose
+/// stepping function does not converge cannot hang the save.
 const MAX_POSITIONS: usize = 1_024;
 
 /// Whether `param` picks a thing rather than sets a level.
@@ -418,6 +419,11 @@ mod tests {
             positions(InstrumentType::LittlePhatty, phatty::P_PATCH).unwrap().len(),
             phatty::PATCH_COUNT
         );
+        // The longest walk: every patch of the CS-80's banks, inside the
+        // ceiling with room to grow.
+        let cs80 = positions(InstrumentType::Cs80, phosphor_dsp::cs80::P_PATCH).unwrap().len();
+        assert_eq!(cs80, phosphor_dsp::cs80::PATCH_COUNT);
+        assert!(cs80 < MAX_POSITIONS);
         // Its velocity sensitivity is the instrument's own -8..+8, seventeen
         // positions, which is the second longest selector in the project.
         assert_eq!(

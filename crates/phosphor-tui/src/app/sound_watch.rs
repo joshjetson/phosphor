@@ -44,6 +44,11 @@ impl SoundWatch {
         Self { clock, expected, device, was_silent: false, said_at: None, said_silence: false }
     }
 
+    /// Sound was asked for: a run without `--no-audio`.
+    pub(crate) fn expected(&self) -> bool {
+        self.expected
+    }
+
     /// Sound was expected and the clock, not a device, is keeping time.
     fn is_silent(&self) -> bool {
         self.expected && self.clock.as_ref().is_some_and(SilentClock::is_silent)

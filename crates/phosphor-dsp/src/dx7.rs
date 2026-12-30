@@ -109,34 +109,40 @@ const DEFAULT_PATCH_KNOB: f32 = 10.5 / PATCH_COUNT as f32;
 
 // ── The factory banks ──
 
-/// The eight factory ROM cartridge banks, in the order [`ROM`] stores them.
+/// The built-in voice banks, in the order [`ROM`] stores them: the eight
+/// factory ROM cartridge banks first (so existing songs keep their exact bank
+/// and voice indices), followed by twenty-four themed banks.
 pub const BANK_NAMES: [&str; BANK_COUNT] = [
     "ROM1A", "ROM1B", "ROM2A", "ROM2B", "ROM3A", "ROM3B", "ROM4A", "ROM4B",
+    "EPIANO 1", "EPIANO 2", "BASS 1", "BASS 2", "BRASS 1", "BRASS 2", "STRINGS", "PADS 1",
+    "PADS 2", "LEADS 1", "LEADS 2", "ORGANS", "BELLS 1", "MALLETS", "PLUCKS", "PERCUSS",
+    "SYNTH 1", "PERCUSS2", "ORCHESTR", "FM MIX 1", "PERC FX", "FM MIX 2", "TEXTURES", "ELECTRO",
 ];
-pub const BANK_COUNT: usize = 8;
+pub const FACTORY_BANK_COUNT: usize = 8;
+pub const BANK_COUNT: usize = 32;
 
 /// Voices per bank. [`P_PATCH`] selects one of these; [`P_BANK`] picks the bank.
 ///
-/// Two selectors rather than one 256-position knob because that is how the
-/// instrument works — a cartridge and then a voice button — and because a single
-/// knob would take 256 keypresses to walk end to end.
+/// Two selectors rather than one long knob because that is how the instrument
+/// works — a bank and then a voice button — and because a single knob would
+/// take a thousand keypresses to walk end to end.
 pub const PATCH_COUNT: usize = 32;
 
-/// Every factory voice, across all eight banks.
+/// The original factory voices, occupying the first eight banks.
+pub const FACTORY_VOICE_COUNT: usize = FACTORY_BANK_COUNT * PATCH_COUNT;
+
+/// Every built-in voice, across all thirty-two banks.
 pub const VOICE_COUNT: usize = BANK_COUNT * PATCH_COUNT;
 
 /// One voice as a cartridge stores it: 128 bytes with several parameters packed
 /// into shared bytes. See [`decode_voice`] for the layout.
 const PACKED_VOICE: usize = 128;
 
-/// The four factory cartridges: eight banks of 32 voices, 4096 bytes each.
+/// All thirty-two banks of 32 voices (4096 bytes each): the eight original
+/// factory cartridge banks followed by twenty-four themed banks.
 ///
-/// This is the payload of the eight original bank dumps concatenated, with the
-/// sysex header, terminator and checksum stripped — every bank was verified
-/// against its own 7-bit checksum before extraction. Kept as bytes and unpacked
-/// at startup rather than transcribed into source: 32 KB of the machine's own
-/// data plus a decoder is exact and testable, where 5,000 lines of generated
-/// struct literals is neither.
+/// Kept as packed 128-byte voices and unpacked at startup rather than
+/// transcribed into source: compact, exact and testable.
 const ROM: &[u8; VOICE_COUNT * PACKED_VOICE] = include_bytes!("dx7_roms.bin");
 
 /// How an operator gets its pitch.
@@ -3375,7 +3381,7 @@ mod tests {
         // cartridges contain, and every one of them is a feature of the engine
         // that the hand-authored bank this replaced never exercised. A decoder
         // that lost a bit somewhere would move at least one of them.
-        let bank = presets();
+        let bank = &presets()[..FACTORY_VOICE_COUNT];
         let count = |f: fn(&PatchPreset) -> bool| bank.iter().filter(|p| f(p)).count();
 
         assert_eq!(count(|p| p.transpose != 24), 94, "voices transposed off centre");
@@ -3414,7 +3420,7 @@ mod tests {
     fn voice_names_come_from_the_rom() {
         assert_eq!(voice_name(0), "BRASS   1");
         assert_eq!(voice_name(10), "E.PIANO 1");
-        assert_eq!(voice_name(VOICE_COUNT - 1), "EXPLOSION");
+        assert_eq!(voice_name(FACTORY_VOICE_COUNT - 1), "EXPLOSION");
         // Out of range saturates rather than panicking; `params` is public.
         assert_eq!(voice_name(VOICE_COUNT), voice_name(VOICE_COUNT - 1));
 
@@ -3430,7 +3436,7 @@ mod tests {
         // cartridge, which is the cartridges' doing and why the bank is part of
         // the display.
         let unique: std::collections::BTreeSet<&str> =
-            (0..VOICE_COUNT).map(voice_name).collect();
+            (0..FACTORY_VOICE_COUNT).map(voice_name).collect();
         assert_eq!(unique.len(), 194);
     }
 
@@ -4934,7 +4940,7 @@ mod tests {
         // matters is that every one of those paths is actually wired through —
         // a depth that never reaches an operator is the failure mode, and it is
         // silent.
-        let bank = presets();
+        let bank = &presets()[..FACTORY_VOICE_COUNT];
         // Vibrato needs a depth *and* a sensitivity; either at zero and the LFO
         // cannot reach the pitch at all.
         let vibrato = bank.iter().filter(|p| p.lfo.pitch_mod_depth() > 0.0).count();
@@ -5213,7 +5219,7 @@ mod tests {
     /// whether the algorithm makes that operator a carrier.
     fn voices_holding_at_l4() -> (Vec<usize>, Vec<usize>) {
         let (mut carriers, mut modulators) = (Vec::new(), Vec::new());
-        for v in 0..VOICE_COUNT {
+        for v in 0..FACTORY_VOICE_COUNT {
             let preset = &presets()[v];
             let alg = algorithm(preset.algorithm);
             let holds = |i: &usize| preset.ops[*i].levels[3] > 0;
@@ -5312,7 +5318,7 @@ mod tests {
             (249, "WASP STING", 21.2),
             (255, "EXPLOSION",  84.8),
         ];
-        let measured: Vec<usize> = (0..VOICE_COUNT)
+        let measured: Vec<usize> = (0..FACTORY_VOICE_COUNT)
             .filter(|&v| release_seconds(&presets()[v]) > 20.0)
             .collect();
         assert_eq!(measured, RINGING.iter().map(|r| r.0).collect::<Vec<_>>(),
@@ -5385,7 +5391,7 @@ mod tests {
         // L4 0 the release lands on the floor and the new branch is never taken,
         // so there is nothing for it to change.
         let (holding, _) = voices_holding_at_l4();
-        for voice in 0..VOICE_COUNT {
+        for voice in 0..FACTORY_VOICE_COUNT {
             let after = render_note_off(voice, 0.05, 0.25, true);
             let before = render_note_off(voice, 0.05, 0.25, false);
             assert_eq!(after.len(), before.len());
@@ -5576,4 +5582,141 @@ mod tests {
         }
     }
 
+    #[test]
+    fn expansion_banks_keep_factory_indices_and_step_cleanly() {
+        assert_eq!(
+            &BANK_NAMES[..FACTORY_BANK_COUNT],
+            &["ROM1A", "ROM1B", "ROM2A", "ROM2B", "ROM3A", "ROM3B", "ROM4A", "ROM4B"]
+        );
+        assert_eq!(BANK_COUNT, 32);
+        assert_eq!(VOICE_COUNT, 1024);
+
+        let mut seen_banks = std::collections::HashSet::new();
+        for &name in &BANK_NAMES {
+            assert!(!name.is_empty() && name.len() <= 8, "bank name {name:?}");
+            assert!(
+                name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == ' '),
+                "bank name {name:?}"
+            );
+            assert!(seen_banks.insert(name.to_lowercase()), "duplicate bank {name:?}");
+        }
+
+        // Every voice index across all 32 banks round-trips through its bank/patch knobs.
+        for index in 0..VOICE_COUNT {
+            let (bk, pk) = voice_knobs(index);
+            assert_eq!(voice_index(bk, pk), index, "round-trip failed for voice {index}");
+            assert_eq!(bank_index(bk), index / PATCH_COUNT);
+            assert_eq!(patch_index(pk), index % PATCH_COUNT);
+        }
+
+        // Stepping across the factory -> expansion boundary lands on EPIANO 1.
+        let (bk7, _) = voice_knobs(7 * PATCH_COUNT);
+        let (bk8, _) = voice_knobs(8 * PATCH_COUNT);
+        assert_eq!(BANK_NAMES[bank_index(bk7)], "ROM4B");
+        assert_eq!(BANK_NAMES[bank_index(bk8)], "EPIANO 1");
+    }
+
+    #[test]
+    fn expansion_voice_names_are_unique_and_neutral() {
+        let factory_names: std::collections::HashSet<String> =
+            (0..FACTORY_VOICE_COUNT).map(|i| voice_name(i).to_lowercase()).collect();
+        let mut seen = std::collections::HashSet::new();
+        for index in FACTORY_VOICE_COUNT..VOICE_COUNT {
+            let name = voice_name(index);
+            assert!(!name.is_empty() && name.len() <= 10, "voice {index}: {name:?}");
+            assert!(
+                name.bytes().all(|b| (0x20..0x7f).contains(&b)),
+                "non-ASCII voice name at {index}: {name:?}"
+            );
+            let lower = name.to_lowercase();
+            assert!(!factory_names.contains(&lower), "voice {index} ({name:?}) collides with factory");
+            assert!(seen.insert(lower), "duplicate expansion voice name at {index}: {name:?}");
+        }
+    }
+
+    fn check_expansion_quarter(quarter: usize) {
+        let total = VOICE_COUNT - FACTORY_VOICE_COUNT;
+        let span = total / 4;
+        let start = FACTORY_VOICE_COUNT + quarter * span;
+        let end = if quarter == 3 { VOICE_COUNT } else { start + span };
+        let chord = [note_on(60, 100, 0), note_on(64, 100, 0), note_on(67, 100, 0)];
+        let release = [note_off(60, 0), note_off(64, 0), note_off(67, 0)];
+
+        for index in start..end {
+            let name = voice_name(index);
+            let bank = BANK_NAMES[index / PATCH_COUNT];
+            let mut s = Dx7Synth::new();
+            s.init(SR, BLOCK);
+            select(&mut s, index);
+            assert_eq!(s.current_voice(), index, "{bank}/{name}");
+
+            let mut held = process_buffers(&mut s, &chord, blocks(0.5));
+            if peak(&held) <= 0.001 {
+                held.extend(process_buffers(&mut s, &[], blocks(1.5)));
+            }
+            let tail = process_buffers(&mut s, &release, blocks(0.15));
+
+            assert!(
+                held.iter().chain(&tail).all(|v| v.is_finite()),
+                "{bank}/{name} ({index}) produced non-finite sample"
+            );
+            let pk = peak(&held).max(peak(&tail));
+            assert!(pk > 0.001, "{bank}/{name} ({index}) is silent (peak {pk})");
+            assert!(pk < 1.0, "{bank}/{name} ({index}) clips (peak {pk})");
+
+            // Check DC offset with a Hann-windowed mean (matching tests/dc_offset.rs):
+            // if the short hold shows a slow beat or fixed-frequency difference tone,
+            // extend the hold so low-frequency movement averages away.
+            let rms_of = |x: &[f32]| -> f64 {
+                (x.iter().map(|&v| f64::from(v) * f64::from(v)).sum::<f64>() / x.len() as f64).sqrt()
+            };
+            let hann_mean = |x: &[f32]| -> f64 {
+                let n = x.len();
+                let (mut weighed, mut weights) = (0.0f64, 0.0f64);
+                for (i, &v) in x.iter().enumerate() {
+                    let w = 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / (n - 1) as f64).cos();
+                    weighed += f64::from(v) * w;
+                    weights += w;
+                }
+                weighed / weights
+            };
+            let short_rms = rms_of(&held);
+            let short_mean = hann_mean(&held[held.len() / 2..]).abs();
+            if short_rms > 1.0e-3 && short_mean > 0.05 * short_rms {
+                let mut long_s = Dx7Synth::new();
+                long_s.init(SR, BLOCK);
+                select(&mut long_s, index);
+                let long_held = process_buffers(&mut long_s, &chord, blocks(16.0));
+                let after_transient = &long_held[held.len()..];
+                let (early, late) = after_transient.split_at(after_transient.len() / 2);
+                let (me, ml) = (hann_mean(early), hann_mean(late));
+                let steady = if me.signum() == ml.signum() { me.abs().min(ml.abs()) } else { 0.0 };
+                let level = short_rms.max(rms_of(&long_held));
+                assert!(
+                    steady <= 0.02 * level + 1.0e-3,
+                    "{bank}/{name} ({index}) has steady DC offset (steady {steady:.5}, rms {level:.5})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_expansion_voice_sounds_clean_q1() {
+        check_expansion_quarter(0);
+    }
+
+    #[test]
+    fn every_expansion_voice_sounds_clean_q2() {
+        check_expansion_quarter(1);
+    }
+
+    #[test]
+    fn every_expansion_voice_sounds_clean_q3() {
+        check_expansion_quarter(2);
+    }
+
+    #[test]
+    fn every_expansion_voice_sounds_clean_q4() {
+        check_expansion_quarter(3);
+    }
 }

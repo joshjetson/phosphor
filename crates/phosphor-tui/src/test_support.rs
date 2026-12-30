@@ -65,6 +65,46 @@ pub(crate) fn screen(app: &App, width: u16, height: u16) -> String {
         .join("\n")
 }
 
+/// The screen as a terminal would be sent it — colours, bold, reversed —
+/// for a picture of it to be made outside the test.
+pub(crate) fn screen_ansi(app: &App, width: u16, height: u16) -> Vec<u8> {
+    use ratatui::style::{Color, Modifier};
+    let backend = ratatui::backend::TestBackend::new(width, height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let snapshot = app.engine.transport.snapshot();
+    let status = app.live_status();
+    terminal.draw(|frame| crate::ui::render(frame, &snapshot, &app.nav, status)).unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let sgr = |color: Color, ground: u8| match color {
+        Color::Rgb(r, g, b) => format!("\x1b[{ground}8;2;{r};{g};{b}m"),
+        Color::Indexed(i) => format!("\x1b[{ground}8;5;{i}m"),
+        Color::Reset => format!("\x1b[{ground}9m"),
+        other => {
+            let named = [Color::Black, Color::Red, Color::Green, Color::Yellow, Color::Blue, Color::Magenta, Color::Cyan, Color::Gray];
+            named.iter().position(|&c| c == other).map_or_else(|| format!("\x1b[{ground}9m"), |i| format!("\x1b[{ground}{i}m"))
+        }
+    };
+    let mut out = String::from("\x1b[2J\x1b[H");
+    for y in 0..height {
+        out.push_str(&format!("\x1b[{};1H", y + 1));
+        for x in 0..width {
+            let cell = &buffer[(x, y)];
+            out.push_str("\x1b[0m");
+            out.push_str(&sgr(cell.fg, 3));
+            out.push_str(&sgr(cell.bg, 4));
+            if cell.modifier.contains(Modifier::BOLD) {
+                out.push_str("\x1b[1m");
+            }
+            if cell.modifier.contains(Modifier::REVERSED) {
+                out.push_str("\x1b[7m");
+            }
+            out.push_str(cell.symbol());
+        }
+    }
+    out.push_str("\x1b[0m");
+    out.into_bytes()
+}
+
 /// Frames, as the main loop runs them, until no loop on any pad and no
 /// recording is waiting for its tempo render — and every synced one is
 /// playing one, so a test built on this cannot pass by never having

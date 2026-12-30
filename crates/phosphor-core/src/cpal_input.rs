@@ -1,7 +1,8 @@
 //! The interface's input stream, opened beside the output.
 //!
-//! The default input device, at its own setting, when that is the rate the
-//! output already runs at. A device at another rate is refused, in words,
+//! The chosen input device — the system's default unless the setup card
+//! chose another — at its own setting, when that is the rate the output
+//! already runs at. A device at another rate is refused, in words,
 //! rather than resampled behind the player's back or switched to the
 //! output's rate — pinning a rate on CoreAudio changes it for every other
 //! application as well, and recording is not consent to that.
@@ -15,42 +16,48 @@ use std::sync::Arc;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, Stream, StreamConfig};
 
-use crate::audio_input::{input_ring, InputReceiver, InputStatus};
+use crate::audio_input::{ring_width, wide_input_ring, InputReceiver, InputStatus};
 
 /// What input was opened.
 #[derive(Debug, Clone)]
 pub struct InputDevice {
     /// The device's name, as the system calls it.
     pub name: String,
-    /// Its own channel count; the tracks see its first two.
+    /// Its own channel count; the tracks see up to
+    /// [`crate::audio_input::MAX_INPUTS`] of them.
     pub channels: u16,
     pub sample_rate: u32,
 }
 
 /// A running input stream. Dropping it stops the input.
 pub struct CpalInput {
-    _stream: Stream,
+    /// `None` for an input a made-up device list opened — see
+    /// [`crate::devices::AudioDevices::open_input`].
+    _stream: Option<Stream>,
     pub device: InputDevice,
 }
+
+/// An input opened: the stream, the ring's far end for the engine, and
+/// what both ends report into.
+pub type Opened = (CpalInput, InputReceiver, Arc<InputStatus>);
 
 /// The largest device block the conversion scratch is sized for up front.
 const SCRATCH_FRAMES: usize = 8192;
 
 impl CpalInput {
-    /// Open the default input at `rate` and push every block it delivers
-    /// into a ring of its own. The error is a sentence for the player.
-    pub fn open(rate: u32) -> Result<(Self, InputReceiver, Arc<InputStatus>), String> {
+    /// Open the input called `name` — the system's default for `None` —
+    /// at `rate`, and push every block it delivers into a ring of its own.
+    /// The error is a sentence for the player.
+    pub fn open(rate: u32, name: Option<&str>) -> Result<Opened, String> {
         let host = cpal::default_host();
-        let device = host
-            .default_input_device()
-            .ok_or("no input found \u{b7} plug in an interface or a microphone")?;
+        let device = match name {
+            Some(name) => crate::devices::find(&host, name, true).ok_or_else(|| format!("{name} is not plugged in"))?,
+            None => host.default_input_device().ok_or("no input found \u{b7} plug in an interface or a microphone")?,
+        };
         let name = device.name().unwrap_or_else(|_| "input".into());
         let default = device.default_input_config().map_err(|e| format!("{name}: {e}"))?;
         if default.sample_rate().0 != rate {
-            return Err(format!(
-                "{name} runs at {} Hz and the output at {rate} Hz \u{b7} set both to the same rate",
-                default.sample_rate().0
-            ));
+            return Err(crate::devices::rate_mismatch(&name, default.sample_rate().0, rate));
         }
         let (channels, format) = (default.channels(), default.sample_format());
         if !matches!(format, SampleFormat::F32 | SampleFormat::I16) {
@@ -62,7 +69,7 @@ impl CpalInput {
             sample_rate: cpal::SampleRate(rate),
             buffer_size: cpal::BufferSize::Default,
         };
-        let (mut tx, rx, status) = input_ring(rate);
+        let (mut tx, rx, status) = wide_input_ring(rate, ring_width(channels));
         let width = usize::from(channels.max(1));
         let mut promoted = false;
         let mut promote = move |frames: usize| {
@@ -114,7 +121,16 @@ impl CpalInput {
         stream.play().map_err(|e| format!("{name}: {e}"))?;
         tracing::info!("Audio input: {name}, {channels} channel(s) at {rate} Hz");
         let device = InputDevice { name, channels, sample_rate: rate };
-        Ok((Self { _stream: stream, device }, rx, status))
+        Ok((Self { _stream: Some(stream), device }, rx, status))
+    }
+
+    /// An input with no stream behind it, its ring as wide as `device`'s
+    /// channels: what a made-up device list opens, so the choosing can be
+    /// tried with no sound card.
+    #[must_use]
+    pub fn without_stream(device: InputDevice) -> Opened {
+        let (_, rx, status) = wide_input_ring(device.sample_rate, ring_width(device.channels));
+        (Self { _stream: None, device }, rx, status)
     }
 }
 

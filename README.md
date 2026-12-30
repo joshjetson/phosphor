@@ -59,7 +59,7 @@ cargo install phosphor-studio --locked && phosphor
   a MIDI controller, wobble them with an LFO, save them with the song.
 - 🎹 **Synths that aren't stock filler.** Faithful recreations, each built
   from the original's own data and measurements: a **DX7** with all 256
-  factory voices, a **Prophet-6** with all 500 factory programs, an
+  factory voices, a **Prophet-6** with 1,000 programs across 10 banks, an
   **Oberheim TEO-5** with all 256, a **Jupiter-8**, a **Juno-60** with
   Roland's own patches, a **Juno-106** with all 128 of its factory patches,
   an **ARP Odyssey** with all three filter revisions, a **Little Phatty**, a
@@ -545,11 +545,17 @@ plays one note at a time, held while the key repeats, and the bar says
 
 Notes are small letters, so with caps lock on the keys play nothing.
 
-Not a QWERTY keyboard? Press `r` in the mode and tap your keys as the bar
-asks: the eighteen notes from C upwards, then octave down and up, velocity
+Not a QWERTY keyboard? On macOS and Windows there is nothing to do: each
+time you press `Ctrl+K` Phosphor asks the system which layout you type with
+and puts the notes under the same fingers, so on AZERTY C is `q`. A key that
+types nothing by itself (an accent waiting for its letter) has no note.
+
+On Linux, over SSH, or to lay the keys out your own way, press `r` in the
+mode (on a layout where `r` is a note, the key where QWERTY has it) and tap
+your keys as the bar asks: the eighteen notes from C upwards, then octave down and up, velocity
 down and up — the keys where QWERTY's `z` `x` `c` `v` are. `Backspace` takes
 a tap back, `Esc` calls it off. Phosphor remembers them on this computer;
-`r` again learns them anew.
+`r` again learns them anew. Learned keys are used instead of the system's.
 
 Over SSH, notes can land a little early or late; record quantize (in the
 piano roll's `[settings]` tab) tidies a take.
@@ -904,16 +910,16 @@ tone plays, start Phosphor again.
 |-----------|------|--------|---------|-------------|
 | **Phosphor Synth** | Wavetable / vector | 8 | **229** | Four oscillators with vector mixing, 16 wavetables, per-oscillator wave sequencing, Moog-style ladder, 6-slot mod matrix, keymapped drum patches |
 | **Wavetable** | Wavetable | 8 (up to 16) | **100** | Two oscillators on 49 tables of our own, every warp, unison with spread, sub and noise, two filters in series or side by side, three envelopes, four LFOs you can draw, four macros, a 32-slot mod matrix you route by picking up a source; import your own tables, edit them frame by frame |
-| **DX7** | FM | 16 | **256** | All 8 original factory cartridges, decoded from the ROM dumps |
+| **DX7** | FM | 16 | **1,024** | All 8 original factory cartridges (`ROM1A`–`ROM4B`, 256 voices) plus 24 themed banks (768 more voices across electric pianos, basses, brass, strings, pads, leads, organs, bells, mallets, plucks, percussion, orchestra, textures and electro) |
 | **Jupiter-8** | Analog poly | 8 | **64** | All 64 factory patch names, full 32-control panel, two envelopes |
 | **ARP Odyssey** | Duophonic | 2 | 44 | Complete 59-control front panel, all three filter revisions (4023/4035/4075), ADSR *and* AR envelopes, sample and hold |
 | **Rhodes** | Physical model | 16 | 26 | Tine and tonebar as a coupled fork, inharmonic cantilever modes, nonlinear magnetic pickup |
 | **B3 Organ** | Tonewheel organ | all keys | 28 | 91 tonewheels on the instrument's own gear ratios, two manuals and pedals with nine drawbars a set, key click, single-trigger percussion, the scanner vibrato and chorus, expression and drive, and a Leslie with a spinning horn and drum |
 | **Juno-60** | DCO poly | 6 | **56** | All 56 factory patches, read off Roland's patch charts; complete 25-control front panel measured against the hardware |
-| **Juno-106** | DCO poly | 6 | **128** | All 128 factory patches in the instrument's own bytes; every envelope, LFO and filter move worked out the way its CPU does, 236 times a second; the bass-boosting high-pass; POLY 1, POLY 2, unison and portamento |
+| **Juno-106** | DCO poly | 6 | **640** | All 128 factory patches in the instrument's own bytes plus 512 more in 12 banks by sound (bass, lead, pad, strings, brass, keys, organ, pluck, bells, synth, arp/seq, perc/fx); every envelope, LFO and filter move worked out the way its CPU does, 236 times a second; the bass-boosting high-pass; POLY 1, POLY 2, unison and portamento |
 | **Little Phatty** | Mono Moog | 1 | **100** | Continuously morphing oscillators (triangle→saw→square→pulse, band-limited at every position in between), hard sync, 1/2/3/4-pole ladder, pre- and post-filter overload, the one-bus mod matrix with its spare destination, glide, and the three keyboard priorities |
-| **Prophet-6** | Analog poly | 6 | **500** | All 500 factory programs, decoded from Sequential's own SysEx. Morphing oscillators with a triangle sub, resonant high-pass *and* SSM2040-lineage low-pass in series, poly mod (filter envelope and oscillator 2 into oscillator 1's frequency, shape and width and into both filters, at audio rate), per-oscillator slop, unison with chord memory, aftertouch, analog distortion |
-| **CS-80** | Analog poly | 8 × 2 | **27** | Two complete synthesizers on every key, each with a high-pass and a low-pass filter and the IL-AL filter envelope; key-by-key after touch, the ribbon, the sub oscillator, the ring modulator and the chorus/tremolo; the owner's manual's 22 factory voicings read from its chart, and 16 of Phosphor's own |
+| **Prophet-6** | Analog poly | 6 | **1,000** | 500 factory programs plus 500 more in 5 themed banks (`leads & bass`, `motion pads`, `bass & pluck`, `brass & pads`, `motion & fx`). Morphing oscillators with a triangle sub, resonant high-pass *and* SSM2040-lineage low-pass in series, poly mod (filter envelope and oscillator 2 into oscillator 1's frequency, shape and width and into both filters, at audio rate), per-oscillator slop, unison with chord memory, aftertouch, analog distortion |
+| **CS-80** | Analog poly | 8 × 2 | **742** | Two complete synthesizers on every key, each with a high-pass and a low-pass filter and the IL-AL filter envelope; key-by-key after touch, the ribbon, the sub oscillator, the ring modulator and the chorus/tremolo; the owner's manual's 22 factory voicings read from its chart, 16 of Phosphor's own, and 715 more in 18 banks by sound (brass, strings, pads, leads, basses, keys, plucks, percussion, sequences, effects) |
 | **TEO-5** | Analog poly | 5 | **256** | All 256 factory programs, decoded from Oberheim's own SysEx. The SEM state-variable filter, whose state control morphs continuously from low pass through notch to high pass with band pass on a switch; through-zero FM between the oscillators; three independently mixable waveshapes each, hard sync, a square sub and white or pink noise; two OB-8-curve DADSR envelopes; a global LFO and a per-voice one; a 16-slot modulation matrix of 20 sources against 65 destinations; twelve effect algorithms; unison with stored chord memory |
 
 ### The Juno-106
@@ -933,6 +939,13 @@ sweeps. Add one from `Space a`, under **analog poly**.
   `bend vcf`; the mod wheel brings in vibrato at the `lfo mod` depth.
 - **Changing patch keeps** `assign`, the portamento and the bender
   settings, as the real one does.
+- **640 patches in 28 banks.** After the 128 factory patches (banks `A1`–`B8`)
+  come 512 more in 12 banks by sound: `bass`, `lead`, `pad`, `strings`,
+  `brass`, `keys`, `organ`, `pluck`, `bells`, `synth`, `arp/seq` and
+  `perc/fx`. On the patch, `h`/`l` (or the left/right arrows) step inside
+  the bank; `k` (or the up arrow) goes up to the bank row, where `h`/`l`
+  or the arrows change bank on the same place, and so do `H`/`L`
+  (`Shift`+left/right) on the patch.
 - A few factory patches were made to be played a certain way — in unison,
   an octave up or down. The panel tells you; it never changes your
   settings for you.
@@ -993,6 +1006,17 @@ one from `Space a`, under **analog poly**.
   pairs them (brass, strings, organ and more), read from its slider chart.
   Bank B is sixteen of Phosphor's own. Changing patch keeps your tune,
   volume, bend lever and drift.
+- **742 patches in 20 banks.** After A and B come 715 more, in banks named
+  for the sound: `charts` (more patches from panel charts), `brass`,
+  `strings`, `pad 1`–`3`, `lead 1`–`3`, `bass 1`–`2`, `keys 1`–`2`,
+  `pluck`, `perc`, `seq` and `fx 1`–`2`. On the patch, `h`/`l` step
+  through the bank you are in. Press `k` to go up to the bank row
+  (**bank brass of 20**): `h`/`l` there change the bank, and `j` comes
+  back down. `H`/`L` on the patch change the bank too. The patch shows
+  its place and a short name (`07 RichBrass`); the full name shows when
+  you change bank and in the add list (`Space a`). Each bank starts with
+  its easiest sounds and ends with its strangest. They are all level-matched, so stepping through is
+  a fair listen. A song saved on any of them opens on it again.
 - **Sustain** rings released notes on: mode `I` lets each one fade on its
   own; mode `II` rings the last ones until your next note cuts them.
 - Eight voices. A ninth note takes the oldest (the original ignores it).
@@ -1234,14 +1258,18 @@ note, and every velocity is its own take.
 
 ### Patch Highlights
 
-**DX7** (256 voices): every voice from the eight original factory cartridges —
-ROM1A/1B, ROM2A/2B, ROM3A/3B, ROM4A/4B — decoded from the ROM sysex dumps rather
-than recreated. That includes the ones that defined the instrument: `E.PIANO 1`,
+**DX7** (1,024 voices in 32 banks of 32): the eight original factory cartridges
+— `ROM1A`, `ROM1B`, `ROM2A`, `ROM2B`, `ROM3A`, `ROM3B`, `ROM4A`, `ROM4B` —
+followed by twenty-four themed banks (`EPIANO 1`, `EPIANO 2`, `BASS 1`,
+`BASS 2`, `BRASS 1`, `BRASS 2`, `STRINGS`, `PADS 1`, `PADS 2`, `LEADS 1`,
+`LEADS 2`, `ORGANS`, `BELLS 1`, `MALLETS`, `PLUCKS`, `PERCUSS`, `SYNTH 1`,
+`PERCUSS2`, `ORCHESTR`, `FM MIX 1`, `PERC FX`, `FM MIX 2`, `TEXTURES`,
+`ELECTRO`). Includes `E.PIANO 1`, `MARIMBA`, `SYN-LEAD 1`, `BASS    2`,
 `BASS    1`, `TUB BELLS`, `BRASS   1`, `STRINGS 1`, `HARPSICH 1`, and the novelty
-voices Yamaha shipped alongside them (`TAKE OFF`, `WASP STING`, `..GOTCHA..`).
-Pick a cartridge with the `bank` parameter, then a voice with `patch`;
-stepping `patch` stays in the cartridge (see
-[Programs and banks](#programs-and-banks)).
+voices shipped alongside them (`TAKE OFF`, `WASP STING`, `..GOTCHA..`).
+Pick a bank with the `bank` parameter, then a voice with `patch`;
+stepping `patch` stays in the bank and `H`/`L` steps banks on the same voice
+number (see [Programs and banks](#programs-and-banks)).
 
 
 **Jupiter-8** (64 patches): the factory bank in Roland's own 8x8 numbering — `11 NEG SYNC`,
@@ -2649,6 +2677,43 @@ how late recordings arrive (measured by itself, every time) and a test
 tone (`t`). If takes land a little early or late, `h`/`l` nudges them by a
 millisecond (`H`/`L` by ten); the nudge is kept for this computer.
 
+### Choose your input and output (a mic on your interface)
+
+Phosphor starts on the computer's own settings. To record from your audio
+interface instead — say a mic in input 1 of a Behringer UMC404HD — pick it:
+
+1. **`Space+G`** opens the audio setup card.
+2. **`j`/`k`** to the **input** row and **`Enter`** (or just press **`i`**).
+   A list of every device that records opens, each with its inputs and
+   rate (`UMC404HD 192k · 4 in · 48k`). **`j`/`k`** to it, **`Enter`**.
+3. The card's meters now show the interface: one per input. Sing into
+   input 1 and **in 1** moves.
+
+The **output** row (or **`O`**) does the same for what you hear. Both lists
+start with **system default**, which follows whatever the computer is set
+to. The choice is kept for this computer, not the song. Start Phosphor
+with the interface unplugged and it uses the system default and shows the
+device red on the card; the choice is kept, so plug it in and pick it again
+(or restart) and it is back. Devices are remembered by name, so with two
+identical interfaces plugged in, the first one the computer lists is used.
+The latency nudge (`h`/`l`) is kept for each input device on its own.
+
+On an interface with four inputs, a track's input picker (`Enter` on `in1`)
+goes on past 1+2 to **in3**, **in4** and **3+4**.
+
+**"runs at 44.1k · output 48k"** — Phosphor never changes a device's rate,
+because on a Mac that changes it for every app. An input at a different
+rate from the output can't be used beside it. If the input's device can
+play too, Phosphor asks **use it for both? y/n**: `y` chooses it for the
+output as well and uses both the next time Phosphor starts. Or set both
+devices to one rate in Audio MIDI Setup.
+
+An output at the rate Phosphor started at switches at once, even while the
+song plays. One at another rate is kept and used when Phosphor restarts.
+
+To see what a computer has without starting Phosphor (over SSH, on a
+Raspberry Pi): `phosphor --list-devices`.
+
 **The cue (headphones).** `o` on the same card picks where the
 playground's cue goes — what you listen to before the room hears it:
 
@@ -4006,6 +4071,9 @@ said, the synth decides the notes.
 
 1. Plug a mic into your audio interface's input 1 (or use the computer's
    own) and **put on headphones** — the mic must not hear the speakers.
+   To listen to the interface rather than the computer's own mic, choose
+   it on the **input** row of `Space+G` — see
+   [Choose your input and output](#choose-your-input-and-output-a-mic-on-your-interface).
 2. Select a synth track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
    **vocoder** and `Enter`.
 3. It asks **add a voice track on input 1? y/n** — press `y`. A track
@@ -5278,7 +5346,9 @@ not selected.
 **Audio setup** — `Space+G` from anywhere: the input and output, the
 input's meters, the measured latency, `h`/`l` to nudge it, `t` for a test
 tone, `o` for where the cue (headphones) goes, `Tab` for the MIDI tab
-(the MIDI clock), `Esc` to close.
+(the MIDI clock), `Esc` to close. `j`/`k` a row and `Enter` on **input**
+or **output** (or `i` / `O`) lists the devices to choose from — see
+[Choose your input and output](#choose-your-input-and-output-a-mic-on-your-interface).
 
 **Audio track (record a voice or a guitar)** — `Space` then small `a`, the **Tracks**
 family, `Enter` on **Audio track**, then `R` to record and `R` to stop. Loop passes stack as takes: lock the
@@ -6175,7 +6245,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Ctrl+K` | Keys — play the computer keyboard (a row of the menu, and works with it open); see [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
 | `Space` `b` (small b) | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
-| `Space` `g` | Audio & MIDI setup — input, output, latency and its nudge, test tone; `Tab` for the MIDI tab, where the MIDI clock goes; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) and [MIDI clock](#midi-clock--drum-machines-in-time) |
+| `Space` `g` | Audio & MIDI setup — input, output (`Enter` on either, or `i` / `O`, chooses the device), latency and its nudge, test tone; `Tab` for the MIDI tab, where the MIDI clock goes; see [Choose your input and output](#choose-your-input-and-output-a-mic-on-your-interface), [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) and [MIDI clock](#midi-clock--drum-machines-in-time) |
 | `Space` `t` | The ruler — song sections, tempo changes, time signatures and chords; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
 | `Space` `#` | Snap on or off for clips on the lanes, as `#` on the tracks pane; see [Snap](#snap--clips-on-the-grid-or-free-) |
 | `Space` `` ` `` | Grid — the list of grids clips snap to on the lanes: auto, bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T, 1/16T; see [Snap](#snap--clips-on-the-grid-or-free-) |
@@ -6684,11 +6754,12 @@ by stepping through it.
 - `H`/`L` on the program change the bank and keep the program number —
   program 7 of bank 2 goes to program 7 of bank 3. A shorter bank stops on
   its last program. After the last bank comes the first.
-- The Prophet-6, TEO-5 and DX7 also have their own bank control; `h`/`l`
+- The Prophet-6 (banks 1–5, then `leads & bass`, `motion pads`, `bass & pluck`, `brass & pads`, `motion & fx`), TEO-5 and DX7 also have their own bank control; `h`/`l`
   on it changes the bank the same way.
-- The Jupiter-8 (11–88), Juno-60 (11–78), Juno-106 (A11–B88), the Phosphor
-  Synth (P, A, B, M, W) and the CS-80 (A, B) have one patch control
-  numbered in banks, so the bank is shown over it: **bank A1 of 16**. On
+- The Jupiter-8 (11–88), Juno-60 (11–78), Juno-106 (A1–B8, then bass, lead and the rest by sound), the Phosphor
+  Synth (P, A, B, M, W) and the CS-80 (A, B, then brass, pad 1 and the
+  rest by sound) have one patch control
+  numbered in banks, so the bank is shown over it: **bank A1 of 28**. On
   the panel it sits on the PATCH box's top line, in the `[synth]` column it
   is the row above the patch, and on the face it is the knob beside it.
   Press `k` from the patch to go up onto the bank, then `h`/`l` change the
@@ -7171,13 +7242,13 @@ phosphor/
 │   │   └── src/
 │   │       ├── synth.rs       # Phosphor Synth, wavetable/vector (229 patches)
 │   │       ├── wavetable/     # The Wavetable: 49 tables, 100 patches, matrix, warps, filters
-│   │       ├── dx7.rs         # DX7 FM synthesizer (256 factory voices from the ROMs)
+│   │       ├── dx7.rs         # DX7 FM synthesizer (1,024 voices across 32 banks)
 │   │       ├── jupiter.rs     # Jupiter-8 analog poly (64 factory patches)
 │   │       ├── odyssey.rs     # ARP Odyssey duophonic (44 patches)
 │   │       ├── ladder.rs      # The IR3109 four-pole ladder, shared by the Junos and the Wavetable
 │   │       ├── juno/          # The Junos' shared DCO, high-pass, chorus and bender
 │   │       │   ├── j60/       # Juno-60 (56 factory patches)
-│   │       │   └── j106/      # Juno-106, its firmware modelled (128 factory patches in patches.bin)
+│   │       │   └── j106/      # Juno-106, its firmware modelled (128 factory patches in patches.bin + 512 library patches in library.bin)
 │   │       ├── rhodes.rs      # Rhodes tine piano, modal physical model (26 patches)
 │   │       ├── organ/         # B3 organ: tonewheels, keys and click, percussion, scanner,
 │   │       │                  #   preamp, and the Leslie (leslie/) (28 programs)
@@ -7257,6 +7328,7 @@ Options:
                           Render a session to OUT (.wav or .mp3) and exit
     --range <song|loop>   With --export: the whole song (default) or the loop brace
     --benchmark           Time how fast this computer makes Phosphor's sound, and exit
+    --list-devices        Print the inputs and outputs (channels, rate), and exit
     -h, --help            Print help
     -V, --version         Print version
 ```

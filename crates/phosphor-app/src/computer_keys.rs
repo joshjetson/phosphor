@@ -2,9 +2,11 @@
 //! and when a held key's note ends.
 //!
 //! The layout is one string: eighteen keys of notes from the octave's C,
-//! then octave down and up, velocity down and up. Learning a layout for a
-//! keyboard that is not QWERTY writes the same string — on AZERTY C# is
-//! `z` — so there is no per-layout code.
+//! then octave down and up, velocity down and up. A keyboard that is not
+//! QWERTY has the same string with its own letters — on AZERTY C# is `z` —
+//! so there is no per-layout code. The system says what they are where it
+//! can ([`ComputerKeys::follow`]); a learn, where the player taps them,
+//! writes the string anywhere, and wins.
 //!
 //! A terminal that reports keys coming back up ends a note when its key
 //! does. One that does not sends a held key as a press and then the
@@ -24,10 +26,17 @@ pub const NOTES: usize = 18;
 
 pub const LAYOUT_PREF: &str = "computer_keys_layout";
 
-/// The keys a layout cannot use: `r` starts a learn (it is the gap
-/// between E and F on QWERTY, QWERTZ and AZERTY alike), and the mode lets
-/// Space and the tempo keys through.
-const RESERVED: &str = " +-=r";
+/// The keys a layout cannot use: the mode lets Space and the tempo keys
+/// through.
+const RESERVED: &str = " +-=";
+
+/// Starts a learn: the gap between E and F on QWERTY, QWERTZ and AZERTY
+/// alike, so no learned layout may use it.
+const LEARN: char = 'r';
+
+/// Stands in a followed layout for a key that cannot play: a dead key, or
+/// one the mode keeps. Space, which never gets as far as the layout.
+const NO_KEY: char = ' ';
 
 /// The velocities the velocity keys step through.
 const VELOCITIES: [u8; 7] = [1, 20, 40, 60, 80, 100, 127];
@@ -65,6 +74,10 @@ struct Down {
 pub struct ComputerKeys {
     pub on: bool,
     pub layout: String,
+    /// The player taught it the layout, so the system's is not followed.
+    learned: bool,
+    /// The key that starts a learn: the one in `r`'s place.
+    pub learn_key: char,
     pub base: u8,
     pub velocity: u8,
     /// The keys tapped so far, while learning.
@@ -82,13 +95,13 @@ impl ComputerKeys {
     /// it is one a learn could have made, else QWERTY.
     #[must_use]
     pub fn new(saved: Option<&str>) -> Self {
-        let layout = saved
-            .filter(|s| s.chars().count() == QWERTY.len() && s.char_indices().all(|(i, k)| usable(&s[..i], k)))
-            .unwrap_or(QWERTY)
-            .to_string();
+        let saved = saved
+            .filter(|s| s.chars().count() == QWERTY.len() && s.char_indices().all(|(i, k)| learnable(&s[..i], k)));
         Self {
             on: false,
-            layout,
+            layout: saved.unwrap_or(QWERTY).to_string(),
+            learned: saved.is_some(),
+            learn_key: LEARN,
             base: MIDDLE_C,
             velocity: 100,
             learning: None,
@@ -99,6 +112,35 @@ impl ComputerKeys {
         }
     }
 
+    /// Lay the keys out for a keyboard the system describes: `typed` is
+    /// what each key of [`QWERTY`] types on it, then the key in `r`'s
+    /// place, `None` for one that types nothing by itself. A learned layout
+    /// stays as it is.
+    ///
+    /// A key that cannot play leaves its one note out rather than losing
+    /// the rest: the last key is dead on a Spanish keyboard, and Dvorak has
+    /// the tempo's `-` there. The learn moves with its place because `r` is
+    /// a note on Colemak and Dvorak.
+    pub fn follow(&mut self, typed: &[Option<char>]) {
+        if self.learned || typed.len() != QWERTY.len() + 1 || typed.iter().all(Option::is_none) {
+            return;
+        }
+        let mut layout = String::new();
+        for key in &typed[..QWERTY.len()] {
+            layout.push(key.filter(|&k| usable(&layout, k)).unwrap_or(NO_KEY));
+        }
+        self.learn_key = typed[QWERTY.len()].filter(|&k| usable(&layout, k)).unwrap_or(LEARN);
+        self.layout = layout;
+    }
+
+    /// The first and last keys that play a note, for the hints.
+    #[must_use]
+    pub fn note_keys(&self) -> (char, char) {
+        let mut keys = self.layout.chars().take(NOTES).filter(|&k| k != NO_KEY);
+        let first = keys.next().unwrap_or(NO_KEY);
+        (first, keys.last().unwrap_or(first))
+    }
+
     #[must_use]
     pub fn key(&self, i: usize) -> char {
         self.layout.chars().nth(i).unwrap_or(' ')
@@ -107,7 +149,7 @@ impl ComputerKeys {
     /// Where `key` is in the layout, of its twenty-two.
     #[must_use]
     pub fn find(&self, key: char) -> Option<usize> {
-        self.layout.chars().position(|k| k == key)
+        self.layout.chars().position(|k| k == key && k != NO_KEY)
     }
 
     /// The note `key` plays now, if it is a note key.
@@ -145,12 +187,14 @@ impl ComputerKeys {
     /// mode keeps. The last one makes the layout the new one.
     pub fn learn_tap(&mut self, key: char) -> bool {
         let Some(taps) = self.learning.as_mut() else { return false };
-        if !usable(taps, key) {
+        if !learnable(taps, key) {
             return false;
         }
         taps.push(key);
         if taps.chars().count() == QWERTY.len() {
             self.layout = self.learning.take().unwrap_or_default();
+            self.learned = true;
+            self.learn_key = LEARN;
         }
         true
     }
@@ -228,6 +272,11 @@ impl ComputerKeys {
     pub fn release_all(&mut self) -> Vec<Edge> {
         self.down.drain(..).map(|d| Edge::Off(d.note)).collect()
     }
+}
+
+/// Whether a learn that has `taken` so far can take `key`.
+fn learnable(taken: &str, key: char) -> bool {
+    key != LEARN && usable(taken, key)
 }
 
 /// Whether `key` can join a layout that has `taken` so far. Not a capital:
@@ -312,6 +361,63 @@ mod tests {
         assert_eq!(ComputerKeys::new(Some("aa")).layout, QWERTY);
         assert_eq!(ComputerKeys::new(Some("awsedftgyhujkolp;'")).layout, QWERTY, "too short");
         assert_eq!(ComputerKeys::new(Some("rwsedftgyhujkolp;'zxcv")).layout, QWERTY, "r is the mode's");
+    }
+
+    /// What a keyboard types, `·` for a dead key: the layout's keys, then
+    /// the one in `r`'s place.
+    fn typing(row: &str) -> Vec<Option<char>> {
+        row.chars().map(|c| (c != '·').then_some(c)).collect()
+    }
+
+    #[test]
+    fn the_system_s_layout_is_followed() {
+        let mut keys = keys();
+        keys.follow(&typing("qzsedftgyhujkolpmùwxcvr"));
+        assert_eq!(keys.note_of('q'), Some(60), "AZERTY's q is where a is");
+        assert_eq!(keys.note_of('z'), Some(61));
+        assert_eq!(keys.find('w'), Some(NOTES), "the octave keys are w x");
+        assert_eq!(keys.note_keys(), ('q', 'ù'));
+        // Back to QWERTY when the input source goes back.
+        keys.follow(&typing("awsedftgyhujkolp;'zxcvr"));
+        assert_eq!(keys.layout, QWERTY);
+        // Nothing to go on changes nothing.
+        keys.follow(&typing("·······················"));
+        keys.follow(&[]);
+        assert_eq!(keys.layout, QWERTY);
+    }
+
+    /// One dead key costs one note, and Space is never taken for it.
+    #[test]
+    fn a_key_that_cannot_play_leaves_the_rest() {
+        let mut keys = keys();
+        keys.follow(&typing("awsedftgyhujkolpñ·zxcvr"));
+        assert_eq!(keys.note_of('ñ'), Some(76));
+        assert_eq!(keys.note_keys(), ('a', 'ñ'));
+        assert_eq!(keys.find('z'), Some(NOTES), "the keys after it kept their places");
+        assert_eq!(keys.find(' '), None);
+        // Dvorak: the last key is the tempo's.
+        keys.follow(&typing("a,o.euyifdghtrnls-;qjkp"));
+        assert_eq!(keys.find('-'), None);
+        assert_eq!(keys.note_of('r'), Some(73), "r plays, so the learn moved");
+        assert_eq!(keys.learn_key, 'p');
+    }
+
+    #[test]
+    fn a_learned_layout_is_not_followed_away() {
+        let azerty = "qzsedftgyhujkolpmùwxcv";
+        let mut saved = ComputerKeys::new(Some(azerty));
+        saved.follow(&typing("awsedftgyhujkolp;'zxcvr"));
+        assert_eq!(saved.layout, azerty, "kept from an earlier run");
+
+        let mut tapped = keys();
+        tapped.follow(&typing("a,o.euyifdghtrnls-;qjkp"));
+        tapped.learning = Some(String::new());
+        for key in azerty.chars() {
+            assert!(tapped.learn_tap(key));
+        }
+        assert_eq!(tapped.learn_key, 'r');
+        tapped.follow(&typing("awsedftgyhujkolp;'zxcvr"));
+        assert_eq!(tapped.layout, azerty, "learned just now");
     }
 
     /// With key-up: chords, and each note ends with its key.

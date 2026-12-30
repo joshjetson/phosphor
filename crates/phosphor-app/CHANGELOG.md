@@ -5,6 +5,34 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.181 — 512 more Juno-106 patches
+
+The Juno-106 grows from 128 patches to 640: after its sixteen factory banks come twelve banks by sound — bass, lead, pad, strings, brass, keys, organ, pluck, bells, synth, arp/seq and perc/fx. On the patch knob h and l step through a bank and H and L change bank; every patch shows its own name, and old songs open on the same patches they always had.
+
+## 0.3.180 — 768 more DX7 voices and 500 more Prophet-6 programs
+
+The DX7 grows from 256 voices to 1,024: after the eight factory cartridges come twenty-four themed banks of 32 — electric pianos, basses, brass, strings, pads, leads, organs, bells, mallets, plucks, percussion, orchestra, textures and electro. The Prophet-6 grows from 500 programs to 1,000: after its five factory banks come leads and bass, motion pads, bass and pluck, brass and pads, and motion and fx. On either, h and l step through a bank and H and L change bank; old songs open on the same sounds they always had.
+
+## 0.3.179 — The computer keyboard speaks your layout
+
+Playing notes on the computer keyboard (Ctrl+K) now works on keyboards from other countries with nothing to set up. Phosphor asks macOS or Windows what each key types, so a French (AZERTY), German (QWERTZ), Spanish, Dvorak or Colemak keyboard plays the notes in the same piano shape QWERTY does. Changing your input source is picked up the next time you press Ctrl+K. A layout you taught Phosphor yourself still comes first, and on Linux or over SSH it stays QWERTY until you teach it one. Thanks to Samuel Souk Aloun for this one.
+
+## 0.3.178 — 742 CS-80 patches
+
+The CS-80 grows from 27 patches to 742, in 20 banks. Banks A and B are as they were; after them come banks named for the sound — charts, brass, strings, pads, leads, basses, keys, plucks, percussion, sequences and effects — each running from the plainest sounds to the strangest. On the patch knob h and l step through the bank, H and L change bank (or k up to the bank row), and every patch shows its own name. All of them are level-matched, clean and distinct, and songs keep the patch you chose.
+
+## 0.3.177 — Choose your input and output
+
+The audio card (Space+G) now lets you pick your sound card. Move to input or output with j and k and press Enter: a list of your devices opens — the Mac's own default first, then each device with its inputs and rate — and Enter picks one. A new input takes over at once, with armed tracks and monitoring carrying on; an output switches at once when it runs at the same rate, or from the next start when it doesn't. If an input runs at another rate from the output, it says so and offers to use one device for both. Your choice is kept for this computer, and if that device is unplugged or busy at the next start, the Mac's default stands in and the card says so in red. An interface with four inputs offers all of them on a track: in1, in2, 1+2, in3, in4 and 3+4. phosphor --list-devices prints them all.
+
+## 0.3.176 — Comping and punch-in
+
+Punch: the loop brace is the punch range. Turn on the punch cell beside rec (or Space then |), pick 0, 1 or 2 bars of pre-roll, and R starts the song before the brace and records only inside it. Audio punches cross smoothly into the take underneath at both edges, which is kept, and you hear the old take right up to the brace; MIDI punches merge or replace only the notes inside.
+
+Comping: loop-record a few passes, hold the clip and press e to see every take on its own row. Swipe across a take — with the keys or the mouse — and that take plays for that stretch, with a smooth crossfade at every switch; t puts a take over the brace, w takes it whole, s lets you hear one alone. c prints the comp as a new take in the background (Esc cancels). Every take is kept until you delete it, and your own razor cuts stay where you made them.
+
+A take now replaces only the bars it was recorded on, so stopping part-way through a pass no longer silences the rest of the bar.
+
 ## 0.3.175 — Fixes from a second round of full songs
 
 - A frozen track keyed off another (a vocoder's voice, a ducking compressor's kick) goes out of date — red, playing live — when that key track changes, so it never plays stale words or ducking.

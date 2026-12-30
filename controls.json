@@ -61,7 +61,7 @@
     "x": "the playground — circles to launch, two decks to mix (see playground); spc+x again goes back",
     "c": "MIDI map — what your controller's knobs and pads do",
     "b": "export — the song as a wav, mp3 or midi file, or stems: a file for each track, group and return beside the mix (opens on ▶ export, so Space then small b, Enter exports again)",
-    "g": "audio & MIDI setup — the input and output, the input's meters, the measured latency and its nudge, a test tone; Tab for the MIDI tab (where the MIDI clock goes)",
+    "g": "audio & MIDI setup — the input and output (Enter on either row, or i / O, chooses the device), the input's meters, the measured latency and its nudge, a test tone; Tab for the MIDI tab (where the MIDI clock goes)",
     "t": "the ruler — song sections, tempo changes, time signatures and the chord track above the tracks; Space T again closes it",
     "u": "saved versions — the song's kept copies, newest first (every 5 min of changes, each save's old file, before a plugin loads, what quit/open anyway let go); j/k move, Enter asks Go back to 14:32? Now is kept too  y/n, Esc closes, Space Z switches to the undo history. Kept beside the song in <song>.versions/",
     "z": "undo history — every undo step, newest first; Enter moves the song to that step; Space Z again closes it, Space U switches to the saved versions",
@@ -268,7 +268,7 @@
       "j/k": "the control before/after, on through the sections",
       "h/l": "turn it · H/L a stride (a quarter of the travel, or ten places along a selector)",
       "program": "on a program or patch control h/l step the program inside its bank and come round inside it (last to first, first to last); H/L step the bank, keeping the program number (its last where the bank is shorter), round from the last bank to the first; a bank control steps banks the same way; with no banks (Odyssey, Little Phatty, Rhodes, B3) H/L steps ten programs; the program control is named by its place in the bank — 3/8 on an instrument with one patch control (12/28 on the B3), prog 07 beside a bank knob, on the TEO-5 its number and category, 07 lead — so the label keeps the whole program name; a step that comes round says so (bank A1 starts over · 1/8 Brass · H/L for bank A2) and a bank change names the bank and the patch; Enter and a number jumps to that program of this bank (57 on a Prophet-6), past the bank's end nothing moves; the mouse and the Deck turn it as the keys do; right-click it for the program menu (see context_menu)",
-      "bank row": "the Juno-60, Juno-106, Jupiter-8, Phosphor Synth and CS-80 keep their programs on one patch control numbered in banks, so the bank shows over it: on the panel it is on the patch section's rule (bank A1 of 16), in the [synth] column a row of its own, on the face a knob beside the patch. k from the patch goes up onto it, j comes back; h/l (and H/L) there step the bank on the same place in it; a click puts the cursor on it, the wheel and a drag over it turn banks; on the [inst] tab a double click (or Enter, Enter) types a bank's name, and from anywhere the right-click menu's pick bank… asks for one. Nothing is saved for it: it is the patch control turned a bank at a time, so songs open as they always did",
+      "bank row": "the Juno-60, Juno-106, Jupiter-8, Phosphor Synth and CS-80 keep their programs on one patch control numbered in banks, so the bank shows over it: on the panel it is on the patch section's rule (bank A1 of 28), in the [synth] column a row of its own, on the face a knob beside the patch. k from the patch goes up onto it, j comes back; h/l (and H/L) there step the bank on the same place in it; a click puts the cursor on it, the wheel and a drag over it turn banks; on the [inst] tab a double click (or Enter, Enter) types a bank's name, and from anywhere the right-click menu's pick bank… asks for one. Nothing is saved for it: it is the patch control turned a bank at a time, so songs open as they always did",
       "[ ]": "the section before/after",
       "Enter": "hold the control (-- HOLD --): h/l turn, j/k stay put; Enter again types a value; Esc lets go",
       "v": "the face (on an instrument that has one)"
@@ -297,11 +297,24 @@
       "[ ]": "the page before/after, opened on its first control",
       "mouse": "click a bar's cell pulls it to that position, its footage pushes it in; drag along a bar pulls it to the cell under the pointer; the wheel steps it (down pulls out); a double click types the set"
     },
+    "dx7": {
+      "description": "six-operator FM synthesizer with 1,024 voices across 32 banks of 32",
+      "patches": "32 banks of 32: ROM1A-ROM4B (the eight factory cartridges), then 24 themed banks — EPIANO 1, EPIANO 2, BASS 1, BASS 2, BRASS 1, BRASS 2, STRINGS, PADS 1, PADS 2, LEADS 1, LEADS 2, ORGANS, BELLS 1, MALLETS, PLUCKS, PERCUSS, SYNTH 1, PERCUSS2, ORCHESTR, FM MIX 1, PERC FX, FM MIX 2, TEXTURES, ELECTRO; h/l on patch step inside the bank, h/l on bank (or H/L on patch) step banks on the same voice number; songs saved on earlier builds open on the same factory bank and voice",
+      "pick bank": "double-click bank (or right-click -> pick bank...) to jump to a bank by name"
+    },
+    "juno106": {
+      "description": "the Juno-106's panel and face: 640 patches in 28 banks — A1-B8 (the 128 factory patches), then 12 banks by sound: bass, lead, pad, strings, brass, keys, organ, pluck, bells, synth, arp/seq, perc/fx; h/l (or left/right) on the patch step inside the bank, k (or up) up to the bank row and h/l or left/right there (or H/L, Shift+left/right, on the patch) change bank on the same place; a library patch's label is its place and a short name (01 AcidBass), its full name in the bank-change message and the add list; a song saved on one opens on it"
+    },
     "cs80": {
       "description": "the CS-80's panel and face: pages PATCH, PLAY, SUB OSC, TOUCH, KEY SCALE, RING, CHORUS (both channels'), then I VCO, I VCF, I F.ENV, I VCA, I TOUCH and the same five for II; on a face at least 16 rows tall (a 40-row screen), a ribbon and three rows of keys along the bottom; smaller, the MIDI pitch wheel is the ribbon and key pressure needs a MIDI keyboard that sends it",
       "o": "on a channel page: the same control on the other channel (a held control stays held, so h/l compares the two); on a global page it says where it works",
       "y/p": "on a channel page: copy the whole channel / paste it onto this channel (one undo step; across CS-80 tracks too)",
+      "patches": "742 in 20 banks: A (the manual's chart), B (Phosphor's own), then banks by sound — charts, brass, strings, pad 1-3, lead 1-3, bass 1-2, keys 1-2, pluck, perc, seq, fx 1-2; h/l on the patch step inside the bank, k up to the bank row and h/l there (or H/L on the patch) change the bank on the same place; a library patch's label is its place and a short name (07 RichBrass), its full name in the bank-change message and the add list; a song saved on one opens on it",
       "mouse": "ribbon: press anywhere is the reference, drag left/right bends from it (a pitch bend, heard and recorded like a wheel), letting go springs back at once; keys: click plays, drag across glides, drag a key up presses it harder (key pressure, a sixth a row) — the computer keyboard sends no pressure"
+    },
+    "prophet6": {
+      "description": "the Prophet-6's panel: 6-voice analog poly with morphing oscillators, sub oscillator, resonant high-pass and low-pass filters in series, poly mod, aftertouch, distortion, and dual effects",
+      "programs": "1,000 in 10 banks of 100: banks 1-5 (factory), then leads & bass, motion pads, bass & pluck, brass & pads, motion & fx; h/l on program step inside the bank, h/l on bank (or H/L on program) step between banks on the same slot; Enter and a number (0-99) jumps to that slot in the current bank"
     },
     "wavetable_modulation": {
       "description": "the wavetable synth's matrix, made from its panel or face: 32 slots, each a source (env 1-3, lfo 1-4, macro 1-4, velocity, release vel, note, mod whl, bend, pressure, random, unison) moving one knob by an amount, at the source's own polarity; ~ is still the track's LFO, LFO 1-4 live inside the synth and run per note. A routed knob's name ends in ◆ (◆2 for two, ◇ while all are muted), its reach is drawn in the source's colour with a live ▒ (on a face, an inner arc and a dot), and the header lists its routings",
@@ -544,7 +557,15 @@
     "paste": "the terminal hands a paste over whole (bracketed paste): a paste naming only existing .wav/.mp3/.mid files (a space as \\ , quotes, file://) imports when no text field is up (or the import picker is, which it answers); anything else is typed key by key, as before"
   },
   "audio_setup": {
-    "description": "Space+G: the input and output devices, the input's two meters, the measured round trip and the nudge, how late plugins make the mix (the delay row, shown when they do), the plugin scan, a test tone.",
+    "description": "Space+G: the input and output devices, the input's meters (one per input, up to four), the measured round trip and the nudge, how late plugins make the mix (the delay row, shown when they do), the plugin scan, a test tone.",
+    "j/k": "the row under the cursor: input, output, latency, tone, cue, plugins",
+    "Enter": "the row's job: on input or output the device list (mode tag -- INPUT -- / -- OUTPUT --); on tone, cue and plugins what t, o and s do",
+    "i / O": "the input's / the output's device list, from any row",
+    "device list": "system default first (follows the computer's setting, and names what that is now), then every device with inputs (or outputs) — its channels and rate (UMC404HD 192k · 4 in · 48k) — the one in force marked •; j/k move, Enter picks, Esc backs out with nothing changed. Kept for this computer in config.json by name; a chosen device that is not plugged in shows red (gone) in the list and on the card, the system default stands in, and the choice is kept: plug it in and pick it again, or restart",
+    "input switch": "at once, the old stream stopped and the new one handed to the engine; armed tracks, takes and monitoring carry on. A track's input picker offers what the device has: in1 · in2 · 1+2, then in3 · in4 · 3+4 on a four-input interface (up to eight)",
+    "output switch": "at once when the device runs at the rate Phosphor started at — the song keeps playing, a few milliseconds' gap; at another rate it is kept and used when Phosphor restarts (the card says so); refused while recording",
+    "rate": "an input at another rate than the output is refused with the fix in one line (UMC404HD runs at 44.1k · output 48k · use it for both? y/n): y chooses that device for both, used when Phosphor restarts; n keeps the input as it was (or set both to one rate in Audio MIDI Setup). Phosphor never sets a device's rate — on a Mac that changes it for every app",
+    "--list-devices": "on the command line: print every input and output with its channels and rate, then exit; opens nothing (for SSH and a Raspberry Pi)",
     "h/l": "nudge the latency by 1 ms (positive lands recordings earlier) — kept for this machine",
     "H/L": "nudge by 10 ms",
     "t": "test tone on/off (440 Hz in both speakers; closing the card stops it)",
@@ -945,7 +966,8 @@
     "Backspace": "undo (u is a note here); Ctrl+R redoes",
     "Up / Down": "previous / next track, selected, so the keys play it",
     "still work": "Space (the menu, over the mode; it is back when the menu closes), Tab / Shift+Tab, Left / Right, + / - tempo, Ctrl+S, Ctrl+C, Ctrl+R. Every other key is the mode's: an unmapped letter does nothing",
-    "r": "learn a layout that is not QWERTY (-- KEYMAP --): tap your C4 key, then C#4, D4… the 18 notes, then the octave down, octave up, velocity down and velocity up keys — 22 taps (on AZERTY C# is z, and those four are w x c v); a key already used, a capital, Space, + - = and r are refused (that key is taken · tap the next one); Backspace takes the last tap back; Esc calls it off and keeps the old keys; done: keys learned · r learns them again. Kept for this computer, not in the song",
+    "layout": "on macOS and Windows the keys follow the system's layout, asked at each Ctrl+K, so the notes stay under the same fingers (AZERTY: q is C, w x the octave); a dead key or - on the way has no note. Linux and SSH: QWERTY until learned. A learned layout wins",
+    "r": "learn a layout by hand (-- KEYMAP --; where r is a note, as on Colemak and Dvorak, the key in QWERTY r's place): tap your C4 key, then C#4, D4… the 18 notes, then the octave down, octave up, velocity down and velocity up keys — 22 taps (on AZERTY C# is z, and those four are w x c v); a key already used, a capital, Space, + - = and r are refused (that key is taken · tap the next one); Backspace takes the last tap back; Esc calls it off and keeps the old keys; done: keys learned · r learns them again. Kept for this computer, not in the song",
     "caps lock": "notes are small letters: with caps lock on a note key plays nothing and the bar asks caps lock on? the keys are small letters",
     "Esc / Ctrl+K": "leave (keys off); leaving lets go of every note held, and so does a Space menu action that opens something; the window losing focus lets go of the notes and keeps the mode",
     "held notes": "a terminal that reports keys coming up (kitty, Ghostty, WezTerm, iTerm2, foot, Windows) plays chords and holds; elsewhere one note at a time, held while the key repeats — the hint says mono"

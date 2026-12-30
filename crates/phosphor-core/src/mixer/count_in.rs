@@ -76,7 +76,7 @@ impl Mixer {
     fn process_split(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport, lead: usize) {
         let frames = output.len() / 2;
         let input = self.input_frames == frames;
-        let channels = crate::audio_input::CHANNELS;
+        let channels = self.input_width;
         if input {
             self.input_frames = lead;
         }

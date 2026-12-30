@@ -48,14 +48,27 @@ fn the_banks_are_the_instruments_own() {
         let total: usize = banks(instrument).unwrap().iter().sum();
         assert_eq!(total, factory::sounds(instrument).len(), "{instrument:?}");
     }
-    let numbered: [(InstrumentType, &[&str], usize); 5] = [
+    let numbered: [(InstrumentType, &[&str], usize); 4] = [
         (InstrumentType::Jupiter8, &phosphor_dsp::jupiter::PATCH_NUMBERS, 1),
         (InstrumentType::Juno60, &phosphor_dsp::juno::PATCH_NUMBERS, 1),
         (InstrumentType::Juno106, &phosphor_dsp::juno::j106::PATCH_NUMBERS, 2),
         (InstrumentType::Synth, &phosphor_dsp::synth::PATCH_SLOTS, 1),
-        // The CS-80's labels lead with their bank, A (the chart) or B.
-        (InstrumentType::Cs80, &phosphor_dsp::cs80::PATCH_LABELS, 1),
     ];
+    // The Juno-106's library labels lead with their place in their bank.
+    let j106_sizes = banks(InstrumentType::Juno106).unwrap();
+    for (at, label) in phosphor_dsp::juno::j106::PATCH_LABELS.iter().enumerate().skip(phosphor_dsp::juno::j106::FACTORY_COUNT) {
+        let (_, slot) = locate(j106_sizes, at);
+        assert!(label.starts_with(&format!("{:02} ", slot + 1)), "{label} is not in its bank");
+    }
+    // The CS-80's labels lead with their place in their bank: after the
+    // bank's letter in A (the chart) and B, alone in the library banks,
+    // whose names the bank row says.
+    let sizes = banks(InstrumentType::Cs80).unwrap();
+    for (at, label) in phosphor_dsp::cs80::PATCH_LABELS.iter().enumerate() {
+        let (bank, slot) = locate(sizes, at);
+        let letter = if bank < 2 { bank_name(InstrumentType::Cs80, bank) } else { String::new() };
+        assert!(label.starts_with(&format!("{letter}{:02} ", slot + 1)), "{label} is not in its bank");
+    }
     for (instrument, numbers, bank_chars) in numbered {
         let bank_of = |number: &str| number.chars().take(bank_chars).collect::<String>();
         let sizes = banks(instrument).unwrap();
@@ -252,13 +265,79 @@ fn the_one_knob_banks_get_a_named_row() {
         assert_eq!(bank_row(instrument), Some(program_control(instrument)));
     }
     let names = |i: I| (0..banks(i).unwrap().len()).map(|b| bank_name(i, b)).collect::<Vec<_>>();
-    assert_eq!(names(I::Juno106), ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"]);
+    assert_eq!(
+        names(I::Juno106),
+        [
+            "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8",
+            "bass", "lead", "pad", "strings", "brass", "keys", "organ", "pluck", "bells", "synth", "arp/seq", "perc/fx",
+        ]
+    );
     assert_eq!(names(I::Juno60), ["1", "2", "3", "4", "5", "6", "7"]);
     assert_eq!(names(I::Synth), ["P", "A", "B", "M", "W"]);
-    assert_eq!(names(I::Cs80), ["A", "B"]);
+    assert_eq!(
+        names(I::Cs80),
+        [
+            "A", "B", "charts", "brass", "strings", "pad 1", "pad 2", "pad 3", "lead 1", "lead 2", "lead 3", "bass 1",
+            "bass 2", "keys 1", "keys 2", "pluck", "perc", "seq", "fx 1", "fx 2",
+        ]
+    );
     assert_eq!(names(I::Wavetable), ["init", "bass", "lead", "pad", "pluck", "keys", "chord", "seq", "fx", "texture"]);
-    assert_eq!(names(I::Prophet6), ["1", "2", "3", "4", "5"]);
+    assert_eq!(
+        names(I::Prophet6),
+        [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "leads & bass",
+            "motion pads",
+            "bass & pluck",
+            "brass & pads",
+            "motion & fx"
+        ]
+    );
     assert_eq!(bank_label(I::Juno106, &panel_on(I::Juno106, 8 * 9 + 3)).as_deref(), Some("B2"));
+}
+
+#[test]
+fn prophet6_steps_across_factory_and_expansion_banks() {
+    let mut panel = panel_on(InstrumentType::Prophet6, 42);
+    let bank_ctl = bank_control(InstrumentType::Prophet6).unwrap();
+    let expected = [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "leads & bass",
+        "motion pads",
+        "bass & pluck",
+        "brass & pads",
+        "motion & fx",
+    ];
+    for (bank, &label) in expected.iter().enumerate() {
+        assert_eq!(
+            selected(InstrumentType::Prophet6, &panel),
+            Some(bank * 100 + 42)
+        );
+        assert_eq!(
+            bank_label(InstrumentType::Prophet6, &panel).as_deref(),
+            Some(label)
+        );
+        assert!(step(
+            InstrumentType::Prophet6,
+            &mut panel,
+            bank_ctl,
+            true,
+            false
+        ));
+    }
+    assert_eq!(
+        selected(InstrumentType::Prophet6, &panel),
+        Some(42),
+        "wrapped back to bank 1"
+    );
 }
 
 /// Every program of every bank is its own sound: no two factory panels of
@@ -295,7 +374,7 @@ fn a_turn_says_where_it_came_round_or_landed() {
     );
     assert_eq!(
         turn_message(I::Juno106, 0, 7, Turn::Program(-1)).as_deref(),
-        Some("bank A1 comes round \u{00b7} 8/8 Piano I \u{00b7} H/L for bank B8")
+        Some("bank A1 comes round \u{00b7} 8/8 Piano I \u{00b7} H/L for bank perc/fx")
     );
     assert_eq!(turn_message(I::Juno106, 120, 0, Turn::Bank(true)).as_deref(), Some("bank A1, the first again \u{00b7} 1/8 Brass"));
     let clamped = turn_message(I::Cs80, 11 + 15, 10, Turn::Bank(true)).unwrap();
@@ -303,4 +382,35 @@ fn a_turn_says_where_it_came_round_or_landed() {
     let organ = turn_message(I::B3, 27, 0, Turn::Program(1)).unwrap();
     assert!(organ.starts_with("round again \u{00b7} 1/28 Jazz Trio"), "{organ}");
     assert_eq!(turn_message(I::DX7, 31, 0, Turn::Program(1)).map(|m| m.starts_with("cartridge ROM1A starts over")), Some(true));
+}
+
+#[test]
+fn dx7_bank_stepping_walks_factory_and_expansion_banks() {
+    use InstrumentType as I;
+    let list = banks(I::DX7).unwrap();
+    assert_eq!(list.len(), 32);
+    assert_eq!(list.iter().sum::<usize>(), 1024);
+
+    let bank_ctrl = bank_control(I::DX7).unwrap();
+
+    // Stepping forward from ROM4B (bank 7, patch 5 -> 229) lands in EPIANO 1 (bank 8, patch 5 -> 261).
+    let mut params = panel_on(I::DX7, 7 * 32 + 5);
+    assert!(step(I::DX7, &mut params, bank_ctrl, true, false));
+    assert_eq!(selected(I::DX7, &params), Some(8 * 32 + 5));
+    let msg_exp = turn_message(I::DX7, 7 * 32 + 5, 8 * 32 + 5, Turn::Bank(true)).unwrap();
+    assert!(msg_exp.contains("EPIANO 1"), "{msg_exp}");
+
+    // Stepping forward from the last bank (ELECTRO, bank 31, patch 5) wraps back to ROM1A (bank 0, patch 5).
+    let mut params = panel_on(I::DX7, 31 * 32 + 5);
+    assert!(step(I::DX7, &mut params, bank_ctrl, true, false));
+    assert_eq!(selected(I::DX7, &params), Some(5));
+    let msg = turn_message(I::DX7, 31 * 32 + 5, 5, Turn::Bank(true)).unwrap();
+    assert!(msg.contains("ROM1A"), "{msg}");
+
+    // Stepping backward from ROM1A wraps to the last bank (ELECTRO).
+    let mut params = panel_on(I::DX7, 5);
+    assert!(step(I::DX7, &mut params, bank_ctrl, false, false));
+    assert_eq!(selected(I::DX7, &params), Some(31 * 32 + 5));
+    let msg_back = turn_message(I::DX7, 5, 31 * 32 + 5, Turn::Bank(false)).unwrap();
+    assert!(msg_back.contains("ELECTRO"), "{msg_back}");
 }

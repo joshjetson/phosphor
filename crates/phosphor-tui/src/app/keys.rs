@@ -242,6 +242,10 @@ impl App {
                     if kind == ConfirmKind::VoiceTrack {
                         self.decline_voice_offer();
                     }
+                    // The input stays as it was; the fix is said.
+                    if kind == ConfirmKind::BothOnDevice {
+                        self.decline_both_on_device();
+                    }
                     // Whatever the answer was about is no longer pending.
                     // The picker underneath, if there is one, is left exactly
                     // as it was — name and all — because "no" means "not that

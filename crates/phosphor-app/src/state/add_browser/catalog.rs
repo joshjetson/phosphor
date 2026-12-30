@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn counts_are_the_banks() {
         assert_eq!(patch_count(InstrumentType::Juno60), 56);
-        assert_eq!(patch_count(InstrumentType::Prophet6), 500);
+        assert_eq!(patch_count(InstrumentType::Prophet6), 1000);
         assert_eq!(patch_count(InstrumentType::DrumRack), family_picks(Family::Drums).len());
         assert_eq!(patches(InstrumentType::DrumRack).count(), 19);
         for &instrument in InstrumentType::ALL {

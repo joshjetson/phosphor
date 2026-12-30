@@ -712,13 +712,24 @@ pub mod raw {
 
 // ── The factory programs ──
 
-/// The five banks, as the front panel numbers them.
-pub const BANK_NAMES: [&str; BANK_COUNT] = ["bank 1", "bank 2", "bank 3", "bank 4", "bank 5"];
-pub const BANK_COUNT: usize = 5;
+/// The ten banks: five numbered factory banks followed by five themed banks.
+pub const BANK_NAMES: [&str; BANK_COUNT] = [
+    "bank 1",
+    "bank 2",
+    "bank 3",
+    "bank 4",
+    "bank 5",
+    "leads & bass",
+    "motion pads",
+    "bass & pluck",
+    "brass & pads",
+    "motion & fx",
+];
+pub const BANK_COUNT: usize = 10;
 /// Programs in a bank. [`P_PROGRAM`] picks one of these; [`P_BANK`] picks the
 /// bank, exactly as the instrument's bank and program buttons do.
 pub const PROGRAMS_PER_BANK: usize = 100;
-/// Every factory program, across all five banks.
+/// Every built-in program, across all ten banks.
 pub const PROGRAM_COUNT: usize = BANK_COUNT * PROGRAMS_PER_BANK;
 
 /// Bytes per program in [`ROM`]: the 107 parameter bytes and the 20-character
@@ -2924,7 +2935,7 @@ impl Prophet6 {
         synth
     }
 
-    /// Which factory program the two selectors are pointing at, 0–499.
+    /// Which built-in program the two selectors are pointing at, 0–999.
     #[must_use]
     pub fn current_program(&self) -> usize {
         program_index(self.params[P_BANK], self.params[P_PROGRAM])
@@ -6304,5 +6315,103 @@ mod measure {
             elapsed / f64::from(blocks) * 1.0e6,
             100.0 * elapsed / audio
         );
+    }
+
+    #[test]
+    fn expansion_programs_load_and_sound_cleanly() {
+        const FACTORY_PROGRAMS: usize = 5 * PROGRAMS_PER_BANK;
+        let chord = [
+            note_on(48, 90, 0),
+            note_on(55, 90, 0),
+            note_on(60, 90, 0),
+            note_on(64, 90, 0),
+        ];
+        for index in FACTORY_PROGRAMS..PROGRAM_COUNT {
+            let mut s = fresh(index);
+            assert_eq!(s.current_program(), index, "program {index} did not select");
+            let out = render(&mut s, &chord, 90);
+            assert!(
+                out.iter().all(|v| v.is_finite()),
+                "program {index} ({}) produced a non-finite sample",
+                program_name(index),
+            );
+            let max_abs = peak(&out);
+            assert!(
+                max_abs > 1.0e-4,
+                "program {index} ({}) is silent (peak {max_abs:.2e})",
+                program_name(index),
+            );
+            assert!(
+                max_abs <= 1.0,
+                "program {index} ({}) clipped (peak {max_abs:.4})",
+                program_name(index),
+            );
+            let mean: f64 = out.iter().map(|&v| f64::from(v)).sum::<f64>() / out.len() as f64;
+            assert!(
+                mean.abs() < 0.01,
+                "program {index} ({}) has excessive DC offset ({mean:.5})",
+                program_name(index),
+            );
+        }
+    }
+
+    #[test]
+    fn expansion_names_are_unique_and_neutral() {
+        use std::collections::HashSet;
+        const FACTORY_PROGRAMS: usize = 5 * PROGRAMS_PER_BANK;
+        let factory_names: HashSet<String> = (0..FACTORY_PROGRAMS)
+            .map(|i| program_name(i).to_ascii_lowercase())
+            .collect();
+        let mut seen = HashSet::new();
+        for index in FACTORY_PROGRAMS..PROGRAM_COUNT {
+            let name = program_name(index);
+            assert!(
+                !name.is_empty() && name.len() <= 20,
+                "bad length for {index}: {name:?}"
+            );
+            assert!(
+                name.bytes().all(|b| (0x20..=0x7e).contains(&b)),
+                "non-ASCII in {index}: {name:?}",
+            );
+            assert_eq!(
+                name,
+                name.trim(),
+                "untrimmed whitespace in {index}: {name:?}"
+            );
+            let lower = name.to_ascii_lowercase();
+            assert!(
+                seen.insert(lower.clone()),
+                "duplicate expansion name at {index}: {name:?}",
+            );
+            assert!(
+                !factory_names.contains(&lower),
+                "expansion name at {index} collides with factory bank: {name:?}",
+            );
+        }
+    }
+
+    #[test]
+    fn bank_stepping_spans_all_ten_banks() {
+        use std::collections::HashSet;
+        assert_eq!(BANK_COUNT, 10);
+        assert_eq!(PROGRAM_COUNT, 1000);
+        let mut unique_banks = HashSet::new();
+        for &name in &BANK_NAMES {
+            assert!(
+                !name.is_empty() && name.chars().count() <= 12,
+                "bad bank name {name:?}"
+            );
+            assert!(unique_banks.insert(name), "duplicate bank name {name:?}");
+        }
+        for bank in 0..BANK_COUNT {
+            for slot in [0, 1, 50, PROGRAMS_PER_BANK - 1] {
+                let index = bank * PROGRAMS_PER_BANK + slot;
+                let (b_knob, p_knob) = program_knobs(index);
+                assert_eq!(bank_index(b_knob), bank);
+                assert_eq!(program_index(b_knob, p_knob), index);
+                let params = params_for_program(b_knob, p_knob);
+                assert_eq!(program_index(params[P_BANK], params[P_PROGRAM]), index);
+            }
+        }
     }
 }

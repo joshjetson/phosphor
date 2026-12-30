@@ -228,7 +228,7 @@ impl Mixer {
         // This block's input, or nothing: a block the engine did not
         // fill — no interface, or a render — has none.
         let input_len =
-            if self.input_frames == num_frames { num_frames * crate::audio_input::CHANNELS } else { 0 };
+            if self.input_frames == num_frames { num_frames * self.input_width } else { 0 };
 
         // Convert live MIDI to plugin events (reuse pre-allocated buffer).
         // Each event carries its age in ticks: how far into the past, in

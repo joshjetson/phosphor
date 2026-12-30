@@ -23,12 +23,13 @@ const LEVEL_FLOOR: f64 = 0.003;
 /// to it sounds like a fault rather than a voicing.
 const MEDIAN_SPREAD_DB: f64 = 12.0;
 
-/// Every patch sounds, stays finite and under full scale, clears the floor,
-/// and sits within [`MEDIAN_SPREAD_DB`] of the bank's median.
+/// Every patch of banks A and B sounds, stays finite and under full scale,
+/// clears the floor, and sits within [`MEDIAN_SPREAD_DB`] of their median.
+/// (The library banks have their own checks, in `library.rs`.)
 #[test]
 fn every_patch_sounds_and_stays_in_bounds() {
     let mut levels: Vec<(f64, &str)> = Vec::new();
-    for (patch, name) in PATCH_NAMES.iter().enumerate() {
+    for (patch, name) in PATCH_NAMES.iter().enumerate().take(FACTORY_COUNT) {
         let params = params_for_patch_keeping(patch_knob(patch), &PARAM_DEFAULTS);
         let (left, right) = chord(params);
         assert!(left.iter().chain(&right).all(|s| s.is_finite()), "{name}");
