@@ -92,7 +92,7 @@ fn a11_decodes_as_the_brass_it_is() {
 #[test]
 fn bank_statistics_match_the_research() {
     let count = |param: usize, steps: usize, position: usize| {
-        (0..PATCH_COUNT).filter(|&p| selector(panel(p)[param], steps) == position).count()
+        (0..FACTORY_COUNT).filter(|&p| selector(panel(p)[param], steps) == position).count()
     };
     assert_eq!([count(P_HPF, 4, 0), count(P_HPF, 4, 1), count(P_HPF, 4, 2), count(P_HPF, 4, 3)], [70, 29, 10, 19]);
     assert_eq!([count(P_CHORUS, 4, 0), count(P_CHORUS, 4, 1), count(P_CHORUS, 4, 2)], [65, 40, 23]);
@@ -116,7 +116,8 @@ fn names_and_labels() {
         assert_eq!(patch_index(patch_knob(i)), i, "patch {i}'s knob");
         assert_eq!(discrete_label(P_PATCH, patch_knob(i)), Some(label));
     }
-    assert_eq!(BANK_COUNT * PATCHES_PER_BANK, PATCH_COUNT);
+    assert_eq!(FACTORY_BANKS * PATCHES_PER_BANK, FACTORY_COUNT);
+    assert_eq!(BANK_SIZES.iter().sum::<usize>(), PATCH_COUNT);
     // The factory list's playing notes are hints, not part of the names.
     assert_eq!(patch_hint(31), Some(Hint::Unison), "A48 is voiced for unison");
     assert_eq!(patch_hint(13), Some(Hint::OctaveUp), "A26 is played an octave up");

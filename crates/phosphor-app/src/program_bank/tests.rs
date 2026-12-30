@@ -54,6 +54,12 @@ fn the_banks_are_the_instruments_own() {
         (InstrumentType::Juno106, &phosphor_dsp::juno::j106::PATCH_NUMBERS, 2),
         (InstrumentType::Synth, &phosphor_dsp::synth::PATCH_SLOTS, 1),
     ];
+    // The Juno-106's library labels lead with their place in their bank.
+    let j106_sizes = banks(InstrumentType::Juno106).unwrap();
+    for (at, label) in phosphor_dsp::juno::j106::PATCH_LABELS.iter().enumerate().skip(phosphor_dsp::juno::j106::FACTORY_COUNT) {
+        let (_, slot) = locate(j106_sizes, at);
+        assert!(label.starts_with(&format!("{:02} ", slot + 1)), "{label} is not in its bank");
+    }
     // The CS-80's labels lead with their place in their bank: after the
     // bank's letter in A (the chart) and B, alone in the library banks,
     // whose names the bank row says.
@@ -259,7 +265,13 @@ fn the_one_knob_banks_get_a_named_row() {
         assert_eq!(bank_row(instrument), Some(program_control(instrument)));
     }
     let names = |i: I| (0..banks(i).unwrap().len()).map(|b| bank_name(i, b)).collect::<Vec<_>>();
-    assert_eq!(names(I::Juno106), ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"]);
+    assert_eq!(
+        names(I::Juno106),
+        [
+            "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8",
+            "bass", "lead", "pad", "strings", "brass", "keys", "organ", "pluck", "bells", "synth", "arp/seq", "perc/fx",
+        ]
+    );
     assert_eq!(names(I::Juno60), ["1", "2", "3", "4", "5", "6", "7"]);
     assert_eq!(names(I::Synth), ["P", "A", "B", "M", "W"]);
     assert_eq!(
@@ -362,7 +374,7 @@ fn a_turn_says_where_it_came_round_or_landed() {
     );
     assert_eq!(
         turn_message(I::Juno106, 0, 7, Turn::Program(-1)).as_deref(),
-        Some("bank A1 comes round \u{00b7} 8/8 Piano I \u{00b7} H/L for bank B8")
+        Some("bank A1 comes round \u{00b7} 8/8 Piano I \u{00b7} H/L for bank perc/fx")
     );
     assert_eq!(turn_message(I::Juno106, 120, 0, Turn::Bank(true)).as_deref(), Some("bank A1, the first again \u{00b7} 1/8 Brass"));
     let clamped = turn_message(I::Cs80, 11 + 15, 10, Turn::Bank(true)).unwrap();

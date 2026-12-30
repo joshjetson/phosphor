@@ -135,7 +135,8 @@ mod tests {
         assert_eq!(patch(&nav), 10, "l on the bank row is A23");
         nav.adjust_synth_param(-PANEL_STEP);
         nav.adjust_synth_param(-PANEL_STEP);
-        assert_eq!(patch(&nav), 122, "h from A1 comes round to B8, on its third");
+        let last_bank_start = j106::PATCH_COUNT - j106::BANK_SIZES[j106::BANK_COUNT - 1];
+        assert_eq!(patch(&nav), last_bank_start + 2, "h from A1 comes round to the last bank, on its third");
         nav.move_down();
         assert!(!nav.on_bank_row(), "j from the bank row is the patch");
         assert_eq!(nav.clip_view.synth_param_cursor, j106::P_PATCH);

@@ -26,6 +26,7 @@ mod circuits;
 mod curves;
 mod env_digital;
 mod firmware;
+mod library;
 mod panel;
 mod patch;
 mod pictures;
@@ -37,7 +38,8 @@ mod tests;
 pub use panel::*;
 pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
 pub use patch::{
-    patch_hint, Hint, BANK_COUNT, PATCHES_PER_BANK, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, PATCH_NUMBERS,
+    bank_name, patch_hint, Hint, BANK_COUNT, BANK_NAMES, BANK_SIZES, FACTORY_BANKS, FACTORY_COUNT,
+    PATCHES_PER_BANK, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, PATCH_NUMBERS,
 };
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};

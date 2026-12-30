@@ -4,5 +4,6 @@ mod assign;
 mod bank;
 mod circuits;
 mod firmware;
+mod library;
 mod pictures;
 mod render;

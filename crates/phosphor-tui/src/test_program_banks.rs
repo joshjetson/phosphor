@@ -396,7 +396,7 @@ fn the_bank_row_fits_60_by_16() {
     app.nav.clip_view.fx_panel_tab = FxPanelTab::Synth;
     crate::test_mouse::frame_at(&mut app, 60, 16);
     let text = crate::test_fx_tape::tests::screen(&app, 60, 16);
-    assert!(text.contains("A1 of 16") && text.contains("A11 BRASS") && text.contains("1/8"), "{text}");
+    assert!(text.contains("A1 of 28") && text.contains("A11 BRASS") && text.contains("1/8"), "{text}");
 }
 
 /// The Wavetable's ten banks at the smallest size: the bank row drawn with
@@ -480,4 +480,31 @@ fn the_cs80_library_banks_fit_step_undo_and_reopen() {
     reopened.nav.track_cursor = app.nav.track_cursor;
     assert_eq!(params(&reopened), brass, "the song opens on its library patch");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Juno-106's 28 banks (A1..B8 plus the 12 library banks) step cleanly
+/// through the bank row at 60x16 and come round to A1 again.
+#[test]
+fn the_juno106_library_banks_step_and_fit_60_by_16() {
+    let mut app = on(InstrumentType::Juno106, juno::j106::P_PATCH);
+    app.nav.clip_view.clip_tab = ClipTab::PianoRoll;
+    app.nav.clip_view.focus = ClipViewFocus::FxPanel;
+    app.nav.clip_view.fx_panel_tab = FxPanelTab::Synth;
+    let sizes = banks(InstrumentType::Juno106).unwrap();
+    assert_eq!(sizes.len(), juno::j106::BANK_COUNT);
+    press(&mut app, KeyCode::Char('k'));
+    assert!(app.nav.on_bank_row(), "k from the patch is the bank row");
+    for (b, &_size) in sizes.iter().enumerate() {
+        crate::test_mouse::frame_at(&mut app, 60, 16);
+        let text = crate::test_fx_tape::tests::screen(&app, 60, 16);
+        let name = phosphor_app::program_bank::bank_name(InstrumentType::Juno106, b);
+        let count = sizes.len();
+        let drawn = text.contains(&format!("{name} of {count}")) || text.contains(&format!("{name}/{count}"));
+        assert!(drawn, "bank {name} is not drawn whole at 60x16:\n{text}");
+        let label = juno::j106::PATCH_LABELS[program(&app)];
+        assert!(text.contains(label), "bank {name}: missing patch label {label:?}:\n{text}");
+        assert_eq!(place(&app), (b, 0), "bank {name} place");
+        press(&mut app, KeyCode::Char('l'));
+    }
+    assert_eq!(place(&app).0, 0, "the banks come round");
 }
