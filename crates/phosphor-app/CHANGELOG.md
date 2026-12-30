@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.180 — 768 more DX7 voices and 500 more Prophet-6 programs
+
+The DX7 grows from 256 voices to 1,024: after the eight factory cartridges come twenty-four themed banks of 32 — electric pianos, basses, brass, strings, pads, leads, organs, bells, mallets, plucks, percussion, orchestra, textures and electro. The Prophet-6 grows from 500 programs to 1,000: after its five factory banks come leads and bass, motion pads, bass and pluck, brass and pads, and motion and fx. On either, h and l step through a bank and H and L change bank; old songs open on the same sounds they always had.
+
 ## 0.3.179 — The computer keyboard speaks your layout
 
 Playing notes on the computer keyboard (Ctrl+K) now works on keyboards from other countries with nothing to set up. Phosphor asks macOS or Windows what each key types, so a French (AZERTY), German (QWERTZ), Spanish, Dvorak or Colemak keyboard plays the notes in the same piano shape QWERTY does. Changing your input source is picked up the next time you press Ctrl+K. A layout you taught Phosphor yourself still comes first, and on Linux or over SSH it stays QWERTY until you teach it one. Thanks to Samuel Souk Aloun for this one.
