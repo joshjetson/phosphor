@@ -317,3 +317,34 @@ fn a_turn_says_where_it_came_round_or_landed() {
     assert!(organ.starts_with("round again \u{00b7} 1/28 Jazz Trio"), "{organ}");
     assert_eq!(turn_message(I::DX7, 31, 0, Turn::Program(1)).map(|m| m.starts_with("cartridge ROM1A starts over")), Some(true));
 }
+
+#[test]
+fn dx7_bank_stepping_walks_factory_and_expansion_banks() {
+    use InstrumentType as I;
+    let list = banks(I::DX7).unwrap();
+    assert_eq!(list.len(), 32);
+    assert_eq!(list.iter().sum::<usize>(), 1024);
+
+    let bank_ctrl = bank_control(I::DX7).unwrap();
+
+    // Stepping forward from ROM4B (bank 7, patch 5 -> 229) lands in EPIANO 1 (bank 8, patch 5 -> 261).
+    let mut params = panel_on(I::DX7, 7 * 32 + 5);
+    assert!(step(I::DX7, &mut params, bank_ctrl, true, false));
+    assert_eq!(selected(I::DX7, &params), Some(8 * 32 + 5));
+    let msg_exp = turn_message(I::DX7, 7 * 32 + 5, 8 * 32 + 5, Turn::Bank(true)).unwrap();
+    assert!(msg_exp.contains("EPIANO 1"), "{msg_exp}");
+
+    // Stepping forward from the last bank (ELECTRO, bank 31, patch 5) wraps back to ROM1A (bank 0, patch 5).
+    let mut params = panel_on(I::DX7, 31 * 32 + 5);
+    assert!(step(I::DX7, &mut params, bank_ctrl, true, false));
+    assert_eq!(selected(I::DX7, &params), Some(5));
+    let msg = turn_message(I::DX7, 31 * 32 + 5, 5, Turn::Bank(true)).unwrap();
+    assert!(msg.contains("ROM1A"), "{msg}");
+
+    // Stepping backward from ROM1A wraps to the last bank (ELECTRO).
+    let mut params = panel_on(I::DX7, 5);
+    assert!(step(I::DX7, &mut params, bank_ctrl, false, false));
+    assert_eq!(selected(I::DX7, &params), Some(31 * 32 + 5));
+    let msg_back = turn_message(I::DX7, 5, 31 * 32 + 5, Turn::Bank(false)).unwrap();
+    assert!(msg_back.contains("ELECTRO"), "{msg_back}");
+}

@@ -296,6 +296,11 @@
       "[ ]": "the page before/after, opened on its first control",
       "mouse": "click a bar's cell pulls it to that position, its footage pushes it in; drag along a bar pulls it to the cell under the pointer; the wheel steps it (down pulls out); a double click types the set"
     },
+    "dx7": {
+      "description": "six-operator FM synthesizer with 1,024 voices across 32 banks of 32",
+      "patches": "32 banks of 32: ROM1A-ROM4B (the eight factory cartridges), then 24 themed banks — EPIANO 1, EPIANO 2, BASS 1, BASS 2, BRASS 1, BRASS 2, STRINGS, PADS 1, PADS 2, LEADS 1, LEADS 2, ORGANS, BELLS 1, MALLETS, PLUCKS, PERCUSS, SYNTH 1, PERCUSS2, ORCHESTR, FM MIX 1, PERC FX, FM MIX 2, TEXTURES, ELECTRO; h/l on patch step inside the bank, h/l on bank (or H/L on patch) step banks on the same voice number; songs saved on earlier builds open on the same factory bank and voice",
+      "pick bank": "double-click bank (or right-click -> pick bank...) to jump to a bank by name"
+    },
     "cs80": {
       "description": "the CS-80's panel and face: pages PATCH, PLAY, SUB OSC, TOUCH, KEY SCALE, RING, CHORUS (both channels'), then I VCO, I VCF, I F.ENV, I VCA, I TOUCH and the same five for II; on a face at least 16 rows tall (a 40-row screen), a ribbon and three rows of keys along the bottom; smaller, the MIDI pitch wheel is the ribbon and key pressure needs a MIDI keyboard that sends it",
       "o": "on a channel page: the same control on the other channel (a held control stays held, so h/l compares the two); on a global page it says where it works",

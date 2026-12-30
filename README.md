@@ -909,7 +909,7 @@ tone plays, start Phosphor again.
 |-----------|------|--------|---------|-------------|
 | **Phosphor Synth** | Wavetable / vector | 8 | **229** | Four oscillators with vector mixing, 16 wavetables, per-oscillator wave sequencing, Moog-style ladder, 6-slot mod matrix, keymapped drum patches |
 | **Wavetable** | Wavetable | 8 (up to 16) | **100** | Two oscillators on 49 tables of our own, every warp, unison with spread, sub and noise, two filters in series or side by side, three envelopes, four LFOs you can draw, four macros, a 32-slot mod matrix you route by picking up a source; import your own tables, edit them frame by frame |
-| **DX7** | FM | 16 | **256** | All 8 original factory cartridges, decoded from the ROM dumps |
+| **DX7** | FM | 16 | **1,024** | All 8 original factory cartridges (`ROM1A`–`ROM4B`, 256 voices) plus 24 themed banks (768 more voices across electric pianos, basses, brass, strings, pads, leads, organs, bells, mallets, plucks, percussion, orchestra, textures and electro) |
 | **Jupiter-8** | Analog poly | 8 | **64** | All 64 factory patch names, full 32-control panel, two envelopes |
 | **ARP Odyssey** | Duophonic | 2 | 44 | Complete 59-control front panel, all three filter revisions (4023/4035/4075), ADSR *and* AR envelopes, sample and hold |
 | **Rhodes** | Physical model | 16 | 26 | Tine and tonebar as a coupled fork, inharmonic cantilever modes, nonlinear magnetic pickup |
@@ -1250,14 +1250,18 @@ note, and every velocity is its own take.
 
 ### Patch Highlights
 
-**DX7** (256 voices): every voice from the eight original factory cartridges —
-ROM1A/1B, ROM2A/2B, ROM3A/3B, ROM4A/4B — decoded from the ROM sysex dumps rather
-than recreated. That includes the ones that defined the instrument: `E.PIANO 1`,
+**DX7** (1,024 voices in 32 banks of 32): the eight original factory cartridges
+— `ROM1A`, `ROM1B`, `ROM2A`, `ROM2B`, `ROM3A`, `ROM3B`, `ROM4A`, `ROM4B` —
+followed by twenty-four themed banks (`EPIANO 1`, `EPIANO 2`, `BASS 1`,
+`BASS 2`, `BRASS 1`, `BRASS 2`, `STRINGS`, `PADS 1`, `PADS 2`, `LEADS 1`,
+`LEADS 2`, `ORGANS`, `BELLS 1`, `MALLETS`, `PLUCKS`, `PERCUSS`, `SYNTH 1`,
+`PERCUSS2`, `ORCHESTR`, `FM MIX 1`, `PERC FX`, `FM MIX 2`, `TEXTURES`,
+`ELECTRO`). Includes `E.PIANO 1`, `MARIMBA`, `SYN-LEAD 1`, `BASS    2`,
 `BASS    1`, `TUB BELLS`, `BRASS   1`, `STRINGS 1`, `HARPSICH 1`, and the novelty
-voices Yamaha shipped alongside them (`TAKE OFF`, `WASP STING`, `..GOTCHA..`).
-Pick a cartridge with the `bank` parameter, then a voice with `patch`;
-stepping `patch` stays in the cartridge (see
-[Programs and banks](#programs-and-banks)).
+voices shipped alongside them (`TAKE OFF`, `WASP STING`, `..GOTCHA..`).
+Pick a bank with the `bank` parameter, then a voice with `patch`;
+stepping `patch` stays in the bank and `H`/`L` steps banks on the same voice
+number (see [Programs and banks](#programs-and-banks)).
 
 
 **Jupiter-8** (64 patches): the factory bank in Roland's own 8x8 numbering — `11 NEG SYNC`,
@@ -7152,7 +7156,7 @@ phosphor/
 │   │   └── src/
 │   │       ├── synth.rs       # Phosphor Synth, wavetable/vector (229 patches)
 │   │       ├── wavetable/     # The Wavetable: 49 tables, 100 patches, matrix, warps, filters
-│   │       ├── dx7.rs         # DX7 FM synthesizer (256 factory voices from the ROMs)
+│   │       ├── dx7.rs         # DX7 FM synthesizer (1,024 voices across 32 banks)
 │   │       ├── jupiter.rs     # Jupiter-8 analog poly (64 factory patches)
 │   │       ├── odyssey.rs     # ARP Odyssey duophonic (44 patches)
 │   │       ├── ladder.rs      # The IR3109 four-pole ladder, shared by the Junos and the Wavetable

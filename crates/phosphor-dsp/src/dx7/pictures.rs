@@ -305,7 +305,7 @@ mod tests {
         // A spread of the bank, and every voice with an operator that
         // releases to a level above silence: modulators hold there, carriers
         // carry on down.
-        let voices = (0..VOICE_COUNT)
+        let voices = (0..FACTORY_VOICE_COUNT)
             .filter(|&v| v % 16 == 0 || presets()[v].ops.iter().any(|op| op.levels[3] > 0));
         for voice in voices {
             for knobs in [None, Some(1.0f32)] {
