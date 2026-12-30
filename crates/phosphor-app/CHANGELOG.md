@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.179 — The computer keyboard speaks your layout
+
+Playing notes on the computer keyboard (Ctrl+K) now works on keyboards from other countries with nothing to set up. Phosphor asks macOS or Windows what each key types, so a French (AZERTY), German (QWERTZ), Spanish, Dvorak or Colemak keyboard plays the notes in the same piano shape QWERTY does. Changing your input source is picked up the next time you press Ctrl+K. A layout you taught Phosphor yourself still comes first, and on Linux or over SSH it stays QWERTY until you teach it one. Thanks to Samuel Souk Aloun for this one.
+
 ## 0.3.178 — 742 CS-80 patches
 
 The CS-80 grows from 27 patches to 742, in 20 banks. Banks A and B are as they were; after them come banks named for the sound — charts, brass, strings, pads, leads, basses, keys, plucks, percussion, sequences and effects — each running from the plainest sounds to the strangest. On the patch knob h and l step through the bank, H and L change bank (or k up to the bank row), and every patch shows its own name. All of them are level-matched, clean and distinct, and songs keep the patch you chose.
