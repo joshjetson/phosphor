@@ -10,6 +10,7 @@ mod midi_in;
 pub mod session;
 mod splash;
 pub mod state;
+mod typing_layout;
 #[cfg(test)]
 mod test_add_browser;
 #[cfg(test)]

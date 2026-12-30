@@ -544,11 +544,17 @@ plays one note at a time, held while the key repeats, and the bar says
 
 Notes are small letters, so with caps lock on the keys play nothing.
 
-Not a QWERTY keyboard? Press `r` in the mode and tap your keys as the bar
-asks: the eighteen notes from C upwards, then octave down and up, velocity
+Not a QWERTY keyboard? On macOS and Windows there is nothing to do: each
+time you press `Ctrl+K` Phosphor asks the system which layout you type with
+and puts the notes under the same fingers, so on AZERTY C is `q`. A key that
+types nothing by itself (an accent waiting for its letter) has no note.
+
+On Linux, over SSH, or to lay the keys out your own way, press `r` in the
+mode (on a layout where `r` is a note, the key where QWERTY has it) and tap
+your keys as the bar asks: the eighteen notes from C upwards, then octave down and up, velocity
 down and up — the keys where QWERTY's `z` `x` `c` `v` are. `Backspace` takes
 a tap back, `Esc` calls it off. Phosphor remembers them on this computer;
-`r` again learns them anew.
+`r` again learns them anew. Learned keys are used instead of the system's.
 
 Over SSH, notes can land a little early or late; record quantize (in the
 piano roll's `[settings]` tab) tidies a take.

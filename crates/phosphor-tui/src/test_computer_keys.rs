@@ -151,6 +151,20 @@ mod tests {
         assert_eq!(app.nav.computer_keys.note_of('a'), Some(60));
     }
 
+    /// Colemak has r where QWERTY has s: it plays D, the key in r's place
+    /// (p) starts the learn, and the hints name the keys as printed.
+    #[test]
+    fn a_followed_layout_plays_r_and_moves_the_learn() {
+        let mut app = playing(true);
+        let typed: Vec<_> = "awrfstgdjhlneyi;o'zxcvp".chars().map(Some).collect();
+        app.nav.computer_keys.follow(&typed);
+        press(&mut app, KeyCode::Char('r'));
+        assert!(app.nav.computer_keys.learning.is_none(), "r started a learn");
+        assert_eq!(app.nav.computer_keys.release_all().len(), 1, "r played nothing");
+        press(&mut app, KeyCode::Char('p'));
+        assert_eq!(status(&app), "tap your C4 key \u{00b7} 1 of 22");
+    }
+
     #[test]
     fn the_practice_room_refuses_it() {
         let mut app = playing(false);
