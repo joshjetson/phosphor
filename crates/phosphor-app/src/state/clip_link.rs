@@ -1,7 +1,7 @@
 //! Linked clips: one clip in several places — `D` or `Y` on a held clip.
 //!
 //! Every clip in a group carries the same [`Clip::link`] id and holds the
-//! same music: notes, hidden notes, controllers, loop and length. Where each
+//! same music: notes, hidden notes, controllers, loop, groove and length. Where each
 //! copy sits is its own. The engine never hears of a link — each copy is an
 //! ordinary clip with its own events — so a link is kept true here, on the
 //! edit side: an edit to one copy is spread to the rest by
@@ -28,6 +28,7 @@ impl Clip {
             && self.notes == other.notes
             && self.hidden_notes == other.hidden_notes
             && self.controls == other.controls
+            && self.groove == other.groove
     }
 
     /// Take `source`'s music, keeping this clip's place, number and link.
@@ -39,6 +40,7 @@ impl Clip {
         self.notes.clone_from(&source.notes);
         self.hidden_notes.clone_from(&source.hidden_notes);
         self.controls.clone_from(&source.controls);
+        self.groove = source.groove;
     }
 }
 

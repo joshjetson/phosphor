@@ -52,6 +52,7 @@ impl App {
             audio: None,
             loop_ticks: None,
             link: None,
+            groove: None,
         };
 
         let undo_before = self.nav.undo_checkpoint(

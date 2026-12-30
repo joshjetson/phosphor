@@ -31,6 +31,7 @@ use phosphor_dsp::fx::channel_eq::EqSettings;
 
 use crate::plugins::latency;
 use phosphor_core::project::{TrackHandle, TrackKind};
+use phosphor_core::tempo_map::TempoMap;
 
 use crate::plugins::PluginSlot;
 use crate::sampler::{PadSource, SamplerState, NUM_PADS};
@@ -118,20 +119,21 @@ pub fn params(track_id: usize, params: &[f32], out: &mut Commands) {
 
 /// Every clip, created and then filled, in the mirror's order — the order
 /// the mixer's clip indices follow.
-pub fn clips(track_id: usize, clips: &[Clip], out: &mut Commands) {
+pub fn clips(track_id: usize, clips: &[Clip], map: &TempoMap, out: &mut Commands) {
     for (clip_index, clip) in clips.iter().enumerate() {
-        new_clip(track_id, clip_index, clip, out);
+        new_clip(track_id, clip_index, clip, map, out);
     }
 }
 
-/// One clip, new at the end of a track's list: created, then filled.
-pub fn new_clip(track_id: usize, clip_index: usize, clip: &Clip, out: &mut Commands) {
+/// One clip, new at the end of a track's list: created, then filled —
+/// its groove swung on `map`, the song's.
+pub fn new_clip(track_id: usize, clip_index: usize, clip: &Clip, map: &TempoMap, out: &mut Commands) {
     out.push(MixerCommand::CreateClip {
         track_id,
         start_tick: clip.start_tick,
         length_ticks: clip.length_ticks,
     });
-    out.push(MixerCommand::UpdateClip { track_id, clip_index, events: clip.events_for_audio() });
+    out.push(MixerCommand::UpdateClip { track_id, clip_index, events: clip.events_for_audio(map) });
     clip_audio(track_id, clip_index, clip, out);
 }
 
@@ -409,7 +411,7 @@ pub fn sampler(track_id: usize, state: &SamplerState, out: &mut Commands) {
 /// The slots' sidechain keys go out with the chain. That is all an
 /// offline build needs ([`song`]); the live load sets its tracks' keys only
 /// after building them, so it sends them in a pass of its own — [`keys`].
-pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
+pub fn body(track: &TrackState, map: &TempoMap, out: &mut Commands) -> ChainBuilt {
     let (Some(track_id), Some(target)) = (track.mixer_id, track.fx_target()) else {
         return ChainBuilt::default();
     };
@@ -421,7 +423,7 @@ pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     if track.instrument_type == Some(InstrumentType::Wavetable) {
         crate::wavetable::deliver(track_id, track, out);
     }
-    clips(track_id, &track.clips, out);
+    clips(track_id, &track.clips, map, out);
     let built = chain(target, &track.fx_chain, out);
     for (slot, instance) in track.midi_fx.iter().enumerate() {
         midi_fx_slot(track_id, slot, instance, out);
@@ -501,7 +503,7 @@ pub fn song(
             continue;
         }
         let instrument = head(track_id, handle, track.instrument_type, track.plugin.as_ref(), &mut out);
-        let built = body(track, &mut out);
+        let built = body(track, map, &mut out);
         if track.is_audio() {
             clip_runs(track_id, &track.clips, map, &mut out);
         }

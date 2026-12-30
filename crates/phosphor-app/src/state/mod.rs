@@ -25,6 +25,8 @@ pub mod context_menu;
 pub mod lane_grid;
 pub mod magnet;
 mod automation;
+pub mod groove;
+pub mod note_card;
 mod velocity;
 pub mod groups;
 mod midi_fx;
@@ -40,7 +42,6 @@ mod input_modal;
 mod picker_purpose;
 pub mod plugin_browser;
 pub mod control_search;
-mod quantize_modal;
 pub mod ruler;
 pub mod razor;
 pub mod rack_clipboard;
@@ -81,7 +82,6 @@ pub use help::*;
 pub use input_modal::*;
 pub use picker_purpose::*;
 pub use plugin_browser::{PluginBrowser, PluginScanView};
-pub use quantize_modal::*;
 pub use space_menu::*;
 pub use input::*;
 pub use loop_editor::*;
@@ -243,8 +243,11 @@ pub struct NavState {
     pub confirm_modal: ConfirmModal,
     /// Undo/redo stack.
     pub undo_stack: undo::UndoStack,
-    /// Quantize modal state.
-    pub quantize_modal: QuantizeModal,
+    /// The piano roll's tool card while it is up — quantize, groove and
+    /// the note tools with settings — and every card's settings, kept for
+    /// the run. See [`note_card`].
+    pub note_card: Option<note_card::OpenCard>,
+    pub card_settings: note_card::CardSettings,
     /// The export panel (Space+B) and the export it may be running.
     pub export: export_panel::ExportPanel,
     /// User preset browser for the track under the cursor.
@@ -508,7 +511,8 @@ impl NavState {
             file_picker: FilePicker::new(),
             confirm_modal: ConfirmModal::new(),
             undo_stack: undo::UndoStack::new(),
-            quantize_modal: QuantizeModal::new(),
+            note_card: None,
+            card_settings: note_card::CardSettings::default(),
             export: export_panel::ExportPanel::default(),
             preset_modal: PresetModal::new(),
             favourites_view: favourites_view::FavouritesView::default(),

@@ -43,7 +43,7 @@ impl App {
             && !n.preset_modal.open
             && !n.favourites_view.open
             && !n.prog_editor.open
-            && !n.quantize_modal.open
+            && n.note_card.is_none()
             && !n.export.open
             && !n.practice.open
             && !n.question_is_up()

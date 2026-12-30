@@ -85,6 +85,33 @@ fn a_key_s_notes_and_patch_count_and_its_strip_does_not() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A swing turned on a key track plays its notes elsewhere, so the print
+/// moves; a key that never had a groove prints as before grooves were.
+#[test]
+fn a_key_s_groove_counts() {
+    let (tracks, map, dir) = vocoded("groove");
+    let at = |tracks: &[TrackState]| keys::print(tracks, 0, (&map, &ChordMap::EMPTY));
+    let before = at(&tracks);
+    let mut swung = tracks.clone();
+    swung[1].clips[0].groove = Some(phosphor_core::groove::Groove { swing: 62, ..phosphor_core::groove::Groove::straight(240) });
+    assert_ne!(at(&swung), before, "a groove on the key did not change the print");
+    let mut pushed = swung.clone();
+    pushed[1].clips[0].groove = Some(phosphor_core::groove::Groove { push_ms: 8, ..swung[1].clips[0].groove.unwrap() });
+    assert_ne!(at(&pushed), at(&swung), "a push on the key did not change the print");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The notes a key print hashes are written as they were before a note
+/// kept where it was played, so a freeze saved then is still in date.
+#[test]
+fn a_note_reads_as_it_did_before_played_timing_was_kept() {
+    let note = phosphor_core::clip::NoteSnapshot::new(60, 100, 0, 480);
+    assert_eq!(
+        format!("{note:?}"),
+        "NoteSnapshot { note: 60, velocity: 100, start_tick: 0, duration_ticks: 480, muted: false, chance: 100, pressure: NotePressure(None) }"
+    );
+}
+
 /// A step-sequenced kick keying a frozen bass: a step turned on is a new
 /// key, so the print moves.
 #[test]

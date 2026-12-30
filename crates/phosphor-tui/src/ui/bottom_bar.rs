@@ -184,8 +184,10 @@ pub(super) fn render_bottom_bar(
     // A newer version is on crates.io. A courtesy, not an alarm: it names the
     // one command that updates and how to wave it away, and it yields the bar
     // to a live status message above and to a typed clip number, both of which
-    // are the moment's business in a way a standing notice is not.
-    if let Some(newer) = nav.update_notice().filter(|_| nav.number_buf.display().is_empty()) {
+    // are the moment's business in a way a standing notice is not — and so
+    // are the keys of a note tool's card or a menu while one is up.
+    let own_keys = nav.note_card.is_some() || nav.context_menu.is_some();
+    if let Some(newer) = nav.update_notice().filter(|_| nav.number_buf.display().is_empty() && !own_keys) {
         let rest = Rect::new(
             cols[1].x,
             area.y,
@@ -251,8 +253,17 @@ pub(super) fn render_bottom_bar(
         footer(super::presets::keys(nav))
     } else if nav.favourites_view.open {
         footer(super::favourites::keys(nav))
+    } else if let Some(open) = nav.note_card.as_ref() {
+        // A note tool's card: the same keys on every one, and the
+        // groove's print.
+        // The way out early, so 60 columns keep it.
+        let mut keys = vec![("esc","back"),("enter","keep"),("jk","row"),("hl","change"),("H/L","more"),("spc","play")];
+        if open.card == phosphor_app::state::note_card::Card::Groove {
+            keys.insert(2, ("c", "write in"));
+        }
+        keys
     } else if !nav.space_menu.open
-        && (nav.quantize_modal.open || nav.prog_editor.open || nav.midi_learn.list_open
+        && (nav.prog_editor.open || nav.midi_learn.list_open
             || nav.fx_menu.open || nav.plugin_browser().is_some())
     {
         vec![("esc","close")]
@@ -713,6 +724,11 @@ pub(super) fn render_bottom_bar(
                     vec![("kj","draw"),("hl","col"),("esc","close"),("[]","lane"),("A","notes"),
                          ("K/J","stride"),("r","ramp"),("d","clear")]
                 },
+            // A highlight: the tools that act on it, the way out first.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.piano_roll.has_highlights() =>
+                vec![("esc","drop"),("Q","quant"),(";","groove"),("D","dup"),("t","chop"),("F","fit"),
+                     ("?","more"),("hjkl","move"),("enter","stretch"),("d","del")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll => {
                 // The fold early, so the smallest terminal still shows it —
                 // a folded roll must always say how to unfold — and the
@@ -720,7 +736,7 @@ pub(super) fn render_bottom_bar(
                 // The zoom next: a long clip is the reason to look down here.
                 let mut keys = vec![("hl","col"),("z/Z","zoom"),("H/L","highlight"),
                      ("f", if nav.clip_view.piano_roll.folded { "unfold" } else { "fold" }),
-                     ("w","whole"),("()","clip"),("G","bar"),
+                     ("F","fit"),("?","tools"),("w","whole"),("()","clip"),("G","bar"),
                      ("d","del hl"),("A","lane"),(",.","vel"),("1-9","jump"),("enter","sel")];
                 if nav.clip_view.piano_roll.snap_enabled {
                     keys.push(("#", "snap off"));

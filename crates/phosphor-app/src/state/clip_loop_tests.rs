@@ -69,7 +69,7 @@ fn the_last_time_round_is_cut_at_the_clip_end() {
 #[test]
 fn the_engine_hears_every_repeat() {
     let clip = looped(4);
-    let events = clip.events_for_audio();
+    let events = clip.events_for_audio(&phosphor_core::tempo_map::TempoMap::default());
     assert_eq!(events.iter().filter(|e| e.status == 0x90).count(), 8);
     assert_eq!(events.iter().filter(|e| e.status == 0xB0).count(), 4);
     assert!(events.windows(2).all(|w| (w[0].tick, same_tick_order(w[0].status)) <= (w[1].tick, same_tick_order(w[1].status))));
@@ -84,7 +84,7 @@ fn a_clip_without_a_loop_plays_as_before() {
     let mut before = NoteSnapshot::to_clip_events(&clip.notes, BAR);
     before.extend(clip.controls.iter().filter(|e| e.tick >= 0 && e.tick <= BAR).copied());
     before.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
-    assert_eq!(clip.events_for_audio(), before);
+    assert_eq!(clip.events_for_audio(&phosphor_core::tempo_map::TempoMap::default()), before);
     assert_eq!(clip.tiled_notes().collect::<Vec<_>>(), clip.notes);
 }
 
@@ -118,10 +118,10 @@ fn turning_a_loop_on_changes_nothing_heard() {
     let mut clip = Clip::of_notes(0, 2 * BAR, vec![note(60, 0, BEAT), note(67, BAR + BEAT, 2 * BEAT)]);
     // A controller on the clip's very last tick, which a plain clip plays.
     clip.controls = vec![cc(BEAT, 10), cc(2 * BAR, 0)];
-    let before = clip.events_for_audio();
+    let before = clip.events_for_audio(&phosphor_core::tempo_map::TempoMap::default());
     assert!(before.iter().any(|e| e.tick == 2 * BAR && e.status == 0xB0));
     clip.toggle_loop();
-    assert_eq!(clip.events_for_audio(), before);
+    assert_eq!(clip.events_for_audio(&phosphor_core::tempo_map::TempoMap::default()), before);
 }
 
 /// Made shorter than one time round, the loop shortens with the clip.
@@ -142,11 +142,11 @@ fn unrolling_plays_exactly_the_same() {
     clip.hidden_notes.push(note(71, -BEAT, BEAT));
     // One on the loop's last tick: heard once, where the span ends.
     clip.controls.push(cc(BAR, 0));
-    let before = clip.events_for_audio();
+    let before = clip.events_for_audio(&phosphor_core::tempo_map::TempoMap::default());
     assert_eq!(before.iter().filter(|e| e.status == 0xB0 && e.data2 == 0).map(|e| e.tick).collect::<Vec<_>>(), vec![3 * BAR]);
     clip.unroll();
     assert_eq!(clip.loop_ticks, None);
-    assert_eq!(clip.events_for_audio(), before);
+    assert_eq!(clip.events_for_audio(&phosphor_core::tempo_map::TempoMap::default()), before);
     assert_eq!(clip.notes.len(), 6);
     assert_eq!(starts(clip.hidden_notes.iter().cloned()), vec![(-BEAT, 71)], "only what lies outside the span stays hidden");
 }
@@ -201,7 +201,7 @@ fn the_brace_cuts_through_the_repeats() {
     assert_eq!(starts(section.tracks[0].notes.iter().cloned()), vec![(0, 60), (3 * BEAT + BEAT / 2, 62), (BAR, 60), (BAR + 3 * BEAT + BEAT / 2, 62)]);
     assert_eq!(section.tracks[0].controls.len(), 2);
 
-    let heard = nav.tracks[0].clips[0].events_for_audio();
+    let heard = nav.tracks[0].clips[0].events_for_audio(&phosphor_core::tempo_map::TempoMap::default());
     let heard_notes: Vec<_> = nav.tracks[0].clips[0].tiled_notes().collect();
     assert_eq!(nav.remove_section(BAR, 3 * BAR), vec![0]);
     let clip = &nav.tracks[0].clips[0];
@@ -214,7 +214,7 @@ fn the_brace_cuts_through_the_repeats() {
     // Stamped back, it lands as notes in a clip that no longer loops.
     nav.paste_section(&section, BAR, true);
     let clip = &nav.tracks[0].clips[0];
-    assert_eq!(clip.events_for_audio(), heard);
+    assert_eq!(clip.events_for_audio(&phosphor_core::tempo_map::TempoMap::default()), heard);
 }
 
 /// A take that lands on one looped clip folds in, the clip keeping its

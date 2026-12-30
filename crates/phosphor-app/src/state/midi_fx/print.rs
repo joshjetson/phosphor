@@ -43,7 +43,9 @@ impl crate::state::NavState {
         let Some(track) = self.tracks.get(track_idx) else { return Vec::new() };
         let follow = self.print_follow(track);
         if !rack.iter().any(MidiFxInstance::is_active) && follow == Follow::Off {
-            return clip.tiled_notes().collect();
+            let mut notes: Vec<_> = clip.tiled_notes().collect();
+            clip.swing(&mut notes, &self.tempo);
+            return notes;
         }
         let events = render_clip_through_rack(
             clip,
@@ -51,7 +53,7 @@ impl crate::state::NavState {
             (follow, &self.chord_map),
             (clip.start_tick, track.seat(track_idx)),
             sample_rate,
-            self.tempo.bpm_at(clip.start_tick),
+            &self.tempo,
         );
         rendered_events_to_notes(events, clip.length_ticks.max(1))
     }
@@ -146,16 +148,17 @@ pub fn render_clip_through_rack(
     (follow, chords): (Follow, &ChordMap),
     (clip_start_tick, seat): (i64, u32),
     sample_rate: f32,
-    tempo_bpm: f64,
+    map: &phosphor_core::tempo_map::TempoMap,
 ) -> Vec<ClipEvent> {
     use phosphor_core::midi_fx::MidiFxContext;
 
+    let tempo_bpm = map.bpm_at(clip_start_tick);
     let mut chain = build_offline_rack(rack, sample_rate, 256);
     // Repeats and all: each time round a looped clip throws its own dice.
     let mut thrown = clip.clone();
     thrown.unroll();
     phosphor_core::chance::first_pass(&mut thrown.notes, seat, clip_start_tick);
-    let mut input = thrown.events_for_audio();
+    let mut input = thrown.events_for_audio(map);
     input.sort_by_key(|e| (e.tick, phosphor_core::clip::same_tick_order(e.status)));
     let input = follow_clip_events(&input, follow, chords, clip_start_tick);
     if chain.is_empty() {
@@ -266,6 +269,7 @@ mod render_tests {
             audio: None,
             loop_ticks: None,
             link: None,
+            groove: None,
         }
     }
 
@@ -273,7 +277,7 @@ mod render_tests {
     #[test]
     fn an_empty_rack_renders_identity() {
         let clip = one_note_clip(60, 0, 960);
-        let events = render_clip_through_rack(&clip, &[], NO_FOLLOW, (0, 0), 44_100.0, 120.0);
+        let events = render_clip_through_rack(&clip, &[], NO_FOLLOW, (0, 0), 44_100.0, &phosphor_core::tempo_map::TempoMap::default());
         let notes = rendered_events_to_notes(events, BAR);
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].note, 60);
@@ -282,7 +286,7 @@ mod render_tests {
         // Bypassed counts as absent.
         let mut arp = MidiFxInstance::new(MidiFxType::Arp);
         arp.bypass = true;
-        let events = render_clip_through_rack(&clip, &[arp], NO_FOLLOW, (0, 0), 44_100.0, 120.0);
+        let events = render_clip_through_rack(&clip, &[arp], NO_FOLLOW, (0, 0), 44_100.0, &phosphor_core::tempo_map::TempoMap::default());
         assert_eq!(rendered_events_to_notes(events, BAR).len(), 1);
     }
 
@@ -298,7 +302,7 @@ mod render_tests {
         let mut first = clip.notes.clone();
         phosphor_core::chance::first_pass(&mut first, 4, 2 * BAR);
         // Through an empty rack the print is exactly the first pass...
-        let plain = rendered_events_to_notes(render_clip_through_rack(&clip, &[], NO_FOLLOW, (2 * BAR, 4), 44_100.0, 120.0), BAR);
+        let plain = rendered_events_to_notes(render_clip_through_rack(&clip, &[], NO_FOLLOW, (2 * BAR, 4), 44_100.0, &phosphor_core::tempo_map::TempoMap::default()), BAR);
         let key = |n: &NoteSnapshot| (n.start_tick, n.note, n.chance);
         let mut plain_keys: Vec<_> = plain.iter().map(key).collect();
         plain_keys.sort_unstable();
@@ -306,7 +310,7 @@ mod render_tests {
         // ...and through a device the skipped notes never reach it. (These
         // keys sit above the chord device's split, so they pass through it
         // by pitch, placed to the block's sample.)
-        let printed = rendered_events_to_notes(render_clip_through_rack(&clip, &rack, NO_FOLLOW, (2 * BAR, 4), 44_100.0, 120.0), BAR);
+        let printed = rendered_events_to_notes(render_clip_through_rack(&clip, &rack, NO_FOLLOW, (2 * BAR, 4), 44_100.0, &phosphor_core::tempo_map::TempoMap::default()), BAR);
         let pitches: std::collections::BTreeSet<u8> = printed.iter().map(|n| n.note).collect();
         assert_eq!(pitches, first.iter().map(|n| n.note).collect(), "a skipped note reached the rack");
     }
@@ -317,8 +321,8 @@ mod render_tests {
     fn a_chord_renders_deterministically() {
         let clip = one_note_clip(48, 0, 1920);
         let rack = vec![MidiFxInstance::new(MidiFxType::Chord)];
-        let a = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, 120.0);
-        let b = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, 120.0);
+        let a = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, &phosphor_core::tempo_map::TempoMap::default());
+        let b = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, &phosphor_core::tempo_map::TempoMap::default());
         assert_eq!(a, b, "two renders of the same clip differed");
         let notes = rendered_events_to_notes(a, BAR);
         assert!(notes.len() >= 4, "one key should print a full chord, got {notes:?}");
@@ -332,7 +336,7 @@ mod render_tests {
     fn an_arp_prints_a_run_that_closes() {
         let clip = one_note_clip(60, 0, BAR - 60);
         let rack = vec![MidiFxInstance::new(MidiFxType::Arp)];
-        let events = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, 120.0);
+        let events = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, &phosphor_core::tempo_map::TempoMap::default());
         let notes = rendered_events_to_notes(events, BAR);
         // A bar of 1/16ths from a held note: sixteen steps, give or take
         // the boundary.
@@ -360,7 +364,7 @@ mod render_tests {
         let mut chord = MidiFxInstance::new(MidiFxType::Chord);
         chord.params[5] = 0.0; // bass off, for clean pitch-class checks
         let rack = vec![chord, MidiFxInstance::new(MidiFxType::Arp)];
-        let events = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, 120.0);
+        let events = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, &phosphor_core::tempo_map::TempoMap::default());
         let notes = rendered_events_to_notes(events, BAR);
         let mut pc: Vec<u8> = notes.iter().map(|n| n.note % 12).collect();
         pc.sort_unstable();

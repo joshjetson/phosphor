@@ -956,13 +956,11 @@ impl PatternBlock {
     /// command costs to sit in the queue.
     pub const SIZE: usize = std::mem::size_of::<Self>();
 
-    /// Lowest swing setting: straight.
-    pub const MIN_SWING: u8 = 50;
+    /// Lowest swing setting: straight — the groove's, a clip's swing too.
+    pub const MIN_SWING: u8 = crate::groove::MIN_SWING;
 
-    /// Highest swing setting. At 75 the pair is 3:1, which is a triplet
-    /// feel; past it the second note lands on the following step and the
-    /// pattern reads as a different rhythm rather than a swung one.
-    pub const MAX_SWING: u8 = 75;
+    /// Highest swing setting: see [`crate::groove::MAX_SWING`].
+    pub const MAX_SWING: u8 = crate::groove::MAX_SWING;
 
     /// An empty 16-step pattern at a sixteenth, straight, and RUNNING.
     ///
@@ -1026,15 +1024,13 @@ impl PatternBlock {
         if step_index % 2 == 0 {
             return 0;
         }
-        let swing = i64::from(self.swing.clamp(Self::MIN_SWING, Self::MAX_SWING));
-        (swing - i64::from(Self::MIN_SWING)) * 2 * self.ticks_per_step() / 100
+        self.max_swing_offset()
     }
 
     /// The largest [`PatternBlock::swing_offset`] this pattern can produce —
     /// how far back a scan has to start to be sure of catching every onset.
     fn max_swing_offset(&self) -> i64 {
-        let swing = i64::from(self.swing.clamp(Self::MIN_SWING, Self::MAX_SWING));
-        (swing - i64::from(Self::MIN_SWING)) * 2 * self.ticks_per_step() / 100
+        crate::groove::swing_ticks(self.swing, self.ticks_per_step())
     }
 
     /// The tick step `index` fires at, counting from `origin`.

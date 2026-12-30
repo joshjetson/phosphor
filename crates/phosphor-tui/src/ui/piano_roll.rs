@@ -108,6 +108,19 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         }
         None => Vec::new(),
     };
+    // The notes the highlight holds, marked once a frame and drawn as a
+    // selection is — so a highlight a tool narrowed ("select by") shows
+    // which of the notes inside it are its own.
+    let held: Vec<bool> = match clip {
+        Some(c) if !pr.edit_mode && pr.has_highlights() => {
+            let mut marks = vec![false; notes.len()];
+            for i in pr.highlighted_notes(c) {
+                marks[i] = true;
+            }
+            marks
+        }
+        _ => Vec::new(),
+    };
 
     // The rows the window holds, lowest first: every pitch, or folded, the
     // key's and the clip's own. Short at the top of the range, where the
@@ -274,7 +287,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             let note_style = if in_edit && ni == pr.edit_cursor {
                 // Edit cursor — bright highlight
                 Style::default().fg(theme::glow().cursor_note).bg(theme::amber_val()).add_modifier(Modifier::BOLD)
-            } else if in_edit && pr.edit_selected.contains(&ni) {
+            } else if (in_edit && pr.edit_selected.contains(&ni)) || held.get(ni).copied().unwrap_or(false) {
                 // Selected note — tinted highlight
                 let g = theme::glow();
                 Style::default().fg(g.selected_note).bg(g.selected_note_bg).add_modifier(Modifier::BOLD)

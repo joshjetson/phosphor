@@ -106,6 +106,11 @@ impl App {
             KeyCode::Char('w') => return self.roll_whole(),
             _ => {}
         }
+        // The note tools, on the selection or the whole clip — see
+        // `note_tools`.
+        if self.note_tool_key(key) {
+            return;
+        }
 
         // Normalize direction from key code (works for both Char and arrow keys)
         let dir = match key.code {

@@ -56,6 +56,10 @@ mod test_clips;
 #[cfg(test)]
 mod test_poly_pressure;
 #[cfg(test)]
+mod test_note_tools;
+#[cfg(test)]
+mod test_note_tools_song;
+#[cfg(test)]
 mod test_fader;
 #[cfg(test)]
 mod test_engine_build;

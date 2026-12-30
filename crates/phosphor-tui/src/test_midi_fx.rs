@@ -170,6 +170,7 @@ mod tests {
             audio: None,
             loop_ticks: None,
             link: None,
+            groove: None,
         });
         app.nav.open_clip_view(ti, 0);
     }

@@ -175,7 +175,7 @@ impl App {
             }
             phosphor_app::state::Placed::New(index) => {
                 if let Some(clip) = track.clips.get(index) {
-                    self.send_built(|out| engine_build::new_clip(mixer_id, index, clip, out));
+                    self.send_built(|out| engine_build::new_clip(mixer_id, index, clip, &self.nav.tempo, out));
                 }
                 format!("take on {name} \u{b7} u undoes")
             }        };

@@ -50,6 +50,7 @@ use space_menu::render_space_menu;
 pub(crate) mod fx;
 mod keyboard;
 mod key_glow;
+mod note_card;
 mod note_inspector;
 mod note_lanes;
 // The tests measure the roll against it; the layout reads it through
@@ -426,9 +427,9 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
     } else if nav.confirm_modal.open {
         cover(hits);
         render_confirm_modal(frame, nav, hits);
-    } else if nav.quantize_modal.open {
+    } else if let Some(open) = nav.note_card.as_ref() {
         cover(hits);
-        render_quantize_modal(frame, nav);
+        note_card::render_note_card(frame, nav, open, hits);
     } else if nav.input_modal.open {
         cover(hits);
         render_input_modal(frame, nav);

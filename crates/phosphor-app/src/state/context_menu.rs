@@ -115,6 +115,12 @@ pub enum MenuAction {
     GoToPlayhead,
     PrevClip,
     NextClip,
+    /// The piano roll's notes menu: a key of the roll, pressed there.
+    NoteKey(char),
+    /// A note tool's card.
+    NoteCard(super::note_card::Card),
+    /// A note tool with no settings, run at once.
+    NoteTool(super::note_card::Direct),
 }
 
 /// One line of a menu: an item, or the rule between two groups of them.
@@ -329,9 +335,38 @@ pub const TAKE: &[Line] = &[
     item(A::TakeKey('d'), "delete take\u{2026}", "d"),
 ];
 
+/// The piano roll's notes menu — `?` in the roll, or a right-click on its
+/// empty grid: every note tool, the ones with a key by their key, about
+/// the highlight (or the edit-mode selection), or the whole clip.
+pub const NOTES: &[Line] = &[
+    item(A::NoteKey('Q'), "quantize", "Q"),
+    item(A::NoteCard(Card::Quantize), "quantize\u{2026}", "spc q"),
+    item(A::NoteTool(Direct::PlayedBack), "played timing back", ""),
+    item(A::NoteCard(Card::Groove), "groove\u{2026}", ";"),
+    Line::Rule,
+    item(A::NoteKey('}'), "octave up", "}"),
+    item(A::NoteKey('{'), "octave down", "{"),
+    item(A::NoteKey('F'), "fit to scale", "F"),
+    item(A::NoteCard(Card::Invert), "invert\u{2026}", ""),
+    Line::Rule,
+    item(A::NoteKey('D'), "duplicate", "D"),
+    item(A::NoteKey('t'), "chop", "t"),
+    item(A::NoteTool(Direct::Glue), "glue", ""),
+    item(A::NoteKey('E'), "legato", "E"),
+    item(A::NoteTool(Direct::Reverse), "reverse", ""),
+    item(A::NoteCard(Card::Strum), "strum\u{2026}", ""),
+    item(A::NoteCard(Card::Overlaps), "overlaps\u{2026}", ""),
+    Line::Rule,
+    item(A::NoteCard(Card::Humanize), "humanize\u{2026}", ""),
+    item(A::NoteCard(Card::Velocity), "velocity\u{2026}", ""),
+    item(A::NoteCard(Card::SelectBy), "select by\u{2026}", ""),
+];
+
+use super::note_card::{Card, Direct};
+
 /// Every menu, for the help card and the tests to read.
-pub const ALL: [&[Line]; 14] =
-    [CLIP, CLIPS, LANE, TRACK, RETURN, MASTER, MIXER, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL, TAKE];
+pub const ALL: [&[Line]; 15] =
+    [CLIP, CLIPS, LANE, TRACK, RETURN, MASTER, MIXER, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL, TAKE, NOTES];
 
 /// Which menu: what was right-clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -360,6 +395,8 @@ pub enum Scope {
     Roll,
     /// A take's row in a comp's take lanes.
     Take,
+    /// The piano roll's notes.
+    Notes,
 }
 
 impl Scope {
@@ -382,6 +419,7 @@ impl Scope {
             Self::Program => PROGRAM,
             Self::Roll => ROLL,
             Self::Take => TAKE,
+            Self::Notes => NOTES,
         }
     }
 }
@@ -541,7 +579,9 @@ mod tests {
     #[test]
     fn every_menu_holds_each_letter_once() {
         for lines in ALL {
-            let keys: Vec<&str> = lines.iter().filter_map(|l| match l { Line::Item { key, .. } => Some(*key), Line::Rule => None }).collect();
+            // An item with no key of its own (the notes menu's tools with
+            // settings) is the menu's alone, and may be one of several.
+            let keys: Vec<&str> = lines.iter().filter_map(|l| match l { Line::Item { key, .. } => Some(*key), Line::Rule => None }).filter(|k| !k.is_empty()).collect();
             for (i, k) in keys.iter().enumerate() {
                 assert!(!keys[i + 1..].contains(k), "{k} twice in one menu");
             }

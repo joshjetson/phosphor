@@ -368,6 +368,8 @@ impl App {
             // looping: its repeats are printed notes now.
             clip.unroll();
             clip.notes = notes;
+            // The print is the notes as heard, swing and all.
+            clip.groove = None;
         }
         // The devices that played the notes; the wingman played none, and
         // keeps lighting the keys.

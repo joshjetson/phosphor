@@ -39,6 +39,7 @@ fn app() -> App {
             audio: None,
             loop_ticks: None,
             link: None,
+            groove: None,
         });
     }
     app.nav.focused_pane = Pane::Tracks;

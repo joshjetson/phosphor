@@ -128,7 +128,10 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         | MenuAction::GoToBar
         | MenuAction::GoToPlayhead
         | MenuAction::PrevClip
-        | MenuAction::NextClip => return None,
+        | MenuAction::NextClip
+        | MenuAction::NoteKey(_)
+        | MenuAction::NoteCard(_)
+        | MenuAction::NoteTool(_) => return None,
     })
 }
 
@@ -146,6 +149,7 @@ impl App {
                 | Target::Brace(_)
                 | Target::Section(_)
                 | Target::Overview
+                | Target::RollCell { .. }
                 | Target::Mixer(MixHit::Control(..) | MixHit::Strip(_))
         )
             || self.program_menu_control(target).is_some()
@@ -233,6 +237,10 @@ impl App {
             Target::Mixer(MixHit::Strip(row)) => return self.open_mixer_menu(row, None, at),
             Target::Overview => {
                 self.open_roll_menu(at);
+                return true;
+            }
+            Target::RollCell { .. } => {
+                self.open_notes_menu(Some(at));
                 return true;
             }
             _ => return false,
@@ -695,6 +703,7 @@ impl App {
             | MenuAction::GoToPlayhead
             | MenuAction::PrevClip
             | MenuAction::NextClip => self.run_roll_item(action),
+            MenuAction::NoteKey(_) | MenuAction::NoteCard(_) | MenuAction::NoteTool(_) => self.run_notes_item(action),
             MenuAction::OpenMixer if !self.nav.mixer.open => self.handle_space_action(SpaceAction::Mixer),
             MenuAction::OpenMixer => {}
             MenuAction::LowCut => {

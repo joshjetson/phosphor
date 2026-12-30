@@ -21,7 +21,8 @@ impl App {
 
     pub(crate) fn handle_space_action(&mut self, action: SpaceAction) {
         // Editing a frozen track's notes or its patch asks to unfreeze it.
-        let edits_track = matches!(action, SpaceAction::EditMode | SpaceAction::Presets | SpaceAction::Quantize);
+        let edits_track =
+            matches!(action, SpaceAction::EditMode | SpaceAction::Presets | SpaceAction::Quantize | SpaceAction::Groove);
         if edits_track && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
             return;
         }
@@ -142,10 +143,19 @@ impl App {
             SpaceAction::Mixer => self.toggle_mixer(),
             SpaceAction::Quantize => {
                 if self.nav.clip_view_target.is_some() {
-                    let grid = self.nav.clip_view.piano_roll.grid;
-                    self.nav.quantize_modal.open_with(grid);
+                    // On the grid the roll shows; the rest as last set.
+                    let grid = phosphor_app::note_tools::Quantize::of_grid(self.nav.clip_view.piano_roll.grid).grid;
+                    self.nav.card_settings.quantize.grid = grid;
+                    self.open_card(phosphor_app::state::note_card::Card::Quantize);
                 } else {
                     self.status_message = Some(("no clip selected".into(), std::time::Instant::now()));
+                }
+            }
+            SpaceAction::Groove => {
+                if self.nav.clip_view_target.is_some() {
+                    self.open_card(phosphor_app::state::note_card::Card::Groove);
+                } else {
+                    self.flash("open a clip in the piano roll first");
                 }
             }
         }
@@ -557,7 +567,7 @@ impl App {
         let Some(track) = self.nav.tracks.get(track_index) else { return };
         let map = std::sync::Arc::clone(&self.nav.tempo);
         let built = self.send_built(|out| {
-            let built = engine_build::body(track, out);
+            let built = engine_build::body(track, &map, out);
             // Its fresh clips told the runs of razor pieces they play in.
             if let (true, Some(id)) = (track.is_audio(), track.mixer_id) {
                 engine_build::clip_runs(id, &track.clips, &map, out);

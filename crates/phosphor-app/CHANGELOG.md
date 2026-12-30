@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.182 — Swing, groove and note tools
+
+Quantize the way you want it: Q quantizes the notes in reach, and Space then capital Q opens its card — grid (with triplets), strength, MPC-style swing and note ends — moving the notes as you turn it, so you hear it before you keep it. Every note remembers where you actually played it, so you can quantize softer later or get your take back. Each clip can swing (; opens its groove: swing on 1/16 or 1/8 and a push of up to 30 ms either way), and it plays swung in exports and freezes too, bar by bar even through odd meters.
+
+Note tools on a selection: { } move notes by an octave, F fits them to the scale, D or Ctrl+D duplicates (Ctrl+D used to delete), E makes them legato, t chops them, and ? opens a menu of strum, humanize, velocity, invert, reverse, overlaps and select-by. Every tool is one u.
+
 ## 0.3.181 — 512 more Juno-106 patches
 
 The Juno-106 grows from 128 patches to 640: after its sixteen factory banks come twelve banks by sound — bass, lead, pad, strings, brass, keys, organ, pluck, bells, synth, arp/seq and perc/fx. On the patch knob h and l step through a bank and H and L change bank; every patch shows its own name, and old songs open on the same patches they always had.

@@ -406,7 +406,8 @@ mod tests {
         app.nav.clip_view.piano_roll.total_beats = 4;
         app.nav.clip_view.piano_roll.update_column_count();
 
-        app.apply_quantize(GridResolution::Quarter, 100);
+        app.nav.card_settings.quantize = phosphor_app::note_tools::Quantize::of_grid(GridResolution::Quarter);
+        app.quantize_now();
 
         let notes = &app.nav.tracks[ti].clips[0].notes;
         let hats: Vec<_> = notes.iter().filter(|n| n.note == 42).collect();
@@ -468,6 +469,7 @@ mod tests {
             audio: None,
             loop_ticks: None,
             link: None,
+            groove: None,
         });
 
         // A new take is recorded over bars 1–5 (ticks 0 .. 4*BAR).
@@ -910,6 +912,7 @@ mod tests {
                 audio: None,
                 loop_ticks: None,
                 link: None,
+                groove: None,
             });
         }
 

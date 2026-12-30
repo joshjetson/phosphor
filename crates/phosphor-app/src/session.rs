@@ -622,6 +622,52 @@ pub struct SessionClip {
     /// opens them as clips of their own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<u32>,
+    /// The swing and push the clip plays with. Absent on every clip that
+    /// plays straight, which is every clip written before clips had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groove: Option<SessionGroove>,
+}
+
+/// A clip's groove as the file holds it: the swing, its grid in ticks and
+/// the push in ticks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionGroove {
+    pub swing: u8,
+    pub step: i64,
+    /// The push in milliseconds, late above zero.
+    #[serde(default, skip_serializing_if = "no_push")]
+    pub push_ms: i16,
+    /// The push as ticks, as a build before the milliseconds wrote it.
+    /// Still read — at 120 bpm, the tempo it was set at in every song made
+    /// then — and never written.
+    #[serde(default, skip_serializing)]
+    pub shift: i32,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn no_push(v: &i16) -> bool {
+    *v == 0
+}
+
+impl SessionGroove {
+    #[must_use]
+    pub fn of(g: &phosphor_core::groove::Groove) -> Option<Self> {
+        (!g.is_off()).then_some(Self { swing: g.swing, step: g.step, push_ms: g.push_ms, shift: 0 })
+    }
+
+    /// The groove, when it is one this build could have written: a swing
+    /// in range on a sixteenth or an eighth, a push inside the limit.
+    #[must_use]
+    pub fn to_groove(&self) -> Option<phosphor_core::groove::Groove> {
+        use phosphor_core::groove::{Groove, MAX_SWING, MIN_SWING};
+        use crate::state::groove::{MAX_PUSH_MS, SWING_GRIDS};
+        let ticks_ms = (f64::from(self.shift) * 60_000.0 / (120.0 * phosphor_core::transport::Transport::PPQ as f64)).round() as i16;
+        let push_ms = if self.push_ms != 0 { self.push_ms } else { ticks_ms };
+        let on_grid = SWING_GRIDS.iter().any(|(_, t)| *t == self.step);
+        (on_grid && push_ms.abs() <= MAX_PUSH_MS && (MIN_SWING..=MAX_SWING).contains(&self.swing))
+            .then_some(Groove { swing: self.swing, step: self.step, push_ms })
+            .filter(|g| !g.is_off())
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -651,6 +697,11 @@ pub struct SessionNote {
     /// before poly pressure was kept, so those save as they always did.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pressure: Vec<(i64, u8)>,
+    /// Where the note was played, as `[start, end]` ticks from where it
+    /// is: what quantize works from. Absent on every note quantize never
+    /// moved, which is every note written before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub played: Option<[i32; 2]>,
 }
 
 // ── InstrumentType <-> String conversion ──
@@ -786,6 +837,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
                 audio: clip.audio.as_ref().map(crate::audio_track::session::SessionAudio::from_clip),
                 loop_ticks: clip.loop_ticks,
                 link: links.live(clip),
+                groove: clip.groove.as_ref().and_then(SessionGroove::of),
             }
         }).collect();
 
@@ -1029,6 +1081,7 @@ fn snapshots_to_session_notes(notes: &[phosphor_core::clip::NoteSnapshot]) -> Ve
             muted: n.muted,
             chance: n.chance,
             pressure: n.pressure.points().to_vec(),
+            played: (!n.played.is_none()).then_some([n.played.start, n.played.end]),
         })
         .collect()
 }
@@ -1052,6 +1105,7 @@ pub fn session_notes_to_snapshots(
             muted: n.muted,
             chance: n.chance.clamp(phosphor_core::chance::MIN, phosphor_core::chance::ALWAYS),
             pressure: phosphor_core::note_pressure::NotePressure::from_points(n.pressure.clone()),
+            played: n.played.map_or(phosphor_core::clip::Played::NONE, |[start, end]| phosphor_core::clip::Played { start, end }),
         }
     }).collect()
 }
@@ -1086,7 +1140,7 @@ mod tests {
         let note = SessionNote {
             note: 60, velocity: 100,
             start_tick: Some(960), duration_ticks: Some(480),
-            start_frac: None, duration_frac: None, muted: false, chance: 100, pressure: Vec::new(),
+            start_frac: None, duration_frac: None, muted: false, chance: 100, pressure: Vec::new(), played: None,
         };
         let json = serde_json::to_string(&note).expect("serializes");
         assert!(json.contains("start_tick"), "ticks missing from save: {json}");
@@ -1240,14 +1294,15 @@ mod tests {
                             start_tick: 0,
                             length_ticks: 3840,
                             notes: vec![
-                                SessionNote { note: 60, velocity: 100, start_tick: Some(0), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false, chance: 100, pressure: Vec::new() },
-                                SessionNote { note: 64, velocity: 80, start_tick: Some(960), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false, chance: 100, pressure: vec![(0, 40), (480, 110)] },
+                                SessionNote { note: 60, velocity: 100, start_tick: Some(0), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false, chance: 100, pressure: Vec::new(), played: None },
+                                SessionNote { note: 64, velocity: 80, start_tick: Some(960), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false, chance: 100, pressure: vec![(0, 40), (480, 110)], played: None },
                             ],
                             controls: Vec::new(),
                             audio: None,
                             loop_ticks: None,
                             hidden: Vec::new(),
                             link: None,
+                            groove: None,
                         },
                     ],
                 },

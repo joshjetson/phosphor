@@ -111,6 +111,7 @@ mod sequencer_bounce;
 pub(crate) mod sequencer_keys;
 mod sequencer_record;
 mod piano_roll;
+mod note_tools;
 mod roll_lane;
 mod velocity;
 mod mouse_roll_lane;

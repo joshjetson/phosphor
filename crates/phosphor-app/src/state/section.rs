@@ -121,9 +121,12 @@ impl NavState {
                 })
                 .collect();
             // What each clip plays, repeats and all: a looped clip's
-            // section is the music heard there.
+            // section is the music heard there, a groove's swing written
+            // into it.
             for clip in &track.clips {
-                for mut n in clip.tiled_notes() {
+                let mut heard: Vec<NoteSnapshot> = clip.tiled_notes().collect();
+                clip.swing(&mut heard, &self.tempo);
+                for mut n in heard {
                     let abs = clip.start_tick + n.start_tick;
                     if abs >= start && abs < end {
                         n.start_tick = abs - start;
@@ -275,7 +278,9 @@ impl NavState {
                 if !overlaps(c, span.0, span.1) {
                     return true;
                 }
-                for n in &c.notes {
+                // As heard: the union plays straight, so a groove is
+                // written into the notes it swung.
+                for n in c.heard_notes(&self.tempo).iter() {
                     let mut n = n.clone();
                     n.start_tick += c.start_tick - union_start;
                     absorbed_notes.push(n);
@@ -320,6 +325,7 @@ impl NavState {
                 audio: None,
                 loop_ticks: None,
                 link: None,
+                groove: None,
             });
             // In time order and numbered so: the clips' labels are their
             // numbers, and a paste that sorted without renumbering read
@@ -421,6 +427,7 @@ mod tests {
             audio: None,
             loop_ticks: None,
             link: None,
+            groove: None,
         }
     }
 

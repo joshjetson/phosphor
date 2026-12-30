@@ -53,7 +53,9 @@ impl Clip {
         } else {
             let mut left = Clip { link: None, ..self.clone() };
             left.unroll();
-            let right = Clip::of_notes(at, self.length_ticks - cut, Vec::new());
+            // The groove goes with both halves: it swings on the song's
+            // grid, so each plays as the whole did.
+            let right = Clip { groove: self.groove, ..Clip::of_notes(at, self.length_ticks - cut, Vec::new()) };
             Self::cut_music(left, right, cut)
         };
         for half in [&mut left, &mut right] {

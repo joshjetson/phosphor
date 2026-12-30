@@ -1249,6 +1249,12 @@ pub(crate) mod tests {
     /// renderer, with `opened` done to it first, held to the same samples
     /// up to its last bar.
     pub(crate) fn hold_export_to_playback(path: &std::path::Path, opened: impl FnOnce(&mut App)) {
+        hold_song_export_to_playback(path, opened, true);
+    }
+
+    /// [`hold_export_to_playback`] for a song that may hold no recording:
+    /// `recorded` says whether one must reach the engine.
+    pub(crate) fn hold_song_export_to_playback(path: &std::path::Path, opened: impl FnOnce(&mut App), recorded: bool) {
         use phosphor_app::render::{self, Progress, Song, Span};
         use phosphor_core::mixer::Mixer;
 
@@ -1266,7 +1272,7 @@ pub(crate) mod tests {
         app.follow_automation();
         let commands = app.drain_mixer_commands();
         assert!(
-            commands.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(_), .. })),
+            !recorded || commands.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(_), .. })),
             "the recording did not reach the engine"
         );
         // Playback is heard as late as the plugins make the mix; the export
