@@ -207,7 +207,7 @@ fn favourite_words(modal: &phosphor_app::state::InstrumentModal, at: usize) -> S
         Some((name, Some(instrument), Some(_))) => {
             format!("{name}: a preset you saved for the {}. Enter adds a track playing it.", instrument.label())
         }
-        Some((name, ..)) => format!("{name}: this sound is no longer there. f takes the star off."),
+        Some((name, ..)) => format!("{name}: this sound is no longer there. * takes the star off."),
         None => String::new(),
     }
 }

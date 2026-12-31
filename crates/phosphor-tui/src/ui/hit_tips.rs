@@ -52,7 +52,7 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
             };
             format!("{what} {d} click picks {d} dbl-click {double} {d} key enter")
         }
-        Target::RowKey(_, _, 'f') => format!("star {d} click stars it {d} key f"),
+        Target::RowKey(_, _, '*') => format!("star {d} click stars it {d} key *"),
         Target::RowKey(_, _, 'd') => format!("star {d} click takes it off {d} key d"),
         Target::RowKey(..) => format!("bypass {d} click switches it {d} key b"),
         Target::Page(_) => format!("page {d} click turns to it {d} key [ ]"),

@@ -181,7 +181,7 @@ pub(crate) enum Target {
     /// a double click chooses it as Enter does.
     Row(List, usize),
     /// Row `n` of a list, then a key on it: a slot's bypass switch (`b`),
-    /// a browser row's star (`f`).
+    /// a row's star (`*`).
     RowKey(List, usize, char),
     /// Page `n` of a face, reached as `[` and `]` reach it.
     Page(usize),

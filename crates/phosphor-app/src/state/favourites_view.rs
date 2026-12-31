@@ -1,5 +1,5 @@
-//! The favourites view — Space F, or `F` on an instrument's panel and in
-//! the preset window: every favourite of every instrument, in one list.
+//! The favourites view — Space then capital F, or its row on the Space
+//! menu: every favourite of every instrument, in one list.
 //!
 //! Grouped by instrument, in the add browser's order: an "instruments"
 //! group first for whole instruments and kinds of track, then each synth,

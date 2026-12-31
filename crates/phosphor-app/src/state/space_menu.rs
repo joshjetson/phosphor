@@ -335,7 +335,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+q", "quantize",  "snap notes to the grid: strength, swing, ends"),
     ("spc+;", "groove",    "swing the roll's clip as it plays, notes left put"),
     ("spc+w", "presets",   "save and load sounds for this instrument"),
-    ("spc+F", "favourites","every starred sound of every synth · f stars"),
+    ("spc+F", "favourites","every starred sound of every synth · * stars"),
     (BOUNCE_ROW, "bounce", "this track to audio on a new track, it muted · Enter here"),
     ("spc+t", "ruler",     "sections, tempo, signatures and chords"),
     ("spc+#", "snap",      "clips snap to the grid and edges, or move freely"),

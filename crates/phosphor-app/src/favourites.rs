@@ -76,8 +76,11 @@ impl Favourites {
             Some(Ok(None)) => crate::state::add_browser::prefs::legacy_favourites(),
             None => Vec::new(),
         };
+        // Every entry the file holds, however many: the bound only stops
+        // a star being added, and a list loaded is never written back
+        // shorter than it was read.
         let mut favourites = Self { path, ..Self::default() };
-        for sound in list.into_iter().take(MAX_FAVOURITES) {
+        for sound in list {
             favourites.insert(sound);
         }
         favourites
@@ -254,6 +257,24 @@ mod tests {
         assert_eq!(favs.list()[1], SoundRef::preset(InstrumentType::Juno60, "new").unwrap());
         assert!(!favs.contains(&SoundRef::preset(InstrumentType::Juno60, "old").unwrap()));
         assert_eq!(favs.list().len(), 3);
+    }
+
+    /// A file holding more than the bound — edited by hand — keeps every
+    /// entry through the next save; the bound only refuses a new star.
+    #[test]
+    fn a_long_file_is_never_shortened() {
+        let dir = scratch("long");
+        let path = dir.join("favourites.json");
+        let many: Vec<SoundRef> =
+            (0..MAX_FAVOURITES + 5).map(|i| SoundRef::Kit { name: format!("kit {i}") }).collect();
+        std::fs::write(&path, serde_json::to_vec(&Stored { version: VERSION, favourites: many.clone() }).unwrap()).unwrap();
+        let mut favs = Favourites::load(Some(path.clone()));
+        assert_eq!(favs.len(), MAX_FAVOURITES + 5, "the list was cut on loading");
+        assert!(!favs.toggle(SoundRef::Kit { name: "one more".into() }), "a star was added past the bound");
+        assert!(favs.take_error().is_some());
+        // A change that is not an addition saves the whole list.
+        assert!(!favs.toggle(many[0].clone()));
+        assert_eq!(Favourites::load(Some(path)).len(), MAX_FAVOURITES + 4);
     }
 
     /// A file that will not read is never written over by the next star.

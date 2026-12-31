@@ -85,6 +85,14 @@ impl SessionPlugin {
             path: self.path.clone(),
             instrument,
         }));
+        (id, self.slot())
+    }
+
+    /// The saved state alone, as a slot — for a preset, whose plugin is the
+    /// one the track already plays: the block's path is a hint written when
+    /// the preset was, and the plugin is never registered again from it.
+    #[must_use]
+    pub fn slot(&self) -> PluginSlot {
         let decode = |text: &str| -> Arc<[u8]> {
             base64::decode(text).map_or_else(
                 || {
@@ -94,8 +102,7 @@ impl SessionPlugin {
                 Arc::from,
             )
         };
-        let slot = PluginSlot { state: decode(&self.state), controller: decode(&self.controller_state), live: None };
-        (id, slot)
+        PluginSlot { state: decode(&self.state), controller: decode(&self.controller_state), live: None }
     }
 }
 

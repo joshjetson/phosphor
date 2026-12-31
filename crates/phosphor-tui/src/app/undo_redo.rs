@@ -265,6 +265,12 @@ impl App {
                 self.apply_midi_fx_slice(*track_idx, &chain);
                 self.write_follow(*track_idx, *follow);
             }
+            StateSlice::PluginSound { track_idx, params, preset, plugin } => {
+                let (params, preset, plugin) = (params.clone(), preset.clone(), plugin.clone());
+                if let Err(why) = self.swap_plugin_sound(*track_idx, &params, preset, &plugin) {
+                    self.flash(why);
+                }
+            }
             StateSlice::SynthParams { track_idx, params, kit, preset, curves, tables } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
                     track.synth_params = params.clone();

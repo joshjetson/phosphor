@@ -23,10 +23,9 @@ const LIST_KEYS: &[(&str, &str)] = &[
     ("enter", " save/load  "),
     ("esc", " close  "),
     ("/", " find  "),
-    ("f", " star  "),
+    ("*", " star  "),
     ("n", " rename  "),
-    ("d", " delete  "),
-    ("F", " favourites"),
+    ("d", " delete"),
 ];
 
 /// Its keys while `/` narrows the list: every letter types.
@@ -118,11 +117,11 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
             PresetRow::Preset(i) => {
                 let name = pm.entries[i].as_str();
                 // The star is a button of its own: a click there stars the
-                // row, as `f` on it does — not while finding, where `f`
-                // is a letter of the name.
+                // row, as `*` on it does — not while finding, where `*`
+                // is a character of the name.
                 if !finding {
                     let star = Rect { x: inner.x + 2, y: inner.y + lines.len() as u16, width: 1, height: 1 };
-                    hits.add(star, Target::RowKey(List::Presets, row, 'f'));
+                    hits.add(star, Target::RowKey(List::Presets, row, '*'));
                 }
                 spans.push(if starred(name) {
                     Span::styled("\u{2605} ", Style::default().fg(accent))

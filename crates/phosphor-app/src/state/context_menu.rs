@@ -304,8 +304,7 @@ pub const PROGRAM: &[Line] = &[
     Line::Rule,
     item(A::SoundKey('w'), "presets\u{2026}", "w"),
     item(A::SoundKey('W'), "save as preset\u{2026}", "W"),
-    item(A::SoundKey('f'), "favourite on/off", "f"),
-    item(A::SoundKey('F'), "favourites\u{2026}", "F"),
+    item(A::SoundKey('*'), "favourite on/off", "*"),
 ];
 
 /// The piano roll's overview strip's menu: getting about the clip, and

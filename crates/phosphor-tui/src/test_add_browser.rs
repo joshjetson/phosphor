@@ -101,13 +101,13 @@ mod tests {
         assert_eq!(app.nav.tracks.len(), tracks);
     }
 
-    /// `f` stars a row without touching the undo history.
+    /// `*` stars a row without touching the undo history.
     #[test]
     fn a_favourite_is_not_an_undo_step() {
         let mut app = two_tracks();
         let steps = app.nav.undo_stack.done().len();
         space(&mut app, 'a');
-        press(&mut app, KeyCode::Char('f'));
+        press(&mut app, KeyCode::Char('*'));
         assert!(app.nav.instrument_modal.prefs.is_favourite(Pick::instrument(InstrumentType::Synth)));
         assert_eq!(app.nav.undo_stack.done().len(), steps);
         assert!(app.status_message.as_ref().is_some_and(|(m, _)| m.contains("favourite")));

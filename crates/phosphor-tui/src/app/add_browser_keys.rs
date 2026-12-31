@@ -2,7 +2,7 @@
 //! --` while `/` has a search going).
 //!
 //! Browsing: j/k move, h/l walk the columns (families · list · patches),
-//! Enter adds, `1`–`4` add a recent, `f` stars, `/` searches, Esc closes.
+//! Enter adds, `1`–`4` add a recent, `*` stars, `/` searches, Esc closes.
 //! Searching: every letter types — h, j, k and l too — so the arrows and
 //! Ctrl+J/K move, Tab opens the patches, Enter adds, Esc clears the text
 //! and a second Esc closes.
@@ -35,7 +35,7 @@ impl App {
             KeyCode::Char('h') => self.nav.instrument_modal.left(),
             KeyCode::Char('l') => self.add_browser_right(),
             KeyCode::Char('/') => self.nav.instrument_modal.start_filter(),
-            KeyCode::Char('f') => self.add_browser_favourite(),
+            KeyCode::Char('*') => self.add_browser_favourite(),
             KeyCode::Char(digit @ '1'..='4') if self.nav.instrument_modal.target == InstrumentPick::NewTrack => {
                 let number = digit.to_digit(10).map_or(0, |d| d as usize);
                 match self.nav.instrument_modal.recent(number) {
@@ -71,7 +71,7 @@ impl App {
                         self.nav.instrument_modal.close();
                         self.add_preset_track(instrument, &name);
                     }
-                    _ => self.flash("that sound is gone \u{b7} f takes the star off"),
+                    _ => self.flash("that sound is gone \u{b7} * takes the star off"),
                 };
             }
             _ => {}

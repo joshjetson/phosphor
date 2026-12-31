@@ -449,11 +449,7 @@ impl App {
                 KeyCode::Char('k') | KeyCode::Up => self.nav.preset_modal.move_up(),
                 KeyCode::Char('/') => self.nav.preset_modal.start_filter(),
                 KeyCode::Char('n') => self.request_preset_rename(),
-                KeyCode::Char('f') => self.star_preset_row(),
-                KeyCode::Char('F') => {
-                    self.nav.preset_modal.close();
-                    self.open_favourites();
-                }
+                KeyCode::Char('*') => self.star_preset_row(),
                 KeyCode::Enter => match self.nav.preset_modal.row() {
                     PresetRow::Save => self.request_preset_name(),
                     PresetRow::Preset(_) => self.load_selected_preset(),
@@ -1344,7 +1340,7 @@ impl App {
                 }
                 // The panel's sound keys, as on the [inst] tab: this column
                 // is the same panel, and where Space 3 lands.
-                KeyCode::Char('w' | 'W' | 'f' | 'F')
+                KeyCode::Char('w' | 'W' | '*')
                     if self.nav.clip_view.fx_panel_tab == FxPanelTab::Synth && !self.nav.synth_column_is_index() =>
                 {
                     self.sound_keys(key);

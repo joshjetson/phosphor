@@ -1,5 +1,5 @@
-//! App methods: favourites — the star (`f`) wherever a sound is, and the
-//! favourites view (Space F, `F` on a panel or in the preset window).
+//! App methods: favourites — the star (`*`) wherever a sound is, and the
+//! favourites view (Space then capital F).
 //!
 //! The list is [`phosphor_app::favourites`], one for every instrument and
 //! the same in every song. A star is a preference of this computer, not an
@@ -37,7 +37,7 @@ impl App {
         let name = phosphor_app::state::elide_right(&sound.name(), 24);
         self.flash(match (starred, moved) {
             (true, true) => format!("\u{2605} {name} \u{00b7} your changes: W saves them"),
-            (true, false) => format!("\u{2605} {name} is a favourite \u{00b7} F lists them"),
+            (true, false) => format!("\u{2605} {name} is a favourite \u{00b7} spc F lists them"),
             (false, _) => format!("{name} is no longer a favourite"),
         });
     }
@@ -54,7 +54,7 @@ impl App {
     pub(crate) fn star_preset_row(&mut self) {
         let Some(instrument) = self.nav.preset_modal.instrument else { return };
         let Some(name) = self.nav.preset_modal.selected_name().map(str::to_string) else {
-            return self.flash("f stars a preset \u{00b7} move onto one");
+            return self.flash("* stars a preset \u{00b7} move onto one");
         };
         let Some(sound) = SoundRef::preset(instrument, &name) else { return };
         let starred = self.nav.favourites_mut().toggle(sound);

@@ -236,7 +236,7 @@ fn enter_sentence(nav: &NavState) -> (&'static str, String) {
                     "enter",
                     format!("adds {} playing your preset {name}, landing {} \u{b7} one u undoes it", instrument.label(), lands(nav, false)),
                 ),
-                _ => ("f", "takes the star off \u{b7} this sound is no longer there".to_string()),
+                _ => ("*", "takes the star off \u{b7} this sound is no longer there".to_string()),
             };
         }
         Some(Item::Pick(_)) => {}

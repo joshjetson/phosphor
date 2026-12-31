@@ -216,7 +216,11 @@ impl App {
 
         let plugin = loaded.extra.as_ref().and_then(|e| e.plugin.clone()).filter(|_| instrument.plugin().is_some());
         match plugin {
-            Some(plugin) => self.rebuild_plugin_preset(track_idx, name, &loaded, &plugin),
+            Some(plugin) => {
+                if !self.rebuild_plugin_preset(track_idx, name, &loaded, &plugin) {
+                    return false;
+                }
+            }
             None => self.apply_preset(track_idx, name, &loaded),
         }
         self.say_preset_loaded(name, &loaded);
@@ -271,7 +275,7 @@ impl App {
     pub(crate) fn preset_plugin_slot(&self, instrument: InstrumentType, name: &str) -> Option<phosphor_app::plugins::PluginSlot> {
         let bank = preset::load_bank(self.preset_dir()?, instrument).ok()?;
         let plugin = bank.presets.get(bank.find(name)?)?.extra.as_ref()?.plugin.as_ref()?;
-        Some(plugin.restore(true).1)
+        Some(plugin.slot())
     }
 
     /// A track just made, given preset `name` before its add step is taken:
@@ -320,37 +324,88 @@ impl App {
         phosphor_app::wavetable::saved::apply_preset_extra(track, loaded.extra.as_ref());
     }
 
-    /// A plugin's preset that keeps the plugin's own state: the plugin is
-    /// built again from it — a plugin takes its state when it is made — by
-    /// the road an undo brings a track back on, as one step that undoes to
-    /// the plugin as it was heard.
+    /// A plugin's preset that keeps the plugin's own state: a plugin takes
+    /// its state when it is made, so the plugin is built again from it and
+    /// swapped into the same track's slot — the track, its clips, its mixer
+    /// id and the clip view all stay; only this track's notes end. One step,
+    /// undone by the same swap back to the plugin as it was heard. Answers
+    /// whether it loaded; when it did not, the bar has said why.
     fn rebuild_plugin_preset(
         &mut self,
         track_idx: usize,
         name: &str,
         loaded: &LoadedPreset,
         plugin: &phosphor_app::plugins::session::SessionPlugin,
-    ) {
-        let Some(old) = self.nav.tracks.get(track_idx).map(|t| Box::new(t.with_plugins_read())) else { return };
-        let (_, slot) = plugin.restore(true);
-        let mut new = (*old).clone();
-        new.synth_params.clone_from(&loaded.params);
-        new.plugin = Some(slot);
-        new.preset = Some(name.to_string());
-        self.remove_track(track_idx);
-        self.materialize_track(track_idx, &new);
-        let Some(made) = self.nav.tracks.get(track_idx).map(|t| Box::new(t.clone())) else { return };
-        self.nav.push_undo_step(
-            StateSlice::Group(vec![
-                StateSlice::Track { track_idx, track: None },
-                StateSlice::Track { track_idx, track: Some(old) },
-            ]),
-            StateSlice::Group(vec![
-                StateSlice::Track { track_idx, track: None },
-                StateSlice::Track { track_idx, track: Some(made) },
-            ]),
-            "load preset",
-        );
+    ) -> bool {
+        let Some(old) = self.nav.tracks.get(track_idx).map(|t| t.with_plugins_read()) else { return false };
+        // A take on this track is made by this plugin: swapping it would cut
+        // the take off mid-note.
+        if old.armed && self.recording_rolls() {
+            self.flash("stop recording first \u{00b7} then load the preset");
+            return false;
+        }
+        let before = StateSlice::PluginSound {
+            track_idx,
+            params: old.synth_params.clone(),
+            preset: old.preset.clone(),
+            plugin: old.plugin.clone().unwrap_or_default(),
+        };
+        if let Err(why) = self.swap_plugin_sound(track_idx, &loaded.params, Some(name.to_string()), &plugin.slot()) {
+            self.flash(why);
+            return false;
+        }
+        let Some(track) = self.nav.tracks.get(track_idx) else { return false };
+        let after = StateSlice::PluginSound {
+            track_idx,
+            params: track.synth_params.clone(),
+            preset: track.preset.clone(),
+            plugin: track.plugin.clone().unwrap_or_default(),
+        };
+        self.nav.push_undo_step(before, after, "load preset");
+        true
+    }
+
+    /// Build track `track_idx`'s plugin again from `slot`'s state and swap
+    /// it into the track's own slot, built here and sent ready, the old one
+    /// handed back to be let go off the audio thread. The panel is read back
+    /// from the plugin, its state being the truth. Refused, with nothing
+    /// changed, when the plugin will not load from that state: a working
+    /// track is never turned into a silent red one by a sound.
+    pub(crate) fn swap_plugin_sound(
+        &mut self,
+        track_idx: usize,
+        params: &[f32],
+        preset: Option<String>,
+        slot: &phosphor_app::plugins::PluginSlot,
+    ) -> Result<(), String> {
+        use phosphor_app::plugins;
+        let Some(track) = self.nav.tracks.get(track_idx) else { return Err("that track is gone".into()) };
+        let (Some(instrument), Some(track_id)) = (track.instrument_type, track.mixer_id) else {
+            return Err("that track plays no plugin".into());
+        };
+        let Some(id) = instrument.plugin() else { return Err("that track plays no plugin".into()) };
+        let was = plugins::why_missing(id);
+        let built = plugins::build::instrument(id, Some(slot));
+        let Some(key) = built.key else {
+            // The failed build marked the plugin missing; the track that
+            // plays it still does.
+            plugins::set_missing(id, was);
+            let plugin = phosphor_app::state::elide_right(&instrument.label(), 20);
+            return Err(format!("{plugin} would not take that sound \u{00b7} nothing changed"));
+        };
+        self.send_built(|out| out.push(MixerCommand::SetInstrument { track_id, instrument: built.engine }));
+        if let Some(track) = self.nav.tracks.get_mut(track_idx) {
+            track.plugin = Some(plugins::PluginSlot { live: None, ..slot.clone() });
+            track.synth_params = params.to_vec();
+            track.preset = preset;
+            track.automation.forget_seen();
+            plugins::build::attach_instrument(track, Some(key), false);
+        }
+        let track = &self.nav.tracks[track_idx];
+        self.send_built(|out| phosphor_app::lfo::after_instrument(track, instrument, out));
+        // The engine let go of the lanes on the old plugin's controls.
+        self.resend_automation(track_idx);
+        Ok(())
     }
 
     /// The bottom bar after a load: the name, and whatever about the

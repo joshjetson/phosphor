@@ -236,7 +236,7 @@ pub struct TrackState {
     pub kit: Option<std::sync::Arc<crate::kits::UserKit>>,
     /// The user preset this panel was last loaded from or saved as, by
     /// name: what the patch control reads in place of the factory patch,
-    /// what `f` stars and what `W` saves over. Knob turns keep it — the
+    /// what `*` stars and what `W` saves over. Knob turns keep it — the
     /// sound is still that preset, moved — and a turn of the patch control
     /// lets go of it. `None` for a factory patch.
     pub preset: Option<String>,

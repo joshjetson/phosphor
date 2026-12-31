@@ -1,6 +1,6 @@
 //! Presets on every instrument and favourites, driven as a player drives
-//! them: `w`, `W`, `f` and `F` on an instrument's panel, the preset window,
-//! the favourites view (Space F) — and across two runs of the application
+//! them: `w`, `W` and `*` on an instrument's panel, the preset window,
+//! the favourites view (Space then capital F) — and across two runs of the application
 //! sharing one computer's folders, which is what both features are for.
 
 #[cfg(test)]
@@ -46,6 +46,12 @@ mod tests {
             app.nav.device_views.set_face(device, false);
         }
         let _ = app.drain_mixer_commands();
+    }
+
+    /// Space then capital F: the favourites, the one way in.
+    fn faves(app: &mut App) {
+        press(app, KeyCode::Char(' '));
+        press(app, KeyCode::Char('F'));
     }
 
     fn flash(app: &App) -> String {
@@ -168,7 +174,7 @@ mod tests {
         press(&mut app, KeyCode::Esc);
         assert!(app.nav.preset_modal.filter.is_none() && app.nav.preset_modal.open);
         assert_eq!(app.nav.preset_modal.selected_name(), Some("Bass"), "Esc lost the cursor's preset");
-        press(&mut app, KeyCode::Char('f'));
+        press(&mut app, KeyCode::Char('*'));
         let starred = SoundRef::preset(InstrumentType::Odyssey, "Bass").unwrap();
         assert!(app.nav.favourites().contains(&starred));
         press(&mut app, KeyCode::Char('n'));
@@ -184,7 +190,7 @@ mod tests {
         }
     }
 
-    /// `f` on a panel stars its factory patch; the favourites view, in a
+    /// `*` on a panel stars its factory patch; the favourites view, in a
     /// new song, loads it onto a track of that instrument and adds a track
     /// for another's — each one undo step.
     #[test]
@@ -193,7 +199,7 @@ mod tests {
         let mut first = computer.run();
         on_panel(&mut first, InstrumentType::Cs80);
         let cs80_patch = phosphor_app::factory::place(InstrumentType::Cs80, &params(&first)).unwrap();
-        press(&mut first, KeyCode::Char('f'));
+        press(&mut first, KeyCode::Char('*'));
         assert!(flash(&first).contains("is a favourite"), "{}", flash(&first));
         // A starred patch says so on its control.
         assert!(screen(&first, 140, 40).contains('\u{2605}'), "no star on the patch control");
@@ -203,7 +209,7 @@ mod tests {
         on_panel(&mut next, InstrumentType::Juno60);
         // A library patch, starred from the add browser's patch list.
         next.nav.instrument_modal.prefs.favourites.toggle(SoundRef::factory(InstrumentType::Juno60, 9).unwrap());
-        press(&mut next, KeyCode::Char('F'));
+        faves(&mut next);
         assert!(next.nav.favourites_view.open);
         assert_eq!(next.nav.favourites_view.entry_count(), 2);
         // The CS-80's group comes before or after the Juno's in the add
@@ -243,12 +249,12 @@ mod tests {
         press(&mut app, KeyCode::Char('W'));
         type_line(&mut app, "wide brass");
         press(&mut app, KeyCode::Enter);
-        press(&mut app, KeyCode::Char('f'));
+        press(&mut app, KeyCode::Char('*'));
         drop(app);
 
         let mut next = computer.run();
         on_panel(&mut next, InstrumentType::Rhodes);
-        press(&mut next, KeyCode::Char('F'));
+        faves(&mut next);
         let steps = next.nav.undo_stack.done().len();
         press(&mut next, KeyCode::Enter);
         let added = &next.nav.tracks[next.nav.track_cursor];
@@ -267,7 +273,7 @@ mod tests {
         let mut app = computer.run();
         on_panel(&mut app, InstrumentType::Synth);
         app.nav.instrument_modal.prefs.favourites.toggle(SoundRef::preset(InstrumentType::Synth, "never saved").unwrap());
-        press(&mut app, KeyCode::Char('F'));
+        faves(&mut app);
         assert!(app.nav.favourites_view.selected().is_some_and(|e| e.missing));
         let shown = screen(&app, 140, 40);
         assert!(shown.contains("never saved") && shown.contains("gone"), "{shown}");
@@ -293,7 +299,7 @@ mod tests {
         press(&mut app, KeyCode::Char('W'));
         type_line(&mut app, "sync lead");
         press(&mut app, KeyCode::Enter);
-        press(&mut app, KeyCode::Char('f'));
+        press(&mut app, KeyCode::Char('*'));
         app.nav.focus_pane(Pane::Tracks);
         press(&mut app, KeyCode::Char(' '));
         press(&mut app, KeyCode::Char('a'));
@@ -362,20 +368,88 @@ mod tests {
         preset::save_bank(&dir, sine, &bank).unwrap();
 
         let before = app.nav.tracks[app.nav.track_cursor].with_plugins_read();
+        let mixer_id = before.mixer_id;
+        let tracks = app.nav.tracks.len();
+        app.nav.track_selected = true;
+        let _ = app.drain_mixer_commands();
+
+        // While this track records, the load is refused and nothing moves.
+        app.nav.tracks[app.nav.track_cursor].armed = true;
+        app.engine.transport.toggle_record();
+        app.engine.transport.play();
         press(&mut app, KeyCode::Char('w'));
         press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Enter);
+        assert!(flash(&app).starts_with("stop recording first"), "{}", flash(&app));
+        assert_eq!(app.nav.tracks[app.nav.track_cursor].synth_params, before.synth_params, "it loaded mid-take");
+        app.engine.transport.stop();
+        app.engine.transport.toggle_record();
+
         let steps = app.nav.undo_stack.done().len();
         press(&mut app, KeyCode::Enter);
+        let sent = app.drain_mixer_commands();
         let track = &app.nav.tracks[app.nav.track_cursor];
         assert_eq!(track.instrument_type, Some(sine));
         assert_eq!(track.synth_params, [0.25, 0.75]);
         assert_eq!(&*track.with_plugins_read().plugin.unwrap().state, &state[..], "the plugin was not given the state");
         assert_eq!(track.preset.as_deref(), Some("low sine"));
         assert_eq!(app.nav.undo_stack.done().len(), steps + 1);
+        // Swapped in place: the same track, the same mixer id, nothing taken
+        // down, the clip view and the selection where they were.
+        assert_eq!(track.mixer_id, mixer_id, "the track was rebuilt under a new id");
+        assert_eq!(app.nav.tracks.len(), tracks);
+        assert!(!sent.iter().any(|c| matches!(c, phosphor_core::mixer::MixerCommand::RemoveTrack { .. })), "the track was deleted to load a sound");
+        assert!(
+            sent.iter().any(|c| matches!(c, phosphor_core::mixer::MixerCommand::InstallInstrument { track_id, .. } if Some(*track_id) == mixer_id)),
+            "the plugin was not swapped into the track's own slot"
+        );
+        assert!(app.nav.track_selected, "the selection was dropped");
+        assert_eq!(app.nav.focused_pane, Pane::ClipView, "the clip view was closed");
+
         app.perform_undo();
         let back = app.nav.tracks[app.nav.track_cursor].with_plugins_read();
+        assert_eq!(back.mixer_id, mixer_id, "undo rebuilt the track under a new id");
         assert_eq!(back.synth_params, before.synth_params);
         assert_eq!(back.plugin.map(|p| p.state), before.plugin.map(|p| p.state), "undo did not bring the old plugin back");
+        app.perform_redo();
+        assert_eq!(&*app.nav.tracks[app.nav.track_cursor].with_plugins_read().plugin.unwrap().state, &state[..]);
+
+        // A preset whose state the plugin will not take is refused, and the
+        // working track neither changes nor turns red.
+        let mut bank = preset::load_bank(&dir, sine).unwrap();
+        bank.presets[0].extra.as_mut().unwrap().plugin.as_mut().unwrap().state = plugins::base64::encode(b"not this plugin's");
+        preset::save_bank(&dir, sine, &bank).unwrap();
+        press(&mut app, KeyCode::Char('w'));
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Enter);
+        assert!(flash(&app).contains("would not take that sound"), "{}", flash(&app));
+        assert!(!plugins::is_missing(id), "a refused sound turned the working track red");
+        assert_eq!(&*app.nav.tracks[app.nav.track_cursor].with_plugins_read().plugin.unwrap().state, &state[..]);
+    }
+
+    /// The star is `*` wherever a sound is — the panel, the [synth] column,
+    /// the preset window, the add browser — so `f` keeps its one meaning
+    /// (fold, fades) on the screen the panel shares with the roll, and the
+    /// favourites are reached by Space then capital F alone.
+    #[test]
+    fn star_is_star_and_f_is_left_alone() {
+        let computer = Computer::new("keys");
+        let mut app = computer.run();
+        on_panel(&mut app, InstrumentType::Juno60);
+        press(&mut app, KeyCode::Char('f'));
+        press(&mut app, KeyCode::Char('F'));
+        assert!(app.nav.favourites().is_empty(), "f still stars on a panel");
+        assert!(!app.nav.favourites_view.open, "F still opens the favourites from a panel");
+        press(&mut app, KeyCode::Char('*'));
+        assert_eq!(app.nav.favourites().len(), 1);
+        // The [synth] column, where Space 3 lands.
+        app.nav.clip_view.focus = ClipViewFocus::FxPanel;
+        app.nav.clip_view.fx_panel_tab = FxPanelTab::Synth;
+        app.nav.clip_view.clip_tab = ClipTab::PianoRoll;
+        press(&mut app, KeyCode::Char('*'));
+        assert!(app.nav.favourites().is_empty(), "* on the [synth] column did not unstar");
+        faves(&mut app);
+        assert!(app.nav.favourites_view.open);
     }
 
     /// The view draws at every size, full and empty, finding and not.
@@ -384,7 +458,7 @@ mod tests {
         let computer = Computer::new("draw");
         let mut app = computer.run();
         on_panel(&mut app, InstrumentType::DX7);
-        press(&mut app, KeyCode::Char('F'));
+        faves(&mut app);
         for (w, h) in [(140, 40), (60, 16), (40, 12), (20, 8)] {
             let _ = screen(&app, w, h);
         }
@@ -394,7 +468,7 @@ mod tests {
                 app.nav.instrument_modal.prefs.favourites.toggle(sound);
             }
         }
-        press(&mut app, KeyCode::Char('F'));
+        faves(&mut app);
         press(&mut app, KeyCode::Char('G'));
         for (w, h) in [(140, 40), (60, 16), (40, 12), (20, 8)] {
             let _ = screen(&app, w, h);

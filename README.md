@@ -164,7 +164,7 @@ Tell us what you think, and what you're making, on
 
 **Sounds** — [Instruments](#instruments) ·
 [Adding a track](#adding-a-track--space-then-small-a) ·
-[Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w-f-spacef) ·
+[Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w--spacef) ·
 [Plugins — CLAP and VST3](#plugins--clap-and-vst3) ·
 [Sampler](#sampler--a-sound-on-every-key) ·
 [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
@@ -1429,7 +1429,7 @@ program with `program` — stepping the program stays in its bank (see
   list are the same folder by construction, so what you saved is in what you
   are shown. See [Where files live](#where-files-live)
 
-**User Presets** — see [Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w-f-spacef)
+**User Presets** — see [Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w--spacef)
 - `w` on any instrument's panel (or `Space` then small `w`) opens a preset browser for it;
   `W` saves without it
 - Every instrument has its own bank, the drum rack and every plugin included — the whole
@@ -1450,7 +1450,7 @@ program with `program` — stepping the program stays in its bank (see
   per name
 
 **Favourites**
-- `f` stars any sound — a factory patch, a library bank's patch, your preset, your kit —
+- `*` stars any sound — a factory patch, a library bank's patch, your preset, your kit —
   and `Space` then capital `F` lists every star of every instrument in one place
 - Kept by name (synth, bank, patch), so a bank that grows never moves a favourite; one
   whose sound has gone shows red and keeps its place
@@ -1534,7 +1534,7 @@ How to use it:
 - `/` searches the instruments, the kits and every patch name as you type —
   `bass` finds the bass patches on every synth. While searching every letter
   types, so the arrows move. `Esc` clears the search; a second `Esc` closes.
-- `f` stars the row as a favourite — an instrument, a kit (yours too) or one
+- `*` stars the row as a favourite — an instrument, a kit (yours too) or one
   patch. Favourites are kept on this computer, like the theme, and are the
   same list as `Space` then capital `F` — your starred presets show here too.
 - `1`–`4` add one of your last four adds again. Before you've added
@@ -1546,7 +1546,7 @@ On a small terminal the card folds into two lines at the bottom. A sampler
 pad's `i` opens the same browser, with only the synths and the kits, to pick
 what the pad records from.
 
-## Presets and favourites — your sounds in every song (`w`, `f`, Space+F)
+## Presets and favourites — your sounds in every song (`w`, `*`, Space+F)
 
 Made a sound you like? Keep it, and use it in any song on this computer.
 
@@ -1566,14 +1566,15 @@ playing (it asks first), or asks for a name.
 - The list is A to Z. `/` finds one as you type, `n` renames, `d` deletes
   (it asks).
 
-**Star it.** `f` on the panel stars the sound it is — the factory patch it is
-on, any patch in the big library banks, or your preset. A star never saves
-anything: if you turned knobs since, the bar tells you `W` saves your changes.
-`f` works in the preset window and the add browser too, and a click on a
-row's star does the same.
+**Star it.** `*` on the panel stars the sound it is — the factory patch it is
+on, any patch in the big library banks, or your preset — and `*` again takes
+the star off. A star never saves anything: if you turned knobs since, the bar
+tells you `W` saves your changes. `*` works in the preset window and the add
+browser too, and a click on a row's star does the same.
 
-**Find your stars.** `Space` then capital `F` (or `F` on the panel) opens the
-favourites: every star of every instrument, grouped by instrument.
+**Find your stars.** `Space` then capital `F` opens the favourites (so does
+the Space menu's **favourites** row): every star of every instrument, grouped
+by instrument. The add browser's **Favourites** family is the same list.
 
 - `Enter` on a sound of the instrument this track plays loads it here and
   keeps the list open, so you can try the next one.
@@ -2169,7 +2170,7 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | The ruler's tempo row (`Space t`) | tempo here… `a`, ramp to the next `r`, delete change… `d` |
 | The ruler's time sig row | time sig here… `a`, delete change… `d` |
 | The ruler's chords row | chord here… `a`, progression… `P`, track follows chords `f`, delete chord… `d` |
-| An instrument's patch, or the bank over it | next bank `L`, previous bank `H`, next patch in bank `l`, previous patch in bank `h`, pick bank… (double-click: type its name, like `A2`), presets… `w`, save as preset… `W`, favourite on/off `f`, favourites… `F` |
+| An instrument's patch, or the bank over it | next bank `L`, previous bank `H`, next patch in bank `l`, previous patch in bank `h`, pick bank… (double-click: type its name, like `A2`), presets… `w`, save as preset… `W`, favourite on/off `*` |
 | The strip over the piano roll | zoom in `z`, zoom out `Z`, whole clip or highlight `w`, go to bar… `G`, go to playhead `g`, previous clip `(`, next clip `)` |
 | The piano roll's empty grid (or `?` in the roll) | quantize `Q`, quantize… `Space q`, played timing back, groove… `;`, octave up `}`, octave down `{`, fit to scale `F`, invert…, duplicate `D`, chop `t`, glue, legato `E`, reverse, strum…, overlaps…, humanize…, velocity…, select by… — see [Note tools](#note-tools--quantize-swing-groove-legato-strum-q--) |
 | A take's row in the take lanes (`e`) | this take whole `w`, swipe from here `enter`, this take over the brace `t`, hear it alone `s`, print the comp `c`, delete take… `d` |
@@ -5385,7 +5386,7 @@ sampler track — it opens on `[pads]` by itself — or, if you have tabbed away
 **Add a track** — From anywhere: `Space` then small `a` opens the add browser. `h`/`l`
 move between the families, the instruments and their patches, `j`/`k` move
 down a column, `/` searches every patch name, `Enter` adds — right after the
-track you are on, armed, panel open, MIDI routed to it. `f` stars a
+track you are on, armed, panel open, MIDI routed to it. `*` stars a
 favourite, `1`–`4` add a recent. The **Tracks** family holds the **Audio
 track**, for recording a voice, a guitar or a mic — see
 [Adding a track](#adding-a-track--space-then-small-a) and
@@ -5670,12 +5671,11 @@ clip it butts, `Backspace` clears, `Esc` is done. `F` (on the locked clip)
 fades to the playhead. Or, on the locked clip, drag its top corner. See
 [Fades and crossfades](#fades-and-crossfades--smooth-edges-on-audio-clips-f).
 
-**Favourites (instruments, kits, patches, presets)** — `f` stars a sound
+**Favourites (instruments, kits, patches, presets)** — `*` stars a sound
 wherever it is: on an instrument's panel (`Space+3`, `Tab` to `[inst]`) the
 patch or preset it plays; in the add browser (`Space` then small `a`) the row
 under the cursor — an instrument, a kit, or one patch in its patch list; in
-the preset window a preset. `Space` then capital `F` (or `F` on the panel)
-lists every star of every instrument, grouped by instrument: `Enter` loads
+the preset window a preset. `Space` then capital `F` lists every star of every instrument, grouped by instrument: `Enter` loads
 one onto the track (or adds a track when it is another instrument's), `a`
 adds a track, `d` takes the star off (it asks), `/` finds. The add browser's
 **Favourites** family is the same list. Kept on this computer, not in the
@@ -5954,11 +5954,11 @@ same keys as any instrument's or effect's. See
 **Presets** — Select an instrument track, `Space` then small `w` (or `w` on its
 panel): its preset browser opens. `j`/`k` rows, `Enter` on a preset loads it,
 `Enter` on the save row names and saves the current panel, `/` finds, `n`
-renames, `f` stars, `d` deletes (confirmed), `Esc` closes. `W` on the panel
+renames, `*` stars, `d` deletes (confirmed), `Esc` closes. `W` on the panel
 saves without the window. See
-[Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w-f-spacef).
+[Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w--spacef).
 
-**Favourites** — `f` on an instrument's panel stars the sound it is; `Space`
+**Favourites** — `*` on an instrument's panel stars the sound it is; `Space`
 then capital `F` lists every star of every instrument. `Enter` loads one onto
 the track (or adds a track when it is another instrument's), `a` always adds a
 track, `d` takes it off (confirmed).
@@ -6308,7 +6308,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `e` | Enter edit mode (note-level piano roll editing) |
 | `Space` `;` | The groove card for the clip in the piano roll: swing and push, played without moving the notes |
 | `Space` `q` | The quantize card for the highlight or the clip — see [Note tools](#note-tools--quantize-swing-groove-legato-strum-q--) |
-| `Space` `w` | Instrument presets — save / load / find / rename / delete, for every song on this computer (`w` on the panel too); see [Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w-f-spacef) |
+| `Space` `w` | Instrument presets — save / load / find / rename / delete, for every song on this computer (`w` on the panel too); see [Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w--spacef) |
 | `Space` then capital `F` | Favourites — every starred sound of every instrument; `Enter` loads one, `a` adds a track with it (a small `f` is the practice room) |
 | `Space`, then `Enter` on **bounce** | Bounce the track you're on to audio on a new track, the original muted — the same as `b` on its row. It has no letter after `Space`, so a slip on the way to export can't bounce; see [Bounce](#bounce--a-track-to-audio) |
 | `Space` `v` | Cycle color theme |
@@ -6337,10 +6337,9 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Enter` on the top row | Name and save the current panel |
 | `Enter` on a preset | Load it into the track |
 | `/` | Find a preset by name as you type; `Esc` gives the whole list back |
-| `f` | Star the preset (a click on its star too) |
+| `*` | Star the preset, or take its star off (a click on its star too) |
 | `n` | Rename it — its star follows |
 | `d` | Delete the selected preset (`y`/`n`) |
-| `F` | The favourites, every instrument's |
 | `W` (on the panel) | Save without the window: over the preset the track plays (it asks), or under a new name |
 | `Enter` on `[ save pads as a drum kit ]` | On a sampler: name and save its pads as a drum kit |
 | `Enter` on a drum kit | On a sampler: open the kit on the pads to edit it |

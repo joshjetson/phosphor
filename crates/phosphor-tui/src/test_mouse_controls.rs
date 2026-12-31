@@ -511,11 +511,11 @@ fn the_add_browser_rows_and_stars_are_its_keys() {
 
     let favourite = |app: &App| app.nav.add_choice().is_some_and(|p| app.nav.instrument_modal.prefs.is_favourite(p));
     let was = favourite(&clicked);
-    click(&mut clicked, Target::RowKey(List::Items, 2, 'f'));
+    click(&mut clicked, Target::RowKey(List::Items, 2, '*'));
     assert_ne!(favourite(&clicked), was, "the star did not star");
     // And back, so the player's own favourites are left as they were.
     std::thread::sleep(std::time::Duration::from_millis(450));
-    click(&mut clicked, Target::RowKey(List::Items, 2, 'f'));
+    click(&mut clicked, Target::RowKey(List::Items, 2, '*'));
     assert_eq!(favourite(&clicked), was);
 
     click(&mut clicked, Target::Row(List::Families, 0));

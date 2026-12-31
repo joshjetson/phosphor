@@ -57,8 +57,19 @@ fn noted() -> MutexGuard<'static, Noted> {
 }
 
 /// Where the file lives: the application folder (see [`crate::paths`]).
+///
+/// Built for tests, each test thread has a file of its own in the test
+/// run's scratch home: the suite runs its tests side by side, and with one
+/// shared file a test that flipped a preference was read back by whichever
+/// test asked next — a pass or a fail by the order the threads ran. A test
+/// naming a folder with the override still gets that folder's one file.
 #[must_use]
 pub fn config_file() -> Option<PathBuf> {
+    #[cfg(any(test, feature = "test-home"))]
+    if std::env::var_os(crate::paths::OVERRIDE_VAR).is_none() {
+        let thread: String = format!("{:?}", std::thread::current().id()).chars().filter(char::is_ascii_digit).collect();
+        return Some(crate::paths::test_home().join(format!("config-{thread}.json")));
+    }
     crate::paths::app_dir().map(|dir| dir.join("config.json"))
 }
 
@@ -162,6 +173,26 @@ fn write_all_in(path: &Path, changes: impl IntoIterator<Item = (String, Value)>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A preference another test thread writes is never what this one
+    /// reads: the race that flipped `test_automation_record`'s write mode
+    /// under it, played out in order so it cannot pass by luck.
+    #[test]
+    fn a_test_never_reads_another_tests_preferences() {
+        const KEY: &str = "test_config_isolation";
+        std::thread::spawn(|| {
+            write(KEY, Value::from("theirs"));
+            flush();
+        })
+        .join()
+        .unwrap();
+        assert_eq!(read(KEY), None, "another test's preference reached this one");
+        write(KEY, Value::from("mine"));
+        flush();
+        assert_eq!(read(KEY), Some(Value::from("mine")));
+        let file = config_file().unwrap();
+        assert!(file.starts_with(std::env::temp_dir()), "{file:?}");
+    }
 
     /// A held key's changes are noted, read back before they are saved,
     /// and saved by a flush.

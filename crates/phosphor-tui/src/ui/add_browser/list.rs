@@ -56,7 +56,7 @@ pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, h
         let said = match (modal.filter.is_some(), modal.family) {
             (true, _) => "nothing here matches \u{b7} esc clears",
             (false, Family::Recent) => "nothing added yet \u{b7} what you add lands here",
-            (false, Family::Favourites) => "no favourites yet \u{b7} f stars a row",
+            (false, Family::Favourites) => "no favourites yet \u{b7} * stars a row",
             _ => "nothing here",
         };
         text(buf, body.x + 2, body.y, &elide_right(said, usize::from(body.width.saturating_sub(2))), theme::dim().bg(bg));
@@ -85,7 +85,7 @@ pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, h
                 hits.add(r, Target::Row(List::Items, i));
                 // The star's cell stars the row, as `f` does.
                 if items[i].pick().is_some() {
-                    hits.add(Rect::new(r.x + 1, y, 1, 1).intersection(r), Target::RowKey(List::Items, i, 'f'));
+                    hits.add(Rect::new(r.x + 1, y, 1, 1).intersection(r), Target::RowKey(List::Items, i, '*'));
                 }
             }
         }
@@ -165,7 +165,7 @@ fn item_row(buf: &mut Buffer, nav: &NavState, r: Rect, item: Item, here: bool, f
             Some((name, Some(instrument), Some(_))) => {
                 (name, String::new(), format!("your preset \u{b7} {}", instrument.label()), true)
             }
-            Some((name, ..)) => (name, String::new(), "gone \u{b7} f unstars it".to_string(), false),
+            Some((name, ..)) => (name, String::new(), "gone \u{b7} * unstars it".to_string(), false),
             None => return,
         },
         Item::Pick(pick) => {

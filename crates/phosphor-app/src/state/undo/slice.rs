@@ -154,6 +154,17 @@ pub enum StateSlice {
         /// A wavetable synth's own tables.
         tables: crate::wavetable::user::UserTables,
     },
+    /// A plugin's whole sound — its own state, its panel, the preset it
+    /// reads as — put back by building the plugin again from that state in
+    /// the same track's slot. Hand-built by a plugin preset's load, never
+    /// captured: a knob's undo is [`Self::SynthParams`], which never
+    /// rebuilds a plugin.
+    PluginSound {
+        track_idx: usize,
+        params: Vec<f32>,
+        preset: Option<String>,
+        plugin: crate::plugins::PluginSlot,
+    },
     TrackMix {
         track_idx: usize,
         volume: f32,
@@ -455,7 +466,9 @@ impl StateSlice {
                 UndoScope::ClipsAndMidiFx { track_idx: *track_idx }
             }
             Self::Song { .. } => UndoScope::Song,
-            Self::SynthParams { track_idx, .. } => UndoScope::SynthParams { track_idx: *track_idx },
+            Self::SynthParams { track_idx, .. } | Self::PluginSound { track_idx, .. } => {
+                UndoScope::SynthParams { track_idx: *track_idx }
+            }
             Self::TrackMix { track_idx, .. } => UndoScope::TrackMix { track_idx: *track_idx },
             Self::Sequencer { track_idx, .. } => UndoScope::Sequencer { track_idx: *track_idx },
             Self::Sampler { track_idx, .. } => UndoScope::Sampler { track_idx: *track_idx },
