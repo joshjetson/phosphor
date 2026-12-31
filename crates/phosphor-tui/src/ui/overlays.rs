@@ -242,6 +242,8 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
     let ruler_title;
     let title = match nav.input_modal.kind {
         InputModalKind::RollBar => roll_title.as_str(),
+        InputModalKind::DreamName { bank: true } => " name dream bank ",
+        InputModalKind::DreamName { bank: false } => " name dream patch ",
         InputModalKind::SaveAs => " save project ",
         InputModalKind::Open => " open project ",
         InputModalKind::PresetName => " name preset ",
@@ -288,6 +290,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         | InputModalKind::TablePath => "path: ",
         InputModalKind::FrameSize => "points: ",
         InputModalKind::RollBar => "bar: ",
+        InputModalKind::DreamName { .. } => "name: ",
         InputModalKind::CircleName | InputModalKind::TableName => "name: ",
         InputModalKind::RulerValue => match nav.ruler.row {
             crate::state::ruler::RulerRow::Tempo => "bpm: ",

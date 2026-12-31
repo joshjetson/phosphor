@@ -84,6 +84,8 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         match (nav.instrument_modal.target, nav.instrument_modal.filter.is_some()) {
             (crate::state::InstrumentPick::NewTrack, false) => ("-- ADD --", theme::amber_bright()),
             (crate::state::InstrumentPick::NewTrack, true) => ("-- ADD \u{b7} FILTER --", theme::amber_bright()),
+            (crate::state::InstrumentPick::DreamLayer { .. }, false) => ("-- ADD \u{b7} LAYER --", theme::amber_bright()),
+            (crate::state::InstrumentPick::DreamLayer { .. }, true) => ("-- LAYER \u{b7} FILTER --", theme::amber_bright()),
             (_, false) => ("-- PAD SOURCE --", theme::amber_bright()),
             (_, true) => ("-- PAD \u{b7} FILTER --", theme::amber_bright()),
         }
@@ -114,6 +116,11 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         (tag, theme::amber_bright())
     } else if nav.audio_setup.open {
         ("-- AUDIO --", theme::amber_bright())
+    } else if nav.dream.learn.is_some() && nav.current_track().is_some_and(|t| t.dream_track().is_some()) {
+        // A Dream layer listening to the keyboard for its zone.
+        ("-- DREAM \u{b7} LEARN --", theme::amber_bright())
+    } else if nav.dream.held && nav.panel_has_keys() && nav.current_track().is_some_and(|t| t.dream_track().is_some()) {
+        ("-- HOLD --", theme::amber_bright())
     } else if nav.midi_out.chooser.is_some() && nav.current_track().is_some_and(|t| t.external_out().is_some()) {
         // The port list has the keys until a port is picked or Esc.
         ("-- MENU --", theme::amber_bright())

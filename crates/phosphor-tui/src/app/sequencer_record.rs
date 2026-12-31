@@ -126,6 +126,16 @@ impl App {
             }
             return false;
         }
+        // A Dream layer learning its zone, its velocities or where it
+        // lands takes it the same way: answers, and they still sound.
+        if self.nav.dream.learn.is_some() {
+            if let MidiMessageType::NoteOn { note, velocity, .. } = event {
+                if velocity > 0 {
+                    self.dream_learn_note(note, velocity);
+                }
+            }
+            return false;
+        }
         // The Tonnetz learning a pad grid takes it the same way: the two
         // pads asked for are answers, and still sound.
         if self.pad_learn_armed() {

@@ -45,6 +45,9 @@ pub enum InputModalKind {
     TableName,
     /// The song bar the piano roll goes to (`G`), "17".
     RollBar,
+    /// A name for the Dream Synth's bank (`true`) or patch (`false`) the
+    /// panel stands on — a new one or one renamed.
+    DreamName { bank: bool },
     /// How much of track `track` goes to the return in `slot`, in percent
     /// ("35", "off").
     SendAmount { track: usize, slot: phosphor_core::fx::ReturnSlot },

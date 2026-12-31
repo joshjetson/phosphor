@@ -23,6 +23,7 @@
 mod fields;
 mod host;
 mod layers;
+mod routing;
 
 pub use fields::{defaults, index, of_index, Field, FIELDS, NAMES, PARAMS};
 pub use host::DreamHost;

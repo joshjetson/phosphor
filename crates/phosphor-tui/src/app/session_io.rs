@@ -275,6 +275,11 @@ impl App {
         // on its way into it.
         self.abandon_table_import();
         self.abandon_audio_import();
+        // The Dream panel follows the next song's tracks, and reads the
+        // library again: another song may have changed it since.
+        self.nav.dream.followed = None;
+        self.nav.dream.learn = None;
+        self.nav.dream.library.reload();
 
         // Stop the transport before touching any session state. If playback
         // or recording was rolling, the audio thread keeps advancing the

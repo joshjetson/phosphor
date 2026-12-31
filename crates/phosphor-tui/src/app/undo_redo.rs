@@ -359,6 +359,7 @@ impl App {
                     track.external = external.clone();
                 }
             }
+            StateSlice::Dream { track_idx, dream, banks } => self.restore_dream(*track_idx, dream.clone(), banks),
             StateSlice::Tempo { map } => {
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();

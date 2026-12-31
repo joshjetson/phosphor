@@ -99,6 +99,7 @@ impl App {
             }
             ConfirmKind::DeleteKit => self.do_delete_kit(),
             ConfirmKind::RemoveFavourite => self.do_remove_favourite(),
+            ConfirmKind::DreamAsk => self.dream_yes(),
             ConfirmKind::ForgetMidiMapping => self.forget_midi_row(),
             ConfirmKind::RemoveLfo => self.remove_lfo_asked(),
             ConfirmKind::ExportMissingSounds => self.export_past_missing_sounds(),
@@ -164,6 +165,7 @@ impl App {
             | ConfirmKind::OverwriteKit
             | ConfirmKind::DeleteKit
             | ConfirmKind::RemoveFavourite
+            | ConfirmKind::DreamAsk
             | ConfirmKind::OverwriteSession
             | ConfirmKind::OpenOverChanges
             | ConfirmKind::DeleteFx

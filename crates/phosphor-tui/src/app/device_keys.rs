@@ -125,6 +125,14 @@ impl App {
         if self.external_keys(key) {
             return;
         }
+        // A Dream Synth's panel is its banks and layer table, not knobs:
+        // what it does not take is only the keys every device answers.
+        if self.dream_here().is_some() {
+            if !self.dream_keys(key) {
+                self.device_keys(key);
+            }
+            return;
+        }
         // The CS-80's channel keys, on its panel and its face alike; so are
         // the wavetable synth's modulation keys, which a held control
         // leaves alone.

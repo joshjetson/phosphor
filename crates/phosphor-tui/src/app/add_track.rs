@@ -133,6 +133,10 @@ impl App {
             return;
         }
         let idx = self.land(landing);
+        // A Dream Synth starts on the first patch of the player's banks.
+        if instrument == InstrumentType::Dream {
+            self.dream_track_added(idx);
+        }
         let preset_name = match sound {
             NewSound::Preset(name) => Some(name),
             _ => None,

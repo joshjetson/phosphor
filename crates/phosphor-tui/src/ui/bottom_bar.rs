@@ -680,6 +680,16 @@ pub(super) fn render_bottom_bar(
                 },
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig
+                && nav.current_track().is_some_and(|t| t.dream_track().is_some()) =>
+            {
+                let newer = nav
+                    .current_track()
+                    .and_then(|t| t.dream_track())
+                    .is_some_and(|d| d.link(&nav.dream.library) == phosphor_app::dream::snapshot::Link::Newer);
+                nav.dream.keys(newer)
+            }
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.clip_tab == ClipTab::InstConfig
                 && nav.clip_view.synth_locked =>
                 vec![("hl","turn"),("H/L","stride"),("enter","type"),("esc","release")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll

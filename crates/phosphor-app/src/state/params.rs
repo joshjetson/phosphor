@@ -35,6 +35,14 @@ pub struct PanelView<'a> {
     pub plugin: Option<u64>,
 }
 
+/// The instrument whose knobs a track's panel is, when it has knobs. A
+/// Dream Synth has none to turn: its controls are worked out from its
+/// patch (see [`crate::dream`]), and a knob turned on them would play a
+/// sound the song's copy does not hold. Its panel is its own.
+fn knob_panel(track: &TrackState) -> Option<InstrumentType> {
+    track.instrument_type.filter(|i| *i != InstrumentType::Dream)
+}
+
 impl NavState {
 
     // ── Whose panel ──
@@ -58,7 +66,7 @@ impl NavState {
         }
         let track = self.tracks.get(self.track_cursor)?;
         let plugin = track.plugin.as_ref().and_then(|p| p.live);
-        Some(PanelView { instrument: track.instrument_type?, params: &track.synth_params, plugin })
+        Some(PanelView { instrument: knob_panel(track)?, params: &track.synth_params, plugin })
     }
 
     /// Whether the instrument's panel has the keys — either view of it, the
@@ -88,7 +96,7 @@ impl NavState {
             return Some((mode.instrument, &mut mode.params));
         }
         let track = self.tracks.get_mut(self.track_cursor)?;
-        Some((track.instrument_type?, &mut track.synth_params))
+        Some((knob_panel(track)?, &mut track.synth_params))
     }
 
     /// Put the panel cursor back inside the panel.
@@ -430,6 +438,12 @@ impl NavState {
                     self.clip_view.focus = ClipViewFocus::PianoRoll;
                     self.clip_view.sampler.focus();
                     self.focused_pane = Pane::ClipView;
+                } else if track.dream_track().is_some() && track.clips.is_empty() {
+                    // A Dream Synth with nothing recorded opens on its
+                    // patch: the banks and the layers are what is being
+                    // built, and the narrow column only names them.
+                    self.clip_view.clip_tab = ClipTab::InstConfig;
+                    self.clip_view.focus = ClipViewFocus::PianoRoll;
                 } else if !track.clips.is_empty() || track.is_audio() {
                     // An audio track's clip view is its input and its takes,
                     // clips or not.

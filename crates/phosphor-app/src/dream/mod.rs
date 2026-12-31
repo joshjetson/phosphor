@@ -18,6 +18,7 @@
 //! built. The [`SoundRef`] it came from is kept only to name it.
 
 pub mod build;
+pub mod column;
 pub mod library;
 pub mod snapshot;
 

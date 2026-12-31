@@ -710,6 +710,10 @@ pub enum ConfirmKind {
     /// Taking a sound off the favourites list. A preference, not an edit
     /// to the song, so not an undo step — which is why it asks.
     RemoveFavourite,
+    /// A Dream Synth question — a bank, patch or layer deleted, or the
+    /// song's patch saved over the library's. What it is about waits in
+    /// the panel (`dream_panel::Pending`).
+    DreamAsk,
     /// Saving over a session file that is already in the folder. The picker
     /// stays up behind the question: `n` gives the name back to the player
     /// rather than the save back to the beginning.

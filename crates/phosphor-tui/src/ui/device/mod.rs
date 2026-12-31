@@ -7,6 +7,8 @@ use super::*;
 pub(crate) mod chain;
 mod cs80_strip;
 pub(crate) mod curve;
+pub(in crate::ui) mod dream;
+mod dream_keyboard;
 pub(in crate::ui) mod external;
 pub(crate) mod face;
 mod fm;

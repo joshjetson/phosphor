@@ -16,28 +16,14 @@ pub mod catalog;
 pub mod filter;
 mod landing;
 pub mod prefs;
+mod target;
 
 pub use catalog::{Family, Pick};
 pub use landing::Landing;
+pub use target::InstrumentPick;
 
 use crate::plugins::PluginId;
 use crate::state::{InstrumentType, PluginBrowser, PluginScanView};
-
-/// What the browser's answer is for.
-///
-/// One browser, two jobs, and the difference is in the type rather than in
-/// a second menu that would drift out of step with the first: the lists,
-/// the drawing and every key are the same, and only what Enter does — and
-/// which families are offered — differs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum InstrumentPick {
-    /// Space+a: the choice makes a track.
-    #[default]
-    NewTrack,
-    /// `i` on a sampler pad: the choice is played live on the track and
-    /// recorded onto the pad.
-    PadSource { track_idx: usize, pad: usize },
-}
 
 /// Which column has the cursor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -134,24 +120,6 @@ impl InstrumentModal {
         self.cursor = self.places[self.family.index()];
     }
 
-    /// Open to choose what a pad is recorded from: the synths and the
-    /// kits, standing on what the pad remembers when it remembers one — or
-    /// on Phosphor's own synth, the first row.
-    pub fn open_for_pad(&mut self, track_idx: usize, pad: usize, current: Option<InstrumentType>) {
-        self.open = true;
-        self.target = InstrumentPick::PadSource { track_idx, pad };
-        self.remembered = current;
-        self.filter = None;
-        self.column = Column::List;
-        let (family, row) = match current {
-            Some(InstrumentType::DrumRack) => (Family::Drums, 0),
-            Some(want) => (Family::Synths, catalog::synths().position(|i| i == want).unwrap_or(0)),
-            None => (Family::Synths, 0),
-        };
-        self.family = family;
-        self.cursor = row;
-    }
-
     /// Put it away, remembering where it was.
     pub fn close(&mut self) {
         if self.target == InstrumentPick::NewTrack && self.filter.is_none() {
@@ -163,38 +131,6 @@ impl InstrumentModal {
         self.hits.clear();
     }
 
-    /// The families on offer: all of them for a new track; a pad is
-    /// recorded from a synth or a kit.
-    #[must_use]
-    pub fn families(&self) -> &'static [Family] {
-        match self.target {
-            InstrumentPick::NewTrack => &Family::ALL,
-            InstrumentPick::PadSource { .. } => &[Family::Synths, Family::Drums],
-        }
-    }
-
-    /// Whether the pad already stands on this instrument.
-    #[must_use]
-    pub fn is_remembered(&self, instrument: InstrumentType) -> bool {
-        matches!(self.target, InstrumentPick::PadSource { .. }) && self.remembered == Some(instrument)
-    }
-
-    /// What the browser says it is for.
-    #[must_use]
-    pub fn title(&self) -> String {
-        match self.target {
-            InstrumentPick::NewTrack => "add instrument".to_string(),
-            InstrumentPick::PadSource { pad, .. } => match self.remembered {
-                Some(instrument) => format!(
-                    "source for {} \u{00b7} now: {}",
-                    crate::sampler::SamplerState::pad_label(pad),
-                    instrument.label().to_lowercase(),
-                ),
-                None => "record this pad from".to_string(),
-            },
-        }
-    }
-
     // ── What is listed ──
 
     /// The rows of `family`, as the search has them.
@@ -203,7 +139,7 @@ impl InstrumentModal {
         let wanted = self.filter.as_deref().map(str::to_lowercase).filter(|w| !w.is_empty());
         let keep = |pick: &Pick| wanted.as_deref().is_none_or(|w| filter::matches(*pick, w));
         let picks = |list: Vec<Pick>| list.into_iter().filter(keep).map(Item::Pick).collect::<Vec<_>>();
-        match family {
+        let mut items = match family {
             Family::Recent => picks(self.prefs.recent.clone()),
             Family::Favourites => self.favourite_items(plugins, wanted.as_deref()),
             Family::Plugins => {
@@ -231,20 +167,11 @@ impl InstrumentModal {
                     let named = |name: &str| wanted.as_deref().is_none_or(|w| filter::find(name, w).is_some());
                     items.extend(plugins.kits.iter().enumerate().filter(|(_, k)| named(&k.name)).map(|(i, _)| Item::UserKit(i)));
                 }
-                items.retain(|item| item.pick().is_none_or(|pick| self.offers(pick)));
                 items
             }
-        }
-    }
-
-    /// Whether this question can be answered with `pick`: anything makes a
-    /// track; a pad is recorded only from what makes a sound of its own.
-    #[must_use]
-    pub fn offers(&self, pick: Pick) -> bool {
-        match self.target {
-            InstrumentPick::NewTrack => true,
-            InstrumentPick::PadSource { .. } => pick.instrument_type().is_none_or(InstrumentType::is_recordable_source),
-        }
+        };
+        items.retain(|item| self.offers(*item));
+        items
     }
 
     /// The Favourites family: every favourite, in family order and in the

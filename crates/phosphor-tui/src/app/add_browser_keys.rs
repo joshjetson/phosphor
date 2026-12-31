@@ -62,6 +62,14 @@ impl App {
     /// rows, look again.
     fn add_browser_enter(&mut self) {
         let item = self.nav.instrument_modal.selected_item(self.nav.add_plugins());
+        // A Dream layer's sound: a patch from the third column, or the row.
+        if let target @ InstrumentPick::DreamLayer { .. } = self.nav.instrument_modal.target {
+            let item = match item {
+                Some(Item::Pick(_)) => self.nav.add_choice().map(Item::Pick),
+                other => other,
+            };
+            return self.dream_layer_chosen(target, item);
+        }
         match item {
             Some(Item::Rescan | Item::Skipped(_)) => return self.start_plugin_scan(true),
             Some(Item::UserKit(index)) => return self.add_user_kit_track(index),

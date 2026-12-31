@@ -167,6 +167,8 @@ mod test_presets;
 #[cfg(test)]
 mod test_favourites;
 #[cfg(test)]
+mod test_dream;
+#[cfg(test)]
 mod test_sequencer;
 #[cfg(test)]
 mod test_automation;

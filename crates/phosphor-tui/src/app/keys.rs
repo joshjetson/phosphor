@@ -367,6 +367,7 @@ impl App {
                             InputModalKind::FrameSize => self.frame_size_typed(&path),
                             InputModalKind::TableName => self.table_name_typed(&path),
                             InputModalKind::RollBar => self.roll_bar_typed(&path),
+                            InputModalKind::DreamName { bank } => self.dream_named(bank, &path),
                             InputModalKind::SendAmount { track, slot } => self.send_amount_typed(track, slot, &path),
                         }
                     }

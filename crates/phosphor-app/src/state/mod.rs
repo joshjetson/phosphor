@@ -34,6 +34,7 @@ mod section;
 mod clip_view;
 mod chop_view;
 pub mod export_panel;
+pub mod dream_panel;
 pub mod favourites_view;
 mod file_picker;
 mod help;
@@ -255,6 +256,9 @@ pub struct NavState {
     /// Every favourite of every instrument (Space F). The list itself is
     /// the add browser's — `instrument_modal.prefs.favourites`.
     pub favourites_view: favourites_view::FavouritesView,
+    /// The Dream Synth's library — the banks on this computer — and its
+    /// panel's cursor. See [`crate::dream`].
+    pub dream: dream_panel::DreamPanel,
     /// The player's own drum kits, in list order — what a Drum Rack's kit
     /// knob steps into past the machines. Read from disk at startup and
     /// again after a kit is saved or deleted; see [`crate::kits`].
@@ -516,6 +520,7 @@ impl NavState {
             export: export_panel::ExportPanel::default(),
             preset_modal: PresetModal::new(),
             favourites_view: favourites_view::FavouritesView::default(),
+            dream: dream_panel::DreamPanel::load(),
             kit_library: Vec::new(),
             element_locked: false,
             recording_grace: 0,

@@ -119,6 +119,7 @@ fn header(buf: &mut Buffer, nav: &NavState, row: Rect, wide: bool) {
     let tag = match modal.target {
         InstrumentPick::NewTrack => " ADD ",
         InstrumentPick::PadSource { .. } => " PAD ",
+        InstrumentPick::DreamLayer { .. } => " LAYER ",
     };
     let mut x = text(buf, row.x, row.y, tag, Style::default().fg(theme::bg_val()).bg(accent).add_modifier(Modifier::BOLD));
     x = text(buf, x + 1, row.y, "/", Style::default().fg(accent).bg(bg).add_modifier(Modifier::BOLD)) + 1;
@@ -134,7 +135,7 @@ fn header(buf: &mut Buffer, nav: &NavState, row: Rect, wide: bool) {
     }
     let right = match modal.target {
         InstrumentPick::NewTrack => lands(nav, wide),
-        InstrumentPick::PadSource { .. } => modal.title(),
+        InstrumentPick::PadSource { .. } | InstrumentPick::DreamLayer { .. } => modal.title(),
     };
     let room = usize::from(row.width.saturating_sub(x - row.x + 12));
     let right = elide_right(&right, room);
@@ -244,6 +245,11 @@ fn enter_sentence(nav: &NavState) -> (&'static str, String) {
     let Some(pick) = modal.chosen(plugins) else { return ("esc", "closes".to_string()) };
     if !pick.is_available() {
         return ("", format!("{} isn't installed \u{b7} rescan from Plugins", pick.label()));
+    }
+    if let InstrumentPick::DreamLayer { slot, .. } = modal.target {
+        let sound = sound_words(pick);
+        let what = slot.map_or_else(|| "a new layer".to_string(), |s| format!("layer {}", s + 1));
+        return ("enter", format!("{sound} becomes {what} \u{b7} esc keeps the patch as it is"));
     }
     if let InstrumentPick::PadSource { .. } = modal.target {
         let sound = sound_words(pick);

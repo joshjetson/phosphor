@@ -62,6 +62,11 @@ pub enum UndoScope {
     /// An external synth's settings: its port, channel, program and
     /// latency. See [`crate::midi_out`].
     External { track_idx: usize },
+    /// A Dream track's patch — the song's copy — and the library on this
+    /// computer with it: an edit made while the two are in step writes
+    /// both, and a bank or patch made, renamed or deleted is the
+    /// library's, so one undo has to put both back. See [`crate::dream`].
+    Dream { track_idx: usize },
     /// A track's automation lanes, whole: every point on every lane. The
     /// lanes are a few numbers a point, so a step copies them all, and an
     /// edit to one lane never has to know what the others hold.
@@ -206,6 +211,11 @@ pub enum StateSlice {
     },
     TrackName { track_idx: usize, name: String },
     External { track_idx: usize, external: Option<crate::midi_out::External> },
+    Dream {
+        track_idx: usize,
+        dream: Option<Box<crate::dream::snapshot::DreamTrack>>,
+        banks: Vec<crate::dream::library::Bank>,
+    },
     Tempo { map: std::sync::Arc<phosphor_core::tempo_map::TempoMap> },
     Arrangement {
         tracks: Vec<(usize, Vec<Clip>)>,
@@ -443,6 +453,11 @@ impl StateSlice {
                 track_idx,
                 external: nav.tracks.get(track_idx).and_then(|t| t.external.clone()),
             },
+            UndoScope::Dream { track_idx } => Self::Dream {
+                track_idx,
+                dream: nav.tracks.get(track_idx).and_then(|t| t.dream.clone()),
+                banks: nav.dream.library.banks().to_vec(),
+            },
             UndoScope::Tempo => Self::Tempo { map: std::sync::Arc::clone(&nav.tempo) },
             UndoScope::LoopRange => Self::LoopRange {
                 start: nav.loop_editor.start,
@@ -478,6 +493,7 @@ impl StateSlice {
             Self::SeqChild { track_idx, .. } => UndoScope::SeqChild { track_idx: *track_idx },
             Self::TrackName { track_idx, .. } => UndoScope::TrackName { track_idx: *track_idx },
             Self::External { track_idx, .. } => UndoScope::External { track_idx: *track_idx },
+            Self::Dream { track_idx, .. } => UndoScope::Dream { track_idx: *track_idx },
             Self::Tempo { .. } => UndoScope::Tempo,
             Self::Arrangement { .. } => UndoScope::Arrangement,
             Self::Frozen { track_idx, .. } => UndoScope::Frozen { track_idx: *track_idx },
@@ -575,6 +591,10 @@ impl StateSlice {
             (Self::External { track_idx: a, external: ea }, Self::External { track_idx: b, external: eb }) => {
                 a == b && ea == eb
             }
+            (
+                Self::Dream { track_idx: a, dream: da, banks: ba },
+                Self::Dream { track_idx: b, dream: db, banks: bb },
+            ) => a == b && da == db && ba == bb,
             (Self::Tempo { map: a }, Self::Tempo { map: b }) => a == b,
             (
                 Self::Arrangement { tracks: ta, map: ma, chords: ca, lanes: la },

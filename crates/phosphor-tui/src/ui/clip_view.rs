@@ -272,9 +272,10 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
     frame.render_widget(Paragraph::new(sep), cols[1]);
 
     match nav.clip_view.clip_tab {
-        ClipTab::InstConfig => match nav.current_track().and_then(|t| t.external_out()) {
-            Some(ext) => super::device::external::render(frame, cols[2], nav, ext),
-            None => super::device::inst::render(frame, cols[2], nav, hits),
+        ClipTab::InstConfig => match (nav.current_track().and_then(|t| t.external_out()), nav.current_track().and_then(|t| t.dream_track())) {
+            (Some(ext), _) => super::device::external::render(frame, cols[2], nav, ext),
+            (_, Some(dream)) => super::device::dream::render(frame, cols[2], nav, dream),
+            (None, None) => super::device::inst::render(frame, cols[2], nav, hits),
         },
         ClipTab::Settings => render_settings(frame, cols[2], nav),
         // An audio track has no notes: its clip view is the recording's.
@@ -335,6 +336,14 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState, hit
             let word = format!("  MIDI out \u{b7} {} ch {}", ext.port_label(), ext.channel + 1);
             lines.push(Line::from(Span::styled(phosphor_app::state::elide_right(&word, w), theme::dim())));
             lines.push(Line::from(Span::styled(phosphor_app::state::elide_right("  [inst] tab: port, program", w), theme::dim())));
+        } else if let Some(dream) = nav.current_track().and_then(|t| t.dream_track()) {
+            // A Dream Synth's sound is its patch's layers: this column
+            // names the patch and says where its table is.
+            let name = dream.patch.as_ref().map_or("no patch yet", |p| p.name.as_str());
+            let layers = dream.patch.as_ref().map_or(0, |p| p.layers.len());
+            let word = format!("  DREAM \u{b7} {name} \u{b7} {layers} layers");
+            lines.push(Line::from(Span::styled(phosphor_app::state::elide_right(&word, w), theme::dim())));
+            lines.push(Line::from(Span::styled(phosphor_app::state::elide_right("  [inst] tab: banks, layers", w), theme::dim())));
         } else if values.is_empty() {
             let audio = nav.current_track().is_some_and(|t| t.is_audio());
             let word = if audio { "  audio track \u{b7} no instrument" } else { "  (no instrument)" };

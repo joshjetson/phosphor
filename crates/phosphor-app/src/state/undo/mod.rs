@@ -54,6 +54,9 @@ pub enum UndoGesture {
     /// One row of an external synth's panel: walking its program up to
     /// the one wanted is one step, and then its latency is another.
     External { track_idx: usize, row: usize },
+    /// One cell of a Dream patch's layer table: walking a zone's edge to
+    /// the key wanted is one step, and then its level is another.
+    Dream { track_idx: usize, layer: usize, field: u8 },
     /// A strip's fader.
     Fader { track_idx: usize },
     /// A strip's pan or one of its sends.
