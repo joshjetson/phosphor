@@ -51,6 +51,9 @@ pub fn build_plugin(instrument: InstrumentType) -> Box<dyn phosphor_plugin::Plug
         // silent stand-in, so the track is an instrument track like any
         // other, and its events go out of the port (see `crate::midi_out`).
         InstrumentType::External => Box::new(crate::plugins::missing::MissingInstrument),
+        // Empty: a Dream track's host is built holding its patch by
+        // `crate::dream::build`, from the song's copy of it.
+        InstrumentType::Dream => Box::new(phosphor_core::dream::DreamHost::default()),
     }
 }
 

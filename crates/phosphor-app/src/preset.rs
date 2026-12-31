@@ -258,6 +258,9 @@ pub fn defaults(instrument: InstrumentType) -> Vec<f32> {
         // An external synth keeps its settings on the synth: its port and
         // program are the track's own, not knobs.
         InstrumentType::Sequencer | InstrumentType::External => Vec::new(),
+        // Every layer's zone and mix at their defaults; the sounds are the
+        // song's copy of its patch, not knobs.
+        InstrumentType::Dream => phosphor_core::dream::defaults().to_vec(),
         // A plugin's are its own, once it has said what they are.
         InstrumentType::Plugin(id) => crate::plugins::layout(id).map(|l| l.defaults()).unwrap_or_default(),
     }

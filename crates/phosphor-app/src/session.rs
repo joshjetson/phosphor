@@ -354,6 +354,11 @@ pub struct SessionTrack {
     /// [`crate::midi_out`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external: Option<crate::midi_out::External>,
+    /// A Dream Synth's patch, the song's own copy. Absent on every other
+    /// track, which is every track written before it existed. See
+    /// [`crate::dream`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dream: Option<crate::dream::snapshot::DreamTrack>,
 }
 
 fn yes() -> bool {
@@ -733,6 +738,7 @@ pub fn instrument_key(t: InstrumentType) -> Cow<'static, str> {
         InstrumentType::Wavetable => "wavetable",
         InstrumentType::Sequencer => "sequencer",
         InstrumentType::External => "external",
+        InstrumentType::Dream => "dream",
     })
 }
 
@@ -761,6 +767,7 @@ fn string_to_instrument_type(s: &str) -> Option<InstrumentType> {
         "wavetable" => Some(InstrumentType::Wavetable),
         "sequencer" => Some(InstrumentType::Sequencer),
         "external" => Some(InstrumentType::External),
+        "dream" => Some(InstrumentType::Dream),
         _ => None,
     }
 }
@@ -861,7 +868,9 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
                 || crate::audio_track::KEY.to_string(),
                 instrument_type_to_string,
             ),
-            synth_params: track.synth_params.clone(),
+            // A Dream track's controls are worked out from its patch, which
+            // is saved whole below: written once, not twice.
+            synth_params: if track.dream_track().is_some() { Vec::new() } else { track.synth_params.clone() },
             discrete: track.instrument_type
                 .map(|i| selectors_of(i, &track.synth_params))
                 .unwrap_or_default(),
@@ -922,6 +931,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             automation: crate::envelope::session::to_session(track),
             eq: channel_eq::to_session(track.eq),
             external: track.external_out().cloned(),
+            dream: track.dream_track().cloned(),
         });
     }
 
@@ -1289,6 +1299,7 @@ mod tests {
                     automation: Vec::new(),
                     eq: None,
                     external: None,
+                    dream: None,
                     clips: vec![
                         SessionClip {
                             start_tick: 0,
@@ -1421,10 +1432,11 @@ mod tests {
                 automation: Vec::new(),
                 eq: None,
                 external: None,
+                dream: None,
             }],
         };
         let json = serde_json::to_string_pretty(&session).unwrap();
-        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"key_pad\"", "\"wingman_track\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\"", "\"follow\"", "\"chords\"", "\"external\""] {
+        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"key_pad\"", "\"wingman_track\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\"", "\"follow\"", "\"chords\"", "\"external\"", "\"dream\""] {
             assert!(
                 !json.contains(absent),
                 "an unused {absent} was written into the file:\n{json}"

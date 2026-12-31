@@ -287,6 +287,7 @@ pub fn sections(instrument: InstrumentType) -> &'static [Section] {
         | InstrumentType::Sampler
         | InstrumentType::Sequencer
         | InstrumentType::External
+        | InstrumentType::Dream
         | InstrumentType::Plugin(_) => &[],
     }
 }

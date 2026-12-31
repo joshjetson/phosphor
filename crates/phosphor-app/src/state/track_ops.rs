@@ -246,6 +246,7 @@ impl NavState {
             InstrumentType::Sequencer => "seq".into(),
             // Named after its port once one is picked.
             InstrumentType::External => crate::midi_out::UNNAMED.into(),
+            InstrumentType::Dream => "dream".into(),
         };
 
         let mut track = TrackState::new(&name, 0, true, TrackKind::Instrument, vec![]);
@@ -256,6 +257,9 @@ impl NavState {
         }
         if instrument == InstrumentType::External {
             track.external = Some(crate::midi_out::External::default());
+        }
+        if instrument == InstrumentType::Dream {
+            track.dream = Some(Box::default());
         }
         self.insert_new_track(track, mixer_id, handle);
     }

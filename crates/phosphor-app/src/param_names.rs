@@ -78,6 +78,8 @@ pub fn param_names(instrument: InstrumentType) -> Names {
         // Nothing to save: a sequencer track's presets are its child's, and
         // its own settings are pattern data in the session.
         InstrumentType::Sequencer | InstrumentType::External => &[],
+        // Each layer's zone and mix: the host's own controls.
+        InstrumentType::Dream => &phosphor_core::dream::NAMES,
         InstrumentType::Plugin(id) => {
             return crate::plugins::layout(id)
                 .map_or(Names::Builtin(&[]), |layout| Names::Plugin(Arc::clone(&layout.names)));

@@ -186,6 +186,13 @@ fn instrument_card(instrument: InstrumentType) -> Card {
             "the synth's own",
             "a Juno, a Prophet, a TR-8 or a groovebox played from your clips and arps",
         ),
+        I::Dream => card(
+            "favourites split and layered",
+            "Your favourite sounds from every synth, split and layered across the keyboard. Banks of patches, the same in every song on this computer. Plays your hardware synths too.",
+            &["live", "split", "layer", "keyboard", "hardware"],
+            "four layers a patch",
+            "a bass in the left hand and a lead in the right, stacked pads, one keyboard for every synth on stage",
+        ),
         I::Plugin(_) => card("", "", &[], "", ""),
     }
 }

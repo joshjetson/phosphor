@@ -18,6 +18,7 @@ pub mod computer_keys;
 pub mod config;
 pub mod device;
 pub mod discrete;
+pub mod dream;
 pub mod engine_build;
 pub mod envelope;
 pub mod export;

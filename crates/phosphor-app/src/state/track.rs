@@ -284,6 +284,9 @@ pub struct TrackState {
     /// Where an external-synth track's notes go out — see
     /// [`crate::midi_out`]. `None` on every other track.
     pub external: Option<crate::midi_out::External>,
+    /// A Dream Synth track's patch, the song's own copy — see
+    /// [`crate::dream`]. `None` on every other track.
+    pub dream: Option<Box<crate::dream::snapshot::DreamTrack>>,
 }
 
 impl TrackState {
@@ -387,7 +390,14 @@ impl TrackState {
             automation: crate::envelope::Lanes::default(),
             eq: phosphor_dsp::fx::channel_eq::EqSettings::FLAT,
             external: None,
+            dream: None,
         }
+    }
+
+    /// The Dream patch this track plays, when it is a Dream Synth.
+    #[must_use]
+    pub fn dream_track(&self) -> Option<&crate::dream::snapshot::DreamTrack> {
+        self.dream.as_deref().filter(|_| self.instrument_type == Some(super::InstrumentType::Dream))
     }
 
     /// Where this track's notes go out, when it is an external synth.
@@ -547,6 +557,7 @@ impl TrackState {
         self.lfos = saved.lfos;
         self.automation = saved.automation.clone();
         self.external = saved.external.clone();
+        self.dream = saved.dream.clone();
         self.sync_to_audio();
     }
 

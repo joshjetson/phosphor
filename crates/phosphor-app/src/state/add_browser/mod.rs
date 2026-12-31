@@ -231,8 +231,19 @@ impl InstrumentModal {
                     let named = |name: &str| wanted.as_deref().is_none_or(|w| filter::find(name, w).is_some());
                     items.extend(plugins.kits.iter().enumerate().filter(|(_, k)| named(&k.name)).map(|(i, _)| Item::UserKit(i)));
                 }
+                items.retain(|item| item.pick().is_none_or(|pick| self.offers(pick)));
                 items
             }
+        }
+    }
+
+    /// Whether this question can be answered with `pick`: anything makes a
+    /// track; a pad is recorded only from what makes a sound of its own.
+    #[must_use]
+    pub fn offers(&self, pick: Pick) -> bool {
+        match self.target {
+            InstrumentPick::NewTrack => true,
+            InstrumentPick::PadSource { .. } => pick.instrument_type().is_none_or(InstrumentType::is_recordable_source),
         }
     }
 

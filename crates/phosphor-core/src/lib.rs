@@ -9,6 +9,7 @@ pub mod cpal_input;
 pub mod cue;
 pub mod denormal;
 pub mod devices;
+pub mod dream;
 pub mod engine;
 pub mod envelope;
 pub mod fade;

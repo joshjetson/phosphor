@@ -436,6 +436,11 @@ pub fn body(track: &TrackState, map: &TempoMap, out: &mut Commands) -> ChainBuil
     if let Some(state) = track.engine_sampler() {
         sampler(track_id, state, out);
     }
+    // A Dream track's patch, into the host its head built empty. No ports
+    // here: the front end hands a hardware layer its port once it is open.
+    if let Some(dream) = track.dream_track() {
+        out.push(crate::dream::build::command(track_id, dream, &crate::dream::build::no_routes));
+    }
     // Last, once every control an LFO or a lane can be on exists.
     crate::lfo::commands(track, out);
     crate::envelope::commands(track, out);

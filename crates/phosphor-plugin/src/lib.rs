@@ -10,6 +10,7 @@ pub mod curve;
 pub mod fnv;
 pub mod modtap;
 pub mod pad_tap;
+pub mod routed;
 pub mod sample;
 pub mod wavetable;
 
@@ -290,6 +291,15 @@ pub trait Plugin: Send {
     /// the caller retains a reference to every event list it has sent (see
     /// the ownership contract in [`sample`]).
     fn set_sampler_phrases(&mut self, _pad: u8, _phrases: &[sample::PadPhrase]) {}
+
+    /// What the last [`Plugin::process`] sent on to hardware synths, with
+    /// where each event goes (see [`routed`]). Empty for every instrument
+    /// that makes all its sound itself, which is all but a Dream Synth with
+    /// a hardware layer. Read by the mixer right after the block, never
+    /// kept.
+    fn routed_midi(&self) -> &[routed::RoutedEvent] {
+        &[]
+    }
 }
 
 /// Clamp a parameter value to the valid range.

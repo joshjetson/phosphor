@@ -308,7 +308,13 @@ fn restore_instrument(
     // says when it is built — read back from its saved state, which is the
     // truth — and until then these are the values to draw and to save.
     track.synth_params = crate::preset::defaults(instrument);
-    if instrument.plugin().is_some() {
+    if instrument == crate::state::InstrumentType::Dream {
+        // The song's copy of its patch is the truth; the controls the
+        // engine is told are worked out from it, and never saved apart.
+        let dream = st.dream.clone().unwrap_or_default();
+        track.synth_params = dream.params();
+        track.dream = Some(Box::new(dream));
+    } else if instrument.plugin().is_some() {
         track.synth_params.clone_from(&st.synth_params);
     } else if st.synth_params.len() == track.synth_params.len() {
         track.synth_params.copy_from_slice(&st.synth_params);

@@ -365,6 +365,11 @@ pub enum InstrumentType {
     /// [`InstrumentType::ALL`]: it has no sound or patches of its own, and
     /// is added from the browser's track family.
     External,
+    /// The Dream Synth: the player's own banks of patches, each several
+    /// sounds split and layered across the keys — see [`crate::dream`].
+    /// Never in [`InstrumentType::ALL`]: its patches are the player's, not
+    /// a factory set, and the add browser lists it by hand.
+    Dream,
     /// An installed plugin, or an instrument a newer Phosphor wrote into a
     /// session — see [`crate::plugins`]. Never in [`InstrumentType::ALL`]:
     /// the list of what is installed is the scan's, not this build's.
@@ -392,6 +397,7 @@ impl InstrumentType {
             Self::Wavetable => "Wavetable",
             Self::Sequencer => "Step Sequencer",
             Self::External => "External synth",
+            Self::Dream => "Dream Synth",
         })
     }
 
@@ -421,7 +427,7 @@ impl InstrumentType {
     /// the state the player gave it.
     #[must_use]
     pub const fn is_recordable_source(self) -> bool {
-        !matches!(self, Self::Sequencer | Self::Sampler | Self::Plugin(_) | Self::External)
+        !matches!(self, Self::Sequencer | Self::Sampler | Self::Plugin(_) | Self::External | Self::Dream)
     }
 
     /// Whether picking this from the add-track menu builds a step sequencer

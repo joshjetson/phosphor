@@ -66,7 +66,8 @@ pub fn is_discrete(instrument: InstrumentType, param: usize) -> bool {
         // data, edited through `SeqOp`, and the panel the clip view shows on
         // one of its tracks belongs to the child instrument.
         // An external synth has no panel of knobs here at all.
-        InstrumentType::Sequencer | InstrumentType::External => false,
+        // A Dream Synth's controls are whole numbers it steps itself.
+        InstrumentType::Sequencer | InstrumentType::External | InstrumentType::Dream => false,
         // A plugin says which of its controls are stepped.
         InstrumentType::Plugin(id) => crate::plugins::steps(id, param) > 1,
     }
@@ -138,7 +139,7 @@ fn walk(instrument: InstrumentType, param: usize, value: f32, up: bool) -> f32 {
         InstrumentType::B3 => phosphor_dsp::organ::step_discrete(param, value, up),
         InstrumentType::Cs80 => phosphor_dsp::cs80::step_discrete(param, value, up),
         InstrumentType::Wavetable => phosphor_dsp::wavetable::panel::step_discrete(param, value, up),
-        InstrumentType::Sequencer | InstrumentType::External => value,
+        InstrumentType::Sequencer | InstrumentType::External | InstrumentType::Dream => value,
         InstrumentType::Plugin(id) => crate::plugins::step(id, param, value, up),
     }
 }
@@ -184,6 +185,7 @@ pub fn is_preset_selector(instrument: InstrumentType, param: usize) -> bool {
         | InstrumentType::DX7
         | InstrumentType::Sequencer
         | InstrumentType::External
+        | InstrumentType::Dream
         | InstrumentType::Plugin(_) => false,
     }
 }
@@ -259,6 +261,7 @@ pub fn reload_panel_for_selector(
         | InstrumentType::DX7
         | InstrumentType::Sequencer
         | InstrumentType::External
+        | InstrumentType::Dream
         | InstrumentType::Plugin(_) => return false,
     };
     for (slot, value) in params.iter_mut().zip(loaded) {

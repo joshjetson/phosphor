@@ -191,6 +191,9 @@ pub const SYNTH_GROUPS: &[(&str, &[InstrumentType])] = &[
     ),
     ("mono \u{b7} duo", &[InstrumentType::Odyssey, InstrumentType::LittlePhatty]),
     ("fm \u{b7} keys", &[InstrumentType::DX7, InstrumentType::Rhodes, InstrumentType::B3]),
+    // Last rather than first: Enter on a fresh browser has always added
+    // the Phosphor synth, and a hand that knows that keeps working.
+    ("your own", &[InstrumentType::Dream]),
 ];
 
 /// The group a synth is filed under, for the heading over it.
@@ -243,7 +246,11 @@ pub fn patch_count(instrument: InstrumentType) -> usize {
         InstrumentType::Teo5 => teo5::PROGRAM_COUNT,
         InstrumentType::DX7 => dx7::VOICE_COUNT,
         InstrumentType::DrumRack => drum_rack::knob_kits().count(),
-        InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::External | InstrumentType::Plugin(_) => 0,
+        InstrumentType::Sampler
+        | InstrumentType::Sequencer
+        | InstrumentType::External
+        | InstrumentType::Dream
+        | InstrumentType::Plugin(_) => 0,
     }
 }
 

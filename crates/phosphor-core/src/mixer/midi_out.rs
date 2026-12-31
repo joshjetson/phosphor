@@ -26,17 +26,9 @@ use phosphor_midi::out::{data_len, is_channel_message, OutEvent, OutKind, OutTx,
 use super::clock_out::ClockBlock;
 use super::{groups::strip_volume, AudioTrack};
 
-/// Where a track's notes go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MidiRoute {
-    /// The port's slot on the sender.
-    pub port: u8,
-    /// The channel, 0..=15.
-    pub channel: u8,
-    /// How late the synth sounds, in microseconds: its notes leave this
-    /// much earlier. Negative sends them later.
-    pub latency_us: i32,
-}
+/// Where a track's notes go: the one route type, shared with an
+/// instrument's own hardware layers (see [`phosphor_plugin::routed`]).
+pub use phosphor_plugin::routed::MidiRoute;
 
 /// What one block's MIDI out is stamped against.
 pub(super) struct OutBlock {
