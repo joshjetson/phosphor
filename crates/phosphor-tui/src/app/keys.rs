@@ -70,6 +70,12 @@ impl App {
             if key.code == KeyCode::Esc && key.kind != KeyEventKind::Release && self.cancel_count_in() {
                 return;
             }
+            // The tour's card has every key while it is up, ahead of the
+            // computer keyboard: Ctrl+K pressed to try what a card says
+            // must not start playing behind it.
+            if key.kind != KeyEventKind::Release && self.tour_key(*key) {
+                return;
+            }
             // The right-click menu has every key while it is up — Ctrl+X
             // and the computer keyboard's letters too.
             if key.kind != KeyEventKind::Release && self.context_menu_key(*key) {

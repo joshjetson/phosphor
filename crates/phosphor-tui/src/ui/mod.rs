@@ -44,6 +44,7 @@ mod roll_lane;
 pub(crate) mod roll_overview;
 mod overlays;
 use overlays::*;
+mod tour;
 mod device;
 pub(crate) use device::curve::PlotMap;
 mod space_menu;
@@ -419,6 +420,8 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         // is read with the wheel, as with the arrows, and its keys click.
         hits.cover(area, Target::Dismiss);
         render_whats_new(frame, nav, hits);
+    } else if nav.tour.is_open() {
+        tour::render_tour(frame, nav, hits);
     } else if let Some(menu) = nav.context_menu.as_ref() {
         context_menu::render_context_menu(frame, menu, hits);
     } else if let Some(picker) = nav.side_picker.as_ref() {

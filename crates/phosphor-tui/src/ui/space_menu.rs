@@ -277,5 +277,7 @@ fn help_body(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) -
         .collect();
     frame.render_widget(Paragraph::new(lines), area);
     rows_at(hits, area, 0..HELP_TOPICS.len(), 0, first);
-    ("enter".to_string(), format!("reads {}: {}", HELP_TOPICS[cursor].title, HELP_TOPICS[cursor].summary))
+    // The tour's row starts the tour rather than opening a card.
+    let does = if HELP_TOPICS[cursor].title == phosphor_app::state::TOUR_TOPIC { "starts the" } else { "reads" };
+    ("enter".to_string(), format!("{does} {}: {}", HELP_TOPICS[cursor].title, HELP_TOPICS[cursor].summary))
 }

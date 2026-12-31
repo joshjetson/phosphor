@@ -31,7 +31,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("ctrl+z", "undo \u{00b7} the same as u"),
         Key("ctrl+y", "redo \u{00b7} the same as ctrl+r"),
         Note("They work wherever y and p do. Cmd too on a"),
-        Note("Mac, once the terminal is set up (README)."),
+        Note("Mac, once the terminal is set up (docs/getting-started.md)."),
         Note("Ctrl+C at the quit question quits."),
         Gap,
         Heading("the space menu"),

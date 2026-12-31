@@ -208,7 +208,7 @@ const fn names() -> ([&'static str; PATCH_COUNT], [&'static str; PATCH_COUNT]) {
 
 const NAMES_AND_LABELS: ([&str; PATCH_COUNT], [&str; PATCH_COUNT]) = names();
 
-/// Each patch's full name, for the add browser and the README.
+/// Each patch's full name, for the add browser and the docs.
 pub static PATCH_NAMES: [&str; PATCH_COUNT] = NAMES_AND_LABELS.0;
 /// Each patch's label on the patch knob.
 pub static PATCH_LABELS: [&str; PATCH_COUNT] = NAMES_AND_LABELS.1;

@@ -80,6 +80,6 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("sequencer and recording move, and nothing is heard."),
         Note("The top bar shows \u{26A0}SILENT while it lasts."),
         Note("On WSL, install libasound2-plugins and point ALSA"),
-        Note("at pulse \u{2014} README: \"No sound, or nothing moves\"."),
+        Note("at pulse \u{2014} docs/troubleshooting.md: \"No sound\"."),
     ],
 };

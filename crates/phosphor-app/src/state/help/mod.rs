@@ -27,14 +27,19 @@ pub struct HelpTopic {
 
 mod topics;
 
+/// The title of the tour's row: Enter on it starts the tour rather than
+/// opening a card.
+pub const TOUR_TOPIC: &str = "tour";
+
 /// The help topics, in the order the list shows them.
 ///
 /// Every binding here is one that exists. They were read off the key
-/// handlers, the bottom bar's own hint tables and the manual in the README
+/// handlers, the bottom bar's own hint tables and the manual in `docs/`
 /// rather than remembered, because a help page that is confidently wrong
 /// costs more than no help page at all — which is what this was: nine
 /// summaries with nothing behind them and an Enter key that did nothing.
 pub const HELP_TOPICS: &[HelpTopic] = &[
+    topics::tour::TOPIC,
     topics::navigation::TOPIC,
     topics::transport::TOPIC,
     topics::tracks::TOPIC,

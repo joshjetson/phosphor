@@ -12,9 +12,11 @@ use phosphor_core::silent_clock::SilentClock;
 use super::App;
 
 /// No device opened at launch.
-const NO_DEVICE: &str = "no sound \u{b7} no audio device found \u{b7} see README: No sound";
+/// Both point at the help card rather than the web docs: the card is there
+/// over SSH and on a Pi with no browser, and it names the docs page itself.
+const NO_DEVICE: &str = "no sound \u{b7} no audio device found \u{b7} see help: audio tracks";
 /// A device opened, then stopped calling, and the clock took over.
-const STALLED: &str = "no sound \u{b7} the audio device stopped \u{b7} see README: No sound";
+const STALLED: &str = "no sound \u{b7} the audio device stopped \u{b7} see help: audio tracks";
 /// The stalled device came back and has the engine again.
 const BACK: &str = "sound is back";
 

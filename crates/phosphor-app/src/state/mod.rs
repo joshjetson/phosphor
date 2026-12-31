@@ -420,6 +420,9 @@ pub struct NavState {
     /// launch path, after it has read the last-seen version off disk, so no
     /// test ever meets it by accident. See [`crate::whats_new`].
     pub whats_new: WhatsNewCard,
+    /// The first-run tour's cards, while one is up. Closed in every
+    /// headless build: only the real launch, or "tour" in help, starts it.
+    pub tour: crate::tour::Tour,
     /// A newer version found on crates.io, ready for the bottom bar to name,
     /// or `None` when there is nothing newer (the ordinary case, and every
     /// headless build — only the real launch's background check ever sets it).
@@ -564,6 +567,7 @@ impl NavState {
             versions: crate::versions::Browser::default(),
             history: history::UndoHistory::default(),
             whats_new: WhatsNewCard::new(),
+            tour: crate::tour::Tour::default(),
             update_available: None,
             update_dismissed: false,
             plugin_scan: PluginScanView::default(),

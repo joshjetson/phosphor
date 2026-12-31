@@ -24,7 +24,7 @@ fn shared(a: Triad, b: Triad) -> u32 {
 /// Every two keys side by side in an octave share two notes, majors and
 /// minors in turn; the octave up is the chord a major third up; F4 plays
 /// the start chord, whichever it is; the C4 octave from C reads the way
-/// the README's table does; and an 88's keys hold all 24.
+/// the table in `docs/chords-and-scales.md` does; and an 88's keys hold all 24.
 #[test]
 fn the_keys_lie_along_the_lattice() {
     for s in 0..24u8 {

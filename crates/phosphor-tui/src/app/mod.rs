@@ -168,6 +168,7 @@ mod update_ops;
 mod versions;
 mod wavetables;
 mod whats_new;
+mod tour;
 mod wingman;
 use crate::ui;
 use arrows::{capital, Arrows};

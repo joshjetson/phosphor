@@ -80,6 +80,8 @@ pub enum SpaceAction {
     Scope,
     /// Motion a step on: off, calm, full. A preference of this computer.
     Motion,
+    /// The first-run tour, from its row in help.
+    Tour,
 }
 
 impl SpaceAction {
@@ -115,6 +117,7 @@ impl SpaceAction {
                     | Self::MidiMap
                     | Self::ComputerKeys
                     | Self::Playground
+                    | Self::Tour
             )
     }
 }

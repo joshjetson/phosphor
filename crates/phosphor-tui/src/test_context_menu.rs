@@ -1,7 +1,7 @@
 //! The right-click menu: opened on a clip, a selection, an empty lane and
 //! a track's name, and by `?`; each item does exactly what its key does;
 //! it is whole at 60×16 wherever it opens; the help, `controls.json` and
-//! the README name every item it holds; and the editors' right-click still
+//! the docs name every item it holds; and the editors' right-click still
 //! deletes.
 
 use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEventKind};
@@ -501,9 +501,10 @@ fn the_editors_right_click_still_deletes() {
 }
 
 /// The tables are the one list: the help card, `controls.json` and the
-/// README each name every item with its key.
+/// docs' editing page (where the README's section moved) each name every
+/// item with its key.
 #[test]
-fn every_item_is_in_the_help_controls_and_readme() {
+fn every_item_is_in_the_help_controls_and_docs() {
     let help: String = phosphor_app::state::HELP_TOPICS
         .iter()
         .flat_map(|t| t.body.iter())
@@ -513,8 +514,8 @@ fn every_item_is_in_the_help_controls_and_readme() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let controls: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(root.join("controls.json")).unwrap()).unwrap();
     let controls = controls["context_menu"].to_string();
-    let readme = std::fs::read_to_string(root.join("README.md")).unwrap();
-    let section = readme.split("## Right-click menu").nth(1).expect("no README section").split("\n## ").next().unwrap();
+    let page = std::fs::read_to_string(root.join("docs/editing.md")).unwrap();
+    let section = page.split("## Right-click menu").nth(1).expect("no docs section").split("\n## ").next().unwrap();
     let section = section.to_lowercase();
     for lines in ALL {
         for line in lines {
@@ -522,17 +523,17 @@ fn every_item_is_in_the_help_controls_and_readme() {
             let word = label.trim_end_matches('\u{2026}');
             assert!(help.contains(word) && help.contains(key), "help lacks {label} {key}");
             assert!(controls.contains(word) && controls.contains(key), "controls.json lacks {label} {key}");
-            assert!(section.contains(word), "the README section lacks {label}");
+            assert!(section.contains(word), "the docs section lacks {label}");
             // A tool only the menu runs has no key to name.
             if key.is_empty() {
                 continue;
             }
-            // The README writes Space out, and a double click in words.
+            // The docs write Space out, and a double click in words.
             let key = key.replace("spc ", "space ").to_lowercase();
             let said = section.contains(&format!("`{key}`"))
                 || section.contains(&format!("`` {key} ``"))
                 || (key == "dbl-click" && section.contains("double-click"));
-            assert!(said, "the README section lacks {label}'s key {key}");
+            assert!(said, "the docs section lacks {label}'s key {key}");
         }
     }
 }

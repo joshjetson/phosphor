@@ -319,8 +319,11 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool, enable_
     // Both notices are wired here, in the real launch, and never in `App::new`:
     // the card reads the last-seen file and the update check spawns a thread and
     // reaches the network — none of which a headless test may do. A test builds
-    // its app through `App::new`, so it never meets either.
-    app.show_whats_new_on_startup();
+    // its app through `App::new`, so it never meets either. The first-run tour
+    // is the same, and on that first launch it takes the card's place.
+    if !app.start_tour_on_first_launch() {
+        app.show_whats_new_on_startup();
+    }
     app.start_update_check();
     // The same rule for plugins: the scan loads other people's code (in
     // child processes) and walks system folders, and the crash note and the

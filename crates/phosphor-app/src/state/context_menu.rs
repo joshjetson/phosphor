@@ -18,7 +18,7 @@
 //! patches, as `H`/`L` and `h`/`l` step them.
 //!
 //! The tables below are the one list of what each menu holds. The help
-//! card, `controls.json` and the README are kept in step with them by a
+//! card, `controls.json` and `docs/editing.md` are kept in step with them by a
 //! test (see the front end's `test_context_menu`).
 //!
 //! Where the player is looking, not part of the song: never saved, never

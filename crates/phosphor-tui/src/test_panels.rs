@@ -518,6 +518,13 @@ mod help {
         for (index, topic) in HELP_TOPICS.iter().enumerate() {
             let mut app = open_list(index);
             press(&mut app, KeyCode::Enter);
+            // The tour's row is the one exception: Enter starts the tour,
+            // which is the way back to it (its card is what a search finds).
+            if topic.title == phosphor_app::state::TOUR_TOPIC {
+                assert!(app.nav.tour.is_open(), "enter on the tour's row did not start the tour");
+                assert!(!app.nav.space_menu.open, "the menu stayed up over the tour");
+                continue;
+            }
 
             assert_eq!(
                 app.nav.space_menu.topic,
@@ -552,6 +559,44 @@ mod help {
         }
     }
 
+    /// The tour from help: its card has every key while it is up, steps
+    /// with Enter and h, is whole at 60×16, and Esc goes back to the list.
+    #[test]
+    fn the_tour_takes_its_keys_and_esc_goes_back_to_help() {
+        let tour = HELP_TOPICS.iter().position(|t| t.title == phosphor_app::state::TOUR_TOPIC).unwrap();
+        let mut app = open_list(tour);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.tour.current().map(|(at, _)| at), Some(0));
+        // Space would open the menu behind the card: it does nothing.
+        press(&mut app, KeyCode::Char(' '));
+        assert!(!app.nav.space_menu.open, "a key went through the tour's card");
+        assert_eq!(app.nav.tour.current().map(|(at, _)| at), Some(0));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.tour.current().map(|(at, _)| at), Some(1));
+
+        let backend = ratatui::backend::TestBackend::new(60, 16);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let snapshot = app.engine.transport.snapshot();
+        terminal.draw(|frame| crate::ui::render(frame, &snapshot, &app.nav, None)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let text: String = (0..16u16)
+            .map(|y| (0..60u16).map(|x| buffer[(x, y)].symbol()).collect::<String>() + "\n")
+            .collect();
+        let step = phosphor_app::tour::STEPS[1];
+        assert!(text.contains("tour 2/6") && text.contains(step.title), "the card is not whole at 60x16:\n{text}");
+        for line in step.lines {
+            assert!(text.contains(line), "{line:?} is cut at 60x16:\n{text}");
+        }
+        assert!(text.contains("-- TOUR --"), "no mode tag:\n{text}");
+
+        press(&mut app, KeyCode::Char('h'));
+        assert_eq!(app.nav.tour.current().map(|(at, _)| at), Some(0));
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.nav.tour.is_open());
+        assert!(app.nav.space_menu.open && app.nav.space_menu.section == SpaceMenuSection::Help);
+        assert_eq!(app.nav.space_menu.cursor, tour);
+    }
+
     /// On the smallest terminal the list is shorter than the topics: it
     /// follows the cursor down, so the last topic can be reached and read.
     #[test]
@@ -580,6 +625,7 @@ mod help {
         assert_eq!(
             titles,
             vec![
+                "tour",
                 "navigation",
                 "transport",
                 "tracks",

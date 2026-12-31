@@ -187,7 +187,7 @@ pub(super) fn render_bottom_bar(
     // are the moment's business in a way a standing notice is not — and so
     // are the keys of a note tool's card or a menu while one is up.
     // The library's keys too: its line is all a narrow screen has for them.
-    let own_keys = nav.note_card.is_some() || nav.context_menu.is_some() || nav.library.open;
+    let own_keys = nav.note_card.is_some() || nav.context_menu.is_some() || nav.library.open || nav.tour.is_open();
     if let Some(newer) = nav.update_notice().filter(|_| nav.number_buf.display().is_empty() && !own_keys) {
         let rest = Rect::new(
             cols[1].x,
@@ -236,7 +236,9 @@ pub(super) fn render_bottom_bar(
         let gain = nav.current_track().map_or(0.0, |t| t.send(slot));
         (nav.send_label(slot), phosphor_app::sends::words(gain))
     });
-    let keys: Vec<(&str, &str)> = if nav.context_menu.is_some() {
+    let keys: Vec<(&str, &str)> = if nav.tour.is_open() {
+        footer(nav.tour.keys())
+    } else if nav.context_menu.is_some() {
         vec![("jk","move"),("enter","run"),("esc","close"),("letter","its key runs it")]
     } else if nav.side_picker.is_some() {
         vec![("jk","move"),("enter","pick"),("esc","close")]
@@ -785,7 +787,9 @@ pub(super) fn render_bottom_bar(
     // a 60-column terminal, or a mode with many keys — they take the whole
     // bar. The ruler owns every key but Space, so it always does.
     let keys_width: usize = keys.iter().map(hint_width).sum();
-    let whole_bar = nav.ruler.open || keys_width > usize::from(cols[1].width);
+    // So does the tour's card: it takes every key, and a pane named here
+    // would be a key that does nothing while it is up.
+    let whole_bar = nav.ruler.open || nav.tour.is_open() || keys_width > usize::from(cols[1].width);
     let room = if whole_bar {
         Rect::new(cols[1].x, area.y, area.right().saturating_sub(cols[1].x), area.height)
     } else {

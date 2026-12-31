@@ -1,5 +1,6 @@
 //! The help topics, one file each.
 
+pub(super) mod tour;
 pub(super) mod navigation;
 pub(super) mod transport;
 pub(super) mod tracks;

@@ -7,7 +7,7 @@
     "Ctrl+V": "paste — the same as p wherever p pastes (on a track's label cell: at the playhead, as p there)",
     "Ctrl+Z": "undo — the same as u",
     "Ctrl+Y": "redo — the same as Ctrl+R (Ctrl+Shift+Z too, from a terminal that sends it apart from Ctrl+Z; most send it as Ctrl+Z, which undoes)",
-    "Cmd": "on a Mac, Cmd+C / X / V / Z / Shift+Z are the Ctrl versions when the terminal sends the kitty protocol's code for them (an iTerm2 profile of Send Escape Sequence mappings, [99;9u for Cmd+C — see the README); Cmd with any other key does nothing, never the bare letter",
+    "Cmd": "on a Mac, Cmd+C / X / V / Z / Shift+Z are the Ctrl versions when the terminal sends the kitty protocol's code for them (an iTerm2 profile of Send Escape Sequence mappings, [99;9u for Cmd+C — see docs/getting-started.md, Copy and paste the usual way); Cmd with any other key does nothing, never the bare letter",
     "Ctrl+S": "save — straight back to the open file; on a session that has never been saved it opens the save picker",
     "u": "undo (works everywhere except menus, modals and text entry — a name or value field, a picker's typed name, a plugin list's search, the find on a plugin's panel; while recording, scraps the newest layer — the in-flight pass first, then committed takes one per press — and the transport keeps rolling)",
     "Ctrl+R": "redo (a peeled take included; recording new material clears redo)",
@@ -64,13 +64,13 @@
     "c": "MIDI map — what your controller's knobs and pads do",
     "b": "export — the song as a wav, mp3 or midi file, or stems: a file for each track, group and return beside the mix (opens on ▶ export, so Space then small b, Enter exports again)",
     "g": "audio & MIDI setup — the input and output (Enter on either row, or i / O, chooses the device), the input's meters, the measured latency and its nudge, a test tone; Tab for the MIDI tab (where the MIDI clock goes)",
-    "t": "the ruler — song sections, tempo changes, time signatures and the chord track above the tracks; Space T again closes it",
-    "u": "saved versions — the song's kept copies, newest first (every 5 min of changes, each save's old file, before a plugin loads, what quit/open anyway let go); j/k move, Enter asks Go back to 14:32? Now is kept too  y/n, Esc closes, Space Z switches to the undo history. Kept beside the song in <song>.versions/",
-    "z": "undo history — every undo step, newest first; Enter moves the song to that step; Space Z again closes it, Space U switches to the saved versions",
+    "t": "the ruler — song sections, tempo changes, time signatures and the chord track above the tracks; Space t again closes it",
+    "u": "saved versions — the song's kept copies, newest first (every 5 min of changes, each save's old file, before a plugin loads, what quit/open anyway let go); j/k move, Enter asks Go back to 14:32? Now is kept too  y/n, Esc closes, Space z switches to the undo history. Kept beside the song in <song>.versions/",
+    "z": "undo history — every undo step, newest first; Enter moves the song to that step; Space z again closes it, Space u switches to the saved versions",
     "#": "snap on / off for clips on the lanes, as # on the tracks pane — see snap",
     "`": "grid: the list of grids clips snap to on the lanes (-- MENU --), the one in use marked; j/k and Enter pick one — see snap",
     "?": "actions: the right-click menu for the clip or track the tracks pane's cursor is on, as ? there — see context_menu",
-    "h": "help topics"
+    "h": "help topics; the first, tour, starts the tour (see tour)"
   },
   "add_browser": {
     "description": "Space then small a, and i on a sampler pad (-- PAD SOURCE --, the synths and kits only). A sheet over the dimmed song: families on the left (Recent, Favourites, Synths, Drums — the factory kits, then your own, not as a pad's source — Samplers, Plugins, Tracks — audio track, step sequencer, group), the open family's rows in the middle (synths grouped by sound, each with its patch count and a few words), a card on the right (a sentence, tags, the first patch's envelope drawn from the instrument's own tapers, the patches, what it is good for). The header says where the track lands; the last row says in full what Enter does. Under 100x26 the card folds to two lines at the bottom. No sound plays while browsing.",
@@ -1178,10 +1178,17 @@
     "selecting text": "hold Shift while dragging (kitty, WezTerm, Alacritty, GNOME Terminal, Konsole, xterm, Windows Terminal), Option in iTerm2, fn in macOS Terminal; in tmux clicks reach phosphor with set -g mouse on"
   },
   "whats_new": {
-    "description": "Shown once at startup, the first time you run a version you have not seen. A centred card listing what changed, newest first, in the same words as CHANGELOG.md. A first-ever run shows only the current version's card, never the whole history.",
+    "description": "Shown once at startup, the first time you run a version you have not seen. A centred card listing what changed, newest first, in the same words as CHANGELOG.md. A first-ever run shows the tour instead (see tour), and never the whole history.",
     "esc / enter": "close the card and record this version as seen, so it does not come back",
     "j/k": "scroll the card when it is longer than the screen",
     "g / G": "jump to the top / bottom of the card"
+  },
+  "tour": {
+    "description": "The first-run tour (-- TOUR --): six small cards at the bottom of the screen naming the first keys to know — the Space menu, adding a track, Ctrl+K, play and record, the library, help. Shown by itself once, on the very first launch on a computer (no settings yet and no what's-new ever seen), and remembered as shown in config.json; again from Space then h, Enter on tour. While a card is up only its keys work, and clicks only on its footer.",
+    "enter / l / →": "the next card; on the last, finish",
+    "h / ←": "the card before",
+    "esc": "end the tour; from help, back to the help list",
+    "ctrl+c": "ends the tour and asks about quitting, as everywhere"
   },
   "update_notice": {
     "description": "A one-line notice in the bottom bar when a newer phosphor-studio is published on crates.io, reading 'vX.Y.Z available · cargo install phosphor-studio --locked'. The check runs on a background thread at most once every 6 hours and is silent on any failure, so being offline costs nothing. Set PHOSPHOR_NO_UPDATE_CHECK=1 (to anything) to turn it off entirely.",

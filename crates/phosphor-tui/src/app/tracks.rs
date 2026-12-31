@@ -124,6 +124,7 @@ impl App {
             SpaceAction::WriteMode => self.flip_write_mode(),
             SpaceAction::Scope => self.toggle_scope(),
             SpaceAction::Motion => self.step_motion(),
+            SpaceAction::Tour => self.start_tour_from_help(),
             SpaceAction::Presets => {
                 self.open_preset_browser();
             }

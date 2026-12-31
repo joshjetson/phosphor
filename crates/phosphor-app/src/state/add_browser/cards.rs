@@ -4,7 +4,7 @@
 //!
 //! Words only. The numbers on the card — patch counts, patch names — are
 //! read from the instruments themselves (see [`super::catalog`]); the
-//! voice counts here are the README's instrument table.
+//! voice counts here are the instrument table in `docs/instruments.md`.
 
 use crate::state::InstrumentType;
 

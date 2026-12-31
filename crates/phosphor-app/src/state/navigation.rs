@@ -430,7 +430,13 @@ impl NavState {
                     // Enter reads the topic. It used to resolve a row by
                     // looking up the shortcut printed on it, and a help
                     // topic has no shortcut, so this arm was where Enter
-                    // went to do nothing.
+                    // went to do nothing. The tour's row starts the tour
+                    // instead: its card only says how, and Space, h,
+                    // Enter is the way back to it.
+                    if HELP_TOPICS.get(self.space_menu.cursor).is_some_and(|t| t.title == TOUR_TOPIC) {
+                        self.space_menu.open = false;
+                        return Some(SpaceAction::Tour);
+                    }
                     self.space_menu.open_topic();
                     return None;
                 }

@@ -29,8 +29,8 @@ impl Chord {
     /// The shortcut a key is, if it is one: Ctrl and the letter — the plain
     /// control bytes every terminal sends — or Cmd and the letter, which
     /// arrives as Super when the terminal is set to send the kitty
-    /// protocol's sequence for it (`ESC [99;9u` for Cmd+C; see the
-    /// README). Not with Alt: Alt+c is another key.
+    /// protocol's sequence for it (`ESC [99;9u` for Cmd+C; see
+    /// `docs/getting-started.md`). Not with Alt: Alt+c is another key.
     ///
     /// Ctrl+Shift+Z is redo only from a terminal that sends it apart from
     /// Ctrl+Z; most send the one byte, and that byte is undo. Ctrl+Y is the

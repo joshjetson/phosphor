@@ -54,7 +54,10 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     // A learn waiting for a controller takes the tag first: until a knob
     // moves, the next one touched anywhere is an answer rather than a
     // performance, and that is the one thing the player has to know.
-    if nav.midi_learn.armed.is_some() {
+    if nav.tour.is_open() {
+        // The tour's card has every key while it is up.
+        ("-- TOUR --", theme::amber_bright())
+    } else if nav.midi_learn.armed.is_some() {
         ("-- LEARN --", blinking())
     } else if nav.counting_in.is_some() {
         // The bars before a take: Esc calls them off from anywhere.
