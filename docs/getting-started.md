@@ -400,6 +400,9 @@ ends the drag and keeps it.
   menu of what you can do there, each item with its key (on a Mac,
   `Ctrl`+click too, if your terminal passes it through; see
   [Right-click menu](editing.md#right-click-menu--what-you-can-do-here-)).
+  `?` opens the same menu from the keys. In iTerm2, right-clicks reach
+  Phosphor only once you tick *Settings › Pointer › General › "Right click
+  reported to apps, does not open menu"*.
 - **Clips onto another track.** Drag a clip up or down onto another
   track: an outline shows the track and the beat it will land on, and the
   bottom bar says where. Let go and it moves there, and plays from there

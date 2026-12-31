@@ -277,18 +277,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// The mouse event a terminal's SGR report `ESC [ < cb ; x ; y M|m`
-    /// reads as — the bytes iTerm2 sends for the left button, 1-based —
-    /// as crossterm makes it.
-    fn sgr(report: &str) -> crossterm::event::Event {
-        use crossterm::event::{Event, MouseButton, MouseEvent, MouseEventKind};
-        let body = report.strip_prefix("\x1b[<").expect("an SGR report");
-        let (fields, up) = (&body[..body.len() - 1], body.ends_with('m'));
-        let n: Vec<u16> = fields.split(';').map(|f| f.parse().unwrap()).collect();
-        assert_eq!(n[0], 0, "the left button");
-        let kind = if up { MouseEventKind::Up(MouseButton::Left) } else { MouseEventKind::Down(MouseButton::Left) };
-        Event::Mouse(MouseEvent { kind, column: n[1] - 1, row: n[2] - 1, modifiers: crossterm::event::KeyModifiers::NONE })
-    }
+    use crate::test_sgr::sgr;
 
     /// The wingman's panel open in the wide pane, as Enter on its rack row
     /// opens it.

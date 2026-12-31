@@ -191,13 +191,23 @@ Right-click a clip, several selected clips, an empty stretch of lane, a
 track's name, or the bar numbers over the lanes. A small menu opens at the
 pointer with what you can do there. Each item shows its key, and does
 exactly what that key does — same rules, same questions, one `u` to undo.
-On a Mac, `Ctrl`+click opens it too (a `Ctrl`+drag still copies a clip),
-if your terminal passes `Ctrl`+click through instead of showing its own
-menu: in iTerm2 that is **Settings → Pointer → General → "^-Click
-reported to apps, does not open menu"**; Terminal.app may show its own
-menu, so use a real right-click (a two-finger click) there. Over SSH, the
-rule follows the computer Phosphor runs on, not the one you type at: a
-Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
+`?` opens the same menu from the keys, whatever your terminal does with
+the mouse.
+
+**iTerm2 needs one tick first.** As it comes, iTerm2 keeps right-clicks
+(and two-finger clicks) for its own menu, so Phosphor never sees them.
+Open **iTerm2 → Settings → Pointer → General** and tick **"Right click
+reported to apps, does not open menu"**. Until then, Phosphor reminds you
+on the bottom bar the first time you click in a session.
+
+On a Mac, `Ctrl`+click opens the menu too (a `Ctrl`+drag still copies a
+clip), if your terminal passes `Ctrl`+click on: in iTerm2 tick **"^-Click
+reported to apps, does not open menu"** in the same place. Terminal.app
+may keep both for its own menu; use `?` there. In tmux, `set -g mouse on`
+passes them on. Over SSH, the `Ctrl`+click rule follows the computer
+Phosphor runs on, not the one you type at: a Mac reaching a Linux box
+keeps `Ctrl`+click for adding clips. If a right-click still does nothing,
+see [Right-click does nothing](troubleshooting.md#right-click-does-nothing-iterm2-terminal-tmux).
 
 | Right-click on | The menu |
 |---|---|

@@ -63,6 +63,10 @@ pub(crate) struct Mouse {
     /// press selected, until the next key — what the hand took stays under
     /// it.
     pub(crate) hold_view: bool,
+    /// The terminal keeps its right-clicks to itself (iTerm2 as it comes
+    /// does — see `phosphor_app::right_click`): the first press of the run
+    /// says where its setting is, and that `?` opens the menu anyway.
+    pub(crate) right_click_tip: bool,
 }
 
 impl Mouse {
@@ -73,6 +77,10 @@ impl Mouse {
     /// release a terminal did not report.
     pub(crate) fn follow(&mut self, event: &MouseEvent) -> bool {
         let moved = matches!(event.kind, MouseEventKind::Moved | MouseEventKind::Drag(_) | MouseEventKind::Up(_));
+        // A release goes no further than here (a press, in `handle_mouse`).
+        if matches!(event.kind, MouseEventKind::Up(_)) {
+            log_press(event);
+        }
         if moved {
             self.at = Some((event.column, event.row));
             if let Some(grab) = self.grab.as_mut() {
@@ -82,6 +90,13 @@ impl Mouse {
         }
         moved
     }
+}
+
+/// A press or a release in the debug log as the terminal sent it, never
+/// the flood of moves: the trace that tells a click the terminal kept for
+/// itself from one Phosphor read and did nothing with.
+fn log_press(event: &MouseEvent) {
+    crate::debug_log::log("MOUSE", &format!("{:?} at {},{} {:?}", event.kind, event.column, event.row, event.modifiers));
 }
 
 /// Whether a left click held with `modifiers` is the right-click: Ctrl
@@ -112,6 +127,33 @@ impl App {
             self.flash(ON_WORDS);
             phosphor_app::config::write("mouse", true.into());
         }
+        // Asked even with the mouse kept off, so Space M turning it on
+        // later in the run still hears where the right-clicks go.
+        self.mouse.right_click_tip = allowed && phosphor_app::right_click::iterm_keeps_right_click();
+        crate::debug_log::log("MOUSE", &format!("on={} terminal keeps right-clicks={}", self.mouse.on, self.mouse.right_click_tip));
+    }
+
+    /// After the run's first press, while the terminal keeps its
+    /// right-clicks: where its setting is and that `?` opens the menu —
+    /// said then, when the hand is on the mouse, rather than at launch
+    /// where it goes unread. Not over what the press itself said; the next
+    /// press tries again. A right-click that arrives after all (the tick
+    /// was ticked mid-run), or the menu opened with `?`, says it is known.
+    fn right_click_tip(&mut self, event: &MouseEvent, said: Option<Instant>) {
+        if !self.mouse.right_click_tip || !matches!(event.kind, MouseEventKind::Down(_)) {
+            return;
+        }
+        if event.kind == MouseEventKind::Down(MouseButton::Right) {
+            self.mouse.right_click_tip = false;
+            return;
+        }
+        if self.status_message.as_ref().map(|(_, at)| *at) != said {
+            return;
+        }
+        use phosphor_app::right_click::{ITERM_WORDS, ITERM_WORDS_SHORT};
+        let room = usize::from(self.screen_w.saturating_sub(super::audio_import::MODE_TAG));
+        self.flash(if ITERM_WORDS.chars().count() <= room { ITERM_WORDS } else { ITERM_WORDS_SHORT });
+        self.mouse.right_click_tip = false;
     }
 
     /// Space M: the mouse on or off, remembered for the next run.
@@ -127,6 +169,16 @@ impl App {
 
     /// One mouse event, from `handle_event`.
     pub(crate) fn handle_mouse(&mut self, event: MouseEvent) {
+        if matches!(event.kind, MouseEventKind::Down(_)) {
+            log_press(&event);
+        }
+        let said = self.status_message.as_ref().map(|(_, at)| *at);
+        self.mouse_event(event);
+        self.right_click_tip(&event, said);
+    }
+
+    /// The event itself, from [`App::handle_mouse`].
+    fn mouse_event(&mut self, event: MouseEvent) {
         if self.mouse.follow(&event) {
             // The main loop settles a drag once a pass; an event handed in
             // on its own is settled on its own.

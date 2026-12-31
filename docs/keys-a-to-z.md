@@ -748,7 +748,8 @@ that sends it.
 **Right-click menu** — Right-click a clip, a selection, an empty stretch of
 lane, a track's name or the bar numbers (on a Mac, `Ctrl`+click too): a
 menu of what you can do there, each item with its key. From the keys, `?` on the tracks pane opens it for whatever the cursor
-is on (`Space` `?` from anywhere). See
+is on (`Space` `?` from anywhere). In iTerm2, right-clicks need *Settings ›
+Pointer › General › "Right click reported to apps"* ticked. See
 [Right-click menu](editing.md#right-click-menu--what-you-can-do-here-).
 
 **Sample from your browser (record the computer)** — On an audio track's

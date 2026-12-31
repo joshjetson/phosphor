@@ -8,7 +8,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
 
-    use crossterm::event::{Event, KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    use crossterm::event::{Event, KeyCode, KeyModifiers, MouseButton, MouseEventKind};
 
     use phosphor_app::envelope::rows::PaneRow;
     use phosphor_app::state::comp::Comp;
@@ -278,19 +278,11 @@ mod tests {
         assert_eq!(app.nav.tracks[track].clips[0].audio.as_ref().unwrap().takes.len(), 3);
     }
 
-    /// The bytes iTerm2 sends for the left button, `ESC [ < 0 ; x ; y M`
-    /// pressed and `m` let go, 1-based, as crossterm reads them; `32` is
-    /// the button held moving.
+    /// The bytes iTerm2 sends for the left button at `x`, `y` — `0`
+    /// pressed or let go, `32` the button held moving — as crossterm reads
+    /// them (see `test_sgr`).
     fn sgr(cb: u16, x: u16, y: u16, up: bool) -> Event {
-        let report = format!("\x1b[<{cb};{};{}{}", x + 1, y + 1, if up { 'm' } else { 'M' });
-        let body = report.strip_prefix("\x1b[<").unwrap();
-        let n: Vec<u16> = body[..body.len() - 1].split(';').map(|f| f.parse().unwrap()).collect();
-        let kind = match (n[0], up) {
-            (_, true) => MouseEventKind::Up(MouseButton::Left),
-            (32, false) => MouseEventKind::Drag(MouseButton::Left),
-            _ => MouseEventKind::Down(MouseButton::Left),
-        };
-        Event::Mouse(MouseEvent { kind, column: n[1] - 1, row: n[2] - 1, modifiers: KeyModifiers::NONE })
+        crate::test_sgr::sgr(&crate::test_sgr::report(cb, (x, y), up))
     }
 
     fn feed(app: &mut App, (w, h): (u16, u16), events: Vec<Event>) {
