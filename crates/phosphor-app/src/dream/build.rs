@@ -21,7 +21,10 @@ use crate::state::InstrumentType;
 
 /// Where a hardware layer's notes go now: its port's slot on the sender,
 /// when the port is open. A render has no ports, and answers `None`.
-pub type Routes<'a> = &'a dyn Fn(&External) -> Option<MidiRoute>;
+pub type RouteOf<'a> = dyn Fn(&External) -> Option<MidiRoute> + 'a;
+
+/// A borrowed [`RouteOf`].
+pub type Routes<'a> = &'a RouteOf<'a>;
 
 /// No ports: a render, a test, a song still loading.
 #[must_use]

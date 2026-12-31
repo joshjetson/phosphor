@@ -51,6 +51,8 @@ impl App {
         plugins::arm();
         self.nav.recent_plugins = plugins::recent::load();
         self.nav.instrument_modal.prefs = phosphor_app::state::add_browser::prefs::Prefs::load();
+        // The Dream Synth's banks are kept by the same rule.
+        self.nav.dream = phosphor_app::state::dream_panel::DreamPanel::load();
         let crashed = plugins::crash::last_run();
         let copy = crashed.as_ref().and_then(|(note, _)| note.autosave.clone()).filter(|p| p.is_file());
         if let Some((note, times)) = crashed {

@@ -135,9 +135,10 @@ fn patch_row(nav: &NavState, dream: &DreamTrack, focused: bool, w: usize) -> Lin
 /// room.
 fn table(lines: &mut Vec<Line<'static>>, nav: &NavState, patch: &Patch, focused: bool, w: usize) {
     let narrow = w < NARROW;
-    let widths = widths(w, narrow);
+    let shown = columns(nav.dream.column, w);
+    let widths = widths(&shown, w, narrow);
     let mut head = vec![Span::styled("  # ", theme::dim())];
-    for (column, width) in Column::ALL.iter().zip(widths) {
+    for (column, &width) in shown.iter().zip(&widths) {
         head.push(Span::styled(format!("{:<width$} ", column.label()), theme::dim()));
     }
     lines.push(Line::from(head));
@@ -145,7 +146,7 @@ fn table(lines: &mut Vec<Line<'static>>, nav: &NavState, patch: &Patch, focused:
         let on_row = focused && nav.dream.row == Row::Layer(i);
         let ink = Style::default().fg(layer_colour(i));
         let mut spans = vec![Span::styled(if on_row { "\u{25B8} " } else { "  " }, theme::amber_bright()), Span::styled(format!("{} ", i + 1), ink)];
-        for (column, width) in Column::ALL.iter().zip(widths) {
+        for (column, &width) in shown.iter().zip(&widths) {
             let text = cell(*column, layer, narrow);
             let here = on_row && nav.dream.column == *column;
             let style = if here && nav.dream.held {
@@ -176,12 +177,37 @@ fn is_hardware(layer: &Layer) -> bool {
     matches!(layer.source, phosphor_app::dream::Source::External(_))
 }
 
-/// The columns' widths: the sound takes what the others leave.
-fn widths(w: usize, narrow: bool) -> [usize; 7] {
-    let rest = if narrow { [5, 5, 6, 4, 4, 1] } else { [7, 11, 7, 5, 4, 3] };
-    let used: usize = 4 + rest.iter().map(|r| r + 1).sum::<usize>() + 1;
-    let sound = w.saturating_sub(used).max(4);
-    [sound, rest[0], rest[1], rest[2], rest[3], rest[4], rest[5]]
+/// Below this width the table keeps the sound, its keys and where they
+/// land, and whichever column the cursor is on: the status line says the
+/// cell in full, so nothing h/l walks to is ever off the screen.
+const CRAMPED: usize = 48;
+
+/// The columns drawn at width `w`, the cursor's `column` always among them.
+fn columns(column: Column, w: usize) -> Vec<Column> {
+    if w >= CRAMPED {
+        return Column::ALL.to_vec();
+    }
+    let mut shown = vec![Column::Sound, Column::Keys, Column::Plays];
+    shown.push(if shown.contains(&column) { Column::Vol } else { column });
+    shown
+}
+
+/// Each column's width: the sound takes what the others leave, to a
+/// reading length.
+fn widths(shown: &[Column], w: usize, narrow: bool) -> Vec<usize> {
+    let width = |c: Column| match (c, narrow) {
+        (Column::Sound, _) => 0,
+        (Column::Keys, true) | (Column::Plays, true) | (Column::Vel, true) => 6,
+        (Column::Keys, false) | (Column::Vel, false) => 7,
+        (Column::Plays, false) => 11,
+        (Column::Vol, _) => 5,
+        (Column::Pan, _) => 4,
+        (Column::Ped, true) => 1,
+        (Column::Ped, false) => 3,
+    };
+    let used: usize = 4 + shown.iter().map(|&c| width(c) + 1).sum::<usize>() + 1;
+    let sound = w.saturating_sub(used).clamp(4, 40);
+    shown.iter().map(|&c| if c == Column::Sound { sound } else { width(c) }).collect()
 }
 
 /// A cell's text: the column's own, or its short form on a narrow screen.
@@ -194,7 +220,7 @@ fn cell(column: Column, layer: &Layer, narrow: bool) -> String {
     let note = |n| phosphor_app::dream::note_name(n);
     match column {
         Column::Keys => format!("{}-{}", note(value(layer, Field::Low)), note(value(layer, Field::High))),
-        Column::Plays => format!("{}{:+}", note(value(layer, Field::Low) + value(layer, Field::Shift)), value(layer, Field::Shift)),
+        Column::Plays => format!("{}{:+}", note((value(layer, Field::Low) + value(layer, Field::Shift)).clamp(0, 127)), value(layer, Field::Shift)),
         Column::Vel => format!("{}-{}", value(layer, Field::VelLow), value(layer, Field::VelHigh)),
         Column::Ped => if layer.mix.pedal { "\u{25CF}" } else { "\u{25CB}" }.to_string(),
         other => other.text(layer),

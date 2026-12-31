@@ -22,6 +22,7 @@ pub(super) mod instruments;
 pub(super) mod plugins;
 pub(super) mod controllers;
 pub(super) mod external_synths;
+pub(super) mod dream_synth;
 pub(super) mod presets_sessions;
 pub(super) mod export;
 pub(super) mod audio_tracks;

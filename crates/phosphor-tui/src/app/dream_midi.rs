@@ -23,7 +23,7 @@ use super::App;
 impl App {
     /// Where a hardware layer's notes go now: its port's slot when the
     /// port is open, nothing otherwise.
-    pub(crate) fn dream_routes(&self) -> Box<dyn Fn(&External) -> Option<MidiRoute> + '_> {
+    pub(crate) fn dream_routes(&self) -> Box<phosphor_app::dream::build::RouteOf<'_>> {
         match self.midi_out.as_ref() {
             Some(out) => Box::new(move |ext: &External| {
                 let ports = out.ports();

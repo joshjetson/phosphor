@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 use phosphor_core::mixer::MidiRoute;
 
+use super::build;
 use super::{Patch, Source};
 use crate::midi_out::External;
 use crate::state::TrackState;
@@ -53,7 +54,7 @@ pub struct Routes {
 
 /// Where `patch`'s hardware layers send now, in layer order.
 #[must_use]
-pub fn routes(patch: Option<&Patch>, route_of: &dyn Fn(&External) -> Option<MidiRoute>) -> Vec<Option<MidiRoute>> {
+pub fn routes(patch: Option<&Patch>, route_of: build::Routes<'_>) -> Vec<Option<MidiRoute>> {
     patch.map(|p| externals(p).map(route_of).collect()).unwrap_or_default()
 }
 
@@ -66,7 +67,7 @@ impl Routes {
 
     /// The tracks (by place) whose hardware layers would now send
     /// somewhere else than their patch was built for.
-    pub fn moved(&self, tracks: &[TrackState], route_of: &dyn Fn(&External) -> Option<MidiRoute>) -> Vec<usize> {
+    pub fn moved(&self, tracks: &[TrackState], route_of: build::Routes<'_>) -> Vec<usize> {
         let mut moved = Vec::new();
         for (idx, track) in tracks.iter().enumerate() {
             let (Some(id), Some(patch)) = (track.mixer_id, track.dream_track().and_then(|d| d.patch.as_ref())) else { continue };

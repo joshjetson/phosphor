@@ -602,6 +602,7 @@ mod help {
                 "plugins",
                 "controllers",
                 "external synths",
+                "dream synth",
                 "presets & sessions",
                 "export",
                 "audio tracks",

@@ -92,10 +92,12 @@ impl Column {
         match self {
             Self::Sound => layer.label(),
             Self::Keys => format!("{}\u{2013}{}", note_name(v(Field::Low)), note_name(v(Field::High))),
+            // The notes the synth is sent: a zone shifted past an end of
+            // the keyboard reads to that end, the keys beyond it silent.
             Self::Plays => {
                 let shift = v(Field::Shift);
-                let range = format!("{}\u{2013}{}", note_name(v(Field::Low) + shift), note_name(v(Field::High) + shift));
-                format!("{range} {shift:+}")
+                let sent = |key: i32| note_name((key + shift).clamp(0, 127));
+                format!("{}\u{2013}{} {shift:+}", sent(v(Field::Low)), sent(v(Field::High)))
             }
             Self::Vel => format!("{}\u{2013}{}", v(Field::VelLow), v(Field::VelHigh)),
             Self::Vol if hardware => "\u{2014}".to_string(),

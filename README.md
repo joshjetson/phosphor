@@ -165,6 +165,7 @@ Tell us what you think, and what you're making, on
 **Sounds** — [Instruments](#instruments) ·
 [Adding a track](#adding-a-track--space-then-small-a) ·
 [Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w--spacef) ·
+[Dream Synth](#dream-synth--your-sounds-split-across-the-keys) ·
 [Plugins — CLAP and VST3](#plugins--clap-and-vst3) ·
 [Sampler](#sampler--a-sound-on-every-key) ·
 [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
@@ -1587,6 +1588,52 @@ banks never move one. If a sound goes away (a preset you deleted or renamed
 outside Phosphor), its star turns red and keeps its place until you take it
 off. Presets live in `<app dir>/presets/`, favourites in
 `<app dir>/favourites.json`; both are yours to back up.
+
+## Dream Synth — your sounds, split across the keys
+
+One keyboard, several synths: a bass in your left hand and a lead in your
+right, two pads stacked, or the hardware synths in your room, all from one
+MIDI keyboard. The Dream Synth starts empty; its banks and patches are
+yours, and they are the same in every song on this computer.
+
+**Make a patch.** `Space` then small `a`, **Synths**, **Dream Synth** (under
+*your own*). The `[inst]` tab opens on its panel.
+
+1. `k` to the bank row, `a`, type a name (say *Live set*), `Enter`.
+2. `j` to the patch row, `a`, name it (*Split*), `Enter`.
+3. `j` to a layer row, `a`: the add browser opens on your favourites. Pick a
+   sound — or any synth's patch, or **Tracks** · **External synth** for a
+   hardware synth — and `Enter`. Up to four layers.
+
+**Split it.** Each layer has a row: `sound`, `keys`, `plays`, `vel`, `vol`,
+`pan`, `ped`. `h`/`l` walk the row, `Enter` holds a cell:
+
+- `keys` — `h`/`l` move the low edge, `H`/`L` the high edge. Or press `r`
+  and play the lowest key, then the highest.
+- `plays` — where on the synth the zone lands: `h`/`l` a semitone, `H`/`L`
+  an octave. A bass under C3 can play two octaves up; your keys keep their
+  pitch when you move the zone.
+- `vel` — a velocity range: soft plays one layer, hard another.
+- `vol`, `pan`, `ped` (whether the sustain pedal holds it), and `m` mutes.
+
+The keyboard under the table shows each layer's zone; the keys you hold
+light up.
+
+**On stage.** `[` and `]` step patches from any row, and notes you are
+holding ring on through the change. A program change from your controller
+picks patch N+1 in the bank (a bank select first picks the bank). Teach a
+footswitch **next Dream patch** in the map (`Space+c`). `v` is the stage
+view: the patch's name large, the next one, and every zone labelled.
+
+**Hardware synths.** `Enter` on a hardware layer's sound sets its port,
+channel and program — sent whenever its patch is chosen. Freeze and
+bounce can't hear hardware; record it on an audio track.
+
+**Every song, and your songs safe.** Banks live in `<app dir>/dream.json`.
+A song keeps its own copy of the patch it plays, so an old song always
+sounds as it did. Change the patch in another song and this one says
+*library has a newer version*: `U` takes it, `W` saves this song's version
+over it (it asks). Every change undoes with `u`.
 
 ## Plugins — CLAP and VST3
 
@@ -5584,6 +5631,15 @@ progression editor, a sound on a sampler pad.
 file's circle: `h`/`l` move beat one 5 ms, `H`/`L` a beat, `G` guesses it
 again, `Enter` keeps it. See
 [The playground](#the-playground--launch-loops-mix-two-decks-spacex).
+
+**Dream Synth (split and layer your sounds)** — `Space` then small `a`,
+**Synths**, **Dream Synth** (under *your own*). On its `[inst]` tab: `a` on
+the bank row makes a bank, on the patch row a patch, on a layer row a layer
+from your favourites, any synth or **External synth**. `h`/`l` walk the
+layer's columns, `Enter` holds one (keys: `h`/`l` low edge, `H`/`L` high
+edge), `r` learns a zone from two keys, `[`/`]` step patches, `v` is the
+stage view. A program change from your controller picks patch N+1. Full
+section: [Dream Synth](#dream-synth--your-sounds-split-across-the-keys).
 
 **Duplicate a track** — Select the track, press `D` (capital). Instrument,
 panel, effects, mix and clips all copy to a fresh track directly below,

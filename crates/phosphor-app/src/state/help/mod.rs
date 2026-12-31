@@ -57,6 +57,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
     topics::plugins::TOPIC,
     topics::controllers::TOPIC,
     topics::external_synths::TOPIC,
+    topics::dream_synth::TOPIC,
     topics::presets_sessions::TOPIC,
     topics::export::TOPIC,
     topics::audio_tracks::TOPIC,
