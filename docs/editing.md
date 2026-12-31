@@ -249,7 +249,9 @@ Cut a long take into pieces, or split off the last bar of a riff:
 1. Put the playhead where you want the cut.
 2. Select the track, `h`/`l` to the clip.
 3. `S` (capital S) — the clip splits at the playhead, to the nearest
-   sixteenth.
+   sixteenth. `S` always uses sixteenths, whatever grid the lanes are on:
+   the playhead is a place you chose, and the sixteenth only tidies where
+   a pause left it. The razor below follows the grid.
 
 The right half is selected after a cut, so you can move the playhead on and
 press `S` again. It works on a held clip too.
@@ -261,8 +263,9 @@ the `✂` left of the bar numbers. The bottom bar says `-- RAZOR --`.
   snapped to the grid. Click to cut. Keep clicking to keep cutting.
 - Or use the keys: a red line marks the cut. `h`/`l` move it one grid step,
   `H`/`L` a bar, `j`/`k` to another track, and `Enter` cuts.
-- The grid follows the zoom: `z` zooms in for finer cuts (down to 1/32),
-  `Z` zooms out.
+- The razor steps on the lanes' grid (`` ` `` picks one). On **auto**, the
+  grid follows the zoom: `z` zooms in for finer cuts (down to 1/32), `Z`
+  zooms out.
 - `Esc`, `t` or the `✂` again turns the razor off. Clicking anywhere
   away from the lanes turns it off too, and the click does its usual job.
 

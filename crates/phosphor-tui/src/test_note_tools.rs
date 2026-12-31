@@ -96,7 +96,7 @@ fn the_quantize_card_plays_its_change_and_esc_puts_it_back() {
     let (mut app, ti) = roll(sloppy());
     let steps = app.nav.undo_stack.done().len();
     space(&mut app, 'q');
-    assert!(app.nav.note_card.is_some(), "Space+Q opened no card");
+    assert!(app.nav.note_card.is_some(), "Space then q opened no card");
     assert_eq!(crate::ui::mode_tag(&app.nav).0, "-- QUANTIZE --");
     // The card plays it already: all the way, on the roll's grid.
     assert_eq!(starts(&app, ti), vec![240, 480, 960]);

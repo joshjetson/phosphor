@@ -184,7 +184,9 @@ changing lit. Phosphor remembers which you like for each kind of device.
 
 - **Faces:** Phosphor Synth, Juno-60, Juno-106, Jupiter-8, Odyssey, Little Phatty,
   Prophet-6, TEO-5, DX7 (its algorithm and its operators' envelopes), the
-  B3 organ (its drawbars, a set a page — see [The B3 organ](instruments.md#the-b3-organ)), EQ,
+  B3 organ (its drawbars, a set a page — see [The B3 organ](instruments.md#the-b3-organ)), the
+  CS-80 (see [The CS-80](instruments.md#the-cs-80)), the Wavetable (see
+  [The Wavetable](instruments.md#the-wavetable)), EQ,
   compressor, reverb (a sketch of its decay, and it says so) and delay (its
   repeats). The Rhodes, the drums, the sampler, the tape and plugins have
   panels only.

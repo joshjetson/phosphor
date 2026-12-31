@@ -236,7 +236,7 @@ mod tests {
         // ── Quantized at 70% with the card: the feel kept, tighter. ──
         s.roll(lead);
         crate::test_mouse::space(&mut s.app, 'q');
-        assert!(s.app.nav.note_card.is_some(), "Space+Q opened no card");
+        assert!(s.app.nav.note_card.is_some(), "Space then q opened no card");
         assert_eq!(s.app.nav.card_settings.quantize.grid_word(), "1/8", "the card did not open on the roll's grid");
         press(&mut s.app, KeyCode::Char('j'));
         press(&mut s.app, KeyCode::Char('j'));

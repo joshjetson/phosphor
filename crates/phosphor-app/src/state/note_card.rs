@@ -1,4 +1,4 @@
-//! The piano roll's tool cards: quantize (Space+Q), groove (`;`) and the
+//! The piano roll's tool cards: quantize (Space then small q), groove (`;`) and the
 //! note tools with settings — invert, strum, humanize, velocity,
 //! overlaps, select by — each a short list of rows over the roll.
 //!

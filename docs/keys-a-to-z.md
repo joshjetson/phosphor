@@ -77,6 +77,12 @@ MIDI records onto the *selected* track), then press `r`. The dot glows
 bright when the track will really receive notes, dim when it's armed but
 not selected.
 
+**Arpeggiator** — Add `arp · midi` (see Add an effect). To reach its knobs:
+`Space+3`, `Tab` until `[trk fx]`, `j`/`k` onto the arp row, `Enter`. Then
+`j`/`k` picks a knob, `h`/`l` turns it, `1`–`4` load instant feels (rhodes
+8ths, dilla 16ths, wide updown, chord pulse), `Esc` backs out. The latch
+knob keeps a chord running after your hands lift.
+
 **Audio setup** — `Space+g` from anywhere: the input and output, the
 input's meters, the measured latency, `h`/`l` to nudge it, `t` for a test
 tone, `o` for where the cue (headphones) goes, `Tab` for the MIDI tab
@@ -89,12 +95,6 @@ family, `Enter` on **Audio track**, then `R` to record and `R` to stop. Loop pas
 clip and `[`/`]` pick one, `j`/`k` set its gain. `Enter` on `in1` picks the
 input, `i` turns monitoring on and off. Full section:
 [Audio tracks](recording.md#audio-tracks--record-a-voice-a-guitar-a-mic).
-
-**Arpeggiator** — Add `arp · midi` (see Add an effect). To reach its knobs:
-`Space+3`, `Tab` until `[trk fx]`, `j`/`k` onto the arp row, `Enter`. Then
-`j`/`k` picks a knob, `h`/`l` turns it, `1`–`4` load instant feels (rhodes
-8ths, dilla 16ths, wide updown, chord pulse), `Esc` backs out. The latch
-knob keeps a chord running after your hands lift.
 
 **Automation** — Knobs moving over the whole song — a fader ride, a filter
 sweep, a send swell, a plugin's knob — are drawn on the tracks pane:
@@ -113,20 +113,22 @@ clip, `b` bounces only the clips picked. Capital `B` replaces the track
 with its audio (it asks). `u` undoes. Full section:
 [Bounce](arranging.md#bounce--a-track-to-audio).
 
-**Controller lanes** — Open the piano roll, press `A`: a lane opens under the
-notes and takes the keys. It opens on velocity; `[`/`]` switch to the
-controllers (mod, bend, aftertouch) and, last, `poly at` — the pressure of
-the note on the cursor's row. `k`/`j` draw the value up/down
-(`K`/`J` bigger), `h`/`l` walk columns, `r` fills a straight ramp back to
-your last point, `d` clears a point, `Esc` closes the lane. Click a column
-to set it, drag across to draw. Wheels you *play* while recording are
-captured automatically; `X` in the piano roll erases a clip's recorded
-controllers and its notes' key pressure.
+**Chain loops (a set that plays itself)** — In the playground (`Space+x`):
+`L` on a circle, walk to the next, `Enter` — or drag from a circle's `○` to
+the next with the mouse. A wire shows each link. Linked circles mix into each
+other on their own; `t` sets how, `E` previews it in your headphones. See
+[The playground](live-performance.md#the-playground--launch-loops-mix-two-decks-spacex).
 
 **Chance** — A note or a step that only sometimes plays. Edit mode
 (`Space+e`) on a note, or the step grid on a step: `%` steps it down
 100 → 90 → 75 → 50 → 25 → 10 → 100. The step panel has a `chance` knob too.
 Full section: [Chance](editing.md#chance--notes-that-sometimes-play).
+
+**Chop a recording** — On a sampler's pad map, `c` chops the sound on the
+pad under the caret, or `C` picks a file from `samples/` to chop. Pick how it
+cuts (`listen: low · kicks` cuts from kick to kick), `c` lands one slice per
+key from C2 up, `u` takes it back. A chop never overwrites a sound. Full
+section: [Chop](sampler-and-drums.md#chop--cut-a-recording-across-the-keys--c).
 
 **Chord device** — Add `chord · midi` (see Add an effect), then open its
 panel exactly like the arpeggiator's: `Space+3`, `Tab` to `[trk fx]`,
@@ -136,12 +138,6 @@ your controller plays that degree's whole chord, above it the keyboard
 plays normally. Press `e` in this panel for your own progressions (see
 Progressions). Its `key` knob set to *chord track* plays in the chord
 track's chord instead.
-
-**Chain loops (a set that plays itself)** — In the playground (`Space+x`):
-`L` on a circle, walk to the next, `Enter` — or drag from a circle's `○` to
-the next with the mouse. A wire shows each link. Linked circles mix into each
-other on their own; `t` sets how, `E` previews it in your headphones. See
-[The playground](live-performance.md#the-playground--launch-loops-mix-two-decks-spacex).
 
 **Chord track** — `Space+t`, `j` `j` to the chords row: `a` types a chord
 (`Cm7`, `C/E`, `N.C.`), `r` learns one from the keyboard (`Enter` takes
@@ -157,30 +153,24 @@ note that fits it. Its panel names the chord you hold. Knobs: `split`, `fit`
 in `[trk fx]` copies it to another track. Full section:
 [Chordulator](chords-and-scales.md#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss).
 
-**Tonnetz** — Add `tonnetz · midi` (see Add an effect). In layers mode
-each octave is a job: A0–B1 a bass note, C2 picks a chord, C3 the single
-moves, C4 two-step moves, C5 named moves, C6 moves with colour, C7 the
-voicing. Every move is voice-led, so few notes move at a time. Simple mode
-is one octave of moves repeated; pads mode makes a grid controller the map
-itself; grid mode makes every key a chord, one row of the map an octave.
-Its panel draws the map with your chord lit and every key's
-destination labelled. Knobs: `mode`, `split`, `start`, `low`, `high`,
-`voicing`, `bass`, `chord` (triad, 7th, in key, 9th, 11th, 13th, 6th,
-add9, dom7, sus, dim, ø7, aug), `latch`, `trail`, `pads`, `first`, `keys`. On
-the panel `g` goes home, `G` makes this chord home, `x` stops a latched
-chord, `r` learns a pad grid; click a triangle to play it. Full section:
-[Tonnetz](chords-and-scales.md#tonnetz--walk-from-chord-to-chord-one-key-a-move).
-
-**Chop a recording** — On a sampler's pad map, `c` chops the sound on the
-pad under the caret, or `C` picks a file from `samples/` to chop. Pick how it
-cuts (`listen: low · kicks` cuts from kick to kick), `c` lands one slice per
-key from C2 up, `u` takes it back. A chop never overwrites a sound. Full
-section: [Chop](sampler-and-drums.md#chop--cut-a-recording-across-the-keys--c).
+**Chorus, flanger, doubler** — Select the track, `h`/`l` to its `fx` cell,
+`Enter`, `j`/`k` to *time processor 1*, `Enter`. `Enter` on its slot opens
+the knobs; `h`/`l` on the top row steps through fourteen sounds. Full
+section: [Time Processor 1](mixing-and-effects.md#time-processor-1--chorus-flanger-doubler).
 
 **Clip loop** — Select the track, `h`/`l` to a clip of notes, `Enter` to
 hold it, `o`: the clip loops as long as it is, and `Shift+L` then stretches
 it with the start repeating. `o` again stops the loop. Full section:
 [Clip loop](editing.md#clip-loop--a-clip-that-repeats-its-start-o).
+
+**Clip snap and the magnet** — In the tracks pane, `#` (or `Space` `#`)
+turns snap on or off for clips. On, they step on the grid and an edge near
+another clip, the playhead or the loop brace is pulled onto it. Off, the
+ruler says **snap off** and clips go exactly where you put them. `` ` ``
+steps the grid — auto, bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T,
+1/16T — and `Space` `` ` `` (or **grid ▸** on the right-click menu) lists
+them. See
+[Snap](editing.md#snap--clips-on-the-grid-or-free-).
 
 **Clips (move, stretch, trim)** — Select the track, `h`/`l` along to its
 clips, and on a clip press `Enter` to lock it. Now `h`/`l` moves it (past
@@ -195,35 +185,31 @@ the track. `j`/`k` pick a take, `Enter`, `h`/`l`, `Enter` swipe it in,
 `t` puts it over the brace, `c` prints the comp. See
 [Comping and punching in](recording.md#comping-and-punching-in--the-best-of-every-take-e-space-).
 
+**Controller lanes** — Open the piano roll, press `A`: a lane opens under the
+notes and takes the keys. It opens on velocity; `[`/`]` switch to the
+controllers (mod, bend, aftertouch) and, last, `poly at` — the pressure of
+the note on the cursor's row. `k`/`j` draw the value up/down
+(`K`/`J` bigger), `h`/`l` walk columns, `r` fills a straight ramp back to
+your last point, `d` clears a point, `Esc` closes the lane. Click a column
+to set it, drag across to draw. Wheels you *play* while recording are
+captured automatically; `X` in the piano roll erases a clip's recorded
+controllers and its notes' key pressure.
+
 **Copy a clip** — Lock the clip as above (or just stand on it), `y` yanks
 it, `p` pastes it after the current clip, `P` pastes onto *another* track
 at the same bars, and `p` on a track's name pastes at the playhead. A paste
 covers what is there, as a move does.
-
-**Several clips** — On a clip, `H`/`L` widens the selection to the next
-clip and `J`/`K` to the clip on the track below or above; `Ctrl`+click
-(on a Mac `Shift`+ or `Option`+click) adds one; a drag on an empty stretch of lane draws a box. `y`, `d`, `Space d`
-and a drag then act on all of them. `Esc` clears.
-
-**Clip snap and the magnet** — In the tracks pane, `#` (or `Space` `#`)
-turns snap on or off for clips. On, they step on the grid and an edge near
-another clip, the playhead or the loop brace is pulled onto it. Off, the
-ruler says **snap off** and clips go exactly where you put them. `` ` ``
-steps the grid — auto, bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T,
-1/16T — and `Space` `` ` `` (or **grid ▸** on the right-click menu) lists
-them. See
-[Snap](editing.md#snap--clips-on-the-grid-or-free-).
-
-**Copy a sampler pad** — On a sampler's pad map, `y` copies the pad under the
-caret with every sound and setting, `h`/`l` (or play a key) to another pad,
-`p` pastes — replacing what was there. `Y` copies one sound instead, and `p`
-adds it to the pad. Works across sampler tracks; `u` undoes a paste.
 
 **Copy a CS-80 channel** — Select the CS-80's track, `Space+3`, `Tab` until
 `[inst]`, `]` to a channel page (`I VCO` … `II TOUCH`). `y` copies the whole
 channel, `]` or `o` to the other channel, `p` pastes it there; `u` undoes.
 `o` alone jumps to the same control on the other channel. See
 [The CS-80](instruments.md#the-cs-80).
+
+**Copy a sampler pad** — On a sampler's pad map, `y` copies the pad under the
+caret with every sound and setting, `h`/`l` (or play a key) to another pad,
+`p` pastes — replacing what was there. `Y` copies one sound instead, and `p`
+adds it to the pad. Works across sampler tracks; `u` undoes a paste.
 
 **Copy an arrangement** — Select the track, `h`/`l` to its *label* cell,
 `y` yanks every clip on the track. Then select the destination track,
@@ -235,12 +221,12 @@ on another strip pastes it after the cursor; `Y` and `P` copy and put down
 the whole chain, asking before it replaces one. Tracks, returns, groups and
 the master all take them.
 
-**Copy the loop section** — See Loop: the brace lifts and stamps sections.
-
 **Copy, cut and paste the usual way** — `Ctrl+C`, `Ctrl+X` and `Ctrl+V`
 work wherever `y` and `p` do, and do the same; `Ctrl+Z` undoes, `Ctrl+Y`
 redoes. `Ctrl` works on a Mac too; `Cmd` needs a terminal profile. See
 [Copy and paste the usual way](getting-started.md#copy-and-paste-the-usual-way--ctrlc-ctrlv).
+
+**Copy the loop section** — See Loop: the brace lifts and stamps sections.
 
 **Count-in** — `Space` then capital `C`, or click the `cnt` cell beside `click` on the
 transport: off → 1 → 2 → 4 bars (a right-click steps back). Then `R`, or
@@ -257,6 +243,12 @@ progression editor, a sound on a sampler pad.
 file's circle: `h`/`l` move beat one 5 ms, `H`/`L` a beat, `G` guesses it
 again, `Enter` keeps it. See
 [The playground](live-performance.md#the-playground--launch-loops-mix-two-decks-spacex).
+
+**Draw an LFO's shape (Wavetable)** — Select the Wavetable's track,
+`Space+3`, `Tab` until `[inst]`, `v` for the panel, `]` to an LFO's page,
+`e`: `h`/`l` pick a point, `Enter` holds it and `h`/`l`/`j`/`k` move it,
+`,`/`.` bend the line, `a` adds and `d` deletes a point, `Esc` to finish.
+See [The Wavetable](instruments.md#the-wavetable).
 
 **Dream Synth (split and layer your sounds)** — `Space` then small `a`,
 **Synths**, **Dream Synth** (under *your own*). On its `[inst]` tab: `a` on
@@ -276,12 +268,6 @@ press `D` (or `Ctrl+D`): a copy right after them, the highlight on the
 copy, so `D` again makes another. See
 [Note tools](editing.md#note-tools--quantize-swing-groove-legato-strum-q--).
 
-**Draw an LFO's shape (Wavetable)** — Select the Wavetable's track,
-`Space+3`, `Tab` until `[inst]`, `v` for the panel, `]` to an LFO's page,
-`e`: `h`/`l` pick a point, `Enter` holds it and `h`/`l`/`j`/`k` move it,
-`,`/`.` bend the line, `a` adds and `d` deletes a point, `Esc` to finish.
-See [The Wavetable](instruments.md#the-wavetable).
-
 **Edit notes** — Open the piano roll, then `Space+e`. The cursor now hops
 *between notes*: `h`/`l` nearest note left/right, `j`/`k` nearest above/
 below. `Enter` selects the note under the cursor; `Shift+direction`
@@ -298,19 +284,6 @@ effect in place, `[`/`]` reorder audio effects, `d` removes with a
 confirmation, `c` prints the MIDI effects into the clip as real notes,
 `y`/`p` copy a MIDI effect onto another track. The EQ, compressor, reverb
 and delay open on their face — see Faces.
-
-**Faces (a device's picture and eight knobs)** — Select the track, `Space+3`,
-`Tab` until `[inst]` — or open an effect from `[trk fx]`. `j`/`k` picks a
-knob, `h`/`l` turns it (`H`/`L` bigger), `[`/`]` pages, `Enter` types a
-value, `{`/`}` the device before or after, `v` swaps to the full panel and
-back.
-
-**Organ drawbars (B3)** — Select the organ's track, `Space+3`, `Tab` until
-`[inst]`, `]` to a drawbar page (`-- DRAWBARS --`). `h`/`l` picks a bar,
-`j` pulls it out and `k` pushes it in (`J`/`K` all the way), digits `0`-`8`
-set bars left to right (`888000000`), `Enter` types the whole set, `y`/`p`
-copy a set onto another, `t` switches the Leslie fast and slow, `T` stops
-it. See [The B3 organ](instruments.md#the-b3-organ).
 
 **End of the song** — `Space+t`, `k` to the sections row, walk to the bar,
 `e`. Exports, freezes and the whole-song brace stop there; `e` again on the
@@ -333,18 +306,11 @@ picks the synth's MIDI port; `j`/`k` and `h`/`l` set channel, bank,
 program and latency. Full section:
 [Hardware synths](live-performance.md#playing-your-hardware-synths--midi-out).
 
-**Import a MIDI file** — `Space+i` from anywhere: the list of `.mid` files,
-`j`/`k` to pick, `Enter` to bring its tracks into the song at the playhead's
-bar (`/` types a path). `u` takes the whole import back. `Space+o` on a
-`.mid` opens it as a new song instead. Full section:
-[MIDI files](import-export.md#midi-files--bring-a-song-in-send-one-out).
-
-**Import a WAV or MP3** — `Space+i` from anywhere, or `I` on the tracks
-pane: `Enter` on a `.wav` or `.mp3` lands it at the playhead, on the audio
-track you are on or a new one below; or drop the file on the window. A
-loop comes in synced to the tempo. A progress line shows while it reads;
-`Esc` stops it. `u` takes it back. Full section:
-[Import a WAV or MP3](import-export.md#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i).
+**Faces (a device's picture and eight knobs)** — Select the track, `Space+3`,
+`Tab` until `[inst]` — or open an effect from `[trk fx]`. `j`/`k` picks a
+knob, `h`/`l` turns it (`H`/`L` bigger), `[`/`]` pages, `Enter` types a
+value, `{`/`}` the device before or after, `v` swaps to the full panel and
+back.
 
 **Fades and crossfades (audio clips)** — Select the track, `h`/`l` to an
 audio clip, `Enter` to lock it, `f`: the `-- FADES --` mode. `h`/`l` set
@@ -372,13 +338,13 @@ rolls and you're judged), `c` cycles the click (every beat / 2&4 / off),
 clean reps in a row raise the tempo 5 BPM; your best clean tempo is
 remembered per drill, per key, per hand.
 
-**Fold the piano roll to the key** — Open the piano roll, press `f`: only
-the song key's notes keep a row (and any row that holds a note, named in
-red). `f` again unfolds. Needs a key — see Key.
-
 **Fit notes to the key** — Open the piano roll, highlight the notes (or
 none, for the whole clip), press `F`: each to the nearest note of the key,
 or of the chord on the chord track where it starts.
+
+**Fold the piano roll to the key** — Open the piano roll, press `f`: only
+the song key's notes keep a row (and any row that holds a note, named in
+red). `f` again unfolds. Needs a key — see Key.
 
 **Follow the chords** — Select an instrument track, `h`/`l` to the cell
 after the arm switch (`fol`), `Enter` steps off → scale → chords →
@@ -397,16 +363,12 @@ bar number (the song's, as on the transport), `Enter`. See
 change each. In the piano roll itself, `#` turns its snap on or off. The
 loop brace's own grid is `g` inside the loop editor (see Loop).
 
-**Group tracks** — In the tracks pane, `Shift+J`/`Shift+K` select a run of
-tracks, `g` groups them under one fader, `f` folds the group, `G` ungroups.
-
 **Groove (swing a clip)** — Open the piano roll, press `;`: swing on 1/16
 or 1/8 and a push in milliseconds; the clip plays it, the notes stay put.
 `c` in the card writes it into the notes.
 
-**Humanize, strum, legato, glue, reverse, invert** — Open the piano roll,
-highlight the notes, press `?` (or right-click the empty grid) for the
-notes menu. Legato is `E` and chop is `t` straight from the roll.
+**Group tracks** — In the tracks pane, `Shift+J`/`Shift+K` select a run of
+tracks, `g` groups them under one fader, `f` folds the group, `G` ungroups.
 
 **Help** — `Space+h` from anywhere. `j`/`k` picks a topic, `Enter` opens
 it, `Esc` closes.
@@ -414,12 +376,29 @@ it, `Esc` closes.
 **History** — `Space+z`: every undo step, newest first; `Enter` on one moves
 the song there. Full section: [Undo history](saving-and-undo.md#undo-history--spacez).
 
-**Jump to a section** — `'` then the section's number (`0` is the tenth),
-from any pane: at the next bar while playing, at once when stopped. `Esc` cancels a jump that is waiting.
+**Humanize, strum, legato, glue, reverse, invert** — Open the piano roll,
+highlight the notes, press `?` (or right-click the empty grid) for the
+notes menu. Legato is `E` and chop is `t` straight from the roll.
+
+**Import a MIDI file** — `Space+i` from anywhere: the list of `.mid` files,
+`j`/`k` to pick, `Enter` to bring its tracks into the song at the playhead's
+bar (`/` types a path). `u` takes the whole import back. `Space+o` on a
+`.mid` opens it as a new song instead. Full section:
+[MIDI files](import-export.md#midi-files--bring-a-song-in-send-one-out).
+
+**Import a WAV or MP3** — `Space+i` from anywhere, or `I` on the tracks
+pane: `Enter` on a `.wav` or `.mp3` lands it at the playhead, on the audio
+track you are on or a new one below; or drop the file on the window. A
+loop comes in synced to the tempo. A progress line shows while it reads;
+`Esc` stops it. `u` takes it back. Full section:
+[Import a WAV or MP3](import-export.md#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i).
 
 **Jump** — In the piano roll, `g` jumps the cursor to the playhead's
 column, landing on a sounding note. Digits `1`–`9` jump straight to a
 numbered clip (selected track), column (piano roll), or step (sequencer).
+
+**Jump to a section** — `'` then the section's number (`0` is the tenth),
+from any pane: at the next bar while playing, at once when stopped. `Esc` cancels a jump that is waiting.
 
 **Keep what you just played** — `Space` then capital `K`: what you just played,
 recording or not, becomes a clip on the track you played it to — where you
@@ -459,6 +438,12 @@ instrument's), `Ctrl+T` always adds a track, `*` stars, `Tab` narrows,
 `Esc` clears then closes. Full section:
 [The library](sounds.md#the-library--search-every-sound-space-then-capital-l).
 
+**Linked clips** — Select the track, `h`/`l` to a clip of notes, `Enter`
+to hold it, `D`: a linked copy lands straight after it. Or `Y`, then `p` or
+`P` somewhere else. Edit one and every copy changes. `c` on a held copy
+prints it as a clip of its own. Full section:
+[Linked clips](editing.md#linked-clips--one-clip-in-several-places-d-y).
+
 **Load a sound onto a pad** — Open the pad map, put the caret on a pad —
 `h`/`l` walk a key, `H`/`L` an octave, or just play the key on your
 controller — and press `a`. A list of `<app dir>/samples/` opens: `j`/`k` to
@@ -469,19 +454,6 @@ file somewhere no list would show it, `/` swaps to a typed path — where a
 bare name like `kick` still looks in `<app dir>/samples/` and tries `.wav`.
 The sound lands as a new layer and the panel points at it. WAV files only, up
 to ten minutes. See [Sampler](sampler-and-drums.md#sampler--a-sound-on-every-key).
-
-**Linked clips** — Select the track, `h`/`l` to a clip of notes, `Enter`
-to hold it, `D`: a linked copy lands straight after it. Or `Y`, then `p` or
-`P` somewhere else. Edit one and every copy changes. `c` on a held copy
-prints it as a clip of its own. Full section:
-[Linked clips](editing.md#linked-clips--one-clip-in-several-places-d-y).
-
-**Loop effects (effects on a playground circle)** — In the playground
-(`Space+x`), put the cursor on a circle and press `Tab` (or click the `fx`
-line under the circles): its rack opens, the same as a track's — `a` adds,
-`Enter` opens an effect's knobs, `b`/`B` bypass one/all, `d` removes. `Tab`
-goes back. The effects play wherever the loop plays, the cue included. See
-[Effects on a loop](live-performance.md#effects-on-a-loop).
 
 **Long clips (piano roll)** — Open the piano roll: `z` / `Z` zoom, `w` the
 whole clip, `G` a bar, `(` / `)` the track's previous / next clip; the
@@ -507,16 +479,24 @@ wraps it around the whole song. While the editor is open the brace shows as a
 band down every track, exactly as wide as it is, so a thirty-second is as
 visible as thirty-two bars; `z` zooms the lanes to fit it.
 
-**MIDI clock (drum machines in time)** — `Space+g`, `Tab` to the MIDI
-tab, `j`/`k` to a port, `Enter` for off / while playing / always, `h`/`l`
-its offset. Full section: [MIDI clock](live-performance.md#midi-clock--drum-machines-in-time).
+**Loop effects (effects on a playground circle)** — In the playground
+(`Space+x`), put the cursor on a circle and press `Tab` (or click the `fx`
+line under the circles): its rack opens, the same as a track's — `a` adds,
+`Enter` opens an effect's knobs, `b`/`B` bypass one/all, `d` removes. `Tab`
+goes back. The effects play wherever the loop plays, the cue included. See
+[Effects on a loop](live-performance.md#effects-on-a-loop).
 
-**MIDI learn (your own controller)** — Point at a control (an instrument
-panel row, a plugin effect's panel row, a track's `vol` / `pan` / `snd`,
-the transport's `rec` / `loop` / `met`), press `M`, move a knob or press a
-pad. `Space` then small `c` lists what is learned; play, stop and next track are taught
-from there. See
-[MIDI learn](setup.md#teaching-it-your-knobs-and-pads--midi-learn-m).
+**Make the song loud (limiter)** — `Space+2`, `j` down to the master,
+`Enter`, `l` to `fx`, `Enter`, `a`, `j`/`k` to *limiter*, `Enter`, then
+`Enter` on its slot. `h`/`l` pushes the `gain`; `A` aims the song at
+−14 LUFS; the last row, `listen`, hears it at matched loudness or only what
+it takes. Full section:
+[Limiter](mixing-and-effects.md#limiter--make-a-track-or-the-whole-song-loud-without-going-over).
+
+**Make the synth talk (vocoder)** — Select a synth track, `h`/`l` to its
+`fx` cell, `Enter`, `j`/`k` to *vocoder*, `Enter`, and `y` when it asks to
+add a voice track. Put on headphones, sing into input 1 and play. Full
+section: [Vocoder](mixing-and-effects.md#vocoder--plug-in-a-mic-and-make-the-synth-talk).
 
 **Master effects (an EQ, a limiter on the whole mix)** — `Space+2`, `j`
 down to the master (row **M**), `Enter`, `l` to `fx`, `Enter`: its rack,
@@ -536,6 +516,22 @@ playback clears them. See [The main screen](getting-started.md#the-main-screen).
 **Metronome** — `Space` then small `m` toggles the click while playing. The practice
 room's click is its own (see Fingers).
 
+**MIDI clock (drum machines in time)** — `Space+g`, `Tab` to the MIDI
+tab, `j`/`k` to a port, `Enter` for off / while playing / always, `h`/`l`
+its offset. Full section: [MIDI clock](live-performance.md#midi-clock--drum-machines-in-time).
+
+**MIDI learn (your own controller)** — Point at a control (an instrument
+panel row, a plugin effect's panel row, a track's `vol` / `pan` / `snd`,
+the transport's `rec` / `loop` / `met`), press `M`, move a knob or press a
+pad. `Space` then small `c` lists what is learned; play, stop and next track are taught
+from there. See
+[MIDI learn](setup.md#teaching-it-your-knobs-and-pads--midi-learn-m).
+
+**Mix two loops (DJ style)** — In the playground (`Space+x`): launch one
+circle, then another — the second waits on deck B. `m` crossfades A into B
+over 8 bars (`[`/`]` change it), or `j` down to the mixer and `h`/`l` the
+crossfader yourself. See Playground.
+
 **Mixer (every strip side by side, the EQ knobs)** — `Space+4` from
 anywhere. `h`/`l` pick a strip, `j`/`k` a control (EQ in, low cut, HIGH,
 MID and its frequency, LOW, the sends, pan, mute, solo, arm, the fader);
@@ -544,27 +540,16 @@ steps), or flips a switch; `Backspace` resets it; `m`/`s`/`r` mute, solo,
 arm; `e` EQ in/out; `y`/`p` copy an EQ to another strip; `Esc` lets go,
 then goes back. See The mixer.
 
-**Mix two loops (DJ style)** — In the playground (`Space+x`): launch one
-circle, then another — the second waits on deck B. `m` crossfades A into B
-over 8 bars (`[`/`]` change it), or `j` down to the mixer and `h`/`l` the
-crossfader yourself. See Playground.
-
 **Modulation (Wavetable)** — Select the Wavetable's track, `Space+3`, `Tab`
 until `[inst]`, `v` for the panel, walk to a knob, `a`: `j`/`k` a source,
 `Enter`, `h`/`l` how far it moves the knob, `Enter` keeps it. `A` on the
 knob lists what moves it. See [The Wavetable](instruments.md#the-wavetable).
 
-**Motion (sparks and glow)** — On full to start; `Space+*` steps it off → calm → full. See
-[Motion](automation.md#motion--the-screen-moves-with-the-music-space).
-
-**Move circles (the playground's canvas)** — In the playground
-(`Space+x`): drag a circle by its name and it lands where you let go. Or
-`v` on it, `h`/`j`/`k`/`l` to move it (`H`/`J`/`K`/`L` four at a time),
-`Enter` to put it down, `Esc` to put it back. See
-[The playground](live-performance.md#the-playground--launch-loops-mix-two-decks-spacex).
-
 **Mono check (hear the mix in mono)** — `Enter` on the master row's `mono`
 cell. `-- MONO --` shows while it is on; exports stay stereo.
+
+**Motion (sparks and glow)** — On full to start; `Space+*` steps it off → calm → full. See
+[Motion](automation.md#motion--the-screen-moves-with-the-music-space).
 
 **Mouse** — Always on alongside the keys. Click a track, a clip, a tab, a
 transport switch, a knob, a list row or a hint on the bottom bar: it does
@@ -576,6 +561,12 @@ middle to move it, its end or its first cell to resize it; right-click
 deletes a note. `Space` then capital `M` turns it off or on; `Shift`
 while dragging selects text. See
 [Using the mouse](getting-started.md#using-the-mouse--click-what-youd-press).
+
+**Move circles (the playground's canvas)** — In the playground
+(`Space+x`): drag a circle by its name and it lands where you let go. Or
+`v` on it, `h`/`j`/`k`/`l` to move it (`H`/`J`/`K`/`L` four at a time),
+`Enter` to put it down, `Esc` to put it back. See
+[The playground](live-performance.md#the-playground--launch-loops-mix-two-decks-spacex).
 
 **Mute** — `m` mutes whatever you're standing on: a selected track, a
 sequencer lane, an effect in the chain or its open panel, a single note in
@@ -605,6 +596,13 @@ list swaps it for a typed path, for a file kept somewhere else. It is one
 folder for both, wherever you started phosphor from. See
 [Where files live](saving-and-undo.md#where-files-live).
 
+**Organ drawbars (B3)** — Select the organ's track, `Space+3`, `Tab` until
+`[inst]`, `]` to a drawbar page (`-- DRAWBARS --`). `h`/`l` picks a bar,
+`j` pulls it out and `k` pushes it in (`J`/`K` all the way), digits `0`-`8`
+set bars left to right (`888000000`), `Enter` types the whole set, `y`/`p`
+copy a set onto another, `t` switches the Leslie fast and slow, `T` stops
+it. See [The B3 organ](instruments.md#the-b3-organ).
+
 **Panic** — `Space+!` from anywhere: all sound stops immediately.
 
 **Phrases** — A take kept as notes instead of audio, replayed through one
@@ -617,6 +615,11 @@ replaces it for every phrase on the kit, which the flash says out loud. A
 phrase's controls are `vel`, `mute` and `keytrk` and nothing else; `[`/`]`,
 `1`–`8`, `m` and `d` reach its row the same as any other. See
 [Phrases](sampler-and-drums.md#phrases--the-performance-instead-of-the-audio).
+
+**Pitch a track up or down** — Select the track, `h`/`l` to its `fx` cell,
+`Enter`, `j`/`k` to *pitch shifter 1*, `Enter`. `Enter` on its slot opens
+the panel; `j`/`k` to `semi`, `h`/`l` a semitone at a time. Full section:
+[Pitch Shifter 1](mixing-and-effects.md#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down).
 
 **Play / stop** — `Space` twice toggles play, from anywhere the menu opens
 (the same as `Space+p`); `Space+0` stops and returns the
@@ -647,11 +650,7 @@ panel): its preset browser opens. `j`/`k` rows, `Enter` on a preset loads it,
 renames, `*` stars, `d` deletes (confirmed), `Esc` closes. `W` on the panel
 saves without the window. See
 [Presets and favourites](sounds.md#presets-and-favourites--your-sounds-in-every-song-w--spacef).
-
-**Favourites** — `*` on an instrument's panel stars the sound it is; `Space`
-then capital `F` lists every star of every instrument. `Enter` loads one onto
-the track (or adds a track when it is another instrument's), `a` always adds a
-track, `d` takes it off (confirmed).
+For the stars, see Favourites.
 
 **Programs and banks (factory sounds)** — Select an instrument track,
 `Space+3`, `Tab` to `[inst]`, `k` up to the program. `h`/`l` step the
@@ -675,10 +674,6 @@ between grid, swing, strength (0–100%) and ends, `h`/`l` adjusts (`H`/`L`
 by more), `Enter` keeps it from any row, `Esc` puts the notes back. To
 quantize *as you record*, set record quantize in the `[settings]` tab. See
 [Note tools](editing.md#note-tools--quantize-swing-groove-legato-strum-q--).
-
-**Swing / groove** — In the piano roll, `;`: swing on 1/16 or 1/8 and a
-push in milliseconds, played by the clip without moving its notes; `c` in
-the card writes it in.
 
 **Quit** — `q` in the tracks or transport pane, or `Ctrl+C` where there is
 nothing to copy: it asks `Quit Phosphor?  y/n`. With changes since the song
@@ -711,28 +706,8 @@ the room hears to a wav in the export folder; `b` again stops and keeps it.
 
 **Redo** — `Ctrl+R`, everywhere (`Ctrl+Y` too).
 
-**Ribbon (CS-80)** — On the CS-80's face (`[inst]`, a face at least 16 rows
-tall, as on a 40-row screen), drag along the ribbon above the keys: it bends
-from where you press and springs back when you let go. Hold a key there and
-drag up to press it harder. A pitch wheel does the ribbon's bend when `bend`
-is `RIBBON`; in a small terminal, where the face has no room for the strip,
-the pitch wheel is the ribbon, and key pressure comes from a MIDI keyboard
-that sends it.
-
 **Rename a track** — Select the track, `h`/`l` to its label cell, press
 `n`, type the name (8 characters max), `Enter`.
-
-**Right-click menu** — Right-click a clip, a selection, an empty stretch of
-lane, a track's name or the bar numbers (on a Mac, `Ctrl`+click too): a
-menu of what you can do there, each item with its key. From the keys, `?` on the tracks pane opens it for whatever the cursor
-is on (`Space` `?` from anywhere). See
-[Right-click menu](editing.md#right-click-menu--what-you-can-do-here-).
-
-**Returns (add, name, delete)** — On a return's row (lettered **A**, **B**
-… under your tracks) or the master's: `a` adds a return with its effect
-menu open, `n` names it, `d` deletes it (asking; `u` brings it back with
-its sends). Eight at most. `Space` then small `a` → **Tracks** → **Return track** adds
-one from anywhere.
 
 **Resample (record an instrument onto a pad)** — Open the pad map, stand on
 the pad you want, press `i`, `j`/`k` to an instrument, `Enter`. The track now
@@ -754,19 +729,25 @@ with the remembered row marked. A take becomes a file the next time you save
 — into `<session>.samples/`, which is the first row of the `a` list from then
 on, so a take is reachable from any other pad in one `Enter`.
 
-**Search (every action and key)** — `Space` then `/`, and type: the menu
-lists the actions and the keys from help that match. `Enter` runs an action
-or opens the help card for a key.
+**Returns (add, name, delete)** — On a return's row (lettered **A**, **B**
+… under your tracks) or the master's: `a` adds a return with its effect
+menu open, `n` names it, `d` deletes it (asking; `u` brings it back with
+its sends). Eight at most. `Space` then small `a` → **Tracks** → **Return track** adds
+one from anywhere.
 
-**Send to a reverb or delay** — Select the track, `h`/`l` to its send
-cells (the third line: pan, send **A**, send **B**), `Enter`, then `h`/`l`
-1% or `H`/`L` 10% — or type the amount, `35` for 35%. Double-click a send
-to type it; drag it to turn it.
+**Ribbon (CS-80)** — On the CS-80's face (`[inst]`, a face at least 16 rows
+tall, as on a 40-row screen), drag along the ribbon above the keys: it bends
+from where you press and springs back when you let go. Hold a key there and
+drag up to press it harder. A pitch wheel does the ribbon's bend when `bend`
+is `RIBBON`; in a small terminal, where the face has no room for the strip,
+the pitch wheel is the ribbon, and key pressure comes from a MIDI keyboard
+that sends it.
 
-**Sections (song parts)** — `Space+t`, `k` to the sections row, `a` on a bar
-names a section there. `J`/`K` move it with its music, `Enter` loops it,
-`y`/`p` copy and stamp it, `n` renames, `d` deletes. See
-[Arranging](arranging.md#arranging--sections-groups-freeze).
+**Right-click menu** — Right-click a clip, a selection, an empty stretch of
+lane, a track's name or the bar numbers (on a Mac, `Ctrl`+click too): a
+menu of what you can do there, each item with its key. From the keys, `?` on the tracks pane opens it for whatever the cursor
+is on (`Space` `?` from anywhere). See
+[Right-click menu](editing.md#right-click-menu--what-you-can-do-here-).
 
 **Sampler** — `Space` then small `a`, the **Samplers** family, *Sampler*: the track arrives with its pad
 map open and the keyboard drawn across it, eighty-eight pads, one per key.
@@ -789,6 +770,20 @@ as it leaves, in the clip view's place, with CORR, WIDTH and BAL on its top
 line. `Space+=` again closes it. See
 [Motion](automation.md#motion--the-screen-moves-with-the-music-space).
 
+**Search (every action and key)** — `Space` then `/`, and type: the menu
+lists the actions and the keys from help that match. `Enter` runs an action
+or opens the help card for a key.
+
+**Sections (song parts)** — `Space+t`, `k` to the sections row, `a` on a bar
+names a section there. `J`/`K` move it with its music, `Enter` loops it,
+`y`/`p` copy and stamp it, `n` renames, `d` deletes. See
+[Arranging](arranging.md#arranging--sections-groups-freeze).
+
+**Send to a reverb or delay** — Select the track, `h`/`l` to its send
+cells (the third line: pan, send **A**, send **B**), `Enter`, then `h`/`l`
+1% or `H`/`L` 10% — or type the amount, `35` for 35%. Double-click a send
+to type it; drag it to turn it.
+
 **Sequencer** — `Space` then small `a`, the **Tracks** family, *Step sequencer*: it arrives with its
 grid open. On the grid `j`/`k`/`h`/`l` move, `n` writes a step, `a`
 accents it, `x` clears it, `[`/`]` jump rows, and `y`/`p` copy one step
@@ -800,6 +795,11 @@ it, `c` chains it (`c` again for ×2), `C` clears the chain, and `y`/`p`
 copy a whole pattern — onto another sequencer track too. `t` runs/stops,
 `r` step-records from your controller (`.` writes a rest, `_` ties), `b`
 bounces the pattern to a clip, `X` clears the pattern.
+
+**Several clips** — On a clip, `H`/`L` widens the selection to the next
+clip and `J`/`K` to the clip on the track below or above; `Ctrl`+click
+(on a Mac `Shift`+ or `Option`+click) adds one; a drag on an empty stretch of lane draws a box. `y`, `d`, `Space d`
+and a drag then act on all of them. `Esc` clears.
 
 **Sidechain (duck the bass with the kick)** — Put a compressor on the
 track (see Add an effect), `j` down its panel to **source** and press
@@ -821,6 +821,10 @@ to **stems**, `j` down to **▶ export** and `Enter`: a new `<song> stems/`
 folder with a file for each track, group and return you can hear, and
 `Master.wav`. Full section: [Stems](import-export.md#stems--every-track-as-its-own-file).
 
+**Swing** — See Groove: `;` in the piano roll swings the clip as it plays,
+the notes left where they are. The quantize card's swing moves the notes
+(see Quantize).
+
 **Tempo** — `+`/`-` from anywhere. Or `Space+1`, `Enter` on the BPM
 element, `h`/`l` to walk it, `Esc` to release. With tempo changes in the
 song, `+`/`-` move the one under the playhead.
@@ -832,6 +836,11 @@ the tempo ramp to the next change. Full section: [the ruler](arranging.md#tempo-
 
 **Theme** — `Space+v` cycles the color theme.
 
+**Time signature** — `Space+t` opens the ruler, `j` to the time sig row,
+`h`/`l` to the bar, `a`, type `7/8` (or `3/4`, `3 4`, `6/8`…), `Enter`. At
+bar 1 it's the whole song's; at a later bar it starts there. The bars
+after it redraw and renumber, and the metronome follows.
+
 **Time-stretch (loops follow the tempo)** — Load a loop onto a sampler pad
 (`a`): it learns its tempo and follows the song's. Open the pad map, `j`/`k`
 to the sound's `sync` (off · beats · smooth · repitch) or `bpm`, `Enter` to
@@ -840,10 +849,19 @@ types it. On a locked audio clip: `w` sync, `<`/`>` its tempo, `{`/`}`
 half/double. Full section:
 [Time-stretch](arranging.md#time-stretch--loops-follow-the-tempo).
 
-**Time signature** — `Space+t` opens the ruler, `j` to the time sig row,
-`h`/`l` to the bar, `a`, type `7/8` (or `3/4`, `3 4`, `6/8`…), `Enter`. At
-bar 1 it's the whole song's; at a later bar it starts there. The bars
-after it redraw and renumber, and the metronome follows.
+**Tonnetz** — Add `tonnetz · midi` (see Add an effect). In layers mode
+each octave is a job: A0–B1 a bass note, C2 picks a chord, C3 the single
+moves, C4 two-step moves, C5 named moves, C6 moves with colour, C7 the
+voicing. Every move is voice-led, so few notes move at a time. Simple mode
+is one octave of moves repeated; pads mode makes a grid controller the map
+itself; grid mode makes every key a chord, one row of the map an octave.
+Its panel draws the map with your chord lit and every key's
+destination labelled. Knobs: `mode`, `split`, `start`, `low`, `high`,
+`voicing`, `bass`, `chord` (triad, 7th, in key, 9th, 11th, 13th, 6th,
+add9, dom7, sus, dim, ø7, aug), `latch`, `trail`, `pads`, `first`, `keys`. On
+the panel `g` goes home, `G` makes this chord home, `x` stops a latched
+chord, `r` learns a pad grid; click a triangle to play it. Full section:
+[Tonnetz](chords-and-scales.md#tonnetz--walk-from-chord-to-chord-one-key-a-move).
 
 **Tour (the first keys, again)** — `Space` then `h`, `Enter` on **tour**,
 the first topic: six cards. `Enter` or `l` next, `h` back, `Esc` ends it
@@ -884,37 +902,15 @@ Chance. Full section: [Velocity lane](editing.md#velocity-lane--how-hard-each-no
 whatever "quit anyway" let go. `Enter` on one goes back to it, keeping now
 as well. Full section: [Saved versions](saving-and-undo.md#saved-versions--spaceu).
 
-**Volume (the fader)** — Select the track, `h`/`l` to its fader, `Enter`
-to hold it: `h`/`l` move it 1 dB, `H`/`L` 6 dB (a big move stops at 0 dB on
-the way past), `Esc` lets go. The send buses and the master have one too:
-a bus's sets its return level, the master's the whole song's.
-
 **Vintage sampler (the 12-bit sound)** — Select the track, `h`/`l` to its
 `fx` cell, `Enter`, `j`/`k` to *vintage sampler 1*, `Enter`. `Enter` on
 its slot opens the knobs: `bw` down for grit, `input` up for crunch. Full
 section: [Vintage Sampler 1](mixing-and-effects.md#vintage-sampler-1--the-12-bit-sampler-sound).
 
-**Chorus, flanger, doubler** — Select the track, `h`/`l` to its `fx` cell,
-`Enter`, `j`/`k` to *time processor 1*, `Enter`. `Enter` on its slot opens
-the knobs; `h`/`l` on the top row steps through fourteen sounds. Full
-section: [Time Processor 1](mixing-and-effects.md#time-processor-1--chorus-flanger-doubler).
-
-**Pitch a track up or down** — Select the track, `h`/`l` to its `fx` cell,
-`Enter`, `j`/`k` to *pitch shifter 1*, `Enter`. `Enter` on its slot opens
-the panel; `j`/`k` to `semi`, `h`/`l` a semitone at a time. Full section:
-[Pitch Shifter 1](mixing-and-effects.md#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down).
-
-**Make the song loud (limiter)** — `Space+2`, `j` down to the master,
-`Enter`, `l` to `fx`, `Enter`, `a`, `j`/`k` to *limiter*, `Enter`, then
-`Enter` on its slot. `h`/`l` pushes the `gain`; `A` aims the song at
-−14 LUFS; the last row, `listen`, hears it at matched loudness or only what
-it takes. Full section:
-[Limiter](mixing-and-effects.md#limiter--make-a-track-or-the-whole-song-loud-without-going-over).
-
-**Make the synth talk (vocoder)** — Select a synth track, `h`/`l` to its
-`fx` cell, `Enter`, `j`/`k` to *vocoder*, `Enter`, and `y` when it asks to
-add a voice track. Put on headphones, sing into input 1 and play. Full
-section: [Vocoder](mixing-and-effects.md#vocoder--plug-in-a-mic-and-make-the-synth-talk).
+**Volume (the fader)** — Select the track, `h`/`l` to its fader, `Enter`
+to hold it: `h`/`l` move it 1 dB, `H`/`L` 6 dB (a big move stops at 0 dB on
+the way past), `Esc` lets go. The send buses and the master have one too:
+a bus's sets its return level, the master's the whole song's.
 
 **Wavetables of your own** — Select the Wavetable's track, `Space+3`, `Tab`
 until `[inst]`, `v` for the panel, `]` to an oscillator's page. `i` imports

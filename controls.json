@@ -516,7 +516,7 @@
     "tools": "Q ; D t F E ? and { } work here as in browsing, on the selected notes (none selected: the whole clip; t with none: the cursor's note at the grid line nearest its middle) — see note_tools"
   },
   "quantize_modal": {
-    "description": "Space+Q opens the quantize card (-- QUANTIZE --) over the right of the roll, on the highlight or the edit-mode selection, else the whole clip; it is one of the note tool cards — see note_tools.cards",
+    "description": "Space then small q opens the quantize card (-- QUANTIZE --) over the right of the roll, on the highlight or the edit-mode selection, else the whole clip; it is one of the note tool cards — see note_tools.cards",
     "rows": "grid (1/2 1/4 1/8 1/16 1/32 1/4T 1/8T 1/16T, opening on the roll's grid) · swing 50-75, the second line of each pair late (— on a triplet grid) · strength 0-100% in 5s · ends keep / snap · apply",
     "j/k": "the row",
     "h/l": "change it; H/L by more: strength by 25, swing to the MPC's next 50 54 58 62 66 71 75",
