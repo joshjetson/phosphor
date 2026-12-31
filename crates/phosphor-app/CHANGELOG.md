@@ -5,6 +5,14 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.186 — Sample from your browser, and guides that are easy to find
+
+Record what your computer plays straight onto a track. On an audio track, Enter on the input cell steps to sys — the computer's own sound — and on a Mac o picks one app, such as Chrome or Safari, or all of it. Press R, play a video or a song in the browser, press R again, and the take is on the track; C on the clip chops it onto a sampler. On a Mac, Phosphor asks once before macOS asks for its Screen Recording permission, and tells you where to allow it. On Windows it records everything the speakers play.
+
+The README is now a short page — what Phosphor is, how to get it, and a five-minute first beat — and everything else lives in guides under docs/, one per topic, from instruments and recording to live performance and every key A to Z. Nothing was cut; a few wrong keys and old counts were put right on the way. New players get a short tour on their first launch, and Space then h offers it again any time.
+
+A correction: the quantize card opens with Space then small q (the notes for 0.3.182 said capital Q).
+
 ## 0.3.185 — The Dream Synth
 
 A synth you build from the others. Add Dream Synth from the add list (last under Synths) and make banks of your own, named as you like. Each patch is up to four layers, and each layer is any sound from any synth in Phosphor — or one of your hardware synths over MIDI — with its own key range, octave, velocity range, volume and pan. Put a bass in the left hand and brass in the right, stack two synths into one pad, or play a rack of hardware from one keyboard. r learns a zone from the keys you play.
@@ -25,7 +33,7 @@ Star any sound with * — a factory patch, a library patch or your own preset �
 
 ## 0.3.182 — Swing, groove and note tools
 
-Quantize the way you want it: Q quantizes the notes in reach, and Space then capital Q opens its card — grid (with triplets), strength, MPC-style swing and note ends — moving the notes as you turn it, so you hear it before you keep it. Every note remembers where you actually played it, so you can quantize softer later or get your take back. Each clip can swing (; opens its groove: swing on 1/16 or 1/8 and a push of up to 30 ms either way), and it plays swung in exports and freezes too, bar by bar even through odd meters.
+Quantize the way you want it: Q quantizes the notes in reach, and Space then small q opens its card — grid (with triplets), strength, MPC-style swing and note ends — moving the notes as you turn it, so you hear it before you keep it. Every note remembers where you actually played it, so you can quantize softer later or get your take back. Each clip can swing (; opens its groove: swing on 1/16 or 1/8 and a push of up to 30 ms either way), and it plays swung in exports and freezes too, bar by bar even through odd meters.
 
 Note tools on a selection: { } move notes by an octave, F fits them to the scale, D or Ctrl+D duplicates (Ctrl+D used to delete), E makes them legato, t chops them, and ? opens a menu of strum, humanize, velocity, invert, reverse, overlaps and select-by. Every tool is one u.
 
