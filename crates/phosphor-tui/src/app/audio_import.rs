@@ -25,7 +25,7 @@ use crate::state::undo::StateSlice;
 /// The columns the bottom bar's mode tag takes with the space before it
 /// and the gap after (` -- SELECT --   `), and the last column, where the
 /// bar marks a message it had to cut: what the words beside it cannot have.
-const MODE_TAG: u16 = 17;
+pub(super) const MODE_TAG: u16 = 17;
 
 impl App {
     /// How wide the import's words are made: the bar's room beside its

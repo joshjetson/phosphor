@@ -152,6 +152,7 @@ pub(crate) fn capture_mouse(on: bool) {
         return;
     }
     let _ = if on { crossterm::execute!(Out, EnableMouseCapture) } else { crossterm::execute!(Out, DisableMouseCapture) };
+    crate::debug_log::log("MOUSE", if on { "reporting asked for (1000 1002 1003 1015 1006)" } else { "reporting stopped" });
 }
 
 /// Whether the terminal has been asked to mark pastes, so the way out

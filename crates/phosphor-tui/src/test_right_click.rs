@@ -384,6 +384,123 @@ fn a_right_click_where_no_menu_is_says_so() {
     assert!(lanes.status().chars().count() <= 44, "{:?}", lanes.status());
 }
 
+/// The bytes a terminal sends, as they arrive: `report`s for `cb` at
+/// `at`, pressed then let go, with what iTerm2 (and tmux, which passes on
+/// the mode Phosphor asks for) sends around them while reporting every
+/// move — the pointer arriving (`35`, no button) and, for the right
+/// button, a cell's wobble while it is down (`34`).
+fn terminal_click(lanes: &mut Lanes, cb: u16, at: (u16, u16), how: How) {
+    use crate::test_sgr::{report, sgr};
+    let near = (if at.0 + 1 < lanes.size.0 { at.0 + 1 } else { at.0 - 1 }, at.1);
+    let arriving = sgr(&report(35, at, false));
+    let (down, up) = (sgr(&report(cb, at, false)), sgr(&report(cb, at, true)));
+    match how {
+        How::Together => arrive(lanes, vec![arriving, down, up]),
+        How::Apart => {
+            arrive(lanes, vec![arriving]);
+            arrive(lanes, vec![down]);
+            arrive(lanes, vec![up]);
+        }
+        How::Drifting => {
+            arrive(lanes, vec![arriving, down]);
+            arrive(lanes, vec![sgr(&report(cb | 32, near, false))]);
+            arrive(lanes, vec![sgr(&report(cb, near, true))]);
+        }
+    }
+}
+
+/// A right-click as the terminal's bytes say it — `ESC [ < 2 ; x ; y M`
+/// pressed, `m` let go; 2 is the right button, 1 the middle — opens the
+/// menu on a clip, a lane, a header and the bar numbers, however the
+/// press and the release arrive. A trackpad's two-finger click is the
+/// same bytes: macOS makes it a right button before any terminal sees
+/// it. The middle button's bytes open nothing and change nothing.
+#[test]
+fn a_right_clicks_bytes_open_the_menu() {
+    for size in [BIG, SMALL] {
+        let mut lanes = Lanes::new(size);
+        let a = lanes.a;
+        lanes.lay(a, beats(0, 1, 60));
+        let clip = lanes.app.mouse.hits.find(Target::Track(a, TrackElement::Clip(0))).unwrap();
+        let ruler = lanes.app.mouse.hits.find(Target::Ruler).unwrap();
+        let places = [
+            ((clip.x + 1, clip.y), Scope::Clip),
+            ((lanes.column(3 * BAR), lanes.row(a)), Scope::Lane),
+            ((1, lanes.row(a)), Scope::Track),
+            ((lanes.column(2 * BAR + BAR / 2), ruler.y), Scope::Ruler),
+        ];
+        for (at, scope) in places {
+            for how in HOWS {
+                terminal_click(&mut lanes, 2, at, how);
+                assert_eq!(menu_up(&mut lanes).map(|m| m.0), Some(scope), "{size:?} {at:?} {how:?}");
+                close(&mut lanes);
+            }
+            let steps = lanes.steps();
+            terminal_click(&mut lanes, 1, at, How::Together);
+            assert_eq!(menu_up(&mut lanes), None, "{size:?} {at:?}: the middle button opened a menu");
+            assert_eq!(lanes.steps(), steps, "{size:?} {at:?}: the middle button changed the song");
+        }
+    }
+}
+
+/// A Ctrl+click as iTerm2 sends it once its "^-Click reported to apps" is
+/// ticked — the left button with Ctrl's 16, `ESC [ < 16 ; x ; y M` — is
+/// the right-click on a Mac, on a clip and a header alike.
+#[test]
+fn a_ctrl_clicks_bytes_are_the_macs_right_click() {
+    let mut lanes = Lanes::new(BIG);
+    let a = lanes.a;
+    lanes.lay(a, beats(0, 1, 60));
+    let clip = lanes.app.mouse.hits.find(Target::Track(a, TrackElement::Clip(0))).unwrap();
+    for (at, scope) in [((clip.x + 1, clip.y), Scope::Clip), ((1, lanes.row(a)), Scope::Track)] {
+        for how in [How::Together, How::Apart] {
+            terminal_click(&mut lanes, 16, at, how);
+            let up = menu_up(&mut lanes).map(|m| m.0);
+            if cfg!(target_os = "macos") {
+                assert_eq!(up, Some(scope), "{at:?} {how:?}: a Ctrl+click opened no menu");
+                close(&mut lanes);
+            } else {
+                assert_eq!(up, None, "{at:?} {how:?}: a Ctrl+click opened a menu off a Mac");
+            }
+        }
+    }
+}
+
+/// In a terminal that keeps its right-clicks (iTerm2 as it comes), the
+/// run's first click says where the setting is and that `?` opens the
+/// menu — once. The menu opened with `?`, or a right-click that arrives
+/// after all, says it is known, and nothing more is said.
+#[test]
+fn a_terminal_that_keeps_right_clicks_is_named_once() {
+    use phosphor_app::right_click::{ITERM_WORDS, ITERM_WORDS_SHORT};
+    for size in [BIG, SMALL] {
+        let mut lanes = Lanes::new(size);
+        let a = lanes.a;
+        lanes.lay(a, beats(0, 1, 60));
+        let clip = lanes.app.mouse.hits.find(Target::Track(a, TrackElement::Clip(0))).unwrap();
+        let at = (clip.x + 1, clip.y);
+        lanes.app.mouse.right_click_tip = true;
+        terminal_click(&mut lanes, 0, at, How::Together);
+        let words = if size == BIG { ITERM_WORDS } else { ITERM_WORDS_SHORT };
+        assert_eq!(lanes.status(), words, "{size:?}");
+        assert!(!lanes.app.mouse.right_click_tip, "{size:?}: said and still waiting to be said");
+        // The menu opened with `?` puts the words away for the run.
+        lanes.app.mouse.right_click_tip = true;
+        arrive(&mut lanes, vec![key(KeyCode::Char('?'))]);
+        assert!(menu_up(&mut lanes).is_some(), "{size:?}: ? opened no menu");
+        assert!(!lanes.app.mouse.right_click_tip, "{size:?}: ? left the words waiting");
+        close(&mut lanes);
+        // So does a right-click that reaches Phosphor: the setting was
+        // ticked after all, and the menu is what it shows.
+        lanes.app.mouse.right_click_tip = true;
+        terminal_click(&mut lanes, 2, at, How::Together);
+        assert!(menu_up(&mut lanes).is_some(), "{size:?}");
+        assert!(!lanes.app.mouse.right_click_tip, "{size:?}: a right-click arrived and the words still wait");
+        assert_ne!(lanes.status(), words, "{size:?}: a right-click that arrived was told it would not");
+        close(&mut lanes);
+    }
+}
+
 /// The bar numbers' items: the loop on the bar, a section starting
 /// there, the song's end there — each as its keys leave the song.
 #[test]

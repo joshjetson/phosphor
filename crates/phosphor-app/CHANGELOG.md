@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.187 — Right-click in iTerm2
+
+If right-clicking did nothing in iTerm2, iTerm2 was keeping the click for its own menu — it does that until you tick one setting. Phosphor now notices and, on the first click of a session, tells you where: iTerm2 → Settings → Pointer → "Right click reported to apps, does not open menu" (it works at once, two-finger clicks included). ? always opens the same menu from the keys. On a Mac, Ctrl+click now counts as a right-click too, and the help and the troubleshooting guide explain all of it.
+
 ## 0.3.186 — Sample from your browser, and guides that are easy to find
 
 Record what your computer plays straight onto a track. On an audio track, Enter on the input cell steps to sys — the computer's own sound — and on a Mac o picks one app, such as Chrome or Safari, or all of it. Press R, play a video or a song in the browser, press R again, and the take is on the track; C on the clip chops it onto a sampler. On a Mac, Phosphor asks once before macOS asks for its Screen Recording permission, and tells you where to allow it. On Windows it records everything the speakers play.

@@ -288,6 +288,8 @@ impl App {
     /// pane: the menu for what the cursor is on, opened beside it. From
     /// another pane, Space `?` is about the clip open in the clip view.
     pub(crate) fn open_menu_here(&mut self) {
+        // Whoever opens it with the keys needs no word about right-clicks.
+        self.mouse.right_click_tip = false;
         let viewed = (self.nav.focused_pane != Pane::Tracks).then_some(self.nav.clip_view_target).flatten();
         if !self.reach(Pane::Tracks) {
             return;

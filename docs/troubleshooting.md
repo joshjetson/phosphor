@@ -10,6 +10,7 @@ short answers to the questions new players ask most.
 
 - [Will my computer keep up? — phosphor --benchmark](#will-my-computer-keep-up--phosphor---benchmark)
 - [No sound, or nothing moves (WSL, servers)](#no-sound-or-nothing-moves-wsl-servers)
+- [Right-click does nothing (iTerm2, Terminal, tmux)](#right-click-does-nothing-iterm2-terminal-tmux)
 - [Common questions](#common-questions)
 
 ---
@@ -55,6 +56,53 @@ tone plays, start Phosphor again.
 
 `--no-audio` keeps time the same way, without the warning.
 
+## Right-click does nothing (iTerm2, Terminal, tmux)
+
+`?` always opens the right-click menu from the keys, for the clip or track
+the cursor is on, and `Space` then `?` opens it from anywhere. That needs
+no setting. A right-click with the mouse only works if your terminal
+passes it on to Phosphor, and some keep it for their own menu.
+
+**iTerm2.** As it comes, iTerm2 keeps right-clicks (and two-finger clicks
+on a trackpad) for its own menu, even while Phosphor reads the mouse. To
+pass them on, open **iTerm2 → Settings → Pointer → General** and tick
+**"Right click reported to apps, does not open menu"**. To use
+`Ctrl`+click as a right-click too, tick **"^-Click reported to apps, does
+not open menu"** just above it. The change works straight away. Until you
+tick it, Phosphor says so on the bottom bar the first time you click in a
+session. Also check **Settings → Profiles → Terminal → "Enable mouse
+reporting"** is ticked (it is by default).
+
+**Terminal (macOS).** Mouse reporting must be on: **View → Allow Mouse
+Reporting** (`Cmd`+`R`). Terminal may still keep a right-click or a
+`Ctrl`+click for its own menu. If it does, use `?`.
+
+**tmux.** Add `set -g mouse on` to `~/.tmux.conf` (or type it after
+`Ctrl`+`B` `:`). tmux then passes right-clicks on to Phosphor. The
+terminal tmux runs in must pass them on too, so in iTerm2 the tick above
+is still needed.
+
+**Over SSH.** The settings that count are the terminal's on the computer
+you type at.
+
+**Checking what your terminal sends.** In the same terminal, outside
+Phosphor, run:
+
+```bash
+printf '\e[?1000h\e[?1006h'; cat -v
+```
+
+Right-click anywhere in the window. A line like `^[[<2;40;12M^[[<2;40;12m`
+means the terminal passed the click on (the `2` is the right button). No
+text, and the terminal's own menu instead, means it kept the click. Press
+`Ctrl`+`C`, then run `printf '\e[?1000l\e[?1006l'` to stop the reporting.
+
+To see what reaches Phosphor itself, start it with `PHOSPHOR_DEBUG=1
+phosphor`, right-click a few times and quit. Then `grep MOUSE
+phosphor_debug.log` in the folder you started it from lists every press
+and release it read, for example `Down(Right) at 39,11`. The first lines
+also say whether Phosphor found iTerm2 keeping right-clicks.
+
 ---
 
 ## Common questions
@@ -63,6 +111,7 @@ tone plays, start Phosphor again.
 - **I hear nothing over SSH.** The sound plays on the machine Phosphor runs on, not the one you type on — see [Overview](getting-started.md#overview).
 - **My MIDI keyboard does nothing.** Phosphor listens to every keyboard at once, and the bottom bar says `MIDI: <name> connected` within a couple of seconds of plugging one in — see [Plugging in MIDI gear](setup.md#plugging-in-midi-gear).
 - **How do I play with my computer keyboard?** Press `Ctrl+K` and the letters play the selected track — see [Play your computer keyboard](setup.md#play-your-computer-keyboard--ctrlk).
+- **Right-click does nothing, or opens my terminal's menu.** Press `?` for the same menu. In iTerm2, tick *Settings → Pointer → General → "Right click reported to apps"* — see [Right-click does nothing](#right-click-does-nothing-iterm2-terminal-tmux).
 - **How do I undo?** `u` takes back one step and `Ctrl+R` redoes it (`Ctrl+Z` and `Ctrl+Y` work too), and `Space+z` lists every step — see [Undo history](saving-and-undo.md#undo-history--spacez).
 - **Where are my songs saved?** `Space+s` saves into the sessions folder inside Phosphor's own folder (`~/.phosphor`, or `%APPDATA%\phosphor` on Windows) — see [Where files live](saving-and-undo.md#where-files-live).
 - **A settings file got damaged.** Phosphor never writes over it: it sets it aside and brings back the last good copy — see [If a settings file gets damaged](saving-and-undo.md#if-a-settings-file-gets-damaged).
