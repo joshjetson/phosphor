@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.183 — Your sounds in every song: presets and favourites
+
+Save any sound you've tweaked and use it in every song on this computer. On any instrument's panel — every synth, the drum machines, the sampler and plugins — w opens your presets and W saves the sound (it asks before saving over one). A plugin preset now keeps the plugin's whole state. While a preset plays, the patch reads "user: <name>", and the song remembers it. There's no longer a limit of 128 per instrument.
+
+Star any sound with * — a factory patch, a library patch or your own preset — and Space then capital F lists every star, grouped by instrument. Enter loads it on the track (or adds a track with that instrument), and the list stays open so you can try the next. Favourites are kept by name, so they survive new banks being added.
+
 ## 0.3.182 — Swing, groove and note tools
 
 Quantize the way you want it: Q quantizes the notes in reach, and Space then capital Q opens its card — grid (with triplets), strength, MPC-style swing and note ends — moving the notes as you turn it, so you hear it before you keep it. Every note remembers where you actually played it, so you can quantize softer later or get your take back. Each clip can swing (; opens its groove: swing on 1/16 or 1/8 and a push of up to 30 ms either way), and it plays swung in exports and freezes too, bar by bar even through odd meters.
