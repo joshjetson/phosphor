@@ -50,6 +50,18 @@ impl SameChord {
     }
 }
 
+/// Whether `track` plays a clip's notes as heard — swung by its groove,
+/// nothing else: no MIDI effect that adds, moves or re-pitches them, and
+/// not following the chord track. Then the clip says to the frame where
+/// its render's chords begin and which are the same chord; otherwise the
+/// render is listened to for its cuts like any recording.
+#[must_use]
+pub fn plays_as_heard(track: &crate::state::TrackState) -> bool {
+    use crate::state::MidiFxType;
+    let changes = track.midi_fx.iter().any(|fx| !fx.bypass && fx.fx_type != MidiFxType::Wingman);
+    !changes && track.follow == phosphor_core::midi_fx::Follow::Off
+}
+
 /// The chords of `notes` (ticks from the clip's start; muted ones never
 /// sound and are left out), each placed in the buffer by `frame_of` — the
 /// frame a tick from the clip's start is heard at. A chord is every note

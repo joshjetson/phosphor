@@ -141,6 +141,18 @@ impl Clip {
         }
     }
 
+    /// Every note the clip plays, where it is heard, ticks from the clip's
+    /// start: tiled when the clip loops — every repeat is there, so the
+    /// audio thread, a render and a file all play them without knowing a
+    /// loop exists — then swung by the groove, each time round on its own
+    /// bars (see `groove`). [`Clip::heard_notes`] is one pass, untiled.
+    #[must_use]
+    pub fn tiled_heard_notes(&self, map: &phosphor_core::tempo_map::TempoMap) -> Vec<phosphor_core::clip::NoteSnapshot> {
+        let mut notes: Vec<_> = self.tiled_notes().collect();
+        self.swing(&mut notes, map);
+        notes
+    }
+
     /// Everything the audio thread should play for this clip: the notes
     /// rebuilt from the roll's fractions, and the controllers as recorded,
     /// ordered so that offs lead, controllers set their state, and ons
@@ -151,12 +163,7 @@ impl Clip {
     #[must_use]
     pub fn events_for_audio(&self, map: &phosphor_core::tempo_map::TempoMap) -> Vec<phosphor_core::clip::ClipEvent> {
         use phosphor_core::clip::{sort_clip_events, NoteSnapshot};
-        // Tiled when the clip loops: every repeat is in the events, so the
-        // audio thread, a render and a file all play them without knowing
-        // a loop exists. Then swung by the groove, each time round on its
-        // own bars — see `groove`.
-        let mut notes: Vec<NoteSnapshot> = self.tiled_notes().collect();
-        self.swing(&mut notes, map);
+        let notes = self.tiled_heard_notes(map);
         let mut events = NoteSnapshot::to_clip_events(&notes, self.length_ticks);
         events.extend(self.tiled_controls());
         sort_clip_events(&mut events);

@@ -527,11 +527,14 @@ part of your song becomes a sampler you can play. Three ways in:
 - **A clip of notes** — chords or a beat you played on a synth or a drum
   kit. Put the cursor on the clip and press **`C`**: Phosphor plays it
   through its instrument first (`playing keys through Juno-60 · bar 2 of 4
-  · esc cancels`), then cuts it where your notes began. The mode reads
+  · esc cancels`), then cuts it where your notes are heard to begin, swing
+  included. The mode reads
   **as played**: every chord is one slice, and a chord you played again
   goes on the key it had the first time (**same chord · one key**), so a
   progression of C, F, C and G lands on three keys. Set **same chord** to
-  *each its own key* to keep every one.
+  *each its own key* to keep every one. If the track has MIDI effects
+  (an arp, a chord device) or follows the chord track, what plays is not
+  what you wrote, so the cuts are listened for instead.
 - **A recording on disk** — on a sampler, **`C`** on the pad map picks one
   from your samples folder; on a Drum Rack with no clip, auto chop does the
   same and lands it on a new sampler's pads.
@@ -544,9 +547,16 @@ cursor, or the one the playhead is in.
 From a clip, the slices land on a **new sampler track** under it, called
 after it (`drums-ch`), from C2 up. The **clip** row starts on *yes*: a clip
 of notes is written over the clip you chopped, one note per slice, so
-pressing play sounds exactly as before — and the track you chopped is
-muted so it is not heard twice (`m` unmutes it). Now move the notes,
-repeat a hit, swap one key for another: that is the point of chopping.
+pressing play sounds exactly as before — and the clip you chopped comes
+off its track so it is not heard twice. The rest of that track plays on.
+Now move the notes, repeat a hit, swap one key for another: that is the
+point of chopping.
+
+The slices are the sound *before* the track's effects. The new track
+takes the old one's effects, fader, pan, sends and channel EQ (and any
+automation or LFOs on them), so the slices go through the same chain and
+sound as the part did — and you can still change those effects
+afterwards.
 
 The settings are the chop screen's own — see
 [Chop](#chop--cut-a-recording-across-the-keys--c) — and the next chop
@@ -554,9 +564,11 @@ opens with the ones you used last. For drum pads, set **fit** to 16 (it
 reads *16 pads*): the sixteen strongest hits land on C2 to D#3, the pads of
 an MPC or the Phosphor Deck.
 
-`Enter` on any setting lands it. One `u` takes back the new track, its
-pads, the clip and the mute together; `Esc` before landing leaves nothing
-behind.
+`Enter` on any setting row, or `c` anywhere, lands it (on the cuts row
+`Enter` holds a cut). One `u` takes back the new track and its pads and
+puts the chopped clip back; `Esc` before landing leaves nothing behind.
+Saving while the chop screen is still open leaves the unfinished sampler
+out of the file.
 
 ### Copy and paste — `y` / `p`
 

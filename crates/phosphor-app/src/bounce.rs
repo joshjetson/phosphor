@@ -122,28 +122,86 @@ pub fn derived_name(name: &str, tag: &str, taken: &[&str]) -> String {
 #[must_use]
 pub fn new_track(source: &TrackState, name: &str, clips: Vec<Clip>) -> TrackState {
     let mut track = TrackState::new(name, source.color_index, false, TrackKind::Audio, clips);
+    take_strip(&mut track, source, false);
+    track.monitor = false;
+    for (i, clip) in track.clips.iter_mut().enumerate() {
+        clip.number = i + 1;
+    }
+    track
+}
+
+/// `source`'s strip onto `track`, a track made from it: the fader, pan,
+/// sends, channel EQ, group, mute, solo and the lanes and LFOs on them —
+/// and, `with_inserts`, its insert chain and the lanes and LFOs on that
+/// too. A bounce prints the inserts into its audio and takes the strip; a
+/// chop cuts the sound before the inserts, and its sampler plays them live,
+/// so the slices go through them as the part did.
+pub fn take_strip(track: &mut TrackState, source: &TrackState, with_inserts: bool) {
     track.volume = source.volume;
     track.pan = source.pan;
     track.sends = source.sends;
     track.eq = source.eq;
     track.group = source.group;
     track.muted = source.muted;
-    // A soloed source keeps its solo, muted: the audio takes the solo
-    // too, so what was heard alone is still heard alone — and undoing the
-    // bounce leaves the solo exactly where it was.
+    // A soloed source keeps its solo: the new track takes the solo too, so
+    // what was heard alone is still heard alone — and undoing it leaves
+    // the solo exactly where it was.
     track.soloed = source.soloed;
-    track.monitor = false;
+    if with_inserts {
+        // A slot keyed off the new track itself cannot be: its key goes.
+        let mut chain = source.fx_chain.clone();
+        crate::sidechain::fit_keys(&mut chain, track);
+        track.fx_chain = chain;
+    }
+    // The instrument's own lanes and LFOs are the source's instrument's,
+    // not this one's.
+    let kept = |target: phosphor_core::modulation::Target| target.is_strip() || (with_inserts && target.is_effect());
     track.automation = source.automation.clone();
-    track.automation.retain(|lane| lane.param.is_strip());
+    track.automation.retain(|lane| match lane.param {
+        phosphor_core::envelope::Param::Control(target) => kept(target),
+        phosphor_core::envelope::Param::Mute => true,
+    });
     track.lfos = source.lfos;
-    let inside: Vec<usize> = track.lfos.iter().filter(|(_, lfo)| !lfo.target.is_strip()).map(|(slot, _)| slot).collect();
-    for slot in inside {
+    let gone: Vec<usize> = track.lfos.iter().filter(|(_, lfo)| !kept(lfo.target)).map(|(slot, _)| slot).collect();
+    for slot in gone {
         track.lfos.remove(slot);
     }
-    for (i, clip) in track.clips.iter_mut().enumerate() {
-        clip.number = i + 1;
+}
+
+/// What a [`Render`] is for, which decides whether the inserts are in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    /// Printed whole, inserts and all: the new track takes only the strip.
+    Bounce,
+    /// The sound before the inserts: the chop's sampler takes the chain
+    /// and plays it live (see [`take_strip`]).
+    Chop,
+}
+
+impl Purpose {
+    /// The word a refusal uses: "fix it, then bounce".
+    #[must_use]
+    pub fn verb(self) -> &'static str {
+        match self {
+            Self::Bounce => "bounce",
+            Self::Chop => "chop",
+        }
     }
-    track
+}
+
+/// The stem without its inserts, nor what they followed: the lanes and
+/// LFOs on them, and the tracks that only keyed them.
+fn dry(stem: &mut Vec<TrackState>) {
+    let Some(track) = stem.first_mut() else { return };
+    track.fx_chain.clear();
+    track.automation.retain(|lane| !matches!(lane.param, phosphor_core::envelope::Param::Control(t) if t.is_effect()));
+    let on_effects: Vec<usize> = track.lfos.iter().filter(|(_, lfo)| lfo.target.is_effect()).map(|(slot, _)| slot).collect();
+    for slot in on_effects {
+        track.lfos.remove(slot);
+    }
+    let keys = crate::sidechain::sources_of(track);
+    let mut first = true;
+    stem.retain(|t| std::mem::take(&mut first) || t.mixer_id.is_some_and(|id| keys.contains(&id)));
 }
 
 /// A bounce to run: the render of the track, and the song it goes beside.
@@ -155,8 +213,8 @@ pub struct Job {
 
 /// A track rendered alone, as a bounce renders it — what a bounce writes
 /// into the samples folder, and what an auto chop of a clip of notes cuts
-/// without writing anything (its pads keep their own copy, written by the
-/// next save, as a recording's do).
+/// without writing anything (its pads hold the sound, and the next save
+/// writes it to a file of theirs, as a recording's).
 pub struct Render {
     /// The track alone, as a freeze renders it — `None` for a frozen track
     /// whose audio is cut as it is.
@@ -180,7 +238,7 @@ impl Job {
         rate: u32,
         session: &Path,
     ) -> Result<Self, String> {
-        Ok(Self { render: Render::new(tracks, index, picked, maps, rate, "bounce")?, session: session.to_path_buf() })
+        Ok(Self { render: Render::new(tracks, index, picked, maps, rate, Purpose::Bounce)?, session: session.to_path_buf() })
     }
 
     /// The progress line's watch over this job.
@@ -207,7 +265,7 @@ impl Job {
 
 impl Render {
     /// Render `picked` clips of the track at `index` of `tracks` — all of
-    /// them for `None` — at `rate`, for `verb`. Refused in words
+    /// them for `None` — at `rate`, for `purpose`. Refused in words
     /// ([`refusal`]) when it cannot be.
     pub fn new(
         tracks: &[TrackState],
@@ -215,10 +273,10 @@ impl Render {
         picked: Option<&[usize]>,
         (map, chords): (&Arc<TempoMap>, &Arc<ChordMap>),
         rate: u32,
-        verb: &str,
+        purpose: Purpose,
     ) -> Result<Self, String> {
         let track = tracks.get(index).ok_or("no track here")?;
-        if let Some(why) = refusal(track, picked, (map, chords), verb) {
+        if let Some(why) = refusal(track, picked, (map, chords), purpose.verb()) {
             return Err(why);
         }
         let ranges = ranges(track, picked);
@@ -238,6 +296,9 @@ impl Render {
             // this bounce.
             if let Some(picked) = picked {
                 alone[0].clips = picked.iter().filter_map(|&i| track.clips.get(i).cloned()).collect();
+            }
+            if purpose == Purpose::Chop {
+                dry(&mut alone);
             }
             Song { tracks: alone, tempo: Arc::clone(map), chords: Arc::clone(chords) }
         });

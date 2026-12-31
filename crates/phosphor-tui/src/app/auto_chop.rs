@@ -13,7 +13,7 @@
 
 use std::sync::atomic::Ordering;
 
-use phosphor_app::bounce::Render;
+use phosphor_app::bounce::{Purpose, Render};
 use phosphor_app::export::Running;
 use phosphor_app::render::Progress;
 use phosphor_app::sampler::chop::played;
@@ -100,7 +100,7 @@ impl App {
         // The render builds its own plugins from the state each slot holds,
         // so that state is read from the live ones first.
         self.nav.refresh_plugins();
-        let render = Render::new(&self.nav.tracks, index, Some(&[idx]), (&self.nav.tempo, &self.nav.chord_map), self.nav.sample_rate, "chop");
+        let render = Render::new(&self.nav.tracks, index, Some(&[idx]), (&self.nav.tempo, &self.nav.chord_map), self.nav.sample_rate, Purpose::Chop);
         let render = match render {
             Ok(render) => render,
             Err(why) => return self.flash(why),
@@ -173,14 +173,16 @@ impl App {
             return self.flash(format!("'{shown}' changed while it played \u{b7} C again"));
         };
         let clip = &track.clips[clip_idx];
-        // Each note where the render has it: its tick in the song, less
-        // the bars before the clip the render left out.
+        // Each note where the render has it — swung by the groove, as it
+        // is heard: its tick in the song, less the bars before the clip the
+        // render left out. A track whose MIDI effects or chord following
+        // change what plays is listened to instead.
         let (map, rate) = (&self.nav.tempo, pcm.sample_rate);
         let frame_of = |tick: i64| (phosphor_app::state::frames_between(map, 0, clip.start_tick + tick, rate) - lead).max(0) as u64;
-        let chords = played::chords(clip.tiled_notes(), rate, frame_of);
+        let chords = played::plays_as_heard(track).then(|| played::chords(clip.tiled_heard_notes(map), rate, frame_of));
         let frames = pcm.frames();
         let source = LayerState::from_recording(String::new(), pcm, 0, frames);
         self.nav.track_cursor = index;
-        self.open_bridged_chop(index, clip_idx, source, Some(chords));
+        self.open_bridged_chop(index, clip_idx, source, chords);
     }
 }

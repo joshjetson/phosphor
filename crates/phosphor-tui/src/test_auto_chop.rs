@@ -10,7 +10,7 @@ pub(crate) mod tests {
     use std::sync::Arc;
 
     use crossterm::event::KeyCode;
-    use phosphor_app::bounce::Render;
+    use phosphor_app::bounce::{Purpose, Render};
     use phosphor_app::render::Progress;
     use phosphor_app::sampler::chop::plan::ChopMode;
     use phosphor_app::sampler::chop::played::SameChord;
@@ -77,7 +77,7 @@ pub(crate) mod tests {
     /// Track `index` rendered alone from its first clip, as a bounce
     /// renders it.
     pub(crate) fn alone(app: &App, index: usize) -> Arc<SamplePcm> {
-        let render = Render::new(&app.nav.tracks, index, None, (&app.nav.tempo, &app.nav.chord_map), RATE, "test").unwrap();
+        let render = Render::new(&app.nav.tracks, index, None, (&app.nav.tempo, &app.nav.chord_map), RATE, Purpose::Bounce).unwrap();
         render.audio(&Progress::default(), "").unwrap().0
     }
 
@@ -120,13 +120,17 @@ pub(crate) mod tests {
 
     /// `C` on an audio clip, Enter on a setting: the slices on a new
     /// sampler from C2, a clip over the audio clip replaying them, the
-    /// drums muted — one undo step, which takes it all back. The replay
-    /// sounds as the clip did.
+    /// chopped clip off the drums — one undo step, which takes it all back
+    /// and puts the clip back. The replay sounds as the clip did.
     #[test]
     fn an_audio_clip_is_chopped_and_replayed_over_itself() {
         let (mut app, index) = audio_song();
         let (tracks, steps) = (app.nav.tracks.len(), app.nav.undo_stack.done().len());
+        let clip = app.nav.tracks[index].clips[0].clone();
+        let part = alone(&app, index);
         press_shift(&mut app, 'C');
+        // The cursor starts on the cuts row, where Enter holds a cut.
+        assert!(app.live_status().unwrap_or_default().ends_with("c lands it"), "{:?}", app.live_status());
         assert!(chop(&app).plan.clip, "the replay clip is not on by default from the timeline");
         assert_eq!(chop(&app).plan.cuts().len(), 8, "a loop of eight hits");
         to_row(&mut app, "mode");
@@ -142,26 +146,105 @@ pub(crate) mod tests {
         let replay = &made.clips[0];
         assert_eq!((replay.start_tick, replay.length_ticks), (3840, 2 * 3840), "the replay is not over the clip");
         assert_eq!(replay.notes.len(), 8);
-        assert!(app.nav.tracks[index].muted, "the drums were not muted");
-        assert!(app.live_status().unwrap_or_default().contains("muted"), "{:?}", app.live_status());
+        assert!(!app.nav.tracks[index].muted, "the drums were muted whole");
+        assert!(app.nav.tracks[index].clips.is_empty(), "the chopped clip still plays");
+        assert!(app.live_status().unwrap_or_default().contains("came off drums"), "{:?}", app.live_status());
         assert_eq!(app.nav.undo_stack.done().len(), steps + 1, "not one undo step");
 
         // Render equals the part: hit by hit, the sampler replaying the
         // slices over the clip is the clip — to within a tick, where the
         // replay's notes sit, and the slices' 2 ms edge fades.
         let hits: Vec<usize> = (0..8).map(|k| k * BAR / 4).collect();
-        let (shape, lag, level) = replays(&alone(&app, index), &alone(&app, index + 1), &hits);
+        let (shape, lag, level) = replays(&part, &alone(&app, index + 1), &hits);
         assert!(shape > 0.98, "the replay is not the clip: likeness {shape}");
         assert!(lag <= TICK, "a hit replays {lag} frames off");
         assert!(level.abs() < 0.5, "the replay is {level:.2} dB off the clip");
 
         app.perform_undo();
         assert_eq!(app.nav.tracks.len(), tracks, "u left the sampler");
-        assert!(!app.nav.tracks[index].muted, "u left the drums muted");
+        let back = &app.nav.tracks[index].clips;
+        assert_eq!(back.len(), 1, "u did not put the clip back");
+        assert_eq!((back[0].start_tick, back[0].length_ticks), (clip.start_tick, clip.length_ticks));
         press_ctrl(&mut app, 'r');
         assert_eq!(app.nav.tracks.len(), tracks + 1, "redo did not bring the chop back");
-        assert!(app.nav.tracks[index].muted);
+        assert!(app.nav.tracks[index].clips.is_empty());
         assert_eq!(app.nav.tracks[index + 1].clips[0].notes.len(), 8);
+    }
+
+    /// The song as the speakers hear it, sends and returns and all.
+    fn mix(app: &App) -> Vec<f32> {
+        use phosphor_app::render::{self, Song, Span};
+        let end = app.nav.tracks.iter().flat_map(|t| t.clips.iter().map(Clip::end_tick)).max().unwrap_or(0);
+        let mut out = Vec::new();
+        render::render(&Song::of(&app.nav), Span { start: 0, end, tail: false }, RATE, 1, &Progress::default(), |b| {
+            out.extend(b.chunks(2).map(|f| 0.5 * (f[0] + f[1])));
+            Ok(())
+        })
+        .unwrap();
+        out
+    }
+
+    /// The level of `a..b` of `mix` in dB.
+    fn level(mix: &[f32], (a, b): (usize, usize)) -> f32 {
+        let part = &mix[a.min(mix.len())..b.min(mix.len())];
+        10.0 * (part.iter().map(|s| s * s).sum::<f32>() / part.len().max(1) as f32).max(1e-12).log10()
+    }
+
+    /// The drums with a second clip later on, a saturator in their chain
+    /// and send A up: chopping the first clip leaves the second playing, and
+    /// the song sounds as it did — the chopped bars through the same chain
+    /// and send, the rest untouched — within a quarter of a dB.
+    #[test]
+    fn a_chop_sounds_as_the_part_did_through_its_effects_and_sends() {
+        let (mut app, index) = audio_song();
+        let take = AudioTake { path: "loop.wav".into(), pcm: Some(loop_pcm()), skip: 0 };
+        app.nav.tracks[index].clips.push(Clip::of_audio(6 * 3840, 2 * 3840, AudioClip::of_take(take)));
+        app.resync_track_clips_to_audio(index, 1);
+        let mut drive = FxInstance::new(FxType::Saturator, phosphor_app::fx::default_params(FxType::Saturator));
+        drive.params[phosphor_dsp::fx::saturator::PARAM_DRIVE] = 1.0;
+        app.apply_fx_slice(index, &[drive]);
+        app.nav.tracks[index].sends[0] = 0.5;
+        app.nav.tracks[index].volume = 0.7;
+        app.sync_routing(index);
+        app.nav.tracks[index].sync_to_audio();
+        let before = mix(&app);
+        press_shift(&mut app, 'C');
+        to_row(&mut app, "mode");
+        press(&mut app, KeyCode::Enter);
+        let made = &app.nav.tracks[index + 1];
+        assert_eq!(made.fx_chain.len(), 1, "the sampler did not take the drums' chain");
+        assert_eq!((made.sends[0], made.volume), (0.5, 0.7), "the sampler did not take the drums' strip");
+        assert_eq!(app.nav.tracks[index].clips.len(), 1, "the drums' other clip went too");
+        let after = mix(&app);
+        let (chopped, kept) = ((BAR, 3 * BAR), (6 * BAR, 8 * BAR));
+        for (what, span) in [("the chopped bars", chopped), ("the drums' other clip", kept)] {
+            let (was, is) = (level(&before, span), level(&after, span));
+            assert!((was - is).abs() < 0.25, "{what}: {was:.2} dB before, {is:.2} dB after");
+        }
+    }
+
+    /// A save while the chop screen is still open leaves the sampler made
+    /// for it out of the file: it is nothing yet.
+    #[test]
+    fn a_save_mid_chop_writes_no_empty_sampler() {
+        let dir = scratch("auto-mid-save");
+        let (mut app, _) = audio_song();
+        press_shift(&mut app, 'C');
+        assert!(app.nav.tracks.iter().any(|t| t.name == "drums-ch"));
+        let path = dir.join("song.phos");
+        assert!(app.do_save(&path.display().to_string()));
+        let mut again = self::app();
+        again.do_load(&path.display().to_string());
+        assert!(again.nav.tracks.iter().all(|t| t.name != "drums-ch"), "an empty sampler was saved");
+        assert!(again.nav.tracks.iter().any(|t| t.name == "drums"));
+        // Landed, it is saved like any track.
+        to_row(&mut app, "mode");
+        press(&mut app, KeyCode::Enter);
+        assert!(app.do_save(&path.display().to_string()));
+        let mut third = self::app();
+        third.do_load(&path.display().to_string());
+        assert!(third.nav.tracks.iter().any(|t| t.name == "drums-ch"), "the landed chop was not saved");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The chop and its replay outlive a save and an open.
@@ -181,7 +264,7 @@ pub(crate) mod tests {
         let held = sampler.pads.iter().filter(|p| p.layers.iter().any(|l| l.pcm.is_some())).count();
         assert_eq!(held, 8, "the slices did not load");
         assert_eq!(made.clips[0].notes.len(), 8, "the replay lost notes");
-        assert!(again.nav.tracks[index].muted);
+        assert!(again.nav.tracks[index].clips.is_empty(), "the chopped clip came back");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -222,6 +305,7 @@ pub(crate) mod tests {
     #[test]
     fn a_clip_of_chords_is_played_and_chopped_where_its_chords_begin() {
         let (mut app, index) = chord_song();
+        let synth = alone(&app, index);
         press_shift(&mut app, 'C');
         assert!(app.note_render.is_some(), "C on a clip of notes did not play it");
         assert!(app.live_status().unwrap_or_default().starts_with("playing keys through"), "{:?}", app.live_status());
@@ -237,13 +321,13 @@ pub(crate) mod tests {
         assert_eq!(made.name, "keys-ch");
         let keys: Vec<u8> = made.clips[0].notes.iter().map(|n| n.note).collect();
         assert_eq!(keys, vec![36, 37, 36, 38]);
-        assert!(app.nav.tracks[index].muted, "the synth was not muted");
+        assert!(app.nav.tracks[index].clips.is_empty(), "the chords still play on the synth");
         // F and G are their own takes, replayed exactly. The two Cs share a
         // key holding the longer of their takes: one C is its own take, the
         // other the same chord from the other bar — not the same waves, nor
         // quite the same level, as the synth's oscillators and envelopes
         // run on between the bars.
-        let (synth, sampler) = (alone(&app, index), alone(&app, index + 1));
+        let sampler = alone(&app, index + 1);
         let (shape, lag, level) = replays(&synth, &sampler, &[BAR, 3 * BAR]);
         assert!(shape > 0.98 && lag <= TICK, "F and G are not their takes: likeness {shape}, {lag} frames off");
         assert!(level.abs() < 0.5, "{level:.2} dB off");
@@ -252,10 +336,15 @@ pub(crate) mod tests {
         assert!(cs.iter().all(|&(_, l)| l.abs() < 6.0), "a C did not sound: {cs:?}");
     }
 
-    /// Each chord its own key: the replay is the render, slice for slice.
+    /// Each chord its own key: the replay is the render, slice for slice —
+    /// with a delay in the synth's chain, which the slices are cut before
+    /// and the sampler plays live, as the synth did.
     #[test]
     fn each_chord_its_own_key_replays_the_render_exactly() {
         let (mut app, index) = chord_song();
+        let echo = FxInstance::new(FxType::Delay, phosphor_app::fx::default_params(FxType::Delay));
+        app.apply_fx_slice(index, &[echo]);
+        let part = alone(&app, index);
         press_shift(&mut app, 'C');
         wait_render(&mut app);
         to_row(&mut app, "same chord");
@@ -263,11 +352,52 @@ pub(crate) mod tests {
         assert_eq!(chop(&app).plan.same, SameChord::EachOwn);
         assert_eq!(chop(&app).plan.keys_label(), "C2\u{2013}D#2");
         press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.tracks[index + 1].fx_chain.len(), 1, "the sampler did not take the delay");
         let hits: Vec<usize> = (0..4).map(|bar| bar * BAR).collect();
-        let (shape, lag, level) = replays(&alone(&app, index), &alone(&app, index + 1), &hits);
-        assert!(shape > 0.98, "the replay is not the render: likeness {shape}");
+        let (shape, lag, level) = replays(&part, &alone(&app, index + 1), &hits);
+        // Each replayed note sits on the nearest tick, up to half a
+        // millisecond from where its slice was cut, and a later chord's
+        // window holds the echoes of the earlier ones, each off by its own
+        // fraction of a tick: the shape is a little less alike as the
+        // echoes pile up. The level, chord by chord, is the same.
+        let sampler = alone(&app, index + 1);
+        assert!(shape > 0.94, "the replay is not the render: likeness {shape}");
         assert!(lag <= TICK, "a chord replays {lag} frames off");
-        assert!(level.abs() < 0.5, "{level:.2} dB off");
+        for &hit in &hits {
+            let (_, _, level) = replays(&part, &sampler, &[hit]);
+            assert!(level.abs() < 0.5, "the chord at {hit} is {level:.2} dB off");
+        }
+        assert!(level.abs() < 0.25, "{level:.2} dB off");
+    }
+
+    /// A clip pushed 40 ms late by its groove is cut where its chords are
+    /// heard, not where they are drawn: each cut a pre-roll ahead of the
+    /// chord as it sounds.
+    #[test]
+    fn a_grooved_clip_is_cut_where_its_chords_are_heard() {
+        let (mut app, index) = chord_song();
+        app.nav.tracks[index].clips[0].groove = Some(phosphor_core::groove::Groove { swing: 50, step: 480, push_ms: 40 });
+        app.resync_track_clips_to_audio(index, 1);
+        press_shift(&mut app, 'C');
+        wait_render(&mut app);
+        let plan = &chop(&app).plan;
+        assert_eq!(plan.mode, ChopMode::AsPlayed);
+        let late = RATE as u64 * 40 / 1000;
+        for (bar, cut) in plan.cuts().iter().enumerate() {
+            let heard = bar as u64 * BAR as u64 + late;
+            assert!(cut.frame <= heard && heard - cut.frame < RATE as u64 / 200, "chord {bar} heard at {heard}, cut at {}", cut.frame);
+        }
+    }
+
+    /// An arp plays other notes at other times than the clip holds: the
+    /// render is listened to for its cuts instead of read from the clip.
+    #[test]
+    fn a_clip_through_an_arp_is_listened_to() {
+        let (mut app, index) = chord_song();
+        app.nav.tracks[index].midi_fx.push(MidiFxInstance::new(MidiFxType::Arp));
+        press_shift(&mut app, 'C');
+        wait_render(&mut app);
+        assert_ne!(chop(&app).plan.mode, ChopMode::AsPlayed, "the arp's notes were taken as the clip's");
     }
 
     /// Esc while the clip plays stops it, with nothing made.

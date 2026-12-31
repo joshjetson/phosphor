@@ -241,15 +241,26 @@ impl App {
     }
 
     /// A Sampler track after the selected one, called `name`, for a chop
-    /// to land on (see `audio_chop`, which gives it its undo step).
+    /// to land on (see `audio_chop`, which gives it its undo step) —
+    /// wearing the strip and inserts of the track whose mixer id is
+    /// `like`, when it is a chop of that track's clip, so the slices sound
+    /// through them as the part did (see `phosphor_app::bounce::take_strip`).
     /// Answers its row.
-    pub(crate) fn add_sampler_for_chop(&mut self, name: &str) -> usize {
+    pub(crate) fn add_sampler_for_chop(&mut self, name: &str, like: Option<usize>) -> usize {
         let landing = self.nav.new_track_landing();
         self.create_instrument_track_with(InstrumentType::Sampler, None);
         let idx = self.land(landing);
         if let Some(track) = self.nav.tracks.get_mut(idx) {
             track.name = name.to_string();
         }
+        let source = like.and_then(|id| self.nav.tracks.iter().find(|t| t.mixer_id == Some(id)));
+        let (Some(made), Some(source)) = (self.nav.tracks.get(idx), source) else { return idx };
+        // Built again from what it is to be, as a duplicate is: the engine
+        // is handed the chain, the strip and their lanes in one build.
+        let mut worn = made.clone();
+        phosphor_app::bounce::take_strip(&mut worn, source, true);
+        self.remove_track_quietly(idx);
+        self.materialize_track(idx, &worn);
         idx
     }
 }

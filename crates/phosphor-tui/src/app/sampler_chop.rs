@@ -228,9 +228,11 @@ impl App {
                     self.close_chop("chop cancelled \u{00b7} nothing changed");
                 }
             }
-            _ => self.flash(
-                "chop \u{00b7} j/k row \u{00b7} h/l change \u{00b7} enter lands it \u{00b7} c lands it \u{00b7} esc cancels",
-            ),
+            // What Enter does where the cursor is, as the hint bar says.
+            _ if row == ChopRow::Cuts => {
+                self.flash("chop \u{00b7} j/k row \u{00b7} h/l change \u{00b7} enter holds a cut \u{00b7} c lands it \u{00b7} esc cancels")
+            }
+            _ => self.flash("chop \u{00b7} j/k row \u{00b7} h/l change \u{00b7} enter or c lands it \u{00b7} esc cancels"),
         }
     }
 

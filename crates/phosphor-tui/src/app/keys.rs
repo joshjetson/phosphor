@@ -1048,23 +1048,23 @@ impl App {
 
         // ── Normal tracks mode ──
         // The groups' keys work on rows, not on a row's cells.
-        if !self.nav.track_selected && !self.nav.fx_menu.open && self.handle_group_key(key) {
+        if !self.nav.track_selected && self.handle_group_key(key) {
             return;
         }
         // F freezes the row's track from a selected cell as well as from
         // the row, as b bounces it: a held clip's F is its fade, above.
-        if key.code == KeyCode::Char('F') && !self.nav.fx_menu.open {
+        if key.code == KeyCode::Char('F') {
             self.freeze_or_unfreeze();
             return;
         }
         // b bounces the track, or the clips picked on it, to a new audio
         // track; B replaces the track with its audio, asking.
-        if let (KeyCode::Char(c @ ('b' | 'B')), false) = (key.code, self.nav.fx_menu.open) {
+        if let KeyCode::Char(c @ ('b' | 'B')) = key.code {
             self.bounce_key(c == 'B');
             return;
         }
         match key.code {
-            KeyCode::Char('q') if !self.nav.track_selected && !self.nav.fx_menu.open => {
+            KeyCode::Char('q') if !self.nav.track_selected => {
                 dbg::user("q → quit");
                 self.request_quit();
             }
@@ -1090,15 +1090,13 @@ impl App {
             // any list.
             KeyCode::Char('H') | KeyCode::Char('L') | KeyCode::Left | KeyCode::Right
                 if self.nav.cursor_clip().is_some()
-                && !self.nav.fx_menu.open
                 && (matches!(key.code, KeyCode::Char(_)) || key.modifiers.contains(KeyModifiers::SHIFT)) =>
             {
                 self.widen_clip_selection(matches!(key.code, KeyCode::Char('L') | KeyCode::Right));
             }
             KeyCode::Char('y')
                 if self.nav.track_selected
-                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_))
-                && !self.nav.fx_menu.open =>
+                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_)) =>
             {
                 if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
                     self.yank_clip(idx);
@@ -1106,8 +1104,7 @@ impl App {
             }
             KeyCode::Char('Y')
                 if self.nav.track_selected
-                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_))
-                && !self.nav.fx_menu.open =>
+                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_)) =>
             {
                 if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
                     self.yank_linked_clip(idx);
@@ -1117,15 +1114,13 @@ impl App {
             // its bars — so P can lay it under another instrument.
             KeyCode::Char('y')
                 if self.nav.track_selected
-                && self.nav.track_element == crate::state::TrackElement::Label
-                && !self.nav.fx_menu.open =>
+                && self.nav.track_element == crate::state::TrackElement::Label =>
             {
                 self.yank_all_clips();
             }
             KeyCode::Char('p')
                 if self.nav.track_selected
-                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_))
-                && !self.nav.fx_menu.open =>
+                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_)) =>
             {
                 if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
                     self.paste_clip_after(idx);
@@ -1134,21 +1129,18 @@ impl App {
             // On the label, p lays the clipboard at the playhead.
             KeyCode::Char('p')
                 if self.nav.track_selected
-                && self.nav.track_element == crate::state::TrackElement::Label
-                && !self.nav.fx_menu.open =>
+                && self.nav.track_element == crate::state::TrackElement::Label =>
             {
                 self.paste_at_playhead();
             }
             KeyCode::Char('P')
-                if self.nav.track_selected
-                && !self.nav.fx_menu.open =>
+                if self.nav.track_selected =>
             {
                 self.paste_clip_to_track();
             }
             KeyCode::Char('d')
                 if self.nav.track_selected
-                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_))
-                && !self.nav.fx_menu.open =>
+                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_)) =>
             {
                 if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
                     self.duplicate_clip(idx);
@@ -1157,39 +1149,36 @@ impl App {
             // The layering gesture's other half: double the whole track —
             // instrument, panel, effects, clips — directly below itself.
             KeyCode::Char('D')
-                if self.nav.track_selected && !self.nav.fx_menu.open =>
+                if self.nav.track_selected =>
             {
                 self.duplicate_current_track();
             }
             // On the label, n names the track.
             KeyCode::Char('n')
                 if self.nav.track_selected
-                && self.nav.track_element == crate::state::TrackElement::Label
-                && !self.nav.fx_menu.open =>
+                && self.nav.track_element == crate::state::TrackElement::Label =>
             {
                 self.rename_key();
             }
             // On a return's row, d deletes it, asking; the master says it
             // stays. Selected or not, as Space d is.
             KeyCode::Char('d')
-                if self.nav.current_track().is_some_and(crate::state::TrackState::is_bus)
-                && !self.nav.fx_menu.open =>
+                if self.nav.current_track().is_some_and(crate::state::TrackState::is_bus) =>
             {
                 self.request_return_delete();
             }
             // On a return's or the master's row, a adds a return.
             KeyCode::Char('a')
-                if self.nav.current_track().is_some_and(crate::state::TrackState::is_bus)
-                && !self.nav.fx_menu.open =>
+                if self.nav.current_track().is_some_and(crate::state::TrackState::is_bus) =>
             {
                 self.add_return();
             }
             // The lanes are a window on the song: z closer, Z further out,
             // [ and ] along it by half a window.
-            KeyCode::Char('z') if !self.nav.fx_menu.open => self.zoom_lanes(true),
-            KeyCode::Char('Z') if !self.nav.fx_menu.open => self.zoom_lanes(false),
-            KeyCode::Char('[') if !self.nav.fx_menu.open => self.nav.timeline.scroll_halves(-1),
-            KeyCode::Char(']') if !self.nav.fx_menu.open => self.nav.timeline.scroll_halves(1),
+            KeyCode::Char('z') =>self.zoom_lanes(true),
+            KeyCode::Char('Z') =>self.zoom_lanes(false),
+            KeyCode::Char('[') =>self.nav.timeline.scroll_halves(-1),
+            KeyCode::Char(']') =>self.nav.timeline.scroll_halves(1),
             KeyCode::Char('h') | KeyCode::Left => {
                 self.nav.clip_marks.clear();
                 self.nav.move_left();
@@ -1275,8 +1264,7 @@ impl App {
                 }
             }
             KeyCode::Char('i')
-                if !self.nav.fx_menu.open
-                && self.nav.current_track().is_some_and(|t| t.is_audio()) =>
+                if self.nav.current_track().is_some_and(|t| t.is_audio()) =>
             {
                 if !self.refuse_computer_monitoring() {
                     self.toggle_monitoring();
@@ -1284,8 +1272,7 @@ impl App {
             }
             // `o` on an audio track's input: what `sys` records.
             KeyCode::Char('o')
-                if !self.nav.fx_menu.open
-                && self.nav.track_selected
+                if self.nav.track_selected
                 && self.nav.track_element == crate::state::TrackElement::Input
                 && self.nav.current_track().is_some_and(|t| t.is_audio()) =>
             {
@@ -1293,36 +1280,35 @@ impl App {
             }
             // I brings a file in, as Space+I does: a WAV or an MP3 onto
             // this audio track, or a new one; a MIDI file's tracks.
-            KeyCode::Char('I') if !self.nav.fx_menu.open => {
+            KeyCode::Char('I') =>{
                 dbg::user("I → import");
                 self.open_import_picker();
             }
-            KeyCode::Char('m') if !self.nav.fx_menu.open => {
+            KeyCode::Char('m') =>{
                 dbg::user("m → toggle mute");
                 self.nav.toggle_mute();
             }
-            KeyCode::Char('s') if !self.nav.fx_menu.open => {
+            KeyCode::Char('s') =>{
                 dbg::user("s → toggle solo");
                 self.solo_key();
             }
-            KeyCode::Char('r') if !self.nav.fx_menu.open => {
+            KeyCode::Char('r') =>{
                 dbg::user("r → toggle arm");
                 self.arm_key();
             }
-            KeyCode::Char('R') if !self.nav.fx_menu.open => {
+            KeyCode::Char('R') =>{
                 dbg::user("R → toggle loop record");
                 self.toggle_loop_record();
                 self.log_transport_state();
             }
-            KeyCode::Char(ch @ '0'..='9') if self.nav.track_selected && !self.nav.fx_menu.open => {
+            KeyCode::Char(ch @ '0'..='9') if self.nav.track_selected => {
                 self.nav.digit_input(ch);
             }
             // The razor: S cuts the clip under the cursor at the playhead,
             // t puts the lanes in razor mode.
             KeyCode::Char('S')
                 if self.nav.track_selected
-                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_))
-                && !self.nav.fx_menu.open =>
+                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_)) =>
             {
                 if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
                     self.split_at_playhead(idx);
@@ -1331,14 +1317,13 @@ impl App {
             // C chops a clip onto a sampler, as the pad map's C does.
             KeyCode::Char('C')
                 if self.nav.track_selected
-                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_))
-                && !self.nav.fx_menu.open =>
+                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_)) =>
             {
                 if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
                     self.chop_clip(idx);
                 }
             }
-            KeyCode::Char('t') if !self.nav.fx_menu.open => self.toggle_razor(),
+            KeyCode::Char('t') =>self.toggle_razor(),
             _ => {}
         }
     }

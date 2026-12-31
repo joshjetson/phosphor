@@ -323,6 +323,8 @@ impl App {
         self.nav.automation.record.new_song();
         // A chop set up on the old session's kit has nowhere to land.
         self.nav.sampler_chop = None;
+        self.chop_bridge = None;
+        self.nav.unsaved_track = None;
         // Nor does what was played to its tracks: Space+K keeps nothing
         // from before the open.
         self.nav.capture.clear();

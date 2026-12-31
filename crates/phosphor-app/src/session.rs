@@ -8,7 +8,7 @@ use std::path::Path;
 use serde::{Serialize, Deserialize};
 use anyhow::Result;
 
-use crate::state::{FxInstance, GridResolution, InstrumentType, NavState};
+use crate::state::{FxInstance, GridResolution, InstrumentType, NavState, TrackState};
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 
@@ -811,13 +811,16 @@ pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
 
 fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
     let mut tracks = Vec::new();
+    // The buses and the groups are written below, as strips rather than
+    // tracks; a sampler made for a chop not yet landed is not written at all.
+    let written = |t: &&TrackState| !t.is_bus() && !t.is_group() && (t.mixer_id.is_none() || t.mixer_id != nav.unsaved_track);
 
     // A sidechain key names a track by the mixer id it has *this run*, and
     // the file has to name it by something that survives being closed. The
     // saved tracks are numbered in the order they are written, so that is the
     // identity: this maps one to the other.
     let mut position: Vec<(usize, usize)> = Vec::new();
-    for track in nav.tracks.iter().filter(|t| !t.is_bus() && !t.is_group()) {
+    for track in nav.tracks.iter().filter(written) {
         if let Some(mixer_id) = track.mixer_id {
             position.push((mixer_id, position.len()));
         }
@@ -828,12 +831,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
 
     // Which clips are linked to another, counted once for the whole song.
     let links = crate::state::LinkCensus::of(&nav.tracks);
-    for track in &nav.tracks {
-        // The buses and the groups are written below, as strips rather
-        // than tracks.
-        if track.is_bus() || track.is_group() {
-            continue;
-        }
+    for track in nav.tracks.iter().filter(written) {
 
         let clips: Vec<SessionClip> = track.clips.iter().map(|clip| {
             SessionClip {

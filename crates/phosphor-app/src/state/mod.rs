@@ -347,6 +347,10 @@ pub struct NavState {
     /// A mode like source mode, and here for the same reason: the screen,
     /// the mode line and the hint bar all read it from the navigation state.
     pub sampler_chop: Option<Box<ChopScreen>>,
+    /// The mixer id of a sampler made for a chop still being set up: kept
+    /// out of every save until the chop lands, so a save mid-chop never
+    /// writes an empty sampler the player did not make.
+    pub unsaved_track: Option<usize>,
     /// The Phosphor Deck's line: what is locked and what its eight knobs
     /// are. `None` until a deck has been used, so a keyboard-only screen
     /// never changes.
@@ -555,6 +559,7 @@ impl NavState {
             practice: crate::practice::Room::default(),
             sampler_source: None,
             sampler_chop: None,
+            unsaved_track: None,
             deck_strip: None,
             section_clip: None,
             limiter_gr: std::sync::Arc::new(phosphor_core::fx::GrMeter::new()),
