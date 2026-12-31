@@ -288,11 +288,10 @@ impl App {
                 return self.flash(why);
             }
         }
+        // A track on sys armed starts no capture yet: R does, so the
+        // system's question never comes from a key meant for the arm.
         self.nav.toggle_arm_at(track_idx);
         self.open_input_if_armed();
-        if self.nav.tracks.get(track_idx).is_some_and(|t| t.armed && t.is_audio() && t.input.is_computer()) {
-            self.ensure_computer();
-        }
     }
 
     /// A song saved with monitoring on, opened where the computer's own mic

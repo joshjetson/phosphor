@@ -341,13 +341,22 @@ impl App {
     /// shared by delete and by undo/redo, which are the same act reached
     /// from different keys.
     pub(crate) fn remove_track(&mut self, idx: usize) {
+        if self.remove_track_quietly(idx) {
+            self.engine.panic();
+        }
+    }
+
+    /// [`App::remove_track`] without the panic that silences every other
+    /// track: for a track nothing has played through yet — the sampler a
+    /// chop made, let go of. Answers whether a track went.
+    pub(crate) fn remove_track_quietly(&mut self, idx: usize) -> bool {
         use crate::debug_log as dbg;
         if idx >= self.nav.tracks.len() {
-            return;
+            return false;
         }
         // The bus strips are furniture, not tracks; nothing removes them.
         if self.nav.tracks[idx].is_bus() {
-            return;
+            return false;
         }
         if let Some(mid) = self.nav.tracks[idx].mixer_id {
             let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveTrack {
@@ -380,7 +389,7 @@ impl App {
         self.nav.clip_view.fx.locked = false;
         self.nav.clip_view.piano_roll.edit_mode = false;
         self.nav.clip_view.piano_roll.highlight_locked = false;
-        self.engine.panic();
+        true
     }
 
     /// Apply one sequencer edit to the track under the cursor, and send the

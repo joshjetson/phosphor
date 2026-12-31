@@ -429,6 +429,10 @@ impl App {
             if self.refuse_clipless(self.nav.track_cursor) {
                 return;
             }
+            // The first capture of the computer on a Mac asks first.
+            if self.computer_question_first() {
+                return;
+            }
 
             // Arm the track if not already
             if let Some(track) = self.nav.tracks.get_mut(self.nav.track_cursor) {

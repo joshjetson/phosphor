@@ -387,6 +387,8 @@ extern "C-unwind" fn did_output(this: &AnyObject, _: Sel, _stream: *mut AnyObjec
             if status != 0 {
                 return;
             }
+            // Let go of whatever happens below, a panic in the feed included.
+            let _block = Released { object: block, release: api.release };
             let captured = (api.presentation_time)(buffer).seconds();
             let now = (api.clock_time)((api.host_clock)()).seconds();
             let ago = match (now, captured) {
@@ -411,12 +413,24 @@ extern "C-unwind" fn did_output(this: &AnyObject, _: Sel, _stream: *mut AnyObjec
                 1 => feed.planar(first, first, rate, ago),
                 _ => feed.planar(first, samples(&list.buffers[1]), rate, ago),
             }
-            drop(feed);
-            if !block.is_null() {
-                (api.release)(block);
-            }
         }
     }));
+}
+
+/// A CoreFoundation object this code was handed retained, released when it
+/// goes out of scope — on the way out of a panic as much as a return.
+struct Released {
+    object: *mut c_void,
+    release: unsafe extern "C" fn(*const c_void),
+}
+
+impl Drop for Released {
+    fn drop(&mut self) {
+        if !self.object.is_null() {
+            // SAFETY: a retained object, released once, here.
+            unsafe { (self.release)(self.object) };
+        }
+    }
 }
 
 /// The service stopped the capture on its own — the permission taken
@@ -633,6 +647,23 @@ mod tests {
         let tap = tap_class();
         assert!(tap.responds_to(sel!(stream:didOutputSampleBuffer:ofType:)));
         assert!(tap.responds_to(sel!(stream:didStopWithError:)));
+    }
+
+    /// A block buffer handed over retained is let go of even when the feed
+    /// panics on its way into the ring.
+    #[test]
+    fn a_buffer_is_released_through_a_panic() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static RELEASED: AtomicUsize = AtomicUsize::new(0);
+        unsafe extern "C" fn count(_: *const c_void) {
+            RELEASED.fetch_add(1, Ordering::SeqCst);
+        }
+        let held = std::panic::catch_unwind(|| {
+            let _block = Released { object: std::ptr::dangling_mut(), release: count };
+            panic!("the feed fell over");
+        });
+        assert!(held.is_err());
+        assert_eq!(RELEASED.load(Ordering::SeqCst), 1, "the buffer leaked through the panic");
     }
 
     /// The apps a player can choose from, as the system lists them: each

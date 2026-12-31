@@ -803,6 +803,9 @@ pub enum ConfirmKind {
     /// use its device for the output too? A preference, kept for the next
     /// start, where both open at its rate.
     BothOnDevice,
+    /// Before the first capture of the computer's sound on a Mac: the
+    /// system is about to ask for Screen Recording — go on?
+    ComputerAudio,
 }
 
 #[derive(Debug)]

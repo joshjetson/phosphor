@@ -226,6 +226,13 @@ pub struct App {
     /// A take of the computer under way: since when, and whether anything
     /// has been heard.
     pub(crate) computer_quiet: Option<(std::time::Instant, bool)>,
+    /// An armed track's input that Enter left on `sys`, and since when:
+    /// the capture starts once it has rested there a moment, not as the
+    /// cycle passes through.
+    pub(crate) computer_rest: Option<(usize, std::time::Instant)>,
+    /// Whether the player has said yes, on this computer, to the question
+    /// asked before the first capture on a Mac.
+    pub(crate) computer_agreed: bool,
     /// The sampler `C` on an audio clip made for its chop, while the chop
     /// is open on it. See `audio_chop`.
     pub(crate) chop_bridge: Option<audio_chop::ChopBridge>,
@@ -937,6 +944,9 @@ impl App {
             computer_capture: None,
             computer_retry: None,
             computer_quiet: None,
+            computer_rest: None,
+            computer_agreed: !cfg!(test)
+                && phosphor_app::config::read(phosphor_app::audio_track::computer::AGREED_KEY).and_then(|v| v.as_bool()) == Some(true),
             chop_bridge: None,
             drive: engine_drive,
             request,

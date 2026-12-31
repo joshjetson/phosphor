@@ -111,12 +111,28 @@ pub struct Capture {
     pub target: Target,
     /// Why the system stopped it, once it has.
     stopped: Arc<Mutex<Option<String>>>,
+    /// What to tell the player about what it records, when it is not quite
+    /// what was asked for.
+    note: Option<String>,
 }
 
 impl Capture {
     /// A capture that keeps `running` alive while it lasts.
     pub(crate) fn new(running: impl std::any::Any, target: Target) -> Self {
-        Self { _running: Box::new(running), target, stopped: Arc::default() }
+        Self { _running: Box::new(running), target, stopped: Arc::default(), note: None }
+    }
+
+    /// One that records something other than what was asked, and says so.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(crate) fn noted(mut self, note: Option<String>) -> Self {
+        self.note = note;
+        self
+    }
+
+    /// What it records, when that needs saying.
+    #[must_use]
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
     }
 
     /// One the system may stop by itself, saying why into `stopped`.
@@ -189,6 +205,18 @@ impl ComputerAudio for SystemComputerAudio {
     }
 }
 
+/// The input a Linux capture opens, from the input devices' names: one
+/// whose name says monitor — the sound server's "Monitor of …" — or else
+/// the default input, which the player may have set to a monitor in
+/// pavucontrol, said in the answer's words.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn monitor_or_default(names: &[String]) -> (Option<usize>, Option<&'static str>) {
+    match names.iter().position(|n| n.to_lowercase().contains("monitor")) {
+        Some(at) => (Some(at), None),
+        None => (None, Some("sys: the default input \u{b7} make it a Monitor in pavucontrol")),
+    }
+}
+
 /// Whether Phosphor is being run from another machine.
 fn over_ssh() -> bool {
     std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some()
@@ -253,6 +281,9 @@ pub struct FakeComputerAudio {
     pub refuse: Option<OpenError>,
     /// Every target started, in order.
     pub opened: Arc<Mutex<Vec<Target>>>,
+    /// Every start asked for, refused or not: each one a call into the
+    /// system's capture service on a real source.
+    pub attempts: Arc<std::sync::atomic::AtomicUsize>,
     /// The near end of the newest capture's ring.
     pub sender: Arc<Mutex<Option<InputSender>>>,
 }
@@ -270,6 +301,7 @@ impl FakeComputerAudio {
             apps,
             refuse: None,
             opened: Arc::default(),
+            attempts: Arc::default(),
             sender: Arc::default(),
         }
     }
@@ -287,6 +319,7 @@ impl ComputerAudio for FakeComputerAudio {
     }
 
     fn open(&self, rate: u32, target: &Target) -> Result<Opened, OpenError> {
+        self.attempts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if let Some(refusal) = self.refuse.clone() {
             return Err(refusal);
         }
@@ -305,6 +338,17 @@ impl ComputerAudio for FakeComputerAudio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Linux: a monitor input is taken where one is listed; where none is,
+    /// the default input, and the player told what that means.
+    #[test]
+    fn linux_takes_a_monitor_or_says_it_records_the_default_input() {
+        let names = |list: &[&str]| list.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+        assert_eq!(monitor_or_default(&names(&["default", "Monitor of Built-in Audio"])), (Some(1), None));
+        let (at, said) = monitor_or_default(&names(&["default", "pulse", "sysdefault:CARD=PCH"]));
+        assert_eq!(at, None, "a microphone passed for a monitor");
+        assert!(said.is_some_and(|s| s.contains("default input") && s.chars().count() <= 60), "{said:?}");
+    }
 
     #[test]
     fn a_made_up_source_starts_what_it_is_asked_for_and_refuses_an_app_that_is_closed() {

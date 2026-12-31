@@ -250,6 +250,10 @@ impl App {
                     if kind == ConfirmKind::BothOnDevice {
                         self.decline_both_on_device();
                     }
+                    // Nothing is captured; the next R asks again.
+                    if kind == ConfirmKind::ComputerAudio {
+                        self.flash("sys waits \u{b7} R asks again");
+                    }
                     // Whatever the answer was about is no longer pending.
                     // The picker underneath, if there is one, is left exactly
                     // as it was — name and all — because "no" means "not that
@@ -1243,11 +1247,9 @@ impl App {
                         let computer = track.armed && track.input.is_computer();
                         self.flash(message);
                         // Arrived at the computer on an armed track: the
-                        // capture starts now, so the meter moves and any
-                        // permission is asked for here, not at R.
-                        if computer {
-                            self.ensure_computer();
-                        }
+                        // capture starts once the input has rested here a
+                        // moment, never as the cycle passes through.
+                        self.computer_rest = computer.then(|| (self.nav.track_cursor, std::time::Instant::now()));
                     }
                 }
                 // An audio clip locks for moving, trimming, its takes and

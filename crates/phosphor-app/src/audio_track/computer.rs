@@ -40,6 +40,15 @@ pub fn system_capture() -> phosphor_core::computer_audio::SystemComputerAudio {
     }))
 }
 
+/// The config key that remembers the player said yes to recording the
+/// computer's sound on this machine — asked once, before the first
+/// capture on a Mac, so the system's own permission dialog never comes
+/// out of nowhere.
+pub const AGREED_KEY: &str = "computer_audio_agreed";
+
+/// The question asked before that first capture.
+pub const QUESTION: &str = "sys records the computer's sound \u{b7} macOS will ask for Screen Recording \u{b7} y/n";
+
 /// The columns a message has beside a mode tag in a 60-column terminal:
 /// what is said about the computer's sound keeps its point inside them.
 pub const BAR_WIDTH: usize = 43;

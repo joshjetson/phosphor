@@ -24,6 +24,10 @@ use phosphor_core::computer_audio::Target;
 /// wants it.
 const RETRY: Duration = Duration::from_secs(1);
 
+/// How long an armed track's input rests on `sys` before its capture
+/// starts: long enough that Enter stepping through to in1 never starts one.
+const REST: Duration = Duration::from_secs(1);
+
 /// How long a take of the computer may hear nothing before the player is
 /// told — an app paused, or one that will not let itself be recorded.
 const QUIET: Duration = Duration::from_secs(3);
@@ -61,6 +65,11 @@ impl App {
     /// second while a track wants it.
     fn start_computer(&mut self, target: Target) -> bool {
         self.computer_retry = None;
+        // The first capture on a Mac asks in words before the system asks
+        // with its own dialog.
+        if self.ask_computer_question() {
+            return false;
+        }
         let Some(handoff) = self.computer_handoff.as_ref() else {
             let words = "no sound device this run";
             self.nav.audio_setup.computer.trouble = Some(Trouble::Failed(words.into()));
@@ -88,6 +97,11 @@ impl App {
                 setup.trouble = None;
                 if setup.hears_itself() {
                     self.flash("Phosphor records too \u{b7} mute the click");
+                }
+                // What the system could give, when not quite what was
+                // asked — Linux recording its default input.
+                if let Some(note) = capture.note() {
+                    self.flash(note.to_string());
                 }
                 self.computer_capture = Some(ComputerCapture { asked: target, capture });
                 true
@@ -148,16 +162,76 @@ impl App {
                 self.start_computer(wanted);
             }
             (Some(wanted), None) if self.computer_retry.is_some_and(|at| Instant::now() >= at) => {
-                // Looked for quietly: the clip view already says it is
-                // not open, and a flash a second would bury everything.
-                let words = self.status_message.clone();
-                if !self.start_computer(wanted) {
-                    self.status_message = words;
+                // Looked for in the cheap list of running apps first: the
+                // capture service is asked only once the app is there,
+                // never once a second from this thread.
+                let running = match &wanted {
+                    Target::App(app) => self.computer_audio.apps().iter().any(|a| a.id == app.id),
+                    Target::Everything => true,
+                };
+                if !running {
+                    self.computer_retry = Some(Instant::now() + RETRY);
+                } else {
+                    // Quietly: the clip view already says it is not open,
+                    // and a flash a second would bury everything.
+                    let words = self.status_message.clone();
+                    if !self.start_computer(wanted) {
+                        self.status_message = words;
+                    }
                 }
             }
+            (Some(_), None) => self.start_after_rest(),
             _ => {}
         }
         self.watch_quiet_take();
+    }
+
+    /// An armed track's input left on `sys` for a moment: its capture
+    /// starts. Moved on — another input, another cell, disarmed — it is
+    /// forgotten.
+    fn start_after_rest(&mut self) {
+        let Some((track_idx, since)) = self.computer_rest else { return };
+        let resting = self.nav.track_cursor == track_idx
+            && self.nav.track_element == crate::state::TrackElement::Input
+            && self.nav.tracks.get(track_idx).is_some_and(|t| t.armed && t.is_audio() && t.input.is_computer());
+        if !resting {
+            self.computer_rest = None;
+        } else if since.elapsed() >= REST {
+            self.computer_rest = None;
+            self.ensure_computer();
+        }
+    }
+
+    /// Before the first capture on a Mac: the question, unless it has been
+    /// answered yes on this computer (or is up already). Answers whether
+    /// it was asked, and so whether the capture must wait.
+    fn ask_computer_question(&mut self) -> bool {
+        if self.computer_agreed || !self.nav.audio_setup.computer.picks_apps() {
+            return false;
+        }
+        if !(self.nav.confirm_modal.open && self.nav.confirm_modal.kind == ConfirmKind::ComputerAudio) {
+            self.nav.confirm_modal.show(ConfirmKind::ComputerAudio, computer::QUESTION);
+        }
+        true
+    }
+
+    /// R with a track on sys about to record, before the first capture on
+    /// a Mac: the question instead of the take. Answers whether it was
+    /// asked.
+    pub(crate) fn computer_question_first(&mut self) -> bool {
+        let cursor_on_sys = self.nav.current_track().is_some_and(|t| t.is_audio() && t.input.is_computer());
+        let armed_on_sys = computer::wanted(&self.nav.tracks).is_some();
+        (cursor_on_sys || armed_on_sys) && self.ask_computer_question()
+    }
+
+    /// Yes to the question: kept for this computer, and the capture the
+    /// song wants started — which is when macOS asks for itself.
+    pub(crate) fn agree_to_computer_audio(&mut self) {
+        self.computer_agreed = true;
+        phosphor_app::config::write(computer::AGREED_KEY, serde_json::Value::Bool(true));
+        if self.ensure_computer() || computer::wanted(&self.nav.tracks).is_none() {
+            self.flash("sys is ready \u{b7} R records the computer");
+        }
     }
 
     /// A take of the computer that has heard nothing for a few seconds is

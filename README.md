@@ -2905,9 +2905,9 @@ then chop it.
 2. On its header, press **`Enter`** on the input cell (`in1`) until it reads
    **`sys`** — the computer's own sound. On a Mac, **`o`** there picks one
    app (Chrome, Safari, Spotify…) or all computer audio. The first time,
-   macOS asks to allow **Screen Recording** for your terminal: allow it in
-   System Settings › Privacy & Security › Screen Recording, then reopen
-   the terminal.
+   Phosphor asks before it starts (`y`), and then macOS asks to allow
+   **Screen Recording** for your terminal: allow it in System Settings ›
+   Privacy & Security › Screen Recording, then reopen the terminal.
 3. Turn the loop off (**`Space l`**, then **`Enter`**) so it records one long
    take, and press **`R`**.
 4. Play the video or the song in your browser. The meter on the track
@@ -2921,8 +2921,9 @@ then chop it.
   sound, and hearing it through Phosphor too would double it.
 - On a Mac, Phosphor's own sound is left out. On Windows it records
   everything the output plays, Phosphor included, so stop the song or mute
-  the click; on Linux it records the sound server's "Monitor of …" input
-  (pick one as the default input in pavucontrol if it is not listed). Not
+  the click; on Linux it records the sound server's "Monitor of …" input,
+  or where none is listed the default input — set that to a Monitor in
+  pavucontrol. Not
   available over SSH or with `--no-audio`.
 - Takes land in time like any recording, and a capture at another rate is
   converted to the song's.

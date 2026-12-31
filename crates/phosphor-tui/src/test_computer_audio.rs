@@ -38,7 +38,18 @@ mod tests {
         app.nav.focused_pane = Pane::Tracks;
         app.nav.track_selected = true;
         app.nav.track_element = TrackElement::Input;
+        // The one-time question answered already, but in its own test.
+        app.computer_agreed = true;
         (app, fake, engine, index)
+    }
+
+    /// The input left resting on `sys` past the moment the capture waits
+    /// for: the rest's start moved back, rather than the test sleeping.
+    fn rested(app: &mut App) {
+        if let Some((track, _)) = app.computer_rest {
+            app.computer_rest = Some((track, std::time::Instant::now() - std::time::Duration::from_secs(2)));
+        }
+        app.follow_computer();
     }
 
     fn app_info(fake: &FakeComputerAudio, name: &str) -> AppInfo {
@@ -48,8 +59,8 @@ mod tests {
     /// Enter on the input goes on past 1+2 to `sys` and back round to in1
     /// where the computer can be recorded, and never reaches it where it
     /// cannot. Arriving turns monitoring off, the header reads sys, and on
-    /// an armed track the capture starts there and then — its ring handed
-    /// to the engine.
+    /// an armed track the capture starts once the input has rested there —
+    /// its ring handed to the engine — never on arrival.
     #[test]
     fn the_input_cycle_reaches_sys_and_starts_the_capture() {
         let (mut app, fake, engine, index) = rig(&["Chrome"]);
@@ -63,6 +74,9 @@ mod tests {
         let track = &app.nav.tracks[index];
         assert!(!track.monitor, "monitoring stayed on: the computer would be heard twice");
         assert_eq!(track.handle.as_ref().unwrap().config.input(), InputChoice::Computer, "the engine was not told");
+        app.follow_computer();
+        assert_eq!(fake.attempts.load(std::sync::atomic::Ordering::Relaxed), 0, "a capture started on arrival");
+        rested(&mut app);
         assert_eq!(*fake.opened.lock().unwrap(), [Target::Everything], "the capture did not start");
         assert!(engine.try_recv().is_ok(), "the capture's ring never reached the engine");
         assert!(app.nav.audio_setup.computer.open.is_some());
@@ -88,6 +102,52 @@ mod tests {
             seen.push(phosphor_app::audio_track::setup::input_label(app.nav.tracks[index].input));
         }
         assert_eq!(seen, ["in2", "1+2", "in1"], "sys offered where it can't be had");
+    }
+
+    /// Enter stepping an armed track's input past `sys` on its way to in1
+    /// starts no capture — no system dialog from a key meant for the next
+    /// input — and neither does arming a track already on sys.
+    #[test]
+    fn passing_through_sys_or_arming_starts_no_capture() {
+        let (mut app, fake, _engine, index) = rig(&["Chrome"]);
+        for _ in 0..4 {
+            press(&mut app, KeyCode::Enter);
+        }
+        assert_eq!(app.nav.tracks[index].input, InputChoice::One);
+        rested(&mut app);
+        let attempts = || fake.attempts.load(std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(attempts(), 0, "passing sys started a capture");
+        app.nav.tracks[index].input = InputChoice::Computer;
+        app.toggle_arm_at(index);
+        app.toggle_arm_at(index);
+        app.follow_computer();
+        assert!(app.nav.tracks[index].armed);
+        assert_eq!(attempts(), 0, "arming started a capture");
+    }
+
+    /// Before the first capture on a Mac, R asks in words — and records
+    /// nothing, starts nothing — until the answer is yes; no leaves it
+    /// waiting, and yes starts the capture, which is when macOS asks.
+    #[test]
+    fn the_first_capture_on_a_mac_asks_first() {
+        let (mut app, fake, _engine, index) = rig(&[]);
+        app.computer_agreed = false;
+        app.nav.tracks[index].input = InputChoice::Computer;
+        let attempts = || fake.attempts.load(std::sync::atomic::Ordering::Relaxed);
+        app.toggle_loop_record();
+        assert!(app.nav.confirm_modal.open && app.nav.confirm_modal.kind == ConfirmKind::ComputerAudio, "R did not ask");
+        assert!(!app.engine.transport.is_recording(), "R recorded before the answer");
+        assert_eq!(attempts(), 0);
+        press(&mut app, KeyCode::Char('n'));
+        assert_eq!(attempts(), 0, "no started a capture");
+        assert!(app.live_status().is_some_and(|s| s.contains("R asks again")), "{:?}", app.live_status());
+        app.toggle_loop_record();
+        press(&mut app, KeyCode::Char('y'));
+        assert!(app.computer_agreed);
+        assert_eq!(attempts(), 1, "yes did not start the capture");
+        // Asked once: the next start goes straight on.
+        app.toggle_loop_record();
+        assert!(!app.nav.confirm_modal.open, "asked a second time");
     }
 
     /// `o` on sys: the list, all computer audio first and the apps A to
@@ -160,6 +220,7 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.nav.tracks[index].input, InputChoice::Computer);
+        rested(&mut app);
         let said = app.live_status().unwrap_or_default().to_string();
         assert_eq!(said, "Screen Recording: allow iTerm2, reopen it");
         assert_eq!(app.nav.audio_setup.computer.trouble, Some(Trouble::NotAllowed));
@@ -171,18 +232,24 @@ mod tests {
     }
 
     /// An app that is not open: said, looked for again while the track
-    /// wants it, and recorded once it is there.
+    /// wants it — in the cheap list of running apps, the capture service
+    /// left alone until the app is there — and recorded once it is.
     #[test]
     fn an_app_that_is_not_open_is_looked_for_again() {
         let (mut app, mut fake, _engine, index) = rig(&["Chrome"]);
         let music = AppInfo { id: "app.music".into(), name: "Music".into() };
         app.nav.tracks[index].input = InputChoice::Computer;
         app.nav.tracks[index].computer = Target::App(music.clone());
-        app.toggle_arm_at(index);
-        app.toggle_arm_at(index);
+        app.ensure_computer();
         assert_eq!(app.nav.audio_setup.computer.trouble, Some(Trouble::NotOpen("Music".into())));
         assert!(app.live_status().is_some_and(|s| s.contains("Music isn't open")), "{:?}", app.live_status());
         assert!(app.computer_retry.is_some(), "not looked for again");
+        // A second later Music is still not open: the service is not asked.
+        let attempts = fake.attempts.load(std::sync::atomic::Ordering::Relaxed);
+        app.computer_retry = Some(std::time::Instant::now());
+        app.follow_computer();
+        assert_eq!(fake.attempts.load(std::sync::atomic::Ordering::Relaxed), attempts, "the service was asked for a closed app");
+        assert!(app.computer_retry.is_some(), "it stopped looking");
         // Music opens; the next look finds it.
         fake.apps.push(music.clone());
         app.computer_audio = Box::new(fake.clone());
@@ -298,8 +365,10 @@ mod tests {
         let chop = app.nav.chop_here().expect("the chop screen did not open on it");
         assert_eq!(chop.plan.source().start_frame, 960, "the chop starts before the clip hears the take");
         assert_eq!(chop.plan.source().end_frame, RATE as u64 * 2, "the chop runs past the take");
+        app.engine.panic_flag.store(false, std::sync::atomic::Ordering::Relaxed);
         press(&mut app, KeyCode::Esc);
         assert_eq!(app.nav.tracks.len(), tracks, "Esc left the sampler behind");
+        assert!(!app.engine.panic_flag.load(std::sync::atomic::Ordering::Relaxed), "letting the chop go cut every sounding note");
         assert_eq!(app.nav.undo_stack.done().len(), steps, "Esc left a step behind");
         assert!(!app.nav.undo_stack.can_redo());
 
@@ -315,6 +384,26 @@ mod tests {
         assert_eq!(app.nav.undo_stack.done().len(), steps + 1, "the track and its pads are not one step");
         app.perform_undo();
         assert_eq!(app.nav.tracks.len(), tracks, "one u did not take the sampler back");
+    }
+
+    /// A clip synced to the tempo plays a stretched copy of its take: `C`
+    /// chops that, from where the clip hears it, not the recording as
+    /// made.
+    #[test]
+    fn c_chops_what_a_synced_clip_plays() {
+        let (mut app, index) = chop_rig();
+        let audio = app.nav.tracks[index].clips[0].audio.as_mut().unwrap();
+        let take = audio.active_take().and_then(|t| t.pcm.clone()).unwrap();
+        audio.sync = phosphor_app::stretch::SyncMode::Beats;
+        audio.follow = Some(phosphor_app::stretch::Follow {
+            key: None,
+            pcm: Arc::clone(&take),
+            warp: phosphor_dsp::stretch::Warp::constant(take.frames(), 0.5),
+            speed: 1.0,
+        });
+        press_shift(&mut app, 'C');
+        let chop = app.nav.chop_here().expect("the chop screen did not open");
+        assert_eq!(chop.plan.source().start_frame, 480, "the chop took the recording as made, not the copy the clip plays");
     }
 
     /// The pictures of the input cycle and the app list for the owner,
@@ -352,6 +441,7 @@ mod tests {
         for _ in 0..3 {
             press(&mut app, KeyCode::Enter);
         }
+        rested(&mut app);
         shoot(&app, "06-not-allowed");
         app.open_audio_setup();
         shoot(&app, "07-setup-card");

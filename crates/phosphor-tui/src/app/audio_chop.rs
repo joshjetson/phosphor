@@ -30,9 +30,8 @@ pub(crate) struct ChopBridge {
 
 impl App {
     /// `C` on the audio clip `idx` of the track under the cursor: the
-    /// chop screen, on a new Sampler track, holding what the clip plays —
-    /// its take from where the clip starts hearing it, as long as the clip
-    /// is, at the clip's gain.
+    /// chop screen, on a new Sampler track, holding what the clip plays,
+    /// as long as the clip is.
     pub(crate) fn chop_audio_clip(&mut self, idx: usize) {
         let track_idx = self.nav.track_cursor;
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
@@ -40,12 +39,15 @@ impl App {
         let Some(audio) = clip.audio.as_ref() else {
             return self.flash("C chops a recording \u{b7} this clip holds notes");
         };
-        let Some(pcm) = audio.active_take().and_then(|t| t.pcm.clone()) else {
+        // Exactly what the engine plays for the clip: its take from where
+        // the clip hears it — or, synced to the tempo, the stretched copy
+        // it plays instead — at the clip's gain.
+        let Some(heard) = audio.engine() else {
             return self.flash("this take's file is missing \u{b7} nothing to chop");
         };
-        let skip = audio.active_take().map_or(0, |t| t.skip);
+        let pcm = heard.pcm;
         let frames = pcm.frames();
-        let start = (skip + audio.trim).clamp(0, frames as i64) as u64;
+        let start = heard.source_start.clamp(0, frames as i64) as u64;
         let span = phosphor_app::state::frames_between(
             &self.nav.tempo,
             clip.start_tick,
@@ -58,7 +60,7 @@ impl App {
         }
         let name = format!("{}-ch", phosphor_app::state::elide_right(&track.name, 9));
         let mut source = LayerState::from_recording(name.clone(), pcm, start, end);
-        source.gain = audio.gain;
+        source.gain = heard.gain;
         let (song_bpm, quarters) = self.guess_context();
         source.guess_tempo(song_bpm, quarters);
         // The rest is the pad map's own chop, on a kit made for it.
@@ -94,7 +96,9 @@ impl App {
     pub(crate) fn cancel_chop_bridge(&mut self) {
         if let Some(idx) = self.fresh_chop_bridge() {
             self.nav.undo_stack.pop_undo();
-            self.remove_track(idx);
+            // Nothing has played through it: the song's sounding notes are
+            // left ringing, not cut by a panic.
+            self.remove_track_quietly(idx);
         }
         self.chop_bridge = None;
     }
