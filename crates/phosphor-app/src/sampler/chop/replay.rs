@@ -23,33 +23,24 @@
 //!
 //! # Velocity
 //!
-//! How loud each slice's first 50 ms is, against the loudest slice: the
-//! loudest plays at 127, and each 10 dB quieter is 29 less, down to a floor.
-//! The sampler scales a voice by its velocity, so a ghost note replays as a
-//! ghost note — and a velocity-switched pad would pick the same layer the
-//! drummer's hand did.
+//! Every note strikes at full velocity. A slice already carries its own
+//! loudness — a ghost note's slice is a quiet one — and the sampler scales
+//! a voice by its velocity, so a velocity read from the slice's loudness
+//! would play a quiet hit quieter again: the replay would not be the
+//! recording. At full velocity it is, and turning a note down is turning
+//! that hit down, as a player expects.
 
 use phosphor_core::clip::NoteSnapshot;
 use phosphor_core::transport::Transport;
 use phosphor_plugin::sample::SamplePcm;
 
-use super::bands::mono_at;
-use super::markers::ms_to_frames;
 use crate::sampler::SamplerState;
 use crate::state::Clip;
 use crate::timeline::place_in_bars;
 use phosphor_core::tempo_map::TempoMap;
 
-/// How much of a slice its loudness is judged over — the hit, not its tail.
-const ATTACK_MS: f32 = 50.0;
-
-/// Velocity lost per decibel under the loudest slice.
-const VELOCITY_PER_DB: f32 = 2.9;
-
-/// No replayed note quieter than this: a slice that is nearly silent is
-/// still a slice the player chose to keep, and a velocity of 1 is a note
-/// nobody hears.
-const VELOCITY_FLOOR: u8 = 20;
+/// What every replayed note strikes at.
+const FULL: u8 = 127;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Replay {
@@ -74,26 +65,6 @@ impl Replay {
     }
 }
 
-/// Loudness of the first [`ATTACK_MS`] of a slice, in dB. `None` when it is
-/// silent through.
-fn attack_db(pcm: &SamplePcm, (start, end): (u64, u64)) -> Option<f32> {
-    let span = ms_to_frames(ATTACK_MS, pcm.sample_rate).max(1);
-    let to = end.min(start + span).max(start + 1);
-    let sum: f64 = (start..to).map(|f| f64::from(mono_at(pcm, f)).powi(2)).sum();
-    let mean = sum / (to - start) as f64;
-    (mean > 0.0).then(|| (10.0 * mean.log10()) as f32)
-}
-
-/// The velocity of a slice `below` dB under the loudest.
-fn velocity(below: Option<f32>) -> u8 {
-    match below {
-        Some(db) => (127.0 - db.max(0.0) * VELOCITY_PER_DB)
-            .round()
-            .clamp(f32::from(VELOCITY_FLOOR), 127.0) as u8,
-        None => VELOCITY_FLOOR,
-    }
-}
-
 /// The replay of `slices` of `pcm`, landed from pad `first`, at `bpm`, for
 /// a track holding `clips` with the playhead at `playhead`, in the bars of
 /// `map`. `None` when there is nothing to replay.
@@ -106,28 +77,12 @@ pub fn replay(
     clips: &[Clip],
     map: &TempoMap,
 ) -> Option<Replay> {
+    let keys: Vec<usize> = (0..slices.len()).collect();
     let origin = slices.first()?.0;
     let ticks_per_frame =
         bpm.clamp(1.0, 1_000.0) / 60.0 * Transport::PPQ as f64 / f64::from(pcm.sample_rate.max(1.0));
     let to_ticks = |frames: u64| (frames as f64 * ticks_per_frame).round() as i64;
-
-    let loudness: Vec<Option<f32>> = slices.iter().map(|&s| attack_db(pcm, s)).collect();
-    let loudest = loudness.iter().flatten().copied().fold(f32::MIN, f32::max);
-
-    let notes: Vec<NoteSnapshot> = slices
-        .iter()
-        .zip(&loudness)
-        .enumerate()
-        .map(|(k, (&(start, end), db))| {
-            NoteSnapshot::new(
-                SamplerState::note_of_pad(first + k),
-                velocity(db.map(|db| loudest - db)),
-                to_ticks(start - origin),
-                to_ticks(end - start).max(1),
-            )
-        })
-        .collect();
-
+    let notes = notes(slices, &keys, first, |start| to_ticks(start - origin), |(start, end)| to_ticks(end - start));
     let span = notes.iter().map(|n| n.start_tick + n.duration_ticks).max()?;
     let (start_tick, length_ticks) = place_in_bars(clips, playhead, span, map);
     Some(Replay {
@@ -137,6 +92,57 @@ pub fn replay(
         notes,
         bars_exact: span as f64 / map.signature_at(start_tick).bar_ticks() as f64,
     })
+}
+
+/// Where a replay of a clip on the timeline goes: over the clip itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Over {
+    /// The clip's start and length, in ticks.
+    pub start_tick: i64,
+    pub length_ticks: i64,
+    /// The buffer frame the clip's start is heard at.
+    pub origin: u64,
+}
+
+/// The replay of `slices` of `pcm` for the clip they were cut from, `over`
+/// it: each slice's key from `first` as `keys` has it, each note where its
+/// slice was heard in the song — through the tempo map, so a song that
+/// changes tempo under the clip replays it exactly too. The slices play at
+/// the speed they were recorded, unsynced, as the clip played them.
+#[must_use]
+pub fn replay_over(pcm: &SamplePcm, slices: &[(u64, u64)], keys: &[usize], first: usize, over: Over, map: &TempoMap) -> Option<Replay> {
+    let rate = pcm.sample_rate;
+    let at = |frame: u64| crate::state::tick_after_frames(map, over.start_tick, frame.saturating_sub(over.origin) as i64, rate);
+    let notes = notes(slices, keys, first, |start| at(start) - over.start_tick, |(start, end)| at(end) - at(start));
+    if notes.is_empty() {
+        return None;
+    }
+    let bar_ticks = map.signature_at(over.start_tick).bar_ticks() as f64;
+    Some(Replay {
+        start_tick: over.start_tick,
+        bar: map.bar_at(over.start_tick) + 1,
+        length_ticks: over.length_ticks,
+        notes,
+        bars_exact: over.length_ticks as f64 / bar_ticks,
+    })
+}
+
+/// One note a slice, on its key, at the time and for the length `start`
+/// and `length` give it in ticks, at full velocity.
+fn notes(
+    slices: &[(u64, u64)],
+    keys: &[usize],
+    first: usize,
+    start: impl Fn(u64) -> i64,
+    length: impl Fn((u64, u64)) -> i64,
+) -> Vec<NoteSnapshot> {
+    slices
+        .iter()
+        .zip(keys)
+        .map(|(&slice, &key)| {
+            NoteSnapshot::new(SamplerState::note_of_pad(first + key), FULL, start(slice.0), length(slice).max(1))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -189,15 +195,28 @@ mod tests {
         assert_eq!(r.length_ticks, 2 * TICKS_PER_BAR);
     }
 
+    /// A quiet slice is already quiet: every note strikes at full velocity,
+    /// so the sampler plays each slice as loud as it was recorded — a
+    /// velocity from its loudness would turn it down twice.
     #[test]
-    fn a_quieter_slice_replays_softer_and_the_loudest_at_full() {
+    fn every_slice_replays_at_full_velocity() {
         let source = pcm(&[(0, 24_000, 0.8), (24_000, 48_000, 0.08), (48_000, 72_000, 0.0)]);
         let slices = [(0, 24_000), (24_000, 48_000), (48_000, 72_000)];
         let r = replay(&source, &slices, c2(), 120.0, 0, &[], &TempoMap::default()).unwrap();
-        assert_eq!(r.notes[0].velocity, 127);
-        // 20 dB down: 127 - 58.
-        assert!((i32::from(r.notes[1].velocity) - 69).abs() <= 1, "{}", r.notes[1].velocity);
-        assert_eq!(r.notes[2].velocity, VELOCITY_FLOOR, "a silent slice vanished");
+        assert!(r.notes.iter().all(|n| n.velocity == FULL), "{:?}", r.notes);
+    }
+
+    /// Over its clip: the clip's own place and length, and each note where
+    /// its slice was heard through the song's tempo — here a bar at 120 and
+    /// a beat in.
+    #[test]
+    fn a_replay_over_a_clip_lies_where_the_clip_is() {
+        let source = pcm(&[(0, RATE as usize * 2, 0.5)]);
+        let over = Over { start_tick: TICKS_PER_BAR, length_ticks: TICKS_PER_BAR, origin: 1_000 };
+        let slices = [(1_000, 25_000), (25_000, 49_000)];
+        let r = replay_over(&source, &slices, &[0, 0], c2(), over, &TempoMap::default()).unwrap();
+        assert_eq!((r.start_tick, r.length_ticks, r.bar), (TICKS_PER_BAR, TICKS_PER_BAR, 2));
+        assert_eq!(r.notes.iter().map(|n| (n.note, n.start_tick)).collect::<Vec<_>>(), vec![(36, 0), (36, Transport::PPQ)]);
     }
 
     /// The clip never lands on one already there, and starts on a bar line

@@ -126,12 +126,16 @@ other on their own; `t` sets how, `E` previews it in your headphones. See
 Full section: [Chance](editing.md#chance--notes-that-sometimes-play).
 
 **Chop a recording** — On a sampler's pad map, `c` chops the sound on the
-pad under the caret, or `C` picks a file from `samples/` to chop; on an
-audio clip in the tracks pane, `C` chops what the clip plays onto a new
-sampler track under it. Pick how it
-cuts (`listen: low · kicks` cuts from kick to kick), `c` lands one slice per
-key from C2 up, `u` takes it back. A chop never overwrites a sound. Full
-section: [Chop](sampler-and-drums.md#chop--cut-a-recording-across-the-keys--c).
+pad under the caret, or `C` picks a file from `samples/` to chop; on a clip
+in the tracks pane, `C` chops what the clip plays — a clip of notes played
+through its instrument first — onto a new sampler track under it, with a
+clip that replays it (auto chop; also in the effects browser's Audio
+processing and the Space menu). Pick how it cuts (`listen: low · kicks`
+cuts from kick to kick, `pitch · chord changes` where the chords change),
+`Enter` on a setting or `c` lands one slice per key from C2 up, `u` takes
+it back. A chop never overwrites a sound. Full sections:
+[Chop](sampler-and-drums.md#chop--cut-a-recording-across-the-keys--c),
+[Auto chop](sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads).
 
 **Chord device** — Add `chord · midi` (see Add an effect), then open its
 panel exactly like the arpeggiator's: `Space+3`, `Tab` to `[trk fx]`,

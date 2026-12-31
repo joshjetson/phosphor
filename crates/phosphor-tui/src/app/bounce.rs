@@ -78,7 +78,7 @@ impl App {
         // whole track: it is the track that goes.
         let picked: Option<Vec<usize>> = (!in_place && self.nav.cursor_clip().is_some())
             .then(|| self.nav.selected_clips().into_iter().filter(|&(t, _)| t == index).map(|(_, c)| c).collect());
-        let why = why.or_else(|| bounce::refusal(track, picked.as_deref(), (&self.nav.tempo, &self.nav.chord_map)));
+        let why = why.or_else(|| bounce::refusal(track, picked.as_deref(), (&self.nav.tempo, &self.nav.chord_map), "bounce"));
         if let Some(why) = why {
             self.flash(why);
             return None;

@@ -84,6 +84,7 @@ Every key on every screen, grouped by where you are: the Space menu, the pickers
 | `Space` then capital `F` | Favourites — every starred sound of every instrument; `Enter` loads one, `a` adds a track with it (a small `f` is the practice room) |
 | `Space` then capital `L` | The library — search every sound as you type: patches, presets, kits, effect sounds, plugins; `Enter` loads, `Ctrl+T` adds a track, `*` stars, `Tab` narrows (a small `l` is the loop); see [The library](sounds.md#the-library--search-every-sound-space-then-capital-l) |
 | `Space`, then `Enter` on **bounce** | Bounce the track you're on to audio on a new track, the original muted — the same as `b` on its row. It has no letter after `Space`, so a slip on the way to export can't bounce; see [Bounce](arranging.md#bounce--a-track-to-audio) |
+| `Space`, then `Enter` on **auto chop** | Cut the clip at hand onto a new sampler's keys, with a clip that replays it — the same as `C` on the clip; see [Auto chop](sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads) |
 | `Space` `v` | Cycle color theme |
 | `Space` then capital `M` | Mouse on or off, remembered; see [Using the mouse](getting-started.md#using-the-mouse--click-what-youd-press) |
 | `Space` `*` | Motion — off, calm or full: sparks, glow and the SOUNDING readout while the song plays, remembered; see [Motion](automation.md#motion--the-screen-moves-with-the-music-space) |
@@ -413,7 +414,7 @@ step), `_` ties the previous step. `r` again to disarm.
 | `t` | Razor mode: `h`/`l` move the cut line, `H`/`L` a bar, `j`/`k` a track, `Enter` or a click cuts, `Esc` ends it (also the `✂` left of the bar numbers) |
 | `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 → `sys` (the computer's own sound) |
 | `o` on `sys` | Mac: what `sys` records — one app, or all computer audio |
-| `C` on an audio clip | Chop what it plays onto a new sampler track under it |
+| `C` on a clip | Auto chop: what it plays — a clip of notes through its instrument first — onto a new sampler track under it, with a clip that replays it |
 | `Enter` on `fol` | Instrument tracks: follow the chord track — off → scale → chords → voicing |
 | `i` | Audio tracks: monitoring on / off |
 | `I` | Import a `.wav`, `.mp3` or `.mid` — the Space+i list; an audio file lands at the playhead on this audio track, or a new one below |
@@ -462,7 +463,7 @@ in a mix.
 | `t` | Razor mode (see Tracks Pane) |
 | `[` / `]` | Audio clips: the take before / after |
 | `j` / `k` | Audio clips: clip gain down / up by 1 dB |
-| `C` | Audio clips: chop what it plays onto a new sampler track under it |
+| `C` | Auto chop: the clip's sound — a clip of notes through its instrument first — onto a new sampler track under it, with a clip that replays it |
 | `w` / `W` | Audio clips: sync — follow the tempo by beats, smooth, repitch, or off |
 | `<` / `>` | Audio clips: the tempo it was made at, down / up by 1 |
 | `{` / `}` | Audio clips: that tempo halved / doubled |

@@ -580,6 +580,11 @@ impl App {
             self.nav.confirm_modal.show(ConfirmKind::CancelFreeze, "Cancel the freeze?  y/n");
             return;
         }
+        // A clip being played for a chop stops at Esc: nothing is made
+        // yet, so nothing is lost and nothing is asked.
+        if key.code == KeyCode::Esc && self.esc_stops_note_render() {
+            return;
+        }
         // A bounce the same way, on its own track's row.
         if key.code == KeyCode::Esc && self.esc_reaches_bounce() {
             self.nav.confirm_modal.show(ConfirmKind::CancelBounce, "Cancel the bounce?  y/n");
@@ -1012,7 +1017,7 @@ impl App {
                     KeyCode::Char('o') => self.toggle_clip_loop(idx),
                     // The razor: cut it at the playhead, or the mode.
                     KeyCode::Char('S') => self.split_at_playhead(idx),
-                    KeyCode::Char('C') => self.chop_audio_clip(idx),
+                    KeyCode::Char('C') => self.chop_clip(idx),
                     KeyCode::Char('t') => self.toggle_razor(),
                     // Its fades: the mode, or one straight to the playhead.
                     KeyCode::Char('f') => self.enter_fades(idx),
@@ -1323,14 +1328,14 @@ impl App {
                     self.split_at_playhead(idx);
                 }
             }
-            // C chops a recording onto a sampler, as the pad map's C does.
+            // C chops a clip onto a sampler, as the pad map's C does.
             KeyCode::Char('C')
                 if self.nav.track_selected
                 && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_))
                 && !self.nav.fx_menu.open =>
             {
                 if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
-                    self.chop_audio_clip(idx);
+                    self.chop_clip(idx);
                 }
             }
             KeyCode::Char('t') if !self.nav.fx_menu.open => self.toggle_razor(),

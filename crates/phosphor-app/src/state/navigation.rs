@@ -95,6 +95,10 @@ impl NavState {
                 self.space_menu.open = false;
                 return Some(SpaceAction::Bounce);
             }
+            if *key == CHOP_ROW {
+                self.space_menu.open = false;
+                return Some(SpaceAction::AutoChop);
+            }
             if let Some(ch) = space_key(key).chars().next() {
                 return self.space_menu_handle(ch);
             }

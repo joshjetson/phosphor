@@ -15,6 +15,7 @@ use phosphor_plugin::sample::NUM_PADS;
 use super::grid::Division;
 use super::land::Feel;
 use super::plan::{ChopMode, ChopPlan, MAX_BARS};
+use super::played::SameChord;
 use super::shortest::Shortest;
 use super::Band;
 use crate::sampler::SamplerState;
@@ -28,6 +29,8 @@ pub enum ChopRow {
     Sensitivity,
     Fit,
     Shortest,
+    /// As played: a chord played again on its own key, or on the first's.
+    Same,
     Bars,
     Every,
     Slices,
@@ -59,6 +62,7 @@ pub fn rows(mode: ChopMode) -> &'static [ChopRow] {
         ChopMode::Transient => &[Cuts, Mode, Listen, Sensitivity, Fit, Shortest, From, Feel, Clip],
         ChopMode::Grid => &[Cuts, Mode, Bars, Every, From, Feel, Clip],
         ChopMode::Equal => &[Cuts, Mode, Slices, From, Feel, Clip],
+        ChopMode::AsPlayed => &[Cuts, Mode, Same, Shortest, From, Feel, Clip],
     }
 }
 
@@ -108,6 +112,7 @@ impl ChopRow {
             Self::Sensitivity => "sensitivity",
             Self::Fit => "fit",
             Self::Shortest => "shortest",
+            Self::Same => "same chord",
             Self::Bars => "bars",
             Self::Every => "cut every",
             Self::Slices => "slices",
@@ -134,6 +139,7 @@ impl ChopRow {
                 Some(n) => format!("the {n} strongest"),
             },
             Self::Shortest => plan.shortest.label().into(),
+            Self::Same => plan.same.label().into(),
             Self::Bars => plan.bars.to_string(),
             Self::Every => division_label(plan.division).into(),
             Self::Slices => plan.slices.to_string(),
@@ -166,7 +172,7 @@ impl ChopPlan {
             self.mode,
             self.band,
             self.sensitivity,
-            (self.fit, self.shortest),
+            (self.fit, self.shortest, self.same),
             self.bars,
             self.division,
             self.slices,
@@ -176,7 +182,8 @@ impl ChopPlan {
         let big = if stride { OCTAVE } else { 1 };
         match row {
             ChopRow::Cuts => return false,
-            ChopRow::Mode => self.mode = step(&ChopMode::ALL, self.mode, delta),
+            ChopRow::Mode => self.mode = step(&self.modes(), self.mode, delta),
+            ChopRow::Same => self.same = step(&[SameChord::OneKey, SameChord::EachOwn], self.same, delta),
             ChopRow::Listen => self.band = step(&BANDS, self.band, delta),
             ChopRow::Sensitivity => {
                 let by = if stride { SENSITIVITY_STRIDE } else { SENSITIVITY_STEP };
@@ -201,7 +208,7 @@ impl ChopPlan {
             self.mode,
             self.band,
             self.sensitivity,
-            (self.fit, self.shortest),
+            (self.fit, self.shortest, self.same),
             self.bars,
             self.division,
             self.slices,

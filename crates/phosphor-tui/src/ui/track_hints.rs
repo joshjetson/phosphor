@@ -108,7 +108,7 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
     } else if held_clip {
         vec![
             ("hl", "move"), ("H/L", "end"), ("ctrl hl", "start"), ("esc", "release"), ("JK", "track"), ("o", "loop"), ("y/p", "copy"),
-            ("d", "dup"), ("D", "link"), ("S", "split"),
+            ("d", "dup"), ("D", "link"), ("S", "split"), ("C", "chop"),
         ]
     } else if nav.several_selected() {
         vec![("hl", "clip"), ("?", "menu"), ("H/L", "widen"), ("enter", "hold"), ("y", "copy"), ("d", "dup"), ("spc d", "delete"), ("esc", "clear"), ("J/K", "tracks")]

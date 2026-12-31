@@ -273,6 +273,7 @@ impl App {
         self.abandon_bounce();
         self.abandon_print();
         self.stop_chop_listening();
+        self.abandon_note_render();
         // So is a table being imported onto one of its tracks, and a file
         // on its way into it.
         self.abandon_table_import();

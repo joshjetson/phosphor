@@ -179,6 +179,7 @@ Each page is one topic, in plain words, with a list of its sections at the top.
 | [Editing](docs/editing.md) | Clips (loop, linked, moving, snap, the razor, the right-click menu), the piano roll, velocity, chance, note tools, Euclidean rhythms |
 | [Recording](docs/recording.md) | Count-in, keep what you played, audio tracks and inputs, fades, comping and punching in |
 | [Sample from your browser](docs/recording.md#sample-from-your-browser--record-what-the-computer-plays) | Record what the computer plays — a video, a song — onto a track, then chop it |
+| [Auto chop](docs/sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads) | Cut a clip — a recording, or chords you played — onto a sampler's keys or pads, with a clip that plays it back |
 | [Automation and movement](docs/automation.md) | LFOs on any knob, automation lanes, device faces, motion and the scope |
 | [Arranging a song](docs/arranging.md) | Tempo changes and time signatures, time-stretch, sections, groups, freeze and bounce |
 | [Chords and scales](docs/chords-and-scales.md) | The chord track, Chordulator, Tonnetz, the song key |

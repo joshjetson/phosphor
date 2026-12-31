@@ -33,6 +33,7 @@ pub mod markers;
 pub mod onset;
 pub mod pitch;
 pub mod plan;
+pub mod played;
 pub mod prefs;
 pub mod replay;
 pub mod shortest;

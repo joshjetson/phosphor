@@ -70,7 +70,10 @@ fn header(map: &Map, chop: &ChopScreen, width: usize) -> Line<'static> {
     let slices = format!("\u{00b7} {count} slice{}", if count == 1 { "" } else { "s" });
     row.push(slices, theme::normal());
     if count > 0 {
-        row.push(format!(" \u{2192} {}", plan.keys_label()), theme::normal());
+        // As played, a chord played again shares its key: the keys counted.
+        let keys = plan.key_count();
+        let shared = if keys < count { format!("{keys} keys ") } else { String::new() };
+        row.push(format!(" \u{2192} {shared}{}", plan.keys_label()), theme::normal());
     }
     row.line()
 }

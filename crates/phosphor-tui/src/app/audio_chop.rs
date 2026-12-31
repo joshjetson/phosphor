@@ -1,23 +1,38 @@
-//! App methods: `C` on an audio clip — what the clip plays, chopped onto a
-//! new Sampler track under it, through the chop screen the pad map's own
-//! `C` opens.
+//! App methods: a clip on the timeline chopped onto a new Sampler track
+//! under it — `C` on the clip, or auto chop in the effects browser —
+//! through the chop screen the pad map's own `C` opens. An audio clip is
+//! chopped as it plays; a clip of notes is played through its instrument
+//! first (see `auto_chop`).
 //!
 //! The sampler is made first, as an ordinary new track and an ordinary
 //! undo step, so the screen has a kit to land on and undo always knows
 //! every track on the screen. While that step is still the newest, the
-//! chop landing folds into it — one `u` takes the track and its pads — and
-//! Esc takes it back off the stack with the track, leaving nothing behind.
-//! Anything done in between keeps the two apart, which is only ever a step
-//! more to undo, never a step that lands on the wrong track.
+//! chop landing folds into it — one `u` takes the track, its pads, the
+//! replay clip and the source's mute — and Esc takes it back off the stack
+//! with the track, leaving nothing behind. Anything done in between keeps
+//! the two apart, which is only ever a step more to undo, never a step
+//! that lands on the wrong track.
 //!
-//! The pads hold the recording as a take of their own (see
+//! From the timeline the replay clip is on by default — the slices and the
+//! notes that play them back are the point of chopping a part of a song,
+//! as Live's slice to a new MIDI track has it — and it lies over the clip
+//! it came from, each note where its slice was heard. With it written, the
+//! source track is muted, so the part is not heard twice; the mute is on
+//! its row to see, and `m` gives it back.
+//!
+//! The slices play the clip's sound as the clip played it, at its speed:
+//! they are not given a tempo to stretch by, so the replay over the clip is
+//! the clip again. The pads hold the recording as a take of their own (see
 //! `LayerState::from_recording`): the next save writes the sampler its own
-//! copy, so the audio clip can be deleted later without taking the pads'
-//! sound with it.
+//! copy, so the clip can be deleted later without taking the pads' sound.
 
 use super::*;
 
+use phosphor_app::sampler::chop::played::Played;
+use phosphor_app::sampler::chop::replay::Over;
 use phosphor_app::sampler::LayerState;
+
+use crate::state::undo::{StateSlice, UndoScope};
 
 /// The sampler made for a chop, while the chop is open on it.
 #[derive(Debug, Clone, Copy)]
@@ -26,18 +41,30 @@ pub(crate) struct ChopBridge {
     track_id: usize,
     /// The undo step that made it.
     step: u64,
+    /// The clip it was made from, when it is a chop of the timeline.
+    timeline: Option<Timeline>,
+}
+
+/// A chop's clip on the timeline.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Timeline {
+    /// The track the clip is on, by mixer id: muted when the replay takes
+    /// its part.
+    source_id: Option<usize>,
+    /// Where the clip is, for the replay to lie over it.
+    over: Over,
 }
 
 impl App {
-    /// `C` on the audio clip `idx` of the track under the cursor: the
-    /// chop screen, on a new Sampler track, holding what the clip plays,
-    /// as long as the clip is.
-    pub(crate) fn chop_audio_clip(&mut self, idx: usize) {
+    /// `C` on the clip `idx` of the track under the cursor: the chop screen
+    /// on a new Sampler track, holding what the clip plays — or, for a clip
+    /// of notes, what its instrument plays for them.
+    pub(crate) fn chop_clip(&mut self, idx: usize) {
         let track_idx = self.nav.track_cursor;
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
         let Some(clip) = track.clips.get(idx) else { return };
         let Some(audio) = clip.audio.as_ref() else {
-            return self.flash("C chops a recording \u{b7} this clip holds notes");
+            return self.chop_note_clip(idx);
         };
         // Exactly what the engine plays for the clip: its take from where
         // the clip hears it — or, synced to the tempo, the stretched copy
@@ -58,27 +85,66 @@ impl App {
         if end <= start {
             return self.flash("nothing of the take plays in this clip");
         }
-        let name = format!("{}-ch", phosphor_app::state::elide_right(&track.name, 9));
-        let mut source = LayerState::from_recording(name.clone(), pcm, start, end);
-        source.gain = heard.gain;
-        let (song_bpm, quarters) = self.guess_context();
-        source.guess_tempo(song_bpm, quarters);
-        // The rest is the pad map's own chop, on a kit made for it.
+        let mono = pcm.channels == 1;
+        let mut source = LayerState::from_recording(String::new(), pcm, start, end);
+        // An audio track plays a mono take at full level on both sides; the
+        // sampler pans a mono sound equal-power, 3 dB down each side in the
+        // middle. The slices take the 3 dB back, so the part keeps its level
+        // and the replay over the clip is the clip.
+        source.gain = heard.gain * if mono { std::f32::consts::SQRT_2 } else { 1.0 };
+        self.open_bridged_chop(track_idx, idx, source, None);
+    }
+
+    /// The new sampler under track `track_idx`, its undo step, and the chop
+    /// screen on `source` — what clip `clip_idx` there plays — with the
+    /// chords it played when it is a clip of notes.
+    pub(crate) fn open_bridged_chop(&mut self, track_idx: usize, clip_idx: usize, source: LayerState, played: Option<Vec<Played>>) {
+        let Some(track) = self.nav.tracks.get(track_idx) else { return };
+        let Some(clip) = track.clips.get(clip_idx) else { return };
+        let over = Over { start_tick: clip.start_tick, length_ticks: clip.length_ticks, origin: source.start_frame };
+        let bar = self.nav.tempo.signature_at(clip.start_tick).bar_ticks().max(1);
+        let bars = (clip.length_ticks as f64 / bar as f64).round().max(1.0) as u32;
+        let timeline = Timeline { source_id: track.mixer_id, over };
+        self.nav.track_cursor = track_idx;
+        let Some(name) = self.open_chop_on_new_sampler(source, Some(timeline)) else { return };
+        let Some(chop) = self.nav.sampler_chop.as_deref_mut() else { return };
+        chop.plan.clip = true;
+        chop.plan.set_bars(bars);
+        match played {
+            Some(played) => chop.plan.set_played(played),
+            None => chop.plan.redetect(),
+        }
+        chop.clamp();
+        let count = chop.plan.cuts().len();
+        self.audition_chop_slice();
+        self.flash(format!(
+            "chop \u{00b7} {name} \u{00b7} {count} slice{} \u{00b7} the clip row replays them over the clip \u{00b7} enter lands it",
+            if count == 1 { "" } else { "s" },
+        ));
+    }
+
+    /// A Sampler track after the one under the cursor, named for it
+    /// (`drums-ch`), its undo step, and the chop screen on `source` over
+    /// its pads — the pad map's own chop, on a kit made for it. Answers the
+    /// name when the screen opened; when it would not (it said why) the kit
+    /// goes again.
+    pub(crate) fn open_chop_on_new_sampler(&mut self, mut source: LayerState, timeline: Option<Timeline>) -> Option<String> {
+        let from = &self.nav.tracks.get(self.nav.track_cursor)?.name;
+        let taken: Vec<&str> = self.nav.tracks.iter().map(|t| t.name.as_str()).collect();
+        let name = phosphor_app::bounce::derived_name(from, "ch", &taken);
+        source.name.clone_from(&name);
         let made = self.add_sampler_for_chop(&name);
         self.push_new_track_step(made, "add track");
         self.nav.track_cursor = made;
         self.nav.show_current_track_controls();
-        self.chop_bridge = self
-            .nav
-            .tracks
-            .get(made)
-            .and_then(|t| t.mixer_id)
-            .map(|track_id| ChopBridge { track_id, step: self.nav.undo_stack.newest_id() });
+        let step = self.nav.undo_stack.newest_id();
+        self.chop_bridge = self.nav.tracks.get(made).and_then(|t| t.mixer_id).map(|track_id| ChopBridge { track_id, step, timeline });
         self.open_chop_screen(made, source);
         if self.nav.chop_here().is_none() {
-            // The screen would not open — it said why — and the kit goes.
             self.cancel_chop_bridge();
+            return None;
         }
+        Some(name)
     }
 
     /// The row of the bridge's sampler, while the chop is open on it and
@@ -89,6 +155,14 @@ impl App {
             return None;
         }
         self.nav.tracks.iter().position(|t| t.mixer_id == Some(bridge.track_id))
+    }
+
+    /// Where the replay goes for the chop open now: over its clip, when it
+    /// is a chop of the timeline.
+    pub(crate) fn bridge_over(&self) -> Option<Over> {
+        let bridge = self.chop_bridge?;
+        let open = self.nav.sampler_chop.as_deref()?;
+        (open.track_id == bridge.track_id).then_some(bridge.timeline?.over)
     }
 
     /// Esc on the chop screen: a sampler made for it, untouched since,
@@ -105,14 +179,37 @@ impl App {
 
     /// The chop landed on the sampler at `track_idx`: when it is one made
     /// for it, and nothing came between, the track and its pads become one
-    /// undo step. Answers whether they did.
-    pub(crate) fn land_chop_bridge(&mut self, track_idx: usize) -> bool {
+    /// undo step — with the source muted when the replay took its part.
+    /// Answers the words for the mute (empty with none); `None` when the
+    /// landing is a step of its own.
+    pub(crate) fn land_chop_bridge(&mut self, track_idx: usize, replayed: bool) -> Option<String> {
         let fresh = self.fresh_chop_bridge() == Some(track_idx);
-        self.chop_bridge = None;
-        if fresh {
-            self.nav.undo_stack.pop_undo();
-            self.push_new_track_step(track_idx, "chop");
+        let bridge = self.chop_bridge.take()?;
+        if !fresh {
+            return None;
         }
-        fresh
+        self.nav.undo_stack.pop_undo();
+        let source_id = bridge.timeline.and_then(|t| t.source_id);
+        let source = source_id.and_then(|id| self.nav.tracks.iter().position(|t| t.mixer_id == Some(id)));
+        let Some(source) = source.filter(|&s| replayed && !self.nav.tracks[s].muted) else {
+            self.push_new_track_step(track_idx, "chop");
+            return Some(String::new());
+        };
+        let mix_before = self.nav.undo_checkpoint(UndoScope::TrackMix { track_idx: source });
+        if let Some(track) = self.nav.tracks.get_mut(source) {
+            track.muted = true;
+            track.sync_to_audio();
+        }
+        let mix_after = StateSlice::capture(&self.nav, UndoScope::TrackMix { track_idx: source });
+        let made = Box::new(self.nav.tracks[track_idx].clone());
+        self.nav.push_undo_step_turning(
+            StateSlice::Group(vec![mix_before, StateSlice::Track { track_idx, track: None }]),
+            StateSlice::Group(vec![StateSlice::Track { track_idx, track: Some(made) }, mix_after]),
+            "chop",
+        );
+        let track = &self.nav.tracks[source];
+        let name = phosphor_app::state::elide_right(&track.name, 10);
+        let others = if track.clips.len() > 1 { " (its other clips too)" } else { "" };
+        Some(format!(" \u{b7} {name} muted so it doesn't play twice{others} \u{b7} m unmutes"))
     }
 }

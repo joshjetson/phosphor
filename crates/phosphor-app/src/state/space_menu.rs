@@ -45,6 +45,8 @@ pub enum SpaceAction {
     Export,
     /// The track under the cursor to audio on a new track — `b` on its row.
     Bounce,
+    /// The clip at hand chopped onto a sampler's keys — `C` on the clip.
+    AutoChop,
     /// The audio setup card: the interface, its input, the latency.
     AudioSetup,
     /// The ruler: sections, tempo changes, signatures and chords.
@@ -282,6 +284,10 @@ pub const KEYS_ROW: &str = "ctrl+k";
 /// so it runs from the sheet with Enter alone.
 pub const BOUNCE_ROW: &str = "tracks b";
 
+/// And auto chop, whose key is `C` on a clip: Space then capital C is the
+/// count-in already, so it runs from the sheet with Enter too.
+pub const CHOP_ROW: &str = "tracks C";
+
 /// What the sheet's narrow key column shows for row key `key`, and what
 /// the sentence under the sheet says it is.
 #[must_use]
@@ -289,6 +295,7 @@ pub fn row_key(key: &'static str) -> (&'static str, String) {
     match key {
         KEYS_ROW => ("^k", key.to_string()),
         BOUNCE_ROW => ("trk", "b on the tracks pane".to_string()),
+        CHOP_ROW => ("trk", "C on a clip".to_string()),
         _ => (space_key(key), format!("space {}", space_key(key))),
     }
 }
@@ -343,6 +350,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+F", "favourites","every starred sound of every synth · * stars"),
     ("spc+L", "library",   "search every sound: patches, presets, kits, effects"),
     (BOUNCE_ROW, "bounce", "this track to audio on a new track, it muted · Enter here"),
+    (CHOP_ROW, "auto chop","the clip at hand cut onto a new sampler's keys · Enter here"),
     ("spc+t", "ruler",     "sections, tempo, signatures and chords"),
     ("spc+#", "snap",      "clips snap to the grid and edges, or move freely"),
     ("spc+`", "grid",      "the grid clips snap to: auto, a note, a triplet"),
@@ -370,7 +378,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 9),("SONG", 7), ("EDIT", 15), ("GO TO", 7), ("SETUP", 7)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 9),("SONG", 7), ("EDIT", 16), ("GO TO", 7), ("SETUP", 7)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).

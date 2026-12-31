@@ -35,10 +35,11 @@ use crate::render::{self, Progress, Song, Span};
 use crate::sampler::sidecar;
 use crate::state::{frames_between, tick_after_frames, AudioClip, AudioTake, Clip, TrackState};
 
-/// Why the track at hand cannot be bounced, in the words the screen says
-/// — or `None` when it can. Asked before anything is rendered.
+/// Why the track at hand cannot be rendered for `verb` — a bounce, a
+/// chop — in the words the screen says, or `None` when it can. Asked
+/// before anything is rendered.
 #[must_use]
-pub fn refusal(track: &TrackState, picked: Option<&[usize]>, (map, chords): (&TempoMap, &ChordMap)) -> Option<String> {
+pub fn refusal(track: &TrackState, picked: Option<&[usize]>, (map, chords): (&TempoMap, &ChordMap), verb: &str) -> Option<String> {
     let name = crate::state::elide_right(&track.name, 12);
     match track.kind {
         TrackKind::Return(_) => return Some("returns can't bounce \u{00b7} spc+b exports them as stems".into()),
@@ -47,14 +48,14 @@ pub fn refusal(track: &TrackState, picked: Option<&[usize]>, (map, chords): (&Te
         TrackKind::Instrument | TrackKind::Audio => {}
     }
     if ranges(track, picked).is_empty() {
-        return Some(format!("'{name}' has no clips to bounce"));
+        return Some(format!("'{name}' has no clips to {verb}"));
     }
     let one = std::slice::from_ref(track);
     if crate::state::export_panel::missing_plugins(one, map, chords) > 0 {
-        return Some(format!("'{name}' is missing a plugin \u{00b7} fix it, then bounce"));
+        return Some(format!("'{name}' is missing a plugin \u{00b7} fix it, then {verb}"));
     }
     if crate::state::export_panel::missing_sounds(one) > 0 {
-        return Some(format!("'{name}' is missing a sound \u{00b7} fix it, then bounce"));
+        return Some(format!("'{name}' is missing a sound \u{00b7} fix it, then {verb}"));
     }
     None
 }
@@ -92,15 +93,26 @@ pub fn ranges(track: &TrackState, picked: Option<&[usize]>) -> Vec<(i64, i64)> {
 /// most, as every track name is.
 #[must_use]
 pub fn bounced_name(name: &str, taken: &[&str]) -> String {
-    // A bounce of a bounce is still the source's audio: `wave-au`, not
+    derived_name(name, "au", taken)
+}
+
+/// A track made from `name`'s — a bounce's `-au`, a chop's `-ch` — called
+/// `<name>-<tag>`, the name cut short to leave room, with a number on it
+/// when that is taken: `Bass-au`, `Bass-au2`. Eight letters at most, as
+/// every track name is.
+#[must_use]
+pub fn derived_name(name: &str, tag: &str, taken: &[&str]) -> String {
+    // Made from one made before is still the source's: `wave-au`, not
     // `wave--au`.
-    let name = name.strip_suffix("-au").filter(|n| !n.is_empty()).unwrap_or(name);
+    let mark = format!("-{tag}");
+    let name = name.strip_suffix(mark.as_str()).filter(|n| !n.is_empty()).unwrap_or(name);
     let head = |n: usize| name.chars().take(n).collect::<String>();
-    let first = format!("{}-au", head(TrackState::NAME_CHARS - 3));
+    let room = TrackState::NAME_CHARS - mark.len();
+    let first = format!("{}{mark}", head(room));
     if !taken.contains(&first.as_str()) {
         return first;
     }
-    (2..100).map(|n| format!("{}-au{n}", head(TrackState::NAME_CHARS - 3 - n.to_string().len()))).find(|c| !taken.contains(&c.as_str())).unwrap_or(first)
+    (2..100).map(|n| format!("{}{mark}{n}", head(room - n.to_string().len()))).find(|c| !taken.contains(&c.as_str())).unwrap_or(first)
 }
 
 /// The audio track a bounce of `source` makes, playing `clips`: the
@@ -134,9 +146,18 @@ pub fn new_track(source: &TrackState, name: &str, clips: Vec<Clip>) -> TrackStat
     track
 }
 
-/// A bounce to run: the song or the frozen audio it is cut from, where it
-/// goes, and the stretches it becomes.
+/// A bounce to run: the render of the track, and the song it goes beside.
 pub struct Job {
+    render: Render,
+    /// The song the audio goes beside.
+    session: PathBuf,
+}
+
+/// A track rendered alone, as a bounce renders it — what a bounce writes
+/// into the samples folder, and what an auto chop of a clip of notes cuts
+/// without writing anything (its pads keep their own copy, written by the
+/// next save, as a recording's do).
+pub struct Render {
     /// The track alone, as a freeze renders it — `None` for a frozen track
     /// whose audio is cut as it is.
     song: Option<Song>,
@@ -145,8 +166,6 @@ pub struct Job {
     rate: u32,
     tempo: Arc<TempoMap>,
     ranges: Vec<(i64, i64)>,
-    /// The song the audio goes beside.
-    session: PathBuf,
 }
 
 impl Job {
@@ -157,12 +176,49 @@ impl Job {
         tracks: &[TrackState],
         index: usize,
         picked: Option<&[usize]>,
-        (map, chords): (&Arc<TempoMap>, &Arc<ChordMap>),
+        maps: (&Arc<TempoMap>, &Arc<ChordMap>),
         rate: u32,
         session: &Path,
     ) -> Result<Self, String> {
+        Ok(Self { render: Render::new(tracks, index, picked, maps, rate, "bounce")?, session: session.to_path_buf() })
+    }
+
+    /// The progress line's watch over this job.
+    #[must_use]
+    pub fn running(&self, progress: Arc<Progress>) -> crate::export::Running {
+        self.render.running(progress)
+    }
+
+    /// Render, write the file whole, and hand back the clips the new track
+    /// plays. Nothing is written unless all of it is.
+    pub fn run(self, progress: &Progress) -> Result<Vec<Clip>, String> {
+        let (pcm, lead) = self.render.audio(progress, "bounce cancelled \u{00b7} nothing changed")?;
+        // Named as a recording is, and only now, as it is written: a take
+        // landing while this rendered has had its pick of the names.
+        let dir = sidecar::sidecar_dir(&self.session);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("bounce failed: {e}"))?;
+        let target = crate::audio_track::recorder::free_name(&dir);
+        sidecar::write_wav(&target, &pcm, Depth::Float32).map_err(|e| format!("bounce failed: {e}"))?;
+        files::note(&target, &pcm);
+        let stored = sidecar::stored_path(Some(&self.session), &target);
+        Ok(cut(&pcm, &stored, lead, &self.render.ranges, &self.render.tempo))
+    }
+}
+
+impl Render {
+    /// Render `picked` clips of the track at `index` of `tracks` — all of
+    /// them for `None` — at `rate`, for `verb`. Refused in words
+    /// ([`refusal`]) when it cannot be.
+    pub fn new(
+        tracks: &[TrackState],
+        index: usize,
+        picked: Option<&[usize]>,
+        (map, chords): (&Arc<TempoMap>, &Arc<ChordMap>),
+        rate: u32,
+        verb: &str,
+    ) -> Result<Self, String> {
         let track = tracks.get(index).ok_or("no track here")?;
-        if let Some(why) = refusal(track, picked, (map, chords)) {
+        if let Some(why) = refusal(track, picked, (map, chords), verb) {
             return Err(why);
         }
         let ranges = ranges(track, picked);
@@ -190,22 +246,23 @@ impl Job {
         // since bar 1 by the time its first clip comes, so a render from
         // the clip would print another phase of them than is heard.
         let span = Span { start: 0, end, tail: true };
-        Ok(Self { song, frozen, span, rate, tempo: Arc::clone(map), ranges, session: session.to_path_buf() })
+        Ok(Self { song, frozen, span, rate, tempo: Arc::clone(map), ranges })
     }
 
-    /// The progress line's watch over this job.
+    /// The progress line's watch over this render.
     #[must_use]
     pub fn running(&self, progress: Arc<Progress>) -> crate::export::Running {
         crate::export::Running::new(&self.tempo, self.span, self.rate, progress)
     }
 
-    /// Render, write the file whole, and hand back the clips the new track
-    /// plays. Nothing is written unless all of it is.
-    pub fn run(self, progress: &Progress) -> Result<Vec<Clip>, String> {
-        let (pcm, lead) = match (self.frozen, &self.song) {
-            (Some(pcm), _) => (pcm, 0),
+    /// The audio, from the first stretch's start to the last one's ring,
+    /// and how many frames of the song before it were left out — or, when
+    /// `progress` is cancelled, `cancelled`.
+    pub fn audio(&self, progress: &Progress, cancelled: &str) -> Result<(Arc<SamplePcm>, i64), String> {
+        Ok(match (&self.frozen, &self.song) {
+            (Some(pcm), _) => (Arc::clone(pcm), 0),
             (None, Some(song)) => {
-                let whole = crate::freeze::render_alone(song, self.span, self.rate, progress, "bounce cancelled \u{00b7} nothing changed")?;
+                let whole = crate::freeze::render_alone(song, self.span, self.rate, progress, cancelled)?;
                 // The bars before the first clip were rendered only to
                 // bring the instrument's clocks to where the song has
                 // them there: nothing of them is kept, so they are not
@@ -220,16 +277,7 @@ impl Job {
                 (Arc::new(pcm), lead)
             }
             (None, None) => return Err("nothing to bounce".into()),
-        };
-        // Named as a recording is, and only now, as it is written: a take
-        // landing while this rendered has had its pick of the names.
-        let dir = sidecar::sidecar_dir(&self.session);
-        std::fs::create_dir_all(&dir).map_err(|e| format!("bounce failed: {e}"))?;
-        let target = crate::audio_track::recorder::free_name(&dir);
-        sidecar::write_wav(&target, &pcm, Depth::Float32).map_err(|e| format!("bounce failed: {e}"))?;
-        files::note(&target, &pcm);
-        let stored = sidecar::stored_path(Some(&self.session), &target);
-        Ok(cut(&pcm, &stored, lead, &self.ranges, &self.tempo))
+        })
     }
 }
 

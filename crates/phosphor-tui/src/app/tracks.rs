@@ -137,6 +137,7 @@ impl App {
             SpaceAction::MidiMap => self.open_midi_map(),
             SpaceAction::Export => self.open_export_panel(),
             SpaceAction::Bounce => self.bounce_key(false),
+            SpaceAction::AutoChop => self.auto_chop(),
             SpaceAction::AudioSetup => self.open_audio_setup(),
             SpaceAction::Ruler => self.toggle_ruler(),
             SpaceAction::Versions => self.open_versions(),

@@ -21,6 +21,7 @@ chopping, recording other instruments into it, and saving pads as a drum kit.
   - [The sounds on a pad](#the-sounds-on-a-pad)
   - [The trim strip — t](#the-trim-strip--t)
   - [Chop — cut a recording across the keys — c](#chop--cut-a-recording-across-the-keys--c)
+  - [Auto chop — cut a recording onto keys or pads](#auto-chop--cut-a-recording-onto-keys-or-pads)
   - [Copy and paste — y / p](#copy-and-paste--y--p)
   - [The picture under the controls](#the-picture-under-the-controls)
   - [Phrases — the performance instead of the audio](#phrases--the-performance-instead-of-the-audio)
@@ -487,7 +488,8 @@ setting, or `c`.
   and quiet hits quiet. Play it and you hear the recording; move its notes
   in the piano roll and you have rearranged the break. It lands on the next
   free bar, and if the recording is not at the song's tempo the message
-  says how many bars it runs.
+  says how many bars it runs. A chop of a clip on the timeline puts it over
+  that clip instead — see [Auto chop](#auto-chop--cut-a-recording-onto-keys-or-pads).
 
 `j`/`k` pick a row, `h`/`l` change it (`H`/`L` in bigger steps). The keyboard
 shows where the chop will land: **amber** keys are free, **red** keys already
@@ -513,6 +515,48 @@ done.
 first. Every slice shares one copy of the recording, so a long break across
 the whole keyboard costs no extra memory, saves as one file, and each slice
 is an ordinary sound you can trim with `t`.
+
+### Auto chop — cut a recording onto keys or pads
+
+Auto chop is the chop screen opened on whatever you are working on, so a
+part of your song becomes a sampler you can play. Three ways in:
+
+- **An audio clip** — a loop you imported, or something you recorded, from
+  a mic or [from your browser](recording.md#sample-from-your-browser--record-what-the-computer-plays).
+  Put the cursor on the clip and press **`C`**.
+- **A clip of notes** — chords or a beat you played on a synth or a drum
+  kit. Put the cursor on the clip and press **`C`**: Phosphor plays it
+  through its instrument first (`playing keys through Juno-60 · bar 2 of 4
+  · esc cancels`), then cuts it where your notes began. The mode reads
+  **as played**: every chord is one slice, and a chord you played again
+  goes on the key it had the first time (**same chord · one key**), so a
+  progression of C, F, C and G lands on three keys. Set **same chord** to
+  *each its own key* to keep every one.
+- **A recording on disk** — on a sampler, **`C`** on the pad map picks one
+  from your samples folder; on a Drum Rack with no clip, auto chop does the
+  same and lands it on a new sampler's pads.
+
+You can also open the effects browser (`a` in a track's rack), go to
+**Audio processing** and press `Enter` on **auto chop**, or choose
+**auto chop** in the Space menu. Either way it takes the clip under the
+cursor, or the one the playhead is in.
+
+From a clip, the slices land on a **new sampler track** under it, called
+after it (`drums-ch`), from C2 up. The **clip** row starts on *yes*: a clip
+of notes is written over the clip you chopped, one note per slice, so
+pressing play sounds exactly as before — and the track you chopped is
+muted so it is not heard twice (`m` unmutes it). Now move the notes,
+repeat a hit, swap one key for another: that is the point of chopping.
+
+The settings are the chop screen's own — see
+[Chop](#chop--cut-a-recording-across-the-keys--c) — and the next chop
+opens with the ones you used last. For drum pads, set **fit** to 16 (it
+reads *16 pads*): the sixteen strongest hits land on C2 to D#3, the pads of
+an MPC or the Phosphor Deck.
+
+`Enter` on any setting lands it. One `u` takes back the new track, its
+pads, the clip and the mute together; `Esc` before landing leaves nothing
+behind.
 
 ### Copy and paste — `y` / `p`
 

@@ -29,7 +29,8 @@ mod add_browser_keys;
 mod add_track;
 mod arrows;
 pub(crate) mod audio_chop;
-mod auto_chop;
+pub(crate) mod auto_chop;
+mod chop_land;
 pub(crate) mod chop_listen;
 mod audio_clip_ops;
 pub(crate) mod audio_import;
@@ -243,6 +244,9 @@ pub struct App {
     /// A long recording's band being read for the chop screen. See
     /// `chop_listen`.
     pub(crate) chop_listening: Option<chop_listen::ChopListen>,
+    /// A clip of notes being played through its instrument for a chop.
+    /// See `auto_chop`.
+    pub(crate) note_render: Option<auto_chop::NoteRender>,
     /// The engine as its drivers see it, for a newly chosen output to
     /// drive. `None` only in a test app, which drives nothing.
     drive: Option<Arc<EngineDrive>>,
@@ -956,6 +960,7 @@ impl App {
                 && phosphor_app::config::read(phosphor_app::audio_track::computer::AGREED_KEY).and_then(|v| v.as_bool()) == Some(true),
             chop_bridge: None,
             chop_listening: None,
+            note_render: None,
             drive: engine_drive,
             request,
             max_buffer_frames,
@@ -1263,6 +1268,7 @@ impl App {
         self.abandon_aim();
         self.abandon_freeze();
         self.abandon_bounce();
+        self.abandon_note_render();
         self.abandon_print();
         self.abandon_table_import();
         self.abandon_audio_import();
@@ -1353,6 +1359,7 @@ impl App {
             self.poll_freeze();
             self.poll_bounce();
             self.poll_chop_listening();
+            self.poll_note_render();
             self.poll_print();
             self.poll_aim();
             self.poll_table_import();

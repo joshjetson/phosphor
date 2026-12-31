@@ -45,9 +45,8 @@ browser opens, built like the add browser (`Space` then `a`):
   to narrow the list, `Enter` loads one, `Esc` comes back.
 - **Audio processing** holds jobs that run once on a clip rather than
   sitting on the track. The first is **auto chop**, which cuts a recording
-  onto a sampler's keys: on an audio clip it opens the
-  [chop screen](sampler-and-drums.md#chop--cut-a-recording-across-the-keys--c)
-  on a new sampler track, and on a sampler it picks a recording to chop.
+  onto a sampler's keys, with a clip that plays it back — see
+  [Auto chop](sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads).
 
 It opens where you left it. On a small terminal the card folds into two
 lines at the bottom.

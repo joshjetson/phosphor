@@ -211,9 +211,10 @@ then chop it.
    moves.
 5. Press **`R`** again to stop. The take lands on the track.
 6. On the clip, press **`C`**: the chop screen opens on what the clip plays.
-   Choose how to cut it, then **`c`** lands the slices on a new sampler track
-   under it — one `u` takes it all back, and `Esc` leaves nothing behind.
-   See [Chop](sampler-and-drums.md#chop--cut-a-recording-across-the-keys--c).
+   Choose how to cut it, then **`Enter`** lands the slices on a new sampler
+   track under it, with a clip over the recording that plays them back in
+   time — one `u` takes it all back, and `Esc` leaves nothing behind.
+   See [Auto chop](sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads).
 
 - Monitoring starts off on `sys`: the computer is already playing the
   sound, and hearing it through Phosphor too would double it.

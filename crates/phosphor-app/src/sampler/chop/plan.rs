@@ -22,6 +22,7 @@ use super::land::{self, Feel};
 use super::listen::{self, Curve};
 use super::markers::{Marker, Markers};
 use super::onset::DEFAULT_SENSITIVITY;
+use super::played::{self, Played, SameChord};
 use super::shortest::Shortest;
 use super::Band;
 use crate::sampler::{LayerState, SamplerState};
@@ -36,9 +37,14 @@ pub enum ChopMode {
     Grid,
     /// So many slices of the same length.
     Equal,
+    /// Where the notes of a clip began, the recording being their render:
+    /// see [`super::played`]. Offered only then.
+    AsPlayed,
 }
 
 impl ChopMode {
+    /// Every recording's modes. [`ChopMode::AsPlayed`] joins them for a
+    /// render of notes — see [`ChopPlan::modes`].
     pub const ALL: [ChopMode; 3] = [Self::Transient, Self::Grid, Self::Equal];
 
     pub fn label(self) -> &'static str {
@@ -46,6 +52,7 @@ impl ChopMode {
             Self::Transient => "transient",
             Self::Grid => "grid",
             Self::Equal => "equal",
+            Self::AsPlayed => "as played",
         }
     }
 }
@@ -104,6 +111,11 @@ pub struct ChopPlan {
     /// The tempo the slices play at, for a shortest slice measured in
     /// notes: the source's own when it is synced, else the song's.
     tempo: f64,
+    /// The chords of the clip the recording is a render of, when it is
+    /// one — what [`ChopMode::AsPlayed`] cuts at.
+    played: Option<Vec<Played>>,
+    /// As played: whether a chord played again shares its key.
+    pub same: SameChord,
 }
 
 fn band_slot(band: Band) -> usize {
@@ -146,6 +158,8 @@ impl ChopPlan {
             heard: None,
             waiting: None,
             tempo: 120.0,
+            played: None,
+            same: SameChord::default(),
         };
         if let Some(kept) = super::prefs::load() {
             super::prefs::apply(&kept, &mut plan);
@@ -158,6 +172,12 @@ impl ChopPlan {
     /// source has no tempo of its own.
     pub fn set_tempo(&mut self, song_bpm: f64) {
         self.tempo = song_bpm;
+    }
+
+    /// Set the grid's bars outright: a clip on the timeline knows how many
+    /// it spans.
+    pub fn set_bars(&mut self, bars: u32) {
+        self.bars = bars.clamp(1, MAX_BARS);
     }
 
     /// Start the grid's bar count from what the loop's own tempo says its
@@ -213,6 +233,10 @@ impl ChopPlan {
             }
             ChopMode::Grid => (grid::beats(&self.pcm, start, end, self.bars, self.division), 0),
             ChopMode::Equal => (grid::equal(&self.pcm, start, end, self.slices), 0),
+            ChopMode::AsPlayed => {
+                let bpm = self.source.synced_bpm().unwrap_or(self.tempo);
+                (self.played_cuts(), self.shortest.frames(self.pcm.sample_rate, bpm))
+            }
         };
         self.waiting = None;
         self.markers.propose_spaced(proposal, spacing);
@@ -324,13 +348,13 @@ impl ChopPlan {
 
     /// The keys the slices will land on, first and last.
     pub fn keys(&self) -> Option<(usize, usize)> {
-        let count = self.markers.len();
+        let count = self.key_count();
         (count > 0).then(|| (self.first, (self.first + count - 1).min(NUM_PADS - 1)))
     }
 
     /// The keys the slices will land on, in words: `C2`, or `C2–E2`.
     pub fn keys_label(&self) -> String {
-        land::span_label(self.first, self.markers.len())
+        land::span_label(self.first, self.key_count())
     }
 
     /// Start the landing where it fits on `state`: C2 when those keys are
@@ -346,7 +370,7 @@ impl ChopPlan {
     /// slice of a break chopped before, say — would otherwise start on top
     /// of that sound and refuse on the first press, every time.
     pub fn place(&mut self, state: &SamplerState) {
-        let count = self.markers.len().max(1);
+        let count = self.key_count().max(1);
         let home = SamplerState::pad_of_note(DEFAULT_FIRST_NOTE).unwrap_or(0);
         if let Some(first) = (home..NUM_PADS).chain(0..home).find(|&f| land::fits(state, f, count)) {
             self.first = first;
@@ -355,14 +379,20 @@ impl ChopPlan {
 
     /// Why this chop cannot land on `state` as it stands, or `None`.
     pub fn refusal(&self, state: &SamplerState) -> Option<String> {
-        land::refusal(state, self.markers.len(), self.first)
+        land::refusal(state, self.key_count(), self.first)
     }
 
-    /// Land it. See [`land::land`].
+    /// Land it: a slice a key — for a key several slices share, the
+    /// longest of them. See [`land::land`].
     pub fn land(&self, state: &mut SamplerState) -> Result<land::Landing, String> {
-        land::land(state, &self.source, &self.slices(), self.first, self.feel)
+        let landed = played::representatives(&self.slices(), &self.slice_keys());
+        land::land(state, &self.source, &landed, self.first, self.feel)
     }
 }
+
+// The plan's as-played half, beside it so it reads the plan's own fields.
+#[path = "plan_played.rs"]
+mod as_played;
 
 #[cfg(test)]
 #[path = "plan_tests.rs"]

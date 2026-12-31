@@ -1,16 +1,18 @@
 //! The chop screen's operations and keys.
 //!
-//! Two ways in, one screen: `c` chops the sound on the pad under the cursor,
-//! and `C` picks a recording from the samples folder to chop. Either way the
+//! Ways in, one screen: `c` chops the sound on the pad under the cursor,
+//! `C` picks a recording from the samples folder to chop, and a clip on the
+//! timeline is chopped onto a new sampler (see `audio_chop`). Each way the
 //! screen opens over the pad map holding a [`ChopPlan`], and nothing in the
-//! kit changes until `c` lands it — as one undo step, or not at all.
+//! kit changes until it lands (see `chop_land`) — as one undo step, or not
+//! at all.
 //!
 //! # The grammar
 //!
 //! ```text
 //! free    j/k picks a row · h/l changes it · H/L by an octave or a stride
 //!         on the cuts row h/l walk the slices, each one heard as it is reached
-//!         enter holds the cut under the cursor
+//!         enter holds the cut under the cursor; on a setting, lands the chop
 //!         a adds a cut · d removes one · p plays the slice again
 //!         c lands the chop · esc leaves with nothing changed
 //!
@@ -32,8 +34,6 @@ use phosphor_app::sampler::chop::plan::ChopPlan;
 use phosphor_app::sampler::{LayerState, SamplerState, NUM_PADS};
 use phosphor_app::state::{ChopScreen, PickerPurpose};
 use phosphor_plugin::sample::{PadConfig, PreviewLayer, PreviewMode};
-
-use crate::state::undo::UndoScope;
 
 impl App {
     /// The chop screen, when it is open for the sampler under the cursor.
@@ -88,16 +88,14 @@ impl App {
 
     /// Enter in the chop picker or its typed field: decode the file and open
     /// the screen on it. The pad under the cursor is not touched — the
-    /// recording goes onto keys only when the chop lands.
+    /// recording goes onto keys only when the chop lands. Asked from
+    /// another track — a Drum Rack's auto chop — it goes onto a new
+    /// sampler made for it.
     pub(crate) fn do_chop_file(&mut self, typed: &str) {
         let typed = typed.trim();
         if typed.is_empty() {
             return;
         }
-        let Some(track_idx) = self.cursor_sampler_track() else {
-            self.flash("no sampler under the cursor");
-            return;
-        };
         let resolved = phosphor_app::paths::find_sample(Path::new(typed));
         match phosphor_app::sampler::wav::load_wav(&resolved) {
             // The path as typed, as a pad load keeps it: a bare name stays a
@@ -108,7 +106,16 @@ impl App {
                 let mut source = LayerState::from_wav(PathBuf::from(typed), pcm);
                 let (song_bpm, quarters) = self.guess_context();
                 source.guess_tempo(song_bpm, quarters);
-                self.open_chop_screen(track_idx, source);
+                match self.cursor_sampler_track() {
+                    Some(track_idx) => self.open_chop_screen(track_idx, source),
+                    // Picked from a Drum Rack's auto chop: a new sampler
+                    // under it, made as a chop of the timeline's is. A file
+                    // has no place on the timeline, so its replay, when
+                    // asked for, goes on the next free bar.
+                    None => {
+                        self.open_chop_on_new_sampler(source, None);
+                    }
+                }
             }
             Err(message) => self.flash(&message),
         }
@@ -171,7 +178,10 @@ impl App {
             self.stop_sampler_preview();
             return;
         };
-        let note = SamplerState::note_of_pad((chop.plan.first + chop.plan.selected).min(NUM_PADS - 1));
+        // The key it will land on: as played, a chord heard before is on
+        // the key it was first.
+        let key = chop.plan.slice_keys().get(chop.plan.selected).copied().unwrap_or(chop.plan.selected);
+        let note = SamplerState::note_of_pad((chop.plan.first + key).min(NUM_PADS - 1));
         let preview = PreviewLayer {
             config: PadConfig::for_key(note),
             layer: phosphor_plugin::sample::PadLayer {
@@ -184,119 +194,6 @@ impl App {
             mode: PreviewMode::Once,
         };
         self.send_sampler_preview(mixer_id, preview);
-    }
-
-    // ── Landing ──
-
-    /// `c` in the screen: put the slices on the keys, or say why not.
-    fn land_chop(&mut self) {
-        let Some(track_idx) = self.cursor_sampler_track() else { return };
-        let Some(chop) = self.nav.sampler_chop.as_deref() else { return };
-        let Some(sampler) = self.nav.tracks[track_idx].sampler.as_deref() else { return };
-        if chop.plan.waiting().is_some() {
-            return self.flash("still listening \u{00b7} the cuts come when it is done \u{00b7} esc stops");
-        }
-        // Asked before a checkpoint is spent: a refusal changes nothing and
-        // must leave nothing on the undo stack either.
-        if let Some(reason) = chop.plan.refusal(sampler) {
-            self.flash(reason);
-            return;
-        }
-        let plan = chop.plan.clone();
-        // With a replay clip the step holds the clips too: one `u` takes the
-        // slices and the notes that play them, never one without the other.
-        let scope = if plan.clip {
-            UndoScope::SamplerAndClips { track_idx }
-        } else {
-            UndoScope::Sampler { track_idx }
-        };
-        let before = self.nav.undo_checkpoint(scope);
-        let Some(sampler) = self.nav.tracks[track_idx].sampler.as_mut() else { return };
-        let landing = match plan.land(sampler) {
-            Ok(landing) => landing,
-            Err(reason) => {
-                self.flash(reason);
-                return;
-            }
-        };
-        sampler.cursor = landing.first;
-        // The keys the chop covers — and, when the bed turned from keys to
-        // pads, every key either mode was sounding, because the zones have
-        // just gone quiet and the engine has to hear that too.
-        let pads: Vec<usize> = if landing.switched_to_pads {
-            sampler.sounding_pads()
-        } else {
-            (landing.first..landing.first + landing.count).collect()
-        };
-        let replayed = plan.clip.then(|| self.write_replay_clip(track_idx, &plan, landing.first)).flatten();
-        // On a sampler made for this chop from an audio clip, the track
-        // and its pads are the one step.
-        if !self.land_chop_bridge(track_idx) {
-            self.nav.commit_undo(before, "chop");
-        }
-        self.sync_sampler_pads(track_idx, pads);
-        // What it landed with is what the next chop opens with.
-        phosphor_app::sampler::chop::prefs::remember(&plan);
-        self.stop_chop_listening();
-        self.nav.sampler_chop = None;
-        self.nav.clip_view.sampler.layer = 0;
-        self.stop_sampler_preview();
-
-        let choke = match landing.choke {
-            Some(group) => format!(" \u{00b7} choke {group}"),
-            None if plan.feel == phosphor_app::sampler::chop::land::Feel::Break => {
-                " \u{00b7} every choke group was taken".into()
-            }
-            None => String::new(),
-        };
-        let bed = if landing.switched_to_pads { " \u{00b7} the bed is on pads" } else { "" };
-        let clip = replayed.unwrap_or_default();
-        self.flash(format!(
-            "chopped \u{00b7} {} slice{} on {}{choke}{bed}{clip} \u{00b7} u takes it back",
-            landing.count,
-            if landing.count == 1 { "" } else { "s" },
-            phosphor_app::sampler::chop::land::span_label(landing.first, landing.count),
-        ));
-    }
-
-    /// Put the clip that replays the chop on the track, and say where — the
-    /// words for the landing's flash. `None` when there was nothing to
-    /// replay, which a chop that has landed never is.
-    ///
-    /// The piano roll is pointed at it, so the notes are what a player sees
-    /// when they Tab over to move them — the bounce's courtesy.
-    fn write_replay_clip(&mut self, track_idx: usize, plan: &ChopPlan, first: usize) -> Option<String> {
-        let playhead = self.engine.transport.position_ticks();
-        // A synced break plays its slices at the song's tempo, so they are
-        // timed at the break's own; an unsynced one plays at its own speed,
-        // so it is timed at the song's.
-        let bpm = plan.source().synced_bpm().unwrap_or_else(|| self.nav.tempo.bpm_at(playhead));
-        let clips = &self.nav.tracks.get(track_idx)?.clips;
-        let replay = phosphor_app::sampler::chop::replay::replay(
-            plan.pcm(),
-            &plan.slices(),
-            first,
-            bpm,
-            playhead,
-            clips,
-            &self.nav.tempo,
-        )?;
-        let clip_index = self.place_clip(track_idx, replay.clip());
-        self.nav.target_clip(track_idx, clip_index);
-        // A break at the song's tempo — or synced to it — fills whole bars
-        // and loops on the bar line. One that does not still plays exactly
-        // as recorded, and the player is owed the number that says why it
-        // will not line up.
-        let whole = (replay.bars_exact - replay.bars_exact.round()).abs() < 0.02;
-        Some(if whole {
-            format!(" \u{00b7} clip at bar {}", replay.bar)
-        } else {
-            format!(
-                " \u{00b7} clip at bar {} \u{00b7} the break runs {:.2} bars at {bpm:.0} BPM",
-                replay.bar,
-                replay.bars_exact,
-            )
-        })
     }
 
     // ── Keys ──

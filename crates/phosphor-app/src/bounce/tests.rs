@@ -57,9 +57,10 @@ fn the_stretches_are_the_clips_that_sound() {
     let mut empty = track.clone();
     empty.clips.clear();
     assert!(ranges(&empty, None).is_empty());
-    assert_eq!(refusal(&empty, None, (&map(), &ChordMap::EMPTY)).as_deref(), Some("'synth' has no clips to bounce"));
+    assert_eq!(refusal(&empty, None, (&map(), &ChordMap::EMPTY), "bounce").as_deref(), Some("'synth' has no clips to bounce"));
+    assert_eq!(refusal(&empty, None, (&map(), &ChordMap::EMPTY), "chop").as_deref(), Some("'synth' has no clips to chop"));
     let master = initial_tracks().pop().unwrap();
-    assert!(refusal(&master, None, (&map(), &ChordMap::EMPTY)).unwrap().starts_with("the master can't bounce"));
+    assert!(refusal(&master, None, (&map(), &ChordMap::EMPTY), "bounce").unwrap().starts_with("the master can't bounce"));
 }
 
 #[test]
