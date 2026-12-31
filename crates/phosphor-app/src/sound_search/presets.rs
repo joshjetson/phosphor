@@ -72,7 +72,9 @@ mod tests {
         let later = SystemTime::now() + std::time::Duration::from_secs(1);
         // Two writes inside one tick of a coarse clock would look like
         // one: the second is dated a second on, as a later save would be.
-        std::fs::File::open(&path).unwrap().set_modified(later).unwrap();
+        // Opened for writing: Windows sets a file's date only through a
+        // handle that may write.
+        std::fs::File::options().write(true).open(&path).unwrap().set_modified(later).unwrap();
         assert_eq!(names.names(&dir, i).unwrap(), ["one", "two"]);
         std::fs::remove_file(&path).unwrap();
         assert!(names.names(&dir, i).unwrap().is_empty());
