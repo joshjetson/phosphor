@@ -73,7 +73,15 @@ impl InputChoice {
     pub const Two: Self = Self(1);
     /// Inputs 1 and 2 as a stereo pair.
     pub const Stereo: Self = Self(2);
+    /// What the computer itself plays — a browser, a music app — rather
+    /// than the interface: see [`crate::computer_audio`]. Stereo.
+    pub const Computer: Self = Self(COMPUTER);
 }
+
+/// The number a song stores for [`InputChoice::Computer`]: far past any
+/// interface's inputs, so more of those one day never reach it. A version
+/// from before it reads it as input 1.
+const COMPUTER: u8 = 128;
 
 impl InputChoice {
     pub const ALL: [Self; CHOICES as usize] = {
@@ -95,17 +103,27 @@ impl InputChoice {
     /// Anything unknown is input 1.
     #[must_use]
     pub const fn from_u8(value: u8) -> Self {
-        if value < CHOICES {
+        if value < CHOICES || value == COMPUTER {
             Self(value)
         } else {
             Self::One
         }
     }
 
+    /// Whether it is the computer's own sound rather than the interface.
+    #[must_use]
+    pub const fn is_computer(self) -> bool {
+        self.0 == COMPUTER
+    }
+
     /// The inputs it takes, counted from 0, as left and right: the same
-    /// one twice for a mono input.
+    /// one twice for a mono input. The computer's sound is a ring of its
+    /// own, left and right.
     #[must_use]
     pub const fn sides(self) -> (usize, usize) {
+        if self.is_computer() {
+            return (0, 1);
+        }
         let first = (self.0 / 3) as usize * 2;
         match self.0 % 3 {
             0 => (first, first),
@@ -117,7 +135,7 @@ impl InputChoice {
     /// Whether it is a pair of inputs rather than one.
     #[must_use]
     pub const fn is_pair(self) -> bool {
-        self.0 % 3 == 2
+        self.is_computer() || self.0 % 3 == 2
     }
 
     /// Channels a recording of it has.
@@ -145,6 +163,22 @@ impl InputChoice {
         let next = Self::from_u8(self.0 + 1);
         if next.0 == 0 || next.needs() > limit {
             Self::One
+        } else {
+            next
+        }
+    }
+
+    /// The next a track's input steps to: round the interface's inputs as
+    /// [`InputChoice::next_within`] goes, then the computer's sound before
+    /// input 1 again where the computer's sound can be had.
+    #[must_use]
+    pub const fn next_in_cycle(self, inputs: u16, computer: bool) -> Self {
+        if self.is_computer() {
+            return Self::One;
+        }
+        let next = self.next_within(inputs);
+        if next.0 == 0 && computer {
+            Self::Computer
         } else {
             next
         }
@@ -239,6 +273,14 @@ pub struct InputReceiver {
     /// ring is the two streams starting at different moments, not the
     /// input falling behind, and is not counted.
     flowing: bool,
+    /// Frames the ring gathers before it is read, and gathers again after
+    /// running dry: none for an interface, whose blocks come as evenly as
+    /// the output's, and a few tens of milliseconds for a capture of the
+    /// computer's sound, which hands its sound over in uneven bursts — see
+    /// [`InputReceiver::with_cushion`].
+    cushion: usize,
+    /// Whether the cushion has been gathered.
+    primed: bool,
 }
 
 /// A linked pair for a two-input ring running at `sample_rate`, and the
@@ -261,7 +303,16 @@ pub fn wide_input_ring(sample_rate: u32, width: usize) -> (InputSender, InputRec
     let (ring, cons) = HeapRb::<f32>::new(capacity).split();
     (
         InputSender { ring, status: Arc::clone(&status), pushed: 0, width, frame: [0.0; MAX_INPUTS] },
-        InputReceiver { ring: cons, status: Arc::clone(&status), width, popped: 0, round_trip: 0.0, flowing: false },
+        InputReceiver {
+            ring: cons,
+            status: Arc::clone(&status),
+            width,
+            popped: 0,
+            round_trip: 0.0,
+            flowing: false,
+            cushion: 0,
+            primed: true,
+        },
         status,
     )
 }
@@ -304,6 +355,16 @@ impl InputReceiver {
         self.width
     }
 
+    /// Gather `frames` before reading, and again after running dry: for a
+    /// source whose sound arrives in bursts. The round trip measured
+    /// includes the cushion, so recordings are placed by it all the same.
+    #[must_use]
+    pub fn with_cushion(mut self, frames: usize) -> Self {
+        self.cushion = frames;
+        self.primed = frames == 0;
+        self
+    }
+
     /// Fill `out` — interleaved inputs, [`InputReceiver::width`] to a
     /// frame, one output block's worth — from the ring. A ring that is
     /// short fills with silence and counts an underrun; a ring holding far
@@ -317,10 +378,21 @@ impl InputReceiver {
         // Never more than a few blocks behind: two callbacks that started
         // at different moments would otherwise keep that difference as
         // latency for as long as the stream runs.
-        let keep = (frames * 4).max(2048) * width;
+        // A cushion is kept whole, and the bursts either side of it.
+        let keep = (frames * 4).max(2048).max(self.cushion * 3) * width;
         let excess = self.ring.occupied_len().saturating_sub(keep + frames * width);
         let dropped = self.ring.skip(excess - excess % width);
         self.popped += (dropped / width) as u64;
+
+        // Gathering the cushion: silence until there is a block past it.
+        if !self.primed {
+            if self.ring.occupied_len() < (self.cushion + frames) * width {
+                out.fill(0.0);
+                self.meter(out);
+                return;
+            }
+            self.primed = true;
+        }
 
         let first = self.popped;
         let got = self.ring.pop_slice(out);
@@ -331,6 +403,9 @@ impl InputReceiver {
             if self.flowing {
                 self.status.underruns.fetch_add(1, Ordering::Relaxed);
             }
+            // Run dry: gathered again, so one late burst is one gap rather
+            // than a gap at every block from then on.
+            self.primed = self.cushion == 0;
         }
         if got > 0 {
             self.flowing = true;
@@ -502,6 +577,58 @@ mod tests {
         let mut out = [9.0f32; 3];
         rx.pop_block(&mut out, Duration::ZERO);
         assert_eq!(out, [0.1, 0.2, 0.3]);
+    }
+
+    /// The computer's sound keeps its own number through a song, reads its
+    /// ring's two sides, and comes after the interface's last input in
+    /// the cycle only where it can be had.
+    #[test]
+    fn the_computer_is_a_stereo_choice_after_the_last_input() {
+        let computer = InputChoice::from_u8(InputChoice::Computer.to_u8());
+        assert!(computer.is_computer() && computer.is_pair() && computer.channels() == 2);
+        assert_eq!(computer.frame(&[0.25, -0.5]), (0.25, -0.5));
+        assert!(!InputChoice::ALL.contains(&computer), "the computer counted as an interface input");
+        let walk = |inputs: u16, offered: bool| {
+            let mut at = InputChoice::One;
+            let mut seen = vec![at.to_u8()];
+            loop {
+                at = at.next_in_cycle(inputs, offered);
+                if at == InputChoice::One {
+                    return seen;
+                }
+                seen.push(at.to_u8());
+            }
+        };
+        assert_eq!(walk(2, true), [0, 1, 2, 128]);
+        assert_eq!(walk(4, true), [0, 1, 2, 3, 4, 5, 128]);
+        assert_eq!(walk(2, false), [0, 1, 2], "offered where it can't be had");
+    }
+
+    /// A bursty source is gathered before it is read: silence until a
+    /// cushion and a block are in, then the sound in order — and after
+    /// running dry, gathered again rather than broken at every block.
+    #[test]
+    fn a_cushioned_ring_gathers_before_it_is_read() {
+        let (mut tx, rx, status) = input_ring(48_000);
+        let mut rx = rx.with_cushion(100);
+        let mut out = [9.0f32; 2 * 64];
+        let burst: Vec<f32> = (0..150).flat_map(|i| [i as f32, 0.0]).collect();
+        tx.push(&burst, 2, Duration::ZERO);
+        rx.pop_block(&mut out, Duration::ZERO);
+        assert!(out.iter().all(|&s| s == 0.0), "read before the cushion was in");
+        tx.push(&(150..200).flat_map(|i| [i as f32, 0.0]).collect::<Vec<_>>(), 2, Duration::ZERO);
+        rx.pop_block(&mut out, Duration::ZERO);
+        assert_eq!(out[0], 0.0);
+        assert_eq!(out[2 * 63], 63.0, "the gathered sound came out of order");
+        // 136 left: two blocks, then dry — one counted gap, then gathering.
+        rx.pop_block(&mut out, Duration::ZERO);
+        rx.pop_block(&mut out, Duration::ZERO);
+        rx.pop_block(&mut out, Duration::ZERO);
+        assert_eq!(status.underruns.load(Ordering::Relaxed), 1);
+        tx.push(&[1.0; 2 * 64], 2, Duration::ZERO);
+        rx.pop_block(&mut out, Duration::ZERO);
+        assert!(out.iter().all(|&s| s == 0.0), "read again before the cushion was gathered");
+        assert_eq!(status.underruns.load(Ordering::Relaxed), 1, "gathering counted as falling behind");
     }
 
     #[test]

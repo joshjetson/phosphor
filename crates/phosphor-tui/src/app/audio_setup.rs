@@ -118,7 +118,7 @@ impl App {
     /// whatever it has finished on the timeline.
     pub(crate) fn poll_recorder(&mut self) {
         let Some(recorder) = self.recorder.as_ref() else { return };
-        recorder.set_latency(self.nav.audio_setup.latency_frames());
+        recorder.set_latency(self.nav.audio_setup.lags());
         let mut events = Vec::new();
         while let Some(event) = recorder.try_event() {
             events.push(event);
@@ -159,11 +159,13 @@ impl App {
         // What the engine holds of the track before the landing: a comp
         // the take is stacked into may come back cut or joined.
         let before = self.nav.tracks.iter().position(|t| t.mixer_id == Some(landed.track_id)).map_or_else(Vec::new, |i| self.clip_spans(i));
+        let heard = landed.take.pcm.as_ref().map_or(0, |p| p.frames()).saturating_sub(landed.take.skip.max(0) as u64);
         let Some((track_idx, placed)) = self.nav.receive_audio_take(landed) else {
             crate::debug_log::log("RECORD", "a take landed for a track that has gone");
             return;
         };
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
+        let from_computer = track.input.is_computer();
         let (Some(mixer_id), name) = (track.mixer_id, phosphor_app::state::elide_right(&track.name, 12)) else { return };
         let takes_at = |index: usize| track.clips.get(index).and_then(|c| c.audio.as_ref()).map_or(0, |a| a.takes.len());
         let message = match placed {
@@ -179,6 +181,8 @@ impl App {
                 }
                 format!("take on {name} \u{b7} u undoes")
             }        };
+        // A take of the computer is a sample to chop: the way there.
+        let message = if from_computer { self.computer_take_words(&name, heard) } else { message };
         self.flash(message);
         // The take lanes follow the comp the take landed in.
         self.reconcile_takes();
@@ -188,13 +192,22 @@ impl App {
     /// silence, so say so and why — once, as the take starts. Answers
     /// whether it did.
     pub(crate) fn warn_if_audio_has_no_input(&mut self) -> bool {
-        let armed_audio = self.nav.tracks.iter().any(|t| t.armed && t.is_audio());
-        if armed_audio && !self.ensure_input() {
+        // A track on the computer needs its capture, not the interface:
+        // opening the interface for it would ask for the microphone.
+        let mut warned = false;
+        if self.nav.tracks.iter().any(|t| t.armed && t.is_audio() && t.input.is_computer()) {
+            if !self.ensure_computer() {
+                return true;
+            }
+            warned = self.warn_computer_take();
+        }
+        let armed_interface = self.nav.tracks.iter().any(|t| t.armed && t.is_audio() && !t.input.is_computer());
+        if armed_interface && !self.ensure_input() {
             let why = self.nav.audio_setup.no_input.clone().unwrap_or_default();
             self.flash(format!("no input \u{b7} armed audio tracks record silence \u{b7} {why}"));
             return true;
         }
-        false
+        warned
     }
 
     /// Which audio tracks a take starting now records, for the flash that
@@ -217,7 +230,7 @@ impl App {
     /// Space G tries again.
     pub(crate) fn open_input_if_armed(&mut self) {
         let setup = &self.nav.audio_setup;
-        let wanted = self.nav.tracks.iter().any(|t| t.armed && t.is_audio());
+        let wanted = self.nav.tracks.iter().any(|t| t.armed && t.is_audio() && !t.input.is_computer());
         if wanted && setup.input.is_none() && setup.no_input.is_none() {
             self.ensure_input();
         }
@@ -267,6 +280,16 @@ impl App {
             let words = super::freeze::record_refusal(&track.name);
             return self.flash(words);
         }
+        // One capture of the computer at a time: a track on another app
+        // than one already armed waits until that one is disarmed.
+        if let Some(track) = self.nav.tracks.get(track_idx).filter(|t| !t.armed && t.is_audio() && t.input.is_computer()) {
+            let setup = &self.nav.audio_setup.computer;
+            if let Some(why) = phosphor_app::audio_track::computer::refusal(setup, &self.nav.tracks, track_idx, &track.computer) {
+                return self.flash(why);
+            }
+        }
+        // A track on sys armed starts no capture yet: R does, so the
+        // system's question never comes from a key meant for the arm.
         self.nav.toggle_arm_at(track_idx);
         self.open_input_if_armed();
     }
@@ -352,6 +375,7 @@ impl App {
             CardRow::Latency => self.flash("h/l nudge the latency \u{b7} H/L by 10 ms"),
             CardRow::Tone => self.toggle_test_tone(),
             CardRow::Cue => self.step_cue_output(),
+            CardRow::Computer => self.open_screen_recording_setting(),
             CardRow::Plugins => self.start_plugin_scan(true),
         }
     }

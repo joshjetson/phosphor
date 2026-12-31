@@ -125,7 +125,9 @@ other on their own; `t` sets how, `E` previews it in your headphones. See
 Full section: [Chance](editing.md#chance--notes-that-sometimes-play).
 
 **Chop a recording** — On a sampler's pad map, `c` chops the sound on the
-pad under the caret, or `C` picks a file from `samples/` to chop. Pick how it
+pad under the caret, or `C` picks a file from `samples/` to chop; on an
+audio clip in the tracks pane, `C` chops what the clip plays onto a new
+sampler track under it. Pick how it
 cuts (`listen: low · kicks` cuts from kick to kick), `c` lands one slice per
 key from C2 up, `u` takes it back. A chop never overwrites a sound. Full
 section: [Chop](sampler-and-drums.md#chop--cut-a-recording-across-the-keys--c).
@@ -748,6 +750,12 @@ lane, a track's name or the bar numbers (on a Mac, `Ctrl`+click too): a
 menu of what you can do there, each item with its key. From the keys, `?` on the tracks pane opens it for whatever the cursor
 is on (`Space` `?` from anywhere). See
 [Right-click menu](editing.md#right-click-menu--what-you-can-do-here-).
+
+**Sample from your browser (record the computer)** — On an audio track's
+header, `Enter` on the input cell until it reads `sys`; on a Mac `o` there
+picks one app. `R` records what the computer plays, `R` stops, and `C` on
+the clip chops it onto a new sampler track. Full section:
+[Sample from your browser](recording.md#sample-from-your-browser--record-what-the-computer-plays).
 
 **Sampler** — `Space` then small `a`, the **Samplers** family, *Sampler*: the track arrives with its pad
 map open and the keyboard drawn across it, eighty-eight pads, one per key.

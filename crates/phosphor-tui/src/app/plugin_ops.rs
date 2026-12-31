@@ -10,6 +10,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use phosphor_app::plugins::scan::{self, Scanning};
 use phosphor_app::plugins::{self, PluginId};
+use phosphor_app::state::narrowing::Narrowing;
 use phosphor_app::state::plugin_browser::{Row, RECENT};
 use phosphor_app::state::{FxType, InstrumentType, PluginBrowser};
 

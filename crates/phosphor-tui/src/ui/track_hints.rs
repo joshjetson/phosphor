@@ -93,7 +93,10 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         keys
     } else if nav.element_locked && nav.active_clip().is_some_and(|c| c.audio.is_some()) {
         // An audio clip held: its own keys, not a roll's.
-        vec![("hl", "move"), ("f", "fades"), ("[]", "take"), ("jk", "gain"), ("w", "sync"), ("e", "comp"), ("y/p", "copy"), ("esc", "release"), ("F", "fade to \u{25b6}"), ("<>", "bpm")]
+        vec![
+            ("hl", "move"), ("f", "fades"), ("[]", "take"), ("jk", "gain"), ("w", "sync"), ("e", "comp"), ("C", "chop"), ("y/p", "copy"),
+            ("esc", "release"), ("F", "fade to \u{25b6}"), ("<>", "bpm"),
+        ]
     } else if held_clip && nav.clip_view_target.is_some_and(|(t, c)| !nav.link_copies(t, c).is_empty()) {
         // A MIDI clip held: the keys that move, trim, copy and double it —
         // not the row's mute, solo and arm, which a held clip ignores. A
@@ -110,7 +113,14 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
     } else if nav.several_selected() {
         vec![("hl", "clip"), ("?", "menu"), ("H/L", "widen"), ("enter", "hold"), ("y", "copy"), ("d", "dup"), ("spc d", "delete"), ("esc", "clear"), ("J/K", "tracks")]
     } else if on(TrackElement::Input) {
-        vec![("enter", "input"), ("i", "monitor"), ("r", "arm"), ("R", "rec"), ("esc", "back")]
+        // On `sys` on a Mac, what it records is picked here too.
+        let picks = nav.current_track().is_some_and(|t| t.input.is_computer()) && nav.audio_setup.computer.picks_apps();
+        let mut keys = vec![("enter", "next input")];
+        if picks {
+            keys.push(("o", "pick app"));
+        }
+        keys.extend([("i", "monitor"), ("r", "arm"), ("R", "rec"), ("esc", "back")]);
+        keys
     } else if on(TrackElement::Follow) {
         vec![("enter", "follow"), ("spc t", "chords"), ("hl", "cell"), ("esc", "back")]
     } else if nav.track_selected && matches!(nav.track_element, TrackElement::Clip(_)) {

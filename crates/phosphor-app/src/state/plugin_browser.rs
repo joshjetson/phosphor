@@ -12,6 +12,7 @@
 //! found, how many skipped, Enter to scan again — and each skipped file
 //! with the reason it was skipped.
 
+use super::narrowing::Narrowing;
 use super::NavState;
 use crate::plugins::{self, scan::Report, PluginId};
 
@@ -115,34 +116,19 @@ impl PluginBrowser {
         report.counted(plugins::installed(self.instrument).len(), word)
     }
 
-    /// Whether `j` and `k` walk the list rather than narrowing it.
-    #[must_use]
-    pub fn list_owns_letters(&self) -> bool {
-        self.filter.is_empty()
+}
+
+impl Narrowing for PluginBrowser {
+    fn typed(&mut self) -> &mut String {
+        &mut self.filter
     }
 
-    /// A letter typed: the list narrows, and the cursor goes back to the
-    /// top of what is left.
-    pub fn type_letter(&mut self, ch: char) {
-        if !ch.is_control() {
-            self.filter.push(ch);
-            self.cursor = 0;
-        }
+    fn cursor(&mut self) -> &mut usize {
+        &mut self.cursor
     }
 
-    /// Backspace: one letter back. `false` when there was nothing typed.
-    pub fn backspace(&mut self) -> bool {
-        let had = self.filter.pop().is_some();
-        if had {
-            self.cursor = 0;
-        }
-        had
-    }
-
-    /// Walk `delta` rows, staying inside a list of `len`.
-    pub fn move_cursor(&mut self, delta: isize, len: usize) {
-        let last = len.saturating_sub(1) as isize;
-        self.cursor = (self.cursor as isize + delta).clamp(0, last.max(0)) as usize;
+    fn typed_text(&self) -> &str {
+        &self.filter
     }
 }
 

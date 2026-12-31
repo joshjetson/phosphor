@@ -76,6 +76,8 @@ pub(crate) enum Target {
     SideRow(usize),
     /// Line `n` of an automation lane's control picker, as `SideRow`.
     PickRow(usize),
+    /// Line `n` of the list of what `sys` records, as `SideRow`.
+    SourceRow(usize),
     /// A row of the piano roll's grid as drawn: its pitch, the column at
     /// its left edge and how many columns its width holds (see
     /// `RollWindow`). The map hands out the cell under the pointer instead
@@ -634,7 +636,8 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         | Target::MenuRow(_)
         | Target::ContextRow(_)
         | Target::SideRow(_)
-        | Target::PickRow(_) => {
+        | Target::PickRow(_)
+        | Target::SourceRow(_) => {
             return None;
         }
         Target::Control(_)

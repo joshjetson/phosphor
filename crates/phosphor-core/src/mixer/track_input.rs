@@ -12,6 +12,7 @@
 use std::sync::atomic::Ordering;
 
 use super::audio_clips::AudioBlock;
+use super::input_block::Inputs;
 use super::AudioTrack;
 use crate::audio_input::{CLIP_LEVEL, LEAST_WIDTH};
 
@@ -78,18 +79,20 @@ impl AudioTrack {
         self.auto_input.clips = auto.clips;
     }
 
-    /// Meter this block's `input` (the interface's inputs interleaved, or
-    /// empty when there is none), and add it to the track's buffers when
-    /// the track is armed and monitoring, turned by where auto-input has
-    /// it. Constant work per frame.
-    pub(super) fn take_input(&mut self, input: &[f32], frames: usize, vu_release: f32) {
+    /// Meter this block of the track's input — the interface's inputs
+    /// interleaved, or the computer's sound, as the track chooses; empty
+    /// when there is none — and add it to the track's buffers when the
+    /// track is armed and monitoring, turned by where auto-input has it.
+    /// Constant work per frame.
+    pub(super) fn take_input(&mut self, inputs: Inputs<'_>, frames: usize, vu_release: f32) {
         let config = &self.handle.config;
+        let choice = config.input();
+        let input = inputs.of(choice);
         if frames == 0 || input.len() < frames * LEAST_WIDTH {
             self.handle.input_vu.publish(0.0, 0.0, vu_release);
             return;
         }
         let width = input.len() / frames;
-        let choice = config.input();
         let monitor = config.is_armed() && config.is_monitoring();
         let mut auto = self.auto_input;
         let (mut peak_l, mut peak_r) = (0.0f32, 0.0f32);

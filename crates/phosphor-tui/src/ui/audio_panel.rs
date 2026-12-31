@@ -22,18 +22,31 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
 
     // The track: what it records, and whether it is heard.
     let monitoring = if track.monitor { "monitoring on" } else { "monitoring off" };
+    let computer = &nav.audio_setup.computer;
+    let records = if track.input.is_computer() {
+        match computer.effective(&track.computer) {
+            phosphor_core::computer_audio::Target::Everything => "all computer audio".to_string(),
+            app => format!("{} (computer audio)", app.words()),
+        }
+    } else {
+        input_label(track.input).to_string()
+    };
     lines.push(Line::from(vec![
         Span::styled(format!(" {} ", track.name.to_uppercase()), Style::default().fg(tc).add_modifier(Modifier::BOLD)),
         Span::styled(
-            format!("\u{b7} records {} \u{b7} {monitoring}{}", input_label(track.input), if track.armed { " \u{b7} armed" } else { "" }),
+            format!("\u{b7} records {records} \u{b7} {monitoring}{}", if track.armed { " \u{b7} armed" } else { "" }),
             theme::normal(),
         ),
     ]));
-    match nav.audio_setup.missing_input(track.input) {
-        Some(why) => lines.push(Line::from(Span::styled(
-            format!(" {} records silence \u{b7} {why} \u{b7} Enter on the input picks another", input_label(track.input)),
-            Style::default().fg(theme::rec_active_val()),
-        ))),
+    let trouble = if track.input.is_computer() {
+        computer.trouble_for(&track.computer)
+    } else {
+        nav.audio_setup.missing_input(track.input).map(|why| {
+            format!("{} records silence \u{b7} {why} \u{b7} Enter on the input picks another", input_label(track.input))
+        })
+    };
+    match trouble {
+        Some(why) => lines.push(Line::from(Span::styled(format!(" {why}"), Style::default().fg(theme::rec_active_val())))),
         None => lines.push(input_meter_line(track, nav, w)),
     }
 
@@ -155,7 +168,12 @@ fn gain_label(gain: f32) -> String {
 /// The track's input level, as wide as the panel allows, red after a clip.
 /// With no input to read, why not, in words.
 fn input_meter_line<'a>(track: &TrackState, nav: &NavState, w: usize) -> Line<'a> {
-    if nav.audio_setup.input.is_none() {
+    // The computer's sound has its own capture, started by arming.
+    if track.input.is_computer() && nav.audio_setup.computer.open.is_none() {
+        let why = if track.armed { "R starts it" } else { "arming the track starts it" };
+        return Line::from(Span::styled(format!(" not recording the computer yet \u{b7} {why}"), theme::dim()));
+    }
+    if nav.audio_setup.input.is_none() && !track.input.is_computer() {
         let why = nav.audio_setup.no_input.as_deref().unwrap_or("arming the track opens it");
         return Line::from(Span::styled(format!(" no input \u{b7} {why}"), theme::dim()));
     }

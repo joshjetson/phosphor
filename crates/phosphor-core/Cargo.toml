@@ -18,6 +18,13 @@ anyhow.workspace = true
 tracing.workspace = true
 serde.workspace = true
 
+# Recording the computer's sound through ScreenCaptureKit, loaded at run
+# time (see `computer_audio::mac`). Both already in the build under the
+# plugin host and the clipboard; MIT.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+
 [dev-dependencies]
 phosphor-dsp.workspace = true
 criterion.workspace = true

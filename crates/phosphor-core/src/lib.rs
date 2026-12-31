@@ -4,6 +4,7 @@ pub mod chance;
 pub mod chord_map;
 pub mod chord_vocab;
 pub mod clip;
+pub mod computer_audio;
 pub mod cpal_backend;
 pub mod cpal_input;
 pub mod cue;

@@ -2,7 +2,7 @@
 
 [Phosphor](../README.md) › Recording · [All the docs](../README.md#all-the-docs)
 
-This page is about getting your playing into a song: a count-in before you start, keeping what you just played, recording a voice or a guitar on an audio track, smoothing clip edges with fades, and putting the best take together. Read it when you are ready to record.
+This page is about getting your playing into a song: a count-in before you start, keeping what you just played, recording a voice or a guitar on an audio track, sampling what your computer plays, smoothing clip edges with fades, and putting the best take together. Read it when you are ready to record.
 
 **On this page**
 
@@ -10,6 +10,7 @@ This page is about getting your playing into a song: a count-in before you start
 - [Keep what you just played (Space+K)](#keep-what-you-just-played-spacek)
 - [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
   - [Choose your input and output (a mic on your interface)](#choose-your-input-and-output-a-mic-on-your-interface)
+- [Sample from your browser — record what the computer plays](#sample-from-your-browser--record-what-the-computer-plays)
 - [Fades and crossfades — smooth edges on audio clips (f)](#fades-and-crossfades--smooth-edges-on-audio-clips-f)
 - [Comping and punching in — the best of every take (e, Space |)](#comping-and-punching-in--the-best-of-every-take-e-space-)
   - [Comping](#comping)
@@ -187,6 +188,44 @@ computer.
   recording then plays at its own speed — unless you turn its sync on
   (`w`), when it follows the tempo: see
   [Time-stretch](arranging.md#time-stretch--loops-follow-the-tempo).
+
+---
+
+## Sample from your browser — record what the computer plays
+
+Heard something in a video or a song you want to sample? Record it
+straight onto an audio track — no screen recorder, no editor in between —
+then chop it.
+
+1. **`Space` then small `a`**, the **Tracks** family, **Audio track**. It
+   arrives armed.
+2. On its header, press **`Enter`** on the input cell (`in1`) until it reads
+   **`sys`** — the computer's own sound. On a Mac, **`o`** there picks one
+   app (Chrome, Safari, Spotify…) or all computer audio. The first time,
+   Phosphor asks before it starts (`y`), and then macOS asks to allow
+   **Screen Recording** for your terminal: allow it in System Settings ›
+   Privacy & Security › Screen Recording, then reopen the terminal.
+3. Turn the loop off (**`Space` then small `l`**, then **`Enter`**) so it
+   records one long take, and press **`R`**.
+4. Play the video or the song in your browser. The meter on the track
+   moves.
+5. Press **`R`** again to stop. The take lands on the track.
+6. On the clip, press **`C`**: the chop screen opens on what the clip plays.
+   Choose how to cut it, then **`c`** lands the slices on a new sampler track
+   under it — one `u` takes it all back, and `Esc` leaves nothing behind.
+   See [Chop](sampler-and-drums.md#chop--cut-a-recording-across-the-keys--c).
+
+- Monitoring starts off on `sys`: the computer is already playing the
+  sound, and hearing it through Phosphor too would double it.
+- On a Mac, Phosphor's own sound is left out. On Windows it records
+  everything the output plays, Phosphor included, so stop the song or mute
+  the click; on Linux it records the sound server's "Monitor of …" input,
+  or where none is listed the default input — set that to a Monitor in
+  pavucontrol. Not
+  available over SSH or with `--no-audio`.
+- Takes land in time like any recording, and a capture at another rate is
+  converted to the song's.
+- Clear the rights to a sample before you release music with it.
 
 ---
 

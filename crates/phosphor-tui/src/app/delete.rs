@@ -126,6 +126,7 @@ impl App {
             ConfirmKind::DeleteTake => self.delete_take_asked(),
             ConfirmKind::VoiceTrack => self.accept_voice_offer(),
             ConfirmKind::BothOnDevice => self.accept_both_on_device(),
+            ConfirmKind::ComputerAudio => self.agree_to_computer_audio(),
         }
     }
 
@@ -199,7 +200,8 @@ impl App {
             | ConfirmKind::ClearLanePoints
             | ConfirmKind::DeleteTake
             | ConfirmKind::VoiceTrack
-            | ConfirmKind::BothOnDevice => {}
+            | ConfirmKind::BothOnDevice
+            | ConfirmKind::ComputerAudio => {}
         }
     }
 

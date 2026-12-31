@@ -137,6 +137,7 @@ impl App {
                 // So does the sidechain source picker's, and a lane's.
                 Some((_, Target::SideRow(line))) => self.point_side_line(line),
                 Some((_, Target::PickRow(line))) => self.point_pick_line(line),
+                Some((_, Target::SourceRow(line))) => self.point_source_line(line),
                 _ => {}
             }
             return;
@@ -268,6 +269,7 @@ impl App {
             Target::ContextRow(line) => self.run_context_line(line),
             Target::SideRow(line) => self.choose_side_line(Some(line)),
             Target::PickRow(line) => self.choose_pick_line(Some(line)),
+            Target::SourceRow(line) => self.choose_source_line(Some(line)),
             Target::EnvelopeHead(track) => self.click_lane_head(track, double),
             // The curve is all press and drag (`mouse_envelope`).
             Target::Envelope(_) => {}
@@ -336,7 +338,14 @@ impl App {
             // A menu, its search, a help card, the what's-new card: the
             // arrows, which every one of them walks — j and k would type
             // into a search.
-            Target::Sheet | Target::MenuRow(_) | Target::ContextRow(_) | Target::SideRow(_) | Target::PickRow(_) if !sideways => {
+            Target::Sheet
+            | Target::MenuRow(_)
+            | Target::ContextRow(_)
+            | Target::SideRow(_)
+            | Target::PickRow(_)
+            | Target::SourceRow(_)
+                if !sideways =>
+            {
                 self.press_code(if down { KeyCode::Down } else { KeyCode::Up }, KeyModifiers::NONE);
             }
             Target::Playground(spot) => self.wheel_playground(spot, down, sideways),

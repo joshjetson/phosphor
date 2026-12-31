@@ -38,12 +38,13 @@ const MARK_CAPACITY: usize = 256;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TakeMark {
     /// A take starts at `frame`, which is song tick `tick`, with
-    /// `channels` of input.
-    Start { frame: u64, tick: i64, channels: u16 },
+    /// `channels` of input — the computer's own sound when `computer`,
+    /// which arrives late by its own measure rather than the interface's.
+    Start { frame: u64, tick: i64, channels: u16, computer: bool },
     /// The loop wrapped at `frame`: the take so far ends there, and the
     /// next pass starts at song tick `tick`, the loop's start, with
-    /// `channels` of input.
-    Wrap { frame: u64, tick: i64, channels: u16 },
+    /// `channels` of input, from the computer when `computer`.
+    Wrap { frame: u64, tick: i64, channels: u16, computer: bool },
     /// Recording stopped at `frame`.
     Stop { frame: u64 },
     /// The pass in progress is thrown away at `frame`. Looping, the next
@@ -231,12 +232,12 @@ mod tests {
     #[test]
     fn frames_and_marks_arrive_in_order() {
         let (mut tap, mut reader, _keep) = tap_of(8, 8);
-        tap.mark(TakeMark::Start { frame: tap.frame(), tick: 0, channels: 1 });
+        tap.mark(TakeMark::Start { frame: tap.frame(), tick: 0, channels: 1, computer: false });
         for i in 0..4 {
             tap.push(i as f32, i as f32);
         }
         tap.mark(TakeMark::Stop { frame: tap.frame() });
-        assert_eq!(reader.pop_mark(), Some(TakeMark::Start { frame: 0, tick: 0, channels: 1 }));
+        assert_eq!(reader.pop_mark(), Some(TakeMark::Start { frame: 0, tick: 0, channels: 1, computer: false }));
         let mut out = [0.0; 8];
         assert_eq!(reader.read(&mut out), 4);
         assert_eq!(out, [0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0]);

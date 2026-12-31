@@ -411,7 +411,9 @@ step), `_` ties the previous step. `r` again to disarm.
 | `A` | Show or hide the track's automation lanes; see [Automation lanes](automation.md#automation-lanes--knobs-moving-over-the-song-a) |
 | `S` on a clip | Split it at the playhead (to the nearest sixteenth) |
 | `t` | Razor mode: `h`/`l` move the cut line, `H`/`L` a bar, `j`/`k` a track, `Enter` or a click cuts, `Esc` ends it (also the `✂` left of the bar numbers) |
-| `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 |
+| `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 → `sys` (the computer's own sound) |
+| `o` on `sys` | Mac: what `sys` records — one app, or all computer audio |
+| `C` on an audio clip | Chop what it plays onto a new sampler track under it |
 | `Enter` on `fol` | Instrument tracks: follow the chord track — off → scale → chords → voicing |
 | `i` | Audio tracks: monitoring on / off |
 | `I` | Import a `.wav`, `.mp3` or `.mid` — the Space+i list; an audio file lands at the playhead on this audio track, or a new one below |
@@ -460,6 +462,7 @@ in a mix.
 | `t` | Razor mode (see Tracks Pane) |
 | `[` / `]` | Audio clips: the take before / after |
 | `j` / `k` | Audio clips: clip gain down / up by 1 dB |
+| `C` | Audio clips: chop what it plays onto a new sampler track under it |
 | `w` / `W` | Audio clips: sync — follow the tempo by beats, smooth, repitch, or off |
 | `<` / `>` | Audio clips: the tempo it was made at, down / up by 1 |
 | `{` / `}` | Audio clips: that tempo halved / doubled |

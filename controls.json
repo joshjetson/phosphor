@@ -203,9 +203,11 @@
       "Enter_on_volume": "lock fader (enter volume-locked mode)",
       "D": "duplicate the whole track — instrument, panel, effects, mix, clips — directly below (one undo step)",
       "n": "on the label element: rename the track (trimmed, 8 chars max, undoable)",
-      "Enter_on_input": "audio tracks: the input it records — in1 → in2 → 1+2 (stereo); one undo step",
+      "Enter_on_input": "audio tracks: the input it records — in1 → in2 → 1+2 (stereo) → sys (the computer's own sound, where it can be had) → in1; one undo step; arriving at sys turns monitoring off, and on an armed track starts the capture once it rests there a second — see computer_audio",
+      "o_on_input": "audio tracks on sys, on a Mac: the list of what it records (-- SOURCE --) — all computer audio, then each app running A to Z; elsewhere it says only everything can be recorded — see computer_audio",
+      "C": "on an audio clip (held or not): chop what it plays onto a new Sampler track under it, through the chop screen — see computer_audio",
       "Enter_on_follow": "instrument tracks (the cell after arm, shown as fol): how the track follows the chord track — off → scale → chords → voicing → off; one undo step; the header shows scl / chd / vce while it follows; Drum Racks and sampler pad maps refuse and say why; a live chordulator on the track leads instead (follow off: the chordulator leads)",
-      "i": "audio tracks: monitoring on/off — hear the input while armed; crossed out on the header when off",
+      "i": "audio tracks: monitoring on/off — hear the input while armed; crossed out on the header when off; on sys it plays the computer's sound twice (allowed on a Mac, said: monitoring on · heard twice, a little late), refused on Windows and Linux where the capture holds Phosphor too (can't monitor sys here · it would feed back)",
       "S": "on a clip: split it at the playhead, to the nearest sixteenth, playing or stopped (a note ringing across a cut the playhead has passed is ended, never left hanging) — see razor",
       "t": "razor mode on the lanes (-- RAZOR --) — see razor; also with no track selected",
       "J/K": "on a clip, not held (Shift+↓/↑ too): widen the selection to the clip on the track below / above that shares the most of its bars (none sharing any: the one starting nearest); coming back narrows it; nothing there: no track below with clips · held, J/K move the clips instead",
@@ -593,7 +595,8 @@
   },
   "audio_setup": {
     "description": "Space+G: the input and output devices, the input's meters (one per input, up to four), the measured round trip and the nudge, how late plugins make the mix (the delay row, shown when they do), the plugin scan, a test tone.",
-    "j/k": "the row under the cursor: input, output, latency, tone, cue, plugins",
+    "j/k": "the row under the cursor: input, output, latency, tone, cue, sys (computer audio), plugins",
+    "sys row": "what recording the computer's sound is doing: ready, recording Chrome, not allowed, not here and why; Enter on a Mac opens System Settings › Privacy & Security › Screen Recording",
     "Enter": "the row's job: on input or output the device list (mode tag -- INPUT -- / -- OUTPUT --); on tone, cue and plugins what t, o and s do",
     "i / O": "the input's / the output's device list, from any row",
     "device list": "system default first (follows the computer's setting, and names what that is now), then every device with inputs (or outputs) — its channels and rate (UMC404HD 192k · 4 in · 48k) — the one in force marked •; j/k move, Enter picks, Esc backs out with nothing changed. Kept for this computer in config.json by name; a chosen device that is not plugged in shows red (gone) in the list and on the card, the system default stands in, and the choice is kept: plug it in and pick it again, or restart",
@@ -612,6 +615,19 @@
     "MIDI tab Enter": "its clock: off / while playing (Start, Stop, Continue and song position too) / always (ticking while stopped, for tempo-synced LFOs and delays) — kept for this machine in config.json",
     "MIDI tab h/l": "its clock offset by 0.1 ms (positive sends it earlier, for a device that follows late) — H/L by 1 ms, up to 50 ms either way",
     "MIDI tab clock": "24 ticks a beat, following the tempo map; Start from bar 1, else song position then Continue; at a loop's wrap or a jump while playing, Stop, the new song position (the next sixteenth) and Continue on that sixteenth's tick, so a follower stays on the song's bar; none during a count-in; a port not plugged in keeps its setting, red"
+  },
+  "computer_audio": {
+    "description": "sys, an audio track's input after the interface's last: record what the computer plays — a video in a browser, a music app — then chop it. The header cell reads sys; the clip view says records all computer audio, or records Chrome (computer audio), with the meter under it, or what is wrong in red.",
+    "where": "macOS 13+: one chosen app, or everything but Phosphor (ScreenCaptureKit; needs Screen Recording for the terminal — the first capture asks; allow it, then reopen the terminal). Windows: everything the output plays (loopback), Phosphor's own sound included. Linux: the sound server's Monitor of … input where the device list shows one, else the default input, and it says to set that to a Monitor in pavucontrol. Over SSH, with --no-audio, or with no sound device: not offered",
+    "Enter_on_input": "steps to sys after the last input; monitoring turns off (the computer plays it already); on an armed track the capture starts once the input has rested on sys a second, never as Enter passes through on its way to in1",
+    "first capture": "on a Mac, before the first capture ever, Phosphor asks: sys records the computer's sound · macOS will ask for Screen Recording · y/n — y starts it (and macOS asks), n leaves it waiting (R asks again); asked once per computer, kept in config.json",
+    "o_on_sys": "Mac: the list (-- SOURCE --): all computer audio first, then each app running A to Z (the terminal in front left out), the choice in force marked •, an app chosen before that is not running in red; j/k walk it until a letter is typed, then letters narrow it, ↑/↓ walk, Backspace widens; Enter picks (one undo step, kept in the song), Esc backs out, a click picks",
+    "capture": "starts only on R, on a pick in the o list (armed), or after the input rests on sys a second — never on arming and never because a song opened; stops when no armed track is on sys; one capture at a time, so the first armed sys track in the song decides, and arming a track on another app says which track to disarm; an app that is not open is looked for again once a second while a track wants it",
+    "recording": "armed + R records it like any take — loops, takes, punch and comping all work; the take is placed by the capture's own measured lateness (its buffers stamped by the system clock, measured to the block it lands in) plus the plugins' delay, not the interface's round trip or its nudge; converted to the song's rate with the import's band-limited converter when the system gives another; the loop on at R says loop on: a take a lap · Space l, Enter: off; three seconds of silence into a take says no sound from Chrome yet · press play there; refused for want of permission: Screen Recording: allow iTerm2, reopen it",
+    "monitoring": "off on sys; i turns it on on a Mac (monitoring on · heard twice, a little late); refused on Windows and Linux, where the capture holds Phosphor's own sound (can't monitor sys here · it would feed back)",
+    "landed": "take on VOX · 1:42 · C chops it · u undoes",
+    "C": "on an audio clip: the chop screen on what the clip plays (its take from where the clip hears it, as long as the clip, at its gain), on a new Sampler track under it named VOX-ch; c lands the slices and the track as one undo step; Esc takes the new track away again, nothing left behind. The pads keep their own copy of the recording, written at the next save",
+    "setup card": "Space+G's sys row: ready, recording Chrome, not allowed (Enter opens the Screen Recording setting on a Mac), not here and why"
   },
   "external_synth": {
     "description": "Space+a, Tracks, External synth (MIDI out): a track that plays a hardware synth on a MIDI port — its clips, live keys, MIDI effects' output and controller lanes, on its own channel. Its [inst] tab is the panel below (EXTERNAL · port).",

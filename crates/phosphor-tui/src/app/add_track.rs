@@ -224,12 +224,32 @@ pub(crate) struct Heard {
 impl App {
     /// The one undo step a new track is: none before, the track after.
     fn push_add_step(&mut self, idx: usize) {
+        self.push_new_track_step(idx, "add track");
+    }
+
+    /// [`App::push_add_step`] under `label`: for a track made and filled
+    /// in one go — a sampler with a chop landed on it — so one `u` takes
+    /// the whole of it.
+    pub(crate) fn push_new_track_step(&mut self, idx: usize, label: &'static str) {
         let Some(track) = self.nav.tracks.get(idx) else { return };
         let saved = Box::new(track.clone());
         self.nav.push_undo_step(
             StateSlice::Track { track_idx: idx, track: None },
             StateSlice::Track { track_idx: idx, track: Some(saved) },
-            "add track",
+            label,
         );
+    }
+
+    /// A Sampler track after the selected one, called `name`, for a chop
+    /// to land on (see `audio_chop`, which gives it its undo step).
+    /// Answers its row.
+    pub(crate) fn add_sampler_for_chop(&mut self, name: &str) -> usize {
+        let landing = self.nav.new_track_landing();
+        self.create_instrument_track_with(InstrumentType::Sampler, None);
+        let idx = self.land(landing);
+        if let Some(track) = self.nav.tracks.get_mut(idx) {
+            track.name = name.to_string();
+        }
+        idx
     }
 }

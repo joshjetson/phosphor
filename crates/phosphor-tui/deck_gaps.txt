@@ -247,3 +247,4 @@ dream_keys	Char('U')	the library's newer version into the song: a desk decision,
 dream_keys	Char('W')	the song's patch over the library's: asks y/n, a desk decision made at the keyboard
 dream_keys	Char('v')	the stage view: a screen to look at, not a control; the deck's own lights and pads step the set list
 dream_hardware_keys	Char('q')	alias of Esc: BACK does the same
+source_picker_key	Backspace	typing a find in the computer-audio app list: needs the on-screen keyboard; the deck walks the list without one

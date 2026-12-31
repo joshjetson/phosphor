@@ -79,6 +79,7 @@ impl App {
                 | Target::MenuRow(_)
                 | Target::ContextRow(_)
                 | Target::SideRow(_)
+                | Target::SourceRow(_)
                 | Target::Answer(_)
                 | Target::Section(_)
                 | Target::PlayStop

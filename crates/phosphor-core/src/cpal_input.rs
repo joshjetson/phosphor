@@ -59,66 +59,10 @@ impl CpalInput {
         if default.sample_rate().0 != rate {
             return Err(crate::devices::rate_mismatch(&name, default.sample_rate().0, rate));
         }
-        let (channels, format) = (default.channels(), default.sample_format());
-        if !matches!(format, SampleFormat::F32 | SampleFormat::I16) {
-            return Err(format!("{name} sends {format:?} samples, which this build cannot read"));
-        }
-
-        let config = StreamConfig {
-            channels,
-            sample_rate: cpal::SampleRate(rate),
-            buffer_size: cpal::BufferSize::Default,
-        };
+        let channels = default.channels();
         let (mut tx, rx, status) = wide_input_ring(rate, ring_width(channels));
         let width = usize::from(channels.max(1));
-        let mut promoted = false;
-        let mut promote = move |frames: usize| {
-            // The same request the output callback makes for itself on
-            // Linux, once, from the only place that is this thread.
-            if !promoted {
-                promoted = true;
-                #[cfg(target_os = "linux")]
-                crate::realtime::promote_current_thread(frames as u32, rate);
-                #[cfg(not(target_os = "linux"))]
-                let _ = frames;
-            }
-        };
-        let error = |e| tracing::error!("Audio input error: {e}");
-        let stream = match format {
-            SampleFormat::F32 => device.build_input_stream(
-                &config,
-                move |data: &[f32], info: &cpal::InputCallbackInfo| {
-                    promote(data.len() / width);
-                    tx.push(data, width, captured_ago(info));
-                },
-                error,
-                None,
-            ),
-            _ => {
-                // Converted into a scratch made here, never in the callback.
-                let mut scratch = vec![0.0f32; SCRATCH_FRAMES * width];
-                device.build_input_stream(
-                    &config,
-                    move |data: &[i16], info: &cpal::InputCallbackInfo| {
-                        promote(data.len() / width);
-                        // A device past its own block size: one allocation
-                        // rather than a lost block.
-                        if scratch.len() < data.len() {
-                            scratch.resize(data.len(), 0.0);
-                        }
-                        let floats = &mut scratch[..data.len()];
-                        for (f, &s) in floats.iter_mut().zip(data) {
-                            *f = f32::from(s) / 32_768.0;
-                        }
-                        tx.push(floats, width, captured_ago(info));
-                    },
-                    error,
-                    None,
-                )
-            }
-        }
-        .map_err(|e| format!("{name}: {e}"))?;
-        stream.play().map_err(|e| format!("{name}: {e}"))?;
+        let stream = record_stream(&device, &name, &default, move |data, ago| tx.push(data, width, ago))?;
         tracing::info!("Audio input: {name}, {channels} channel(s) at {rate} Hz");
         let device = InputDevice { name, channels, sample_rate: rate };
         Ok((Self { _stream: Some(stream), device }, rx, status))
@@ -132,6 +76,74 @@ impl CpalInput {
         let (_, rx, status) = wide_input_ring(device.sample_rate, ring_width(device.channels));
         (Self { _stream: None, device }, rx, status)
     }
+}
+
+/// A recording stream on `device` (called `name`) at its own setting
+/// `config`, started, handing every block to `deliver` as floats — the
+/// device's channels interleaved — with how long ago its first frame was
+/// captured. A device that sends 16-bit samples is converted into a
+/// scratch made here, never in the callback. The error is a sentence for
+/// the player.
+pub(crate) fn record_stream(
+    device: &cpal::Device,
+    name: &str,
+    config: &cpal::SupportedStreamConfig,
+    mut deliver: impl FnMut(&[f32], std::time::Duration) + Send + 'static,
+) -> Result<Stream, String> {
+    let (channels, format, rate) = (config.channels(), config.sample_format(), config.sample_rate().0);
+    if !matches!(format, SampleFormat::F32 | SampleFormat::I16) {
+        return Err(format!("{name} sends {format:?} samples, which this build cannot read"));
+    }
+    let stream_config = StreamConfig { channels, sample_rate: cpal::SampleRate(rate), buffer_size: cpal::BufferSize::Default };
+    let width = usize::from(channels.max(1));
+    let mut promoted = false;
+    let mut promote = move |frames: usize| {
+        // The same request the output callback makes for itself on
+        // Linux, once, from the only place that is this thread.
+        if !promoted {
+            promoted = true;
+            #[cfg(target_os = "linux")]
+            crate::realtime::promote_current_thread(frames as u32, rate);
+            #[cfg(not(target_os = "linux"))]
+            let _ = frames;
+        }
+    };
+    let error = |e| tracing::error!("Audio input error: {e}");
+    let stream = match format {
+        SampleFormat::F32 => device.build_input_stream(
+            &stream_config,
+            move |data: &[f32], info: &cpal::InputCallbackInfo| {
+                promote(data.len() / width);
+                deliver(data, captured_ago(info));
+            },
+            error,
+            None,
+        ),
+        _ => {
+            let mut scratch = vec![0.0f32; SCRATCH_FRAMES * width];
+            device.build_input_stream(
+                &stream_config,
+                move |data: &[i16], info: &cpal::InputCallbackInfo| {
+                    promote(data.len() / width);
+                    // A device past its own block size: one allocation
+                    // rather than a lost block.
+                    if scratch.len() < data.len() {
+                        scratch.resize(data.len(), 0.0);
+                    }
+                    let floats = &mut scratch[..data.len()];
+                    for (f, &s) in floats.iter_mut().zip(data) {
+                        *f = f32::from(s) / 32_768.0;
+                    }
+                    deliver(floats, captured_ago(info));
+                },
+                error,
+                None,
+            )
+        }
+    }
+    .map_err(|e| format!("{name}: {e}"))?;
+    stream.play().map_err(|e| format!("{name}: {e}"))?;
+    Ok(stream)
 }
 
 /// How long ago the first frame of this block was captured, by the

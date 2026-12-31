@@ -421,7 +421,7 @@ mod tests {
     ) -> phosphor_app::audio_track::recorder::Landed {
         use phosphor_app::audio_track::recorder::Event;
         use phosphor_core::record_tap::TakeMark;
-        tap.mark(TakeMark::Start { frame: tap.frame(), tick: 0, channels: 1 });
+        tap.mark(TakeMark::Start { frame: tap.frame(), tick: 0, channels: 1, computer: false });
         for _ in 0..4_410 {
             tap.push(value, value);
         }

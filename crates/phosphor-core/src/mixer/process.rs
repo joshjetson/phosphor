@@ -227,8 +227,7 @@ impl Mixer {
         });
         // This block's input, or nothing: a block the engine did not
         // fill — no interface, or a render — has none.
-        let input_len =
-            if self.input_frames == num_frames { num_frames * self.input_width } else { 0 };
+        let inputs = input_block::Inputs::of_block(&self.input, &self.computer, num_frames);
 
         // Convert live MIDI to plugin events (reuse pre-allocated buffer).
         // Each event carries its age in ticks: how far into the past, in
@@ -311,7 +310,7 @@ impl Mixer {
             // An audio track records here, before anything is heard: the
             // input raw, the edges as marks. See `track_record`.
             if track.kind == TrackKind::Audio {
-                track.record_audio(&self.input[..input_len], &audio_block, records_sound, discard);
+                track.record_audio(inputs, &audio_block, records_sound, discard);
             }
 
             let is_midi_active = track.kind == TrackKind::Instrument
@@ -556,12 +555,11 @@ impl Mixer {
         // track keys them, so they run straight after its instrument in the
         // same job.
         {
-            let input = &self.input[..input_len];
             let each = EachMut::new(&mut self.tracks);
             self.workers.for_each(each.len(), &|index| {
                 // SAFETY: the job's own index.
                 let track = unsafe { each.get(index) };
-                track.render_source(num_frames, &audio_block, input, &context);
+                track.render_source(num_frames, &audio_block, inputs, &context);
                 // A frozen track's inserts are in its frozen audio; a
                 // group's wait for its children's sum.
                 if track.is_frozen() {
@@ -744,7 +742,8 @@ impl Mixer {
         if let Some(tone) = self.test_tone.as_mut() {
             tone.add(&mut output[..num_frames * 2], self.sample_rate);
         }
-        self.input_frames = 0;
+        self.input.done();
+        self.computer.done();
 
         // Return scratch buffers to self (no allocation, just moves)
         self.scratch_l = master_l;

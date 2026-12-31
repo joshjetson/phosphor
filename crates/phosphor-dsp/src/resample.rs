@@ -174,39 +174,132 @@ impl Plan {
                 }
                 out.clear();
             }
-            // The instant output frame `n` falls at, in input frames: exact
-            // integer arithmetic, so nothing drifts.
-            let num = n as u64 * self.from;
-            let whole = (num / self.to) as i64;
-            let rem = num % self.to;
-            let weights: &[f32] = match (&self.weights, table) {
-                (Some(all), _) => {
-                    let place = (rem / self.gcd) as usize;
-                    &all[place * width..(place + 1) * width]
-                }
-                (None, table) => {
-                    let table = table.unwrap_or_default();
-                    self.fill(rem as f64 / self.to as f64, &mut scratch, |x| read_table(table, x));
-                    &scratch
-                }
-            };
-            // Taps off either end of the recording are silence.
-            let first = whole - self.reach + 1;
-            let lo = (-first).max(0) as usize;
-            let hi = (frames as i64 - first).clamp(0, width as i64) as usize;
-            let mut acc = [0.0f32; C];
-            if lo < hi {
-                let start = (first + lo as i64) as usize * C;
-                let (taps, _) = input[start..start + (hi - lo) * C].as_chunks::<C>();
-                for (&w, frame) in weights[lo..hi].iter().zip(taps) {
-                    for (sum, &s) in acc.iter_mut().zip(frame) {
-                        *sum += w * s;
-                    }
-                }
-            }
-            out.extend_from_slice(&acc);
+            out.extend_from_slice(&self.frame::<C>(n as u64, input, 0, table, &mut scratch));
         }
         emit(&out, 1.0)
+    }
+
+    /// Where output frame `n` falls, in input frames: the input frame at
+    /// or before it, and how many `to`ths of a frame past that. Exact
+    /// integer arithmetic, so nothing drifts.
+    fn instant(&self, n: u64) -> (i64, u64) {
+        let num = n * self.from;
+        ((num / self.to) as i64, num % self.to)
+    }
+
+    /// Output frame `n`, from `input` — `C` channels interleaved, its first
+    /// frame input frame `base` of the whole stream. Taps off either end of
+    /// `input` are silence. `scratch` holds the weights a pair without
+    /// weights worked out ahead reads from `table`.
+    fn frame<const C: usize>(&self, n: u64, input: &[f32], base: i64, table: Option<&[f32]>, scratch: &mut [f32]) -> [f32; C] {
+        let width = self.width();
+        let (whole, rem) = self.instant(n);
+        let weights: &[f32] = match &self.weights {
+            Some(all) => {
+                let place = (rem / self.gcd) as usize;
+                &all[place * width..(place + 1) * width]
+            }
+            None => {
+                let table = table.unwrap_or_default();
+                self.fill(rem as f64 / self.to as f64, scratch, |x| read_table(table, x));
+                scratch
+            }
+        };
+        let frames = (input.len() / C) as i64;
+        let first = whole - self.reach + 1 - base;
+        let lo = (-first).max(0) as usize;
+        let hi = (frames - first).clamp(0, width as i64) as usize;
+        let mut acc = [0.0f32; C];
+        if lo < hi {
+            let start = (first + lo as i64) as usize * C;
+            let (taps, _) = input[start..start + (hi - lo) * C].as_chunks::<C>();
+            for (&w, frame) in weights[lo..hi].iter().zip(taps) {
+                for (sum, &s) in acc.iter_mut().zip(frame) {
+                    *sum += w * s;
+                }
+            }
+        }
+        acc
+    }
+}
+
+/// The same conversion, live: stereo arriving a block at a time — a
+/// capture of the computer's sound at the rate the system gives it — made
+/// into the engine's rate as it comes, with the same filter and the same
+/// exact placing as [`convert`]. Output frame `n` is still the instant
+/// `n · from / to` of everything pushed, however the blocks fall.
+///
+/// A frame is made once the input reaches the last tap it needs, so the
+/// output trails the input by the filter's reach — about a millisecond —
+/// and [`Streaming::push`] says by how much, for whoever stamps the time
+/// the sound was captured. Work is bounded by what is pushed; the only
+/// allocation after the first blocks is the history growing to the
+/// longest block seen.
+pub struct Streaming {
+    plan: Plan,
+    /// The input still needed, stereo interleaved: from the first tap of
+    /// the next frame to be made onwards.
+    history: Vec<f32>,
+    /// The input frame `history` starts at.
+    base: i64,
+    /// Input frames pushed so far.
+    received: u64,
+    /// Output frames made so far.
+    made: u64,
+    scratch: Vec<f32>,
+}
+
+impl Streaming {
+    /// A converter from `from` frames a second to `to`.
+    #[must_use]
+    pub fn new(from: u32, to: u32) -> Self {
+        let plan = Plan::new(from.max(1), to.max(1), MOST_WEIGHTS);
+        let scratch = vec![0.0; plan.width()];
+        Self { plan, history: Vec::new(), base: 0, received: 0, made: 0, scratch }
+    }
+
+    /// Whether it converts at all: two equal rates pass straight through.
+    #[must_use]
+    pub fn converts(&self) -> bool {
+        self.plan.from != self.plan.to
+    }
+
+    /// Take `input` — stereo, interleaved, at the rate converted from — and
+    /// add every output frame it completes to `out`. Answers where the
+    /// first of them falls, in input frames from the start of `input`:
+    /// negative, by about the filter's reach, since it is made from input
+    /// that came before. `None` when nothing was completed.
+    pub fn push(&mut self, input: &[f32], out: &mut Vec<f32>) -> Option<f64> {
+        let frames = (input.len() / 2) as u64;
+        if !self.converts() {
+            out.extend_from_slice(&input[..frames as usize * 2]);
+            self.received += frames;
+            return (frames > 0).then_some(0.0);
+        }
+        let start = self.received;
+        self.history.extend_from_slice(&input[..frames as usize * 2]);
+        self.received += frames;
+        let table = self.plan.weights.is_none().then(table);
+        let reach = self.plan.reach;
+        let mut first = None;
+        loop {
+            let (whole, rem) = self.plan.instant(self.made);
+            // Its last tap is input frame `whole + reach`.
+            if whole + reach >= self.received as i64 {
+                break;
+            }
+            if first.is_none() {
+                first = Some(whole as f64 + rem as f64 / self.plan.to as f64 - start as f64);
+            }
+            out.extend_from_slice(&self.plan.frame::<2>(self.made, &self.history, self.base, table, &mut self.scratch));
+            self.made += 1;
+        }
+        // Keep from the next frame's first tap on.
+        let keep_from = self.plan.instant(self.made).0 - reach + 1;
+        let drop = (keep_from - self.base).clamp(0, (self.history.len() / 2) as i64);
+        self.history.drain(..drop as usize * 2);
+        self.base += drop;
+        first
     }
 }
 
@@ -381,6 +474,58 @@ mod tests {
             let worst = a.iter().zip(&b).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
             assert!(worst < 1.0e-5, "{to}: {worst}");
         }
+    }
+
+    /// Live, a block at a time in blocks of every size, the conversion is
+    /// the offline one to the sample: the same frames, at the same
+    /// instants, however the capture happens to hand its sound over.
+    #[test]
+    fn streaming_is_the_offline_conversion_a_block_at_a_time() {
+        for (from, to) in [(48_000, 44_100), (44_100, 48_000), (48_000, 96_000), (48_000, 47_999)] {
+            let pcm = tone(3_000.0, from, 9_000, 2);
+            let whole = convert_all(&pcm, to);
+            let mut live = Streaming::new(from, to);
+            let mut out = Vec::new();
+            let mut at = 0;
+            for size in [1usize, 7, 480, 1024, 333].iter().cycle() {
+                if at >= pcm.data.len() {
+                    break;
+                }
+                let end = (at + size * 2).min(pcm.data.len());
+                live.push(&pcm.data[at..end], &mut out);
+                at = end;
+            }
+            // The live one stops short by the frames whose taps reach past
+            // what was pushed; the offline one rings into silence there.
+            let reach = Plan::new(from, to, MOST_WEIGHTS).reach as usize;
+            let made = out.len() / 2;
+            assert!(made + reach * to as usize / from as usize + 2 >= whole.frames() as usize, "{from} to {to}: {made}");
+            let worst = out.iter().zip(&whole.data).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+            assert!(worst < 1.0e-6, "{from} to {to}: {worst}");
+        }
+    }
+
+    /// The first frame each push completes is placed where it falls in the
+    /// input, behind the block by the filter's reach; and equal rates pass
+    /// straight through.
+    #[test]
+    fn a_push_says_where_its_first_frame_falls() {
+        let mut live = Streaming::new(48_000, 44_100);
+        let mut out = Vec::new();
+        assert_eq!(live.push(&[0.0; 2 * 10], &mut out), None, "made a frame before its taps had arrived");
+        let block = vec![0.0f32; 2 * 4_800];
+        live.push(&block, &mut out);
+        out.clear();
+        let at = live.push(&block, &mut out).unwrap();
+        let frames_before = out.len();
+        assert!(frames_before > 0);
+        let reach = Plan::new(48_000, 44_100, MOST_WEIGHTS).reach as f64;
+        assert!((-reach - 2.0..0.0).contains(&at), "{at}");
+        let mut same = Streaming::new(48_000, 48_000);
+        assert!(!same.converts());
+        out.clear();
+        assert_eq!(same.push(&[0.5, -0.5], &mut out), Some(0.0));
+        assert_eq!(out, [0.5, -0.5]);
     }
 
     #[test]

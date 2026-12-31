@@ -75,16 +75,15 @@ impl Mixer {
     /// The block a count-in runs out in, as its two parts.
     fn process_split(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport, lead: usize) {
         let frames = output.len() / 2;
-        let input = self.input_frames == frames;
-        let channels = self.input_width;
-        if input {
-            self.input_frames = lead;
-        }
+        let interface = self.input.first_part(frames, lead);
+        let computer = self.computer.first_part(frames, lead);
         let (counted, rolled) = output.split_at_mut(lead * 2);
         self.process_block(counted, midi_messages, transport);
-        if input {
-            self.input.copy_within(lead * channels..frames * channels, 0);
-            self.input_frames = frames - lead;
+        if interface {
+            self.input.second_part(frames, lead);
+        }
+        if computer {
+            self.computer.second_part(frames, lead);
         }
         self.callback.at = lead;
         self.process_block(rolled, &[], transport);

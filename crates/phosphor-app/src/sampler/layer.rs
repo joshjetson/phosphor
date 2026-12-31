@@ -104,17 +104,27 @@ impl LayerState {
     /// save writes it into the sidecar beside the file. See
     /// [`super::sidecar`].
     pub fn from_take(name: String, take: &render::RenderedTake) -> Self {
+        Self::from_recording(name, Arc::clone(&take.pcm), take.start_frame, take.end_frame)
+    }
+
+    /// A layer holding a recording held in memory — a render, or an audio
+    /// track's take chopped onto a sampler — playing frames `start` to
+    /// `end` of it. A take of its own, as [`LayerState::from_take`]: the
+    /// next save writes the sampler its own copy in the sidecar, so
+    /// deleting the audio clip later can never take the pads' sound with
+    /// it.
+    pub fn from_recording(name: String, pcm: Arc<SamplePcm>, start: u64, end: u64) -> Self {
         Self {
             path: PathBuf::new(),
             source: LayerSource::Take,
             name,
-            pcm: Some(Arc::clone(&take.pcm)),
+            pcm: Some(pcm),
             gain: 1.0,
             pan: 0.0,
             tune_st: 0,
             tune_cents: 0,
-            start_frame: take.start_frame,
-            end_frame: take.end_frame,
+            start_frame: start,
+            end_frame: end,
             reverse: false,
             mute: false,
             vel_lo: 0,

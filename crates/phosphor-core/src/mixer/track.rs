@@ -171,7 +171,13 @@ impl AudioTrack {
     /// an audio track, its instrument playing the events assembled for it
     /// on any other — into its own buffers. Touches nothing but this track,
     /// so every track's can run at once.
-    pub(super) fn render_source(&mut self, frames: usize, audio: &audio_clips::AudioBlock, input: &[f32], context: &FxContext<'_>) {
+    pub(super) fn render_source(
+        &mut self,
+        frames: usize,
+        audio: &audio_clips::AudioBlock,
+        inputs: super::input_block::Inputs<'_>,
+        context: &FxContext<'_>,
+    ) {
         if let Some(region) = &self.frozen {
             let region = std::slice::from_ref(region);
             let ring = Some(self.frozen_ring_from);
@@ -182,7 +188,7 @@ impl AudioTrack {
             self.auto_input.aim(audio, self.handle.config.is_armed());
             self.playhead.render(&self.clips, audio, None, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
             self.ride_clips(frames);
-            self.take_input(input, frames, crate::engine::vu_release(frames, context.sample_rate));
+            self.take_input(inputs, frames, crate::engine::vu_release(frames, context.sample_rate));
         }
         if self.lfos.steps_instrument(&self.env) {
             self.play_stepped(frames, context);

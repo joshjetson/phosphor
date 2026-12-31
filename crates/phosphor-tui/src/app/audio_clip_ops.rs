@@ -157,6 +157,10 @@ impl App {
     pub(crate) fn toggle_monitoring(&mut self) {
         let Some(on) = self.nav.toggle_monitor() else { return };
         let input = self.nav.current_track().map_or("in1", |t| phosphor_app::audio_track::setup::input_label(t.input));
+        // The computer heard through Phosphor as well as from itself.
+        if on && self.nav.current_track().is_some_and(|t| t.input.is_computer()) {
+            return self.flash("monitoring on \u{b7} heard twice, a little late");
+        }
         self.flash(if on {
             format!("monitoring on \u{b7} {input} is heard while the track is armed")
         } else {

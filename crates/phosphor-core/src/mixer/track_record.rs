@@ -8,6 +8,7 @@
 //! records; there is no "the one the keyboard is playing" for a microphone.
 
 use super::audio_clips::AudioBlock;
+use super::input_block::Inputs;
 use super::AudioTrack;
 use crate::record_tap::TakeMark;
 
@@ -30,18 +31,20 @@ pub(super) struct AudioRecorder {
 impl AudioTrack {
     /// This block's share of the recording: the edges, then the input.
     ///
-    /// `input` is the interface's block (inputs 1 and 2 interleaved), or
-    /// empty when there is none — recorded as silence, so the take keeps
-    /// time. Constant work per frame; nothing allocates.
-    pub(super) fn record_audio(&mut self, input: &[f32], block: &AudioBlock, recording: bool, discard: bool) {
+    /// The track's input is the interface's block or the computer's sound,
+    /// as it chooses — or empty when there is none, recorded as silence so
+    /// the take keeps time. Constant work per frame; nothing allocates.
+    pub(super) fn record_audio(&mut self, inputs: Inputs<'_>, block: &AudioBlock, recording: bool, discard: bool) {
         let start = block.position;
         let should = block.playing && recording && self.handle.config.is_armed();
         let choice = self.handle.config.input();
+        let input = inputs.of(choice);
+        let computer = choice.is_computer();
         let Some(tap) = self.tap.as_mut() else { return };
         let rec = &mut self.recorder;
 
         if should && !rec.active {
-            tap.mark(TakeMark::Start { frame: tap.frame(), tick: start, channels: choice.channels() });
+            tap.mark(TakeMark::Start { frame: tap.frame(), tick: start, channels: choice.channels(), computer });
             rec.active = true;
         } else if !should && rec.active {
             tap.mark(TakeMark::Stop { frame: tap.frame() });
@@ -69,7 +72,7 @@ impl AudioTrack {
         for i in 0..frames {
             if let Some((at, loop_start)) = wrap {
                 if i == at {
-                    tap.mark(TakeMark::Wrap { frame: tap.frame(), tick: loop_start, channels: choice.channels() });
+                    tap.mark(TakeMark::Wrap { frame: tap.frame(), tick: loop_start, channels: choice.channels(), computer });
                 }
             }
             let (l, r) = input.get(i * width..(i + 1) * width).map_or((0.0, 0.0), |frame| choice.frame(frame));
