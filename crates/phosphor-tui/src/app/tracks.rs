@@ -128,6 +128,7 @@ impl App {
                 self.open_preset_browser();
             }
             SpaceAction::Favourites => self.open_favourites(),
+            SpaceAction::Library => self.open_library(""),
             SpaceAction::Fingers => {
                 self.open_practice();
             }

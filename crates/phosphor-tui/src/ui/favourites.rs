@@ -29,7 +29,8 @@ const LIST_KEYS: &[(&str, &str)] = &[
 ];
 
 /// Its keys while `/` narrows it.
-const FIND_KEYS: &[(&str, &str)] = &[("type", " to find  "), ("enter", " load  "), ("esc", " all again")];
+const FIND_KEYS: &[(&str, &str)] =
+    &[("type", " to find  "), ("enter", " load  "), ("esc", " all again  "), ("^f", " every sound")];
 
 /// The keys the view answers now.
 pub(super) fn keys(nav: &NavState) -> &'static [(&'static str, &'static str)] {

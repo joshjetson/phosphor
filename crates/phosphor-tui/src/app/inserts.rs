@@ -228,6 +228,19 @@ impl App {
     /// — each takes an undo step, where turns are landed — and after the
     /// last: the controls it moves stay their lanes'.
     pub(crate) fn recall_fx_params(&mut self, slot: usize, writes: impl IntoIterator<Item = (usize, f32)>) {
+        self.recall_fx_writes(writes, |app, control, value| app.set_fx_param_here(slot, control, value));
+    }
+
+    /// Each of `writes` put through `write`, the cursor track's lanes
+    /// forgetting what they saw before every one and after the last — the
+    /// half of [`Self::recall_fx_params`] the library shares, which writes
+    /// without an undo step of each write's own because it takes one for
+    /// the whole load.
+    pub(crate) fn recall_fx_writes(
+        &mut self,
+        writes: impl IntoIterator<Item = (usize, f32)>,
+        mut write: impl FnMut(&mut Self, usize, f32),
+    ) {
         let track = self.nav.track_cursor;
         let forget = |app: &mut Self| {
             if let Some(t) = app.nav.tracks.get_mut(track) {
@@ -236,7 +249,7 @@ impl App {
         };
         for (control, value) in writes {
             forget(self);
-            self.set_fx_param_here(slot, control, value);
+            write(self, control, value);
         }
         forget(self);
     }

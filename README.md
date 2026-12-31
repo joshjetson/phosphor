@@ -165,6 +165,7 @@ Tell us what you think, and what you're making, on
 **Sounds** — [Instruments](#instruments) ·
 [Adding a track](#adding-a-track--space-then-small-a) ·
 [Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w--spacef) ·
+[The library — search every sound](#the-library--search-every-sound-space-then-capital-l) ·
 [Plugins — CLAP and VST3](#plugins--clap-and-vst3) ·
 [Sampler](#sampler--a-sound-on-every-key) ·
 [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
@@ -1588,6 +1589,35 @@ outside Phosphor), its star turns red and keeps its place until you take it
 off. Presets live in `<app dir>/presets/`, favourites in
 `<app dir>/favourites.json`; both are yours to back up.
 
+## The library — search every sound (Space then capital L)
+
+Looking for a sound and don't know which synth has it? Press `Space` then
+capital `L` and start typing. The library holds every sound in Phosphor:
+every synth's patches (the big library banks too), your presets, the drum
+kits (yours too), the effects' sounds and your plugins.
+
+- Type a few words — `warm pad`, `acid`, `dx7 bass`. Each word can match the
+  name, the synth or the bank, so `pad` finds patches in the pad banks too.
+- Typos are fine: `brsas` still finds the brass.
+- The best matches come first: the exact name, then names that start with
+  what you typed, then the rest. Your favourites and the synth on this track
+  come first among equals.
+- `↑`/`↓` move (every letter types, so `j`/`k` do too — use the arrows or
+  `Ctrl+J`/`Ctrl+K`). `Tab` narrows the list to synths, drums, effects,
+  instruments, your own sounds or your stars.
+
+**Load it.** `Enter` works like the favourites: a sound for the instrument
+this track plays loads right here and the library stays open, so you can try
+the next one. Any other sound gets a new track after this one. `Ctrl+T`
+always makes a new track. An effect's sound (a `flange`, a limiter's `punch`)
+goes onto that effect on this track, or adds the effect if the track has
+none. One `u` undoes any of them.
+
+**Star it.** `*` stars the sound under the cursor (it never types). With
+nothing typed, the library shows what you loaded from it, then your stars.
+`Esc` clears the line; a second `Esc` closes. From the add browser's or the
+favourites' search, `Ctrl+F` takes what you typed to the library.
+
 ## Plugins — CLAP and VST3
 
 Phosphor plays the CLAP and VST3 instruments and effects you already have.
@@ -2930,7 +2960,7 @@ bar of a good take without singing the rest again.
 ### Comping
 
 1. **Record a few passes.** On an audio track, put the loop brace round
-   the part (`Space+L`) and press **`R`**. Every pass round the loop is a
+   the part (`Space` then small `l`) and press **`R`**. Every pass round the loop is a
    take, stacked on the clip; `R` stops.
 2. **Lock the clip** (`h`/`l` to it, `Enter`) and press **`e`**. A row for
    each take opens under the track, the newest on top (`-- TAKES --`). Each
@@ -2980,7 +3010,7 @@ brings the old bars back.
 
 ### Punching in — record only inside the brace
 
-1. **Put the loop brace on the bars to fix** (`Space+L`, then `h`/`l` and
+1. **Put the loop brace on the bars to fix** (`Space` then small `l`, then `h`/`l` and
    `H`/`L` for its ends).
 2. **Turn the punch on:** `Space` then `|`, or `Enter` on the transport's
    **`punch`** cell (after `rec`). Each press steps it: `punch:1` (a bar of
@@ -5769,6 +5799,14 @@ removes, `y`/`p` copy and paste its settings, `Esc` closes. `Space+3`, `Tab`
 to `[trk fx]` lists a track's LFOs under its effects. Full section:
 [LFO](#lfo--a-knob-that-moves-by-itself-).
 
+**Library (search every sound)** — `Space` then capital `L` from anywhere,
+and type: every synth's patches, your presets, the kits, the effects'
+sounds and your plugins, best match first, typos forgiven. `↑`/`↓` move,
+`Enter` loads the sound here (or on a new track when it is another
+instrument's), `Ctrl+T` always adds a track, `*` stars, `Tab` narrows,
+`Esc` clears then closes. Full section:
+[The library](#the-library--search-every-sound-space-then-capital-l).
+
 **Load a sound onto a pad** — Open the pad map, put the caret on a pad —
 `h`/`l` walk a key, `H`/`L` an octave, or just play the key on your
 controller — and press `a`. A list of `<app dir>/samples/` opens: `j`/`k` to
@@ -5798,7 +5836,7 @@ whole clip, `G` a bar, `(` / `)` the track's previous / next clip; the
 strip at the top is the whole clip to click and drag. See
 [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g).
 
-**Loop** — `Space+L` from anywhere focuses the loop brace; `Enter` toggles
+**Loop** — `Space` then small `l` (capital `L` is the library) from anywhere focuses the loop brace; `Enter` toggles
 looping on/off. `h`/`l` move the start marker, `H`/`L` the end, and `g`
 cycles the marker grid — bar → beat → 1/8 → 1/16 → 1/32 — so the brace can
 close down to a single thirty-second. `j`/`k` slide the whole brace along the
@@ -6011,7 +6049,7 @@ recording, `u` scraps the pass under your fingers and the loop keeps
 rolling.
 
 **Record one bar only (the punch)** — Put the loop brace on the bars to
-fix (`Space+L`), then `Space` `|` (or `Enter` on the transport's `punch`
+fix (`Space` then small `l`), then `Space` `|` (or `Enter` on the transport's `punch`
 cell) turns the punch on with a bar of pre-roll. `R` starts the song a bar
 early and records only inside the brace. See
 [Comping and punching in](#comping-and-punching-in--the-best-of-every-take-e-space-).
@@ -6310,6 +6348,7 @@ See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g
 | `Space` `q` | The quantize card for the highlight or the clip — see [Note tools](#note-tools--quantize-swing-groove-legato-strum-q--) |
 | `Space` `w` | Instrument presets — save / load / find / rename / delete, for every song on this computer (`w` on the panel too); see [Presets and favourites](#presets-and-favourites--your-sounds-in-every-song-w--spacef) |
 | `Space` then capital `F` | Favourites — every starred sound of every instrument; `Enter` loads one, `a` adds a track with it (a small `f` is the practice room) |
+| `Space` then capital `L` | The library — search every sound as you type: patches, presets, kits, effect sounds, plugins; `Enter` loads, `Ctrl+T` adds a track, `*` stars, `Tab` narrows (a small `l` is the loop); see [The library](#the-library--search-every-sound-space-then-capital-l) |
 | `Space`, then `Enter` on **bounce** | Bounce the track you're on to audio on a new track, the original muted — the same as `b` on its row. It has no letter after `Space`, so a slip on the way to export can't bounce; see [Bounce](#bounce--a-track-to-audio) |
 | `Space` `v` | Cycle color theme |
 | `Space` `M` | Mouse on or off (capital M), remembered; see [Using the mouse](#using-the-mouse--click-what-youd-press) |
@@ -7005,7 +7044,7 @@ In the `to` list:
 | typing | The name |
 | `Esc` | Back to the panel, nothing changed |
 
-### Loop Editor (Space+L)
+### Loop Editor (Space then small l)
 
 | Key | Action |
 |-----|--------|

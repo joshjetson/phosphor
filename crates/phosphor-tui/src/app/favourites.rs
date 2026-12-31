@@ -57,8 +57,14 @@ impl App {
             return self.flash("* stars a preset \u{00b7} move onto one");
         };
         let Some(sound) = SoundRef::preset(instrument, &name) else { return };
-        let starred = self.nav.favourites_mut().toggle(sound);
+        self.toggle_star(sound);
+    }
+
+    /// Star `sound`, or unstar it, and say which — or why it was not saved.
+    pub(crate) fn toggle_star(&mut self, sound: SoundRef) {
+        let starred = self.nav.favourites_mut().toggle(sound.clone());
         if !self.say_favourites_error() {
+            let name = phosphor_app::state::elide_right(&sound.name(), 30);
             self.flash(if starred { format!("\u{2605} {name} is a favourite") } else { format!("{name} is no longer a favourite") });
         }
     }
@@ -110,6 +116,12 @@ impl App {
     /// A key while the view is up. It takes every key.
     pub(crate) fn handle_favourites_key(&mut self, key: crossterm::event::KeyEvent) {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        // Ctrl+F: the find carried over to the library, every sound.
+        if ctrl && key.code == KeyCode::Char('f') {
+            let text = self.nav.favourites_view.filter.clone().unwrap_or_default();
+            self.nav.favourites_view.close();
+            return self.open_library(&text);
+        }
         if self.nav.favourites_view.filter.is_some() {
             match key.code {
                 KeyCode::Esc => {
@@ -176,55 +188,80 @@ impl App {
     /// Enter (`add` false) or `a` (`add` true) on a favourite.
     fn favourite_enter(&mut self, add: bool) {
         let Some(entry) = self.nav.favourites_view.selected().cloned() else { return };
-        let FavEntry { resolved: Some(resolved), missing: false, .. } = &entry else {
+        let FavEntry { resolved: Some(resolved), missing: false, .. } = entry else {
             return self.flash("that sound is gone \u{00b7} d removes the favourite");
         };
+        self.open_sound(resolved, &entry.name, add);
+    }
+
+    /// Enter on a sound in a list of sounds — the favourites, the library:
+    /// onto the track the cursor is on when it plays that instrument (and
+    /// `add` is false), the list left up so the next can be heard on the
+    /// same keys; else a track added after it playing the sound, and the
+    /// list goes. A whole instrument, or a kind of track, is always added.
+    /// One undo step either way.
+    pub(crate) fn open_sound(&mut self, resolved: Resolved, name: &str, add: bool) -> Opened {
         let here = self.nav.track_cursor;
         let plays = |app: &Self, instrument: InstrumentType| {
             app.nav.tracks.get(here).is_some_and(|t| t.instrument_type == Some(instrument) && !t.is_audio())
         };
-        let name = phosphor_app::state::elide_right(&entry.name, 24);
-        match resolved.clone() {
-            // A whole instrument or a kind of track is something to add.
-            Resolved::Instrument(instrument) => self.add_favourite_track(Pick::instrument(instrument)),
-            Resolved::Track(_) => {
-                if let Some(pick) = Pick::of(resolved) {
-                    self.add_favourite_track(pick);
-                }
-            }
+        let name = phosphor_app::state::elide_right(name, 24);
+        // A frozen track plays its frozen audio, so a sound laid over its
+        // panel would not be heard: it asks to be unfrozen first, and a yes
+        // plays this Enter again.
+        let frozen = |app: &mut Self| app.ask_unfreeze_to_edit(here);
+        match resolved {
             Resolved::Factory(instrument, index) if !add && plays(self, instrument) => {
+                if frozen(self) {
+                    return Opened::Nothing;
+                }
                 self.load_factory_onto(here, instrument, index);
                 self.flash(format!("loaded {name} \u{00b7} u undoes"));
-            }
-            Resolved::Factory(instrument, index) => {
-                self.add_favourite_track(Pick::Sound { instrument, patch: Some(index) });
+                Opened::Here
             }
             Resolved::Preset(instrument, preset) if !add && plays(self, instrument) => {
-                self.load_preset_onto(here, &preset);
-            }
-            Resolved::Preset(instrument, preset) => {
-                self.nav.favourites_view.close();
-                self.add_preset_track(instrument, &preset);
+                if frozen(self) {
+                    return Opened::Nothing;
+                }
+                if self.load_preset_onto(here, &preset) { Opened::Here } else { Opened::Nothing }
             }
             Resolved::Kit(kit) => {
-                let Some(index) = self.nav.kit_library.iter().position(|k| k.name == kit) else { return };
-                let rack = self.nav.tracks.get(here).is_some_and(|t| t.takes_user_kits());
-                if !add && rack {
+                let Some(index) = self.nav.kit_library.iter().position(|k| k.name == kit) else {
+                    self.flash(format!("drum kit '{name}' is gone"));
+                    return Opened::Nothing;
+                };
+                if !add && self.nav.tracks.get(here).is_some_and(|t| t.takes_user_kits()) {
+                    if frozen(self) {
+                        return Opened::Nothing;
+                    }
                     self.load_kit_onto(here, index);
                     self.flash(format!("loaded {name} \u{00b7} u undoes"));
-                } else {
-                    self.nav.favourites_view.close();
-                    self.add_user_kit_track(index);
+                    return Opened::Here;
                 }
+                self.close_sound_lists();
+                self.add_user_kit_track(index);
+                Opened::Added
+            }
+            Resolved::Preset(instrument, preset) => {
+                self.close_sound_lists();
+                self.add_preset_track(instrument, &preset);
+                Opened::Added
+            }
+            // A whole instrument, a kind of track, or a patch of another
+            // instrument: a track of its own, as the add browser adds it.
+            other => {
+                let Some(pick) = Pick::of(&other) else { return Opened::Nothing };
+                self.close_sound_lists();
+                self.add_pick(pick);
+                Opened::Added
             }
         }
     }
 
-    /// A favourite that is a track of its own: the view goes, the track
-    /// comes, as the add browser adds it.
-    fn add_favourite_track(&mut self, pick: Pick) {
+    /// The lists of sounds put away, as a track comes from one of them.
+    pub(crate) fn close_sound_lists(&mut self) {
         self.nav.favourites_view.close();
-        self.add_pick(pick);
+        self.nav.library.close();
     }
 
     /// Factory patch `index` laid over track `track_idx`'s panel, whole, as
@@ -260,6 +297,18 @@ impl App {
         self.reconcile_user_kits();
         self.nav.commit_undo(before, "load favourite");
     }
+}
+
+/// What [`App::open_sound`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Opened {
+    /// Loaded onto the track the cursor is on.
+    Here,
+    /// Something new made for it — a track playing it, an effect on the
+    /// track — and the list put away.
+    Added,
+    /// Neither: the bottom bar has said why.
+    Nothing,
 }
 
 /// What is still there, for one build of the view.

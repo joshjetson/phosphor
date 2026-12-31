@@ -154,6 +154,7 @@ pub fn screen(nav: &NavState) -> Screen {
         || nav.fx_menu.open
         || nav.preset_modal.open
         || nav.favourites_view.open
+        || nav.library.open
     {
         return Screen::Prompt;
     }

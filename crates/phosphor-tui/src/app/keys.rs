@@ -380,7 +380,11 @@ impl App {
                 KeyCode::Right => { self.nav.input_modal.move_right(); }
                 KeyCode::Home => { self.nav.input_modal.move_home(); }
                 KeyCode::End => { self.nav.input_modal.move_end(); }
-                KeyCode::Char(ch) => { self.nav.input_modal.type_char(ch); }
+                // Held control is a shortcut somebody meant, not a letter:
+                // Ctrl+K reaches the field now, and must not type a `k`.
+                KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.nav.input_modal.type_char(ch);
+                }
                 _ => {}
             }
             return;
@@ -474,6 +478,12 @@ impl App {
         // question is raised from here and takes the keys while it is up.
         if self.nav.favourites_view.open {
             self.handle_favourites_key(key);
+            return;
+        }
+
+        // The library: a line to type into, so every key is its own.
+        if self.nav.library.open {
+            self.handle_library_key(key);
             return;
         }
 

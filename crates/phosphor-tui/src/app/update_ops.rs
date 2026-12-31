@@ -42,6 +42,7 @@ impl App {
             && !n.fx_menu.open
             && !n.preset_modal.open
             && !n.favourites_view.open
+            && !n.library.open
             && !n.prog_editor.open
             && n.note_card.is_none()
             && !n.export.open

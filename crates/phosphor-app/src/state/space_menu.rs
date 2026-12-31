@@ -33,6 +33,8 @@ pub enum SpaceAction {
     Presets,
     /// Every favourite sound of every instrument, in one list.
     Favourites,
+    /// The library: every sound in Phosphor, found as it is typed.
+    Library,
     /// The practice room.
     Fingers,
     /// The playground: circles to launch, two decks to mix.
@@ -336,6 +338,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+;", "groove",    "swing the roll's clip as it plays, notes left put"),
     ("spc+w", "presets",   "save and load sounds for this instrument"),
     ("spc+F", "favourites","every starred sound of every synth · * stars"),
+    ("spc+L", "library",   "search every sound: patches, presets, kits, effects"),
     (BOUNCE_ROW, "bounce", "this track to audio on a new track, it muted · Enter here"),
     ("spc+t", "ruler",     "sections, tempo, signatures and chords"),
     ("spc+#", "snap",      "clips snap to the grid and edges, or move freely"),
@@ -364,7 +367,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 9),("SONG", 7), ("EDIT", 14), ("GO TO", 7), ("SETUP", 7)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 9),("SONG", 7), ("EDIT", 15), ("GO TO", 7), ("SETUP", 7)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).

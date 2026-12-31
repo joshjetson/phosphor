@@ -29,7 +29,13 @@ impl App {
             return false;
         };
         if key.code == KeyCode::Char('k') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            if key.kind == KeyEventKind::Press && !self.nav.keys_spoken_for() {
+            // A question, a text field or a list being typed into has the
+            // keys, Ctrl+K among them: it moves up there, beside Ctrl+J.
+            // Taken here only when it toggles the keyboard.
+            if self.nav.keys_spoken_for() {
+                return false;
+            }
+            if key.kind == KeyEventKind::Press {
                 if self.nav.computer_keys.on {
                     self.computer_keys_off();
                 } else {
