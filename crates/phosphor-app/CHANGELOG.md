@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.185 — The Dream Synth
+
+A synth you build from the others. Add Dream Synth from the add list (last under Synths) and make banks of your own, named as you like. Each patch is up to four layers, and each layer is any sound from any synth in Phosphor — or one of your hardware synths over MIDI — with its own key range, octave, velocity range, volume and pan. Put a bass in the left hand and brass in the right, stack two synths into one pad, or play a rack of hardware from one keyboard. r learns a zone from the keys you play.
+
+Your Dream banks live on this computer and are the same in every song; each song also keeps its own copy, so it plays as you left it, and if you've changed the patch since it says so and U takes the new one. For the stage: your controller's program change picks a patch, two learnable buttons step through your set, and v opens a stage view with the patch name large and every zone labelled. Switching patches lets the last ones ring out, and a layer with nothing to play costs nothing.
+
 ## 0.3.184 — The library: find any sound
 
 Space then capital L opens the library: one search over every sound in Phosphor — every synth's patches, drum kits, the sampler, effect sounds, your presets and your own kits. Type and it narrows as you go, forgiving a typo ("brsas" finds the brasses), putting exact names first and lifting your favourites and the track's own synth. Tab narrows to synths, drums, effects, your sounds or your stars; Enter loads a sound onto the track (or adds a track for another instrument) and an effect sound onto its effect; * stars. A frozen track asks before it changes.
