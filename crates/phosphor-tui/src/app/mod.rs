@@ -30,6 +30,7 @@ mod add_track;
 mod arrows;
 pub(crate) mod audio_chop;
 mod auto_chop;
+pub(crate) mod chop_listen;
 mod audio_clip_ops;
 pub(crate) mod audio_import;
 mod audio_devices;
@@ -239,6 +240,9 @@ pub struct App {
     /// The sampler `C` on an audio clip made for its chop, while the chop
     /// is open on it. See `audio_chop`.
     pub(crate) chop_bridge: Option<audio_chop::ChopBridge>,
+    /// A long recording's band being read for the chop screen. See
+    /// `chop_listen`.
+    pub(crate) chop_listening: Option<chop_listen::ChopListen>,
     /// The engine as its drivers see it, for a newly chosen output to
     /// drive. `None` only in a test app, which drives nothing.
     drive: Option<Arc<EngineDrive>>,
@@ -951,6 +955,7 @@ impl App {
             computer_agreed: !cfg!(test)
                 && phosphor_app::config::read(phosphor_app::audio_track::computer::AGREED_KEY).and_then(|v| v.as_bool()) == Some(true),
             chop_bridge: None,
+            chop_listening: None,
             drive: engine_drive,
             request,
             max_buffer_frames,
@@ -1347,6 +1352,7 @@ impl App {
             self.tick_playground();
             self.poll_freeze();
             self.poll_bounce();
+            self.poll_chop_listening();
             self.poll_print();
             self.poll_aim();
             self.poll_table_import();

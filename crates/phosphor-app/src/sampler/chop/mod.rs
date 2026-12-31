@@ -28,14 +28,22 @@ pub mod bands;
 pub mod controls;
 pub mod grid;
 pub mod land;
+pub mod listen;
 pub mod markers;
 pub mod onset;
+pub mod pitch;
 pub mod plan;
+pub mod prefs;
 pub mod replay;
+pub mod shortest;
 pub mod source;
 
 #[cfg(test)]
 pub(crate) mod testkit;
+#[cfg(test)]
+mod accuracy_tests;
+#[cfg(test)]
+mod click_tests;
 
 /// What a transient chop listens to.
 ///
@@ -54,4 +62,8 @@ pub enum Band {
     Mid,
     /// Over 7 kHz: the hats and the cymbals.
     High,
+    /// Not a band of frequencies but which ones sound: where the notes
+    /// change, a chord into the next held legato as much as a pluck. Read
+    /// by its spectral flux — see [`pitch`].
+    Pitch,
 }

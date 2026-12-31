@@ -121,15 +121,26 @@ impl App {
             self.flash("this sound has no audio to chop");
             return;
         };
+        // The song's bar and tempo first, and the cuts proposed again by
+        // them: the settings remembered from the last chop may be a grid,
+        // or a shortest slice counted in notes.
+        let (song_bpm, quarters) = self.guess_context();
+        plan.bars_from_tempo(quarters);
+        plan.set_tempo(song_bpm);
+        plan.redetect();
         if let Some(sampler) = self.nav.tracks[track_idx].sampler.as_deref() {
             plan.place(sampler);
         }
-        plan.bars_from_tempo(self.guess_context().1);
         // One mode on the map at a time: a trim strip left open under the
         // chop would take the keys back the moment the chop closed.
         self.nav.clip_view.sampler.trim = None;
         self.nav.clip_view.sampler.locked = false;
+        let waiting = plan.waiting().is_some();
         self.nav.sampler_chop = Some(Box::new(ChopScreen::new(track_id, plan)));
+        if waiting {
+            self.listen_for_chop();
+            return self.flash(format!("chop \u{00b7} {name} \u{00b7} listening to a long recording \u{00b7} esc stops"));
+        }
         self.audition_chop_slice();
         let count = self.chop_here().map_or(0, |c| c.plan.cuts().len());
         self.flash(format!(
@@ -139,7 +150,8 @@ impl App {
     }
 
     /// `esc`: leave with nothing changed.
-    fn close_chop(&mut self, words: &str) {
+    pub(crate) fn close_chop(&mut self, words: &str) {
+        self.stop_chop_listening();
         self.cancel_chop_bridge();
         self.nav.sampler_chop = None;
         self.stop_sampler_preview();
@@ -181,6 +193,9 @@ impl App {
         let Some(track_idx) = self.cursor_sampler_track() else { return };
         let Some(chop) = self.nav.sampler_chop.as_deref() else { return };
         let Some(sampler) = self.nav.tracks[track_idx].sampler.as_deref() else { return };
+        if chop.plan.waiting().is_some() {
+            return self.flash("still listening \u{00b7} the cuts come when it is done \u{00b7} esc stops");
+        }
         // Asked before a checkpoint is spent: a refusal changes nothing and
         // must leave nothing on the undo stack either.
         if let Some(reason) = chop.plan.refusal(sampler) {
@@ -220,6 +235,9 @@ impl App {
             self.nav.commit_undo(before, "chop");
         }
         self.sync_sampler_pads(track_idx, pads);
+        // What it landed with is what the next chop opens with.
+        phosphor_app::sampler::chop::prefs::remember(&plan);
+        self.stop_chop_listening();
         self.nav.sampler_chop = None;
         self.nav.clip_view.sampler.layer = 0;
         self.stop_sampler_preview();
@@ -299,14 +317,22 @@ impl App {
             KeyCode::Char('L') => self.change_chop_row(row, 1, true),
             KeyCode::Char('h') | KeyCode::Left => self.change_chop_row(row, -1, false),
             KeyCode::Char('l') | KeyCode::Right => self.change_chop_row(row, 1, false),
-            KeyCode::Enter => self.hold_chop_cut(),
+            // Enter holds a cut on the cuts row, as everywhere a thing is
+            // held; on a setting it lands the chop, the settings card's
+            // confirm. The hint line says which it is on each.
+            KeyCode::Enter if row == ChopRow::Cuts => self.hold_chop_cut(),
+            KeyCode::Enter => self.land_chop(),
             KeyCode::Char('a') => self.add_chop_cut(),
             KeyCode::Char('d') => self.remove_chop_cut(),
             KeyCode::Char('p') => self.audition_chop_slice(),
             KeyCode::Char('c') => self.land_chop(),
-            KeyCode::Esc | KeyCode::Char('q') => self.close_chop("chop cancelled \u{00b7} nothing changed"),
+            KeyCode::Esc | KeyCode::Char('q') => {
+                if !self.esc_stops_chop_listening() {
+                    self.close_chop("chop cancelled \u{00b7} nothing changed");
+                }
+            }
             _ => self.flash(
-                "chop \u{00b7} j/k row \u{00b7} h/l change \u{00b7} enter holds a cut \u{00b7} c lands it \u{00b7} esc cancels",
+                "chop \u{00b7} j/k row \u{00b7} h/l change \u{00b7} enter lands it \u{00b7} c lands it \u{00b7} esc cancels",
             ),
         }
     }
@@ -329,6 +355,12 @@ impl App {
             return;
         }
         chop.clamp();
+        if chop.plan.waiting().is_some() {
+            let band = phosphor_app::sampler::chop::controls::band_label(chop.plan.band);
+            self.listen_for_chop();
+            return self.flash(format!("listening for {band} \u{00b7} esc stops"));
+        }
+        let Some(chop) = self.chop_mut() else { return };
         let words = format!(
             "{} {} \u{00b7} {} slice{}",
             row.label(),

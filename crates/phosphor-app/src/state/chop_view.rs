@@ -25,6 +25,10 @@ pub struct ChopScreen {
     /// How far one press moves a held cut — `j`/`k` walk it, the trim
     /// strip's ladder.
     pub unit: NudgeUnit,
+    /// How far through a long recording's band the listening is, 0..=1,
+    /// once it has gone on long enough to be worth saying — set by the
+    /// front end, which runs it (see [`crate::sampler::chop::listen`]).
+    pub listening: Option<f32>,
 }
 
 /// A chop screen's cuts and cursor at one moment — see [`ChopScreen::mark`].
@@ -39,7 +43,7 @@ pub struct ChopMark {
 impl ChopScreen {
     #[must_use]
     pub fn new(track_id: usize, plan: ChopPlan) -> Self {
-        Self { track_id, plan, row: 0, held: false, unit: NudgeUnit::default() }
+        Self { track_id, plan, row: 0, held: false, unit: NudgeUnit::default(), listening: None }
     }
 
     /// The rows the mode on screen shows.

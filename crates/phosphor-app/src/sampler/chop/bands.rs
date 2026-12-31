@@ -40,6 +40,9 @@ impl Band {
                 (Pass::Low, MID_HIGH),
             ],
             Band::High => &[(Pass::High, HIGH), (Pass::High, HIGH), (Pass::High, HIGH)],
+            // Read by its spectrum (see `pitch`), and its level the whole
+            // recording's.
+            Band::Pitch => &[],
         }
     }
 }
@@ -59,10 +62,24 @@ pub fn mono_at(pcm: &SamplePcm, frame: u64) -> f32 {
 /// The last hop is whatever is left of the region, averaged over what it
 /// has — a short tail is not quieter than it sounds.
 pub fn hop_energies(pcm: &SamplePcm, start: u64, end: u64, band: Band, hop: u64) -> Vec<f32> {
+    hop_energies_watched(pcm, start, end, band, hop, &mut |_| true).unwrap_or_default()
+}
+
+/// [`hop_energies`], telling `keep_going` how many frames it has read
+/// every so often — a long recording read on a thread of its own, with a
+/// progress line — and stopping, `None`, when it answers false.
+pub fn hop_energies_watched(
+    pcm: &SamplePcm,
+    start: u64,
+    end: u64,
+    band: Band,
+    hop: u64,
+    keep_going: &mut dyn FnMut(u64) -> bool,
+) -> Option<Vec<f32>> {
     let hop = hop.max(1);
     let end = end.min(pcm.frames());
     if start >= end {
-        return Vec::new();
+        return Some(Vec::new());
     }
     let rate = f64::from(pcm.sample_rate.max(1.0));
     let stages: Vec<(Pass, SvfCoeffs)> = band
@@ -90,12 +107,16 @@ pub fn hop_energies(pcm: &SamplePcm, start: u64, end: u64, band: Band, hop: u64)
         if count == hop {
             energies.push((sum / hop as f64) as f32);
             (sum, count) = (0.0, 0);
+            // Asked once in 256 hops: a second of audio, a handful of times.
+            if energies.len() % 256 == 0 && !keep_going(frame + 1 - start) {
+                return None;
+            }
         }
     }
     if count > 0 {
         energies.push((sum / count as f64) as f32);
     }
-    energies
+    Some(energies)
 }
 
 #[cfg(test)]

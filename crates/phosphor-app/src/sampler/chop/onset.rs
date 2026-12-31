@@ -29,7 +29,7 @@
 
 use phosphor_plugin::sample::SamplePcm;
 
-use super::bands::{hop_energies, mono_at};
+use super::bands::{hop_energies, hop_energies_watched, mono_at};
 use super::markers::{ms_to_frames, Marker, MIN_GAP_MS};
 use super::Band;
 
@@ -51,11 +51,11 @@ const WEIGHT_MS: f32 = 50.0;
 /// A cut sits this far ahead of the attack it marks, so the attack is never
 /// clipped. Inside the engine's 2 ms edge fade, which then opens exactly as
 /// the hit arrives.
-const PRE_ROLL_MS: f32 = 1.5;
+pub(super) const PRE_ROLL_MS: f32 = 1.5;
 
 /// Below this, a hop is silence: nothing in it can be a hit, however far it
 /// rose. Mean energy in dB, roughly −66 dBFS as a level.
-const FLOOR_DB: f32 = -66.0;
+pub(super) const FLOOR_DB: f32 = -66.0;
 
 /// The level of a hop with nothing in it at all.
 const SILENT_DB: f32 = -120.0;
@@ -77,7 +77,7 @@ pub fn thresholds(sensitivity: f32) -> (f32, f32) {
     (15.0 * (3.0f32 / 15.0).powf(s), 6.0 * (40.0f32 / 6.0).powf(s))
 }
 
-fn to_db(energy: f32) -> f32 {
+pub(super) fn to_db(energy: f32) -> f32 {
     if energy > 0.0 {
         (10.0 * energy.log10()).max(SILENT_DB)
     } else {
@@ -108,8 +108,29 @@ pub struct OnsetCurve {
 impl OnsetCurve {
     /// Read `start..end` of `pcm` through `band`. O(frames), once.
     pub fn analyse(pcm: &SamplePcm, start: u64, end: u64, band: Band) -> Self {
-        let hop = ms_to_frames(HOP_MS, pcm.sample_rate).max(1);
-        let energies = hop_energies(pcm, start, end, band, hop);
+        let energies = hop_energies(pcm, start, end, band, Self::hop(pcm));
+        Self::from_energies(pcm, start, energies)
+    }
+
+    /// [`Self::analyse`], telling `keep_going` how many frames are read as
+    /// it goes and stopping, `None`, when it answers false.
+    pub fn analyse_watched(
+        pcm: &SamplePcm,
+        start: u64,
+        end: u64,
+        band: Band,
+        keep_going: &mut dyn FnMut(u64) -> bool,
+    ) -> Option<Self> {
+        let energies = hop_energies_watched(pcm, start, end, band, Self::hop(pcm), keep_going)?;
+        Some(Self::from_energies(pcm, start, energies))
+    }
+
+    fn hop(pcm: &SamplePcm) -> u64 {
+        ms_to_frames(HOP_MS, pcm.sample_rate).max(1)
+    }
+
+    fn from_energies(pcm: &SamplePcm, start: u64, energies: Vec<f32>) -> Self {
+        let hop = Self::hop(pcm);
         // Level is the mean of the last [`SMOOTH_HOPS`], not of one: a 50 Hz
         // kick measured 5 ms at a time ripples ±6 dB with its own waveform,
         // and every crest of the ripple reads as a new hit.
@@ -241,29 +262,34 @@ impl OnsetCurve {
     fn attack(&self, pcm: &SamplePcm, n: usize) -> u64 {
         let from = self.start + (n.saturating_sub(1) as u64) * self.hop;
         let to = (self.start + (n as u64 + 1) * self.hop).min(pcm.frames());
-        // Sub-hops an eighth of a hop long, about 0.6 ms at any rate.
-        let sub = (self.hop / 8).max(1);
-        let peak = |at: u64| -> f32 {
-            (at..(at + sub).min(pcm.frames())).fold(0.0f32, |m, f| m.max(mono_at(pcm, f).abs()))
-        };
-        let peaks: Vec<(u64, f32)> =
-            (from..to).step_by(sub as usize).map(|at| (at, peak(at))).collect();
-        let loudest = peaks.iter().fold(0.0f32, |m, &(_, p)| m.max(p));
-        let mut best = (from + self.hop, 0.0f32);
-        let mut before = from.checked_sub(sub).map_or(0.0, peak);
-        for &(at, p) in &peaks {
-            // Only sub-hops that reach a quarter of the loudest count: in
-            // near-silence the ratio between two tiny numbers is noise.
-            if p >= loudest * 0.25 {
-                let jump = p / before.max(1e-6);
-                if jump > best.1 {
-                    best = (at, jump);
-                }
-            }
-            before = p;
-        }
-        best.0
+        steepest_jump(pcm, from, to, self.hop).map_or(from + self.hop, |(at, _)| at)
     }
+}
+
+/// The steepest jump in level in `from..to` of the unfiltered recording:
+/// where it starts, and by what ratio it jumps — or `None` in silence.
+/// Read a sub-hop an eighth of `hop` long at a time, about 0.6 ms at any
+/// rate.
+pub(super) fn steepest_jump(pcm: &SamplePcm, from: u64, to: u64, hop: u64) -> Option<(u64, f32)> {
+    let sub = (hop / 8).max(1);
+    let peak =
+        |at: u64| -> f32 { (at..(at + sub).min(pcm.frames())).fold(0.0f32, |m, f| m.max(mono_at(pcm, f).abs())) };
+    let peaks: Vec<(u64, f32)> = (from..to).step_by(sub as usize).map(|at| (at, peak(at))).collect();
+    let loudest = peaks.iter().fold(0.0f32, |m, &(_, p)| m.max(p));
+    let mut best: Option<(u64, f32)> = None;
+    let mut before = from.checked_sub(sub).map_or(0.0, peak);
+    for &(at, p) in &peaks {
+        // Only sub-hops that reach a quarter of the loudest count: in
+        // near-silence the ratio between two tiny numbers is noise.
+        if p >= loudest * 0.25 && p > 0.0 {
+            let jump = p / before.max(1e-6);
+            if best.is_none_or(|(_, b)| jump > b) {
+                best = Some((at, jump));
+            }
+        }
+        before = p;
+    }
+    best
 }
 
 #[cfg(test)]

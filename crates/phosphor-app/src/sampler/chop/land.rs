@@ -321,12 +321,10 @@ mod tests {
 
     use crate::sampler::chop::markers::Markers;
     use crate::sampler::chop::onset::{OnsetCurve, DEFAULT_SENSITIVITY};
-    use crate::sampler::chop::testkit::boom_bap;
+    use crate::sampler::chop::testkit::{self, boom_bap, likeness};
     use crate::sampler::chop::Band;
-    use phosphor_plugin::{MidiEvent, Plugin};
 
     const RATE: f32 = 48_000.0;
-    const BLOCK: usize = 512;
 
     /// A break from a file, cut at its kicks and landed from C2 as `feel`,
     /// with the engine holding exactly what the app would send it.
@@ -339,63 +337,19 @@ mod tests {
         let mut state = SamplerState::new();
         let src = LayerState::from_wav(PathBuf::from("break.wav"), Arc::clone(&pcm));
         let landing = land(&mut state, &src, &slices, c2(), feel).unwrap();
-
-        let mut engine = phosphor_dsp::sampler::Sampler::new();
-        engine.init(f64::from(RATE), BLOCK);
-        for pad in landing.first..landing.first + landing.count {
-            let shipped = state.engine_pad(pad).unwrap();
-            engine.set_sampler_pad(pad as u8, &shipped.config, &shipped.layers);
-        }
+        let engine = testkit::engine_for(&state, landing.first..landing.first + landing.count, RATE);
         (engine, pcm, slices)
     }
 
-    /// `frames` of the left output, with each `(frame, key)` struck in turn.
+    /// `frames` of the left output, with each `(frame, key)` struck in turn
+    /// — keys counted from C2.
     fn play(engine: &mut phosphor_dsp::sampler::Sampler, strikes: &[(usize, usize)], frames: usize) -> Vec<f32> {
-        let mut out = Vec::with_capacity(frames);
-        let mut at = 0;
-        while at < frames {
-            let n = BLOCK.min(frames - at);
-            let events: Vec<MidiEvent> = strikes
-                .iter()
-                .filter(|&&(f, _)| (at..at + n).contains(&f))
-                .map(|&(f, key)| MidiEvent {
-                    sample_offset: (f - at) as u32,
-                    status: 0x90,
-                    data1: SamplerState::note_of_pad(c2() + key),
-                    data2: 127,
-                })
-                .collect();
-            let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
-            engine.process(&[], &mut [&mut l[..], &mut r[..]], &events);
-            out.extend_from_slice(&l);
-            at += n;
-        }
-        out
+        let notes: Vec<(usize, u8)> = strikes.iter().map(|&(f, key)| (f, SamplerState::note_of_pad(c2() + key))).collect();
+        testkit::play(engine, &notes, frames)
     }
 
-    /// How alike two stretches of sound are, whatever their level: 1.0 is the
-    /// same shape.
-    fn likeness(a: &[f32], b: &[f32]) -> f32 {
-        let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
-        let norm = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>().sqrt();
-        dot / (norm(a) * norm(b)).max(1e-12)
-    }
-
-    /// The slice as the engine's output stage hands it on: through its DC
-    /// blocker, a one-pole high pass at 10 Hz. At a kick's 50 Hz that is an
-    /// 11° phase shift — enough on its own to hold the raw comparison under
-    /// 0.99 — so the reference goes through the same pole.
     fn as_the_engine_hears(slice: &[f32]) -> Vec<f32> {
-        let r = 1.0 - std::f32::consts::TAU * 10.0 / RATE;
-        let (mut x1, mut y1) = (0.0f32, 0.0f32);
-        slice
-            .iter()
-            .map(|&x| {
-                y1 = x - x1 + r * y1;
-                x1 = x;
-                y1
-            })
-            .collect()
+        testkit::as_the_engine_hears(slice, RATE)
     }
 
     /// Each key plays its own slice of the break and nothing else.

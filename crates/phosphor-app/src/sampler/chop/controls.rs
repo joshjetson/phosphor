@@ -15,6 +15,7 @@ use phosphor_plugin::sample::NUM_PADS;
 use super::grid::Division;
 use super::land::Feel;
 use super::plan::{ChopMode, ChopPlan, MAX_BARS};
+use super::shortest::Shortest;
 use super::Band;
 use crate::sampler::SamplerState;
 
@@ -26,6 +27,7 @@ pub enum ChopRow {
     Listen,
     Sensitivity,
     Fit,
+    Shortest,
     Bars,
     Every,
     Slices,
@@ -34,7 +36,7 @@ pub enum ChopRow {
     Clip,
 }
 
-const BANDS: [Band; 4] = [Band::Full, Band::Low, Band::Mid, Band::High];
+const BANDS: [Band; 5] = [Band::Full, Band::Low, Band::Mid, Band::High, Band::Pitch];
 const DIVISIONS: [Division; 5] =
     [Division::Bar, Division::Half, Division::Beat, Division::Eighth, Division::Sixteenth];
 const FEELS: [Feel; 2] = [Feel::Break, Feel::Melodic];
@@ -47,11 +49,14 @@ const SENSITIVITY_STRIDE: f32 = 0.20;
 /// "twelve more" is "one more octave of keys".
 const OCTAVE: i32 = 12;
 
+/// A pad controller's pads: a fit of sixteen says it fills them.
+const PADS: usize = 16;
+
 /// The rows the screen shows in `mode`, top to bottom.
 pub fn rows(mode: ChopMode) -> &'static [ChopRow] {
     use ChopRow::*;
     match mode {
-        ChopMode::Transient => &[Cuts, Mode, Listen, Sensitivity, Fit, From, Feel, Clip],
+        ChopMode::Transient => &[Cuts, Mode, Listen, Sensitivity, Fit, Shortest, From, Feel, Clip],
         ChopMode::Grid => &[Cuts, Mode, Bars, Every, From, Feel, Clip],
         ChopMode::Equal => &[Cuts, Mode, Slices, From, Feel, Clip],
     }
@@ -63,6 +68,7 @@ pub fn band_label(band: Band) -> &'static str {
         Band::Low => "low \u{00b7} kicks",
         Band::Mid => "mid \u{00b7} snares",
         Band::High => "high \u{00b7} hats",
+        Band::Pitch => "pitch \u{00b7} chord changes",
     }
 }
 
@@ -101,6 +107,7 @@ impl ChopRow {
             Self::Listen => "listen",
             Self::Sensitivity => "sensitivity",
             Self::Fit => "fit",
+            Self::Shortest => "shortest",
             Self::Bars => "bars",
             Self::Every => "cut every",
             Self::Slices => "slices",
@@ -122,8 +129,11 @@ impl ChopRow {
             Self::Sensitivity => format!("{:.0}%", plan.sensitivity * 100.0),
             Self::Fit => match plan.fit {
                 None => "every hit".into(),
+                // Sixteen is the pads: an MPC's, the Deck's.
+                Some(PADS) => format!("the {PADS} strongest \u{00b7} {PADS} pads"),
                 Some(n) => format!("the {n} strongest"),
             },
+            Self::Shortest => plan.shortest.label().into(),
             Self::Bars => plan.bars.to_string(),
             Self::Every => division_label(plan.division).into(),
             Self::Slices => plan.slices.to_string(),
@@ -156,7 +166,7 @@ impl ChopPlan {
             self.mode,
             self.band,
             self.sensitivity,
-            self.fit,
+            (self.fit, self.shortest),
             self.bars,
             self.division,
             self.slices,
@@ -176,6 +186,7 @@ impl ChopPlan {
                 self.sensitivity = (steps * SENSITIVITY_STEP).clamp(0.0, 1.0);
             }
             ChopRow::Fit => self.fit = self.fit_stepped(delta * big),
+            ChopRow::Shortest => self.shortest = step(&Shortest::ALL, self.shortest, delta * if stride { 2 } else { 1 }),
             ChopRow::Bars => self.bars = nudged(self.bars, delta * if stride { 4 } else { 1 }, 1, MAX_BARS),
             ChopRow::Every => self.division = step(&DIVISIONS, self.division, delta),
             ChopRow::Slices => self.slices = nudged(self.slices, delta * big, 1, NUM_PADS as u32),
@@ -190,7 +201,7 @@ impl ChopPlan {
             self.mode,
             self.band,
             self.sensitivity,
-            self.fit,
+            (self.fit, self.shortest),
             self.bars,
             self.division,
             self.slices,

@@ -9,7 +9,9 @@
 //! Detection is cached per band. Reading a band walks every frame of the
 //! recording, and turning the sensitivity must not — so each band is read
 //! the first time it is listened through and every later pick is a walk of
-//! 5 ms hops. See [`super::onset`].
+//! 5 ms hops. See [`super::onset`] and [`super::pitch`]. A long recording's
+//! band is read on a thread (see [`super::listen`]): until it is handed
+//! over the plan [waits](ChopPlan::waiting) and keeps the cuts it had.
 
 use std::sync::Arc;
 
@@ -17,8 +19,10 @@ use phosphor_plugin::sample::{SamplePcm, NUM_PADS};
 
 use super::grid::{self, Division};
 use super::land::{self, Feel};
+use super::listen::{self, Curve};
 use super::markers::{Marker, Markers};
-use super::onset::{OnsetCurve, DEFAULT_SENSITIVITY};
+use super::onset::DEFAULT_SENSITIVITY;
+use super::shortest::Shortest;
 use super::Band;
 use crate::sampler::{LayerState, SamplerState};
 
@@ -72,6 +76,8 @@ pub struct ChopPlan {
     pub sensitivity: f32,
     /// Transient only: keep at most this many cuts, the strongest.
     pub fit: Option<usize>,
+    /// Transient only: how short a slice may be — see [`Shortest`].
+    pub shortest: Shortest,
     pub bars: u32,
     pub division: Division,
     /// Equal only.
@@ -88,7 +94,16 @@ pub struct ChopPlan {
     proposed: usize,
     /// The slice under the cursor, by its cut.
     pub selected: usize,
-    curves: [Option<OnsetCurve>; 4],
+    curves: [Option<Curve>; 5],
+    /// The band whose reading the cuts on screen came from — what a
+    /// stopped listening goes back to. `None` until one has been read.
+    heard: Option<Band>,
+    /// A band the cuts are waiting on: a long recording's, being read on
+    /// a thread.
+    waiting: Option<Band>,
+    /// The tempo the slices play at, for a shortest slice measured in
+    /// notes: the source's own when it is synced, else the song's.
+    tempo: f64,
 }
 
 fn band_slot(band: Band) -> usize {
@@ -97,12 +112,15 @@ fn band_slot(band: Band) -> usize {
         Band::Low => 1,
         Band::Mid => 2,
         Band::High => 3,
+        Band::Pitch => 4,
     }
 }
 
 impl ChopPlan {
-    /// A plan over `source`, cut at its hits at the default sensitivity.
-    /// `None` when the sound has no audio behind it to cut.
+    /// A plan over `source`, cut at its hits at the default sensitivity —
+    /// or with the settings the last chop landed with, on a run that keeps
+    /// them (see [`super::prefs`]). `None` when the sound has no audio
+    /// behind it to cut.
     pub fn new(source: LayerState) -> Option<Self> {
         let pcm = Arc::clone(source.pcm.as_ref()?);
         let region = source.region()?;
@@ -115,6 +133,7 @@ impl ChopPlan {
             band: Band::default(),
             sensitivity: DEFAULT_SENSITIVITY,
             fit: None,
+            shortest: Shortest::default(),
             bars: 1,
             division: Division::default(),
             slices: DEFAULT_SLICES,
@@ -124,9 +143,21 @@ impl ChopPlan {
             proposed: 0,
             selected: 0,
             curves: Default::default(),
+            heard: None,
+            waiting: None,
+            tempo: 120.0,
         };
+        if let Some(kept) = super::prefs::load() {
+            super::prefs::apply(&kept, &mut plan);
+        }
         plan.redetect();
         Some(plan)
+    }
+
+    /// The song's tempo, for a shortest slice measured in notes when the
+    /// source has no tempo of its own.
+    pub fn set_tempo(&mut self, song_bpm: f64) {
+        self.tempo = song_bpm;
     }
 
     /// Start the grid's bar count from what the loop's own tempo says its
@@ -161,26 +192,64 @@ impl ChopPlan {
     }
 
     /// Propose the cuts again from the settings, keeping every cut the
-    /// player placed or moved.
+    /// player placed or moved. A long recording's band not read yet is
+    /// [waited for](Self::waiting), the cuts left as they are.
     pub fn redetect(&mut self) {
         let (start, end) = self.region;
-        let proposal = match self.mode {
+        let (proposal, spacing) = match self.mode {
             ChopMode::Transient => {
                 let slot = band_slot(self.band);
-                let (pcm, band) = (&self.pcm, self.band);
-                self.curves[slot]
-                    .get_or_insert_with(|| OnsetCurve::analyse(pcm, start, end, band))
-                    .pick(pcm, self.sensitivity)
+                if self.curves[slot].is_none() {
+                    if listen::is_long(&self.pcm, self.region) {
+                        self.waiting = Some(self.band);
+                        return;
+                    }
+                    self.curves[slot] = Curve::read(&self.pcm, self.region, self.band, &mut |_| true);
+                }
+                let Some(curve) = self.curves[slot].as_ref() else { return };
+                self.heard = Some(self.band);
+                let bpm = self.source.synced_bpm().unwrap_or(self.tempo);
+                (curve.pick(&self.pcm, self.sensitivity), self.shortest.frames(self.pcm.sample_rate, bpm))
             }
-            ChopMode::Grid => grid::beats(&self.pcm, start, end, self.bars, self.division),
-            ChopMode::Equal => grid::equal(&self.pcm, start, end, self.slices),
+            ChopMode::Grid => (grid::beats(&self.pcm, start, end, self.bars, self.division), 0),
+            ChopMode::Equal => (grid::equal(&self.pcm, start, end, self.slices), 0),
         };
-        self.markers.propose(proposal);
+        self.waiting = None;
+        self.markers.propose_spaced(proposal, spacing);
         self.proposed = self.markers.len();
         if let (ChopMode::Transient, Some(count)) = (self.mode, self.fit) {
             self.markers.fit(count);
         }
         self.clamp_selected();
+    }
+
+    /// The band the cuts are waiting on, being read on a thread.
+    #[must_use]
+    pub fn waiting(&self) -> Option<Band> {
+        self.waiting
+    }
+
+    /// A band read on a thread, handed over: kept, and the cuts proposed
+    /// from it when it is the one waited on.
+    pub fn install(&mut self, band: Band, curve: Curve) {
+        self.curves[band_slot(band)] = Some(curve);
+        if self.waiting == Some(band) && self.band == band {
+            self.redetect();
+        }
+    }
+
+    /// The listening stopped: back to the band the cuts came from.
+    /// Answers whether there was one — `false` on a first listening, when
+    /// nothing has been heard yet and there is nothing to go back to.
+    pub fn stop_waiting(&mut self) -> bool {
+        self.waiting = None;
+        match self.heard {
+            Some(band) => {
+                self.band = band;
+                true
+            }
+            None => false,
+        }
     }
 
     fn clamp_selected(&mut self) {
@@ -296,154 +365,5 @@ impl ChopPlan {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::sampler::chop::testkit::{boom_bap, frames_with, Drum, SR};
-    use std::path::PathBuf;
-
-    fn plan() -> ChopPlan {
-        let pcm = Arc::new(boom_bap(SR).0);
-        ChopPlan::new(LayerState::from_wav(PathBuf::from("break.wav"), pcm)).unwrap()
-    }
-
-    #[test]
-    fn a_fresh_plan_cuts_at_the_big_hits_and_lands_from_c2() {
-        let plan = plan();
-        let (_, hits) = boom_bap(SR);
-        let big = hits.iter().filter(|(_, d)| d.contains(&Drum::Kick) || d.contains(&Drum::Snare)).count();
-        assert_eq!(plan.cuts().len(), big);
-        assert_eq!(SamplerState::pad_label(plan.first), "C2");
-        assert_eq!(plan.keys(), Some((plan.first, plan.first + big - 1)));
-    }
-
-    #[test]
-    fn a_sound_with_no_audio_cannot_be_planned() {
-        let mut layer = LayerState::from_wav(PathBuf::from("gone.wav"), Arc::new(boom_bap(SR).0));
-        layer.pcm = None;
-        assert!(ChopPlan::new(layer).is_none());
-    }
-
-    /// The source's trim is the chop's region: the count-in trimmed off is
-    /// not chopped back on.
-    #[test]
-    fn the_chop_is_taken_from_the_trimmed_region() {
-        let pcm = Arc::new(boom_bap(SR).0);
-        let (_, hits) = boom_bap(SR);
-        let mut layer = LayerState::from_wav(PathBuf::from("break.wav"), pcm);
-        let snares = frames_with(&hits, Drum::Snare);
-        layer.start_frame = snares[0] as u64 + 2_000;
-        let plan = ChopPlan::new(layer).unwrap();
-        assert!(plan.cuts().iter().all(|c| c.frame >= plan.region().0));
-    }
-
-    #[test]
-    fn switching_the_band_to_low_cuts_at_the_kicks() {
-        let mut plan = plan();
-        plan.band = Band::Low;
-        plan.redetect();
-        let (_, hits) = boom_bap(SR);
-        assert_eq!(plan.cuts().len(), frames_with(&hits, Drum::Kick).len());
-    }
-
-    #[test]
-    fn a_fit_keeps_the_strongest_and_forgets_itself_when_lifted() {
-        let mut plan = plan();
-        let all = plan.cuts().len();
-        plan.fit = Some(2);
-        plan.redetect();
-        assert_eq!(plan.cuts().len(), 2);
-        assert_eq!(plan.proposed(), all, "the fit lost count of what it thinned");
-        plan.fit = None;
-        plan.redetect();
-        assert_eq!(plan.cuts().len(), all, "lifting the fit did not bring the cuts back");
-    }
-
-    #[test]
-    fn grid_and_equal_cut_the_region_evenly() {
-        let mut plan = plan();
-        plan.mode = ChopMode::Grid;
-        plan.bars = 1;
-        plan.division = Division::Sixteenth;
-        plan.redetect();
-        assert_eq!(plan.cuts().len(), 16);
-        plan.mode = ChopMode::Equal;
-        plan.slices = 5;
-        plan.redetect();
-        assert_eq!(plan.cuts().len(), 5);
-        assert_eq!(plan.cuts()[0].frame, plan.region().0);
-    }
-
-    /// The player's hand-work outlives every change of setting.
-    #[test]
-    fn a_moved_cut_survives_a_change_of_band_and_of_mode() {
-        let mut plan = plan();
-        plan.select(1);
-        let moved = plan.nudge_cut(480, true).unwrap();
-        for (mode, band) in [(ChopMode::Transient, Band::High), (ChopMode::Equal, Band::High)] {
-            plan.mode = mode;
-            plan.band = band;
-            plan.redetect();
-            assert!(plan.cuts().iter().any(|c| c.frame == moved && c.pinned), "{mode:?} lost it");
-        }
-    }
-
-    #[test]
-    fn add_cuts_the_selected_slice_in_two_and_remove_joins_it_back() {
-        let mut plan = plan();
-        let before = plan.cuts().len();
-        let (start, end) = plan.selected_slice().unwrap();
-        assert!(plan.add_cut());
-        assert_eq!(plan.cuts().len(), before + 1);
-        let cut = plan.cuts()[plan.selected].frame;
-        assert!(cut > start && cut < end && plan.cuts()[plan.selected].pinned);
-        assert!(plan.remove_cut());
-        assert_eq!(plan.cuts().len(), before);
-        while plan.remove_cut() {}
-        assert!(plan.cuts().is_empty() && plan.selected_slice().is_none());
-        assert!(plan.add_cut(), "an empty plan could not be started by hand");
-        assert_eq!(plan.cuts()[0].frame, plan.region().0);
-    }
-
-    #[test]
-    fn the_cursor_stays_on_a_slice_that_exists() {
-        let mut plan = plan();
-        plan.select(100);
-        assert_eq!(plan.selected, plan.cuts().len() - 1);
-        plan.select(-100);
-        assert_eq!(plan.selected, 0);
-        plan.select(100);
-        plan.fit = Some(1);
-        plan.redetect();
-        assert_eq!(plan.selected, 0, "a fit left the cursor on a slice it removed");
-    }
-
-    /// Chopping a slice that sits on C2 must not start on top of it.
-    #[test]
-    fn placing_starts_at_c2_and_steps_past_whatever_is_in_the_way() {
-        let mut plan = plan();
-        let count = plan.cuts().len();
-        let mut state = SamplerState::new();
-        plan.place(&state);
-        assert_eq!(SamplerState::pad_label(plan.first), "C2");
-        state.add_wav_layer(plan.first + 1, PathBuf::from("x.wav"), Arc::clone(plan.pcm())).unwrap();
-        plan.place(&state);
-        assert_eq!(plan.first, SamplerState::pad_of_note(DEFAULT_FIRST_NOTE).unwrap() + 2);
-        assert!(plan.refusal(&state).is_none());
-        // Nowhere free for the run: it stays where it was and says why.
-        for pad in (0..NUM_PADS).step_by(count.max(2) - 1) {
-            let _ = state.add_wav_layer(pad, PathBuf::from("x.wav"), Arc::clone(plan.pcm()));
-        }
-        plan.place(&state);
-        assert!(plan.refusal(&state).is_some());
-    }
-
-    #[test]
-    fn it_lands_what_it_shows_and_refuses_what_the_kit_will_not_take() {
-        let plan = plan();
-        let mut state = SamplerState::new();
-        assert!(plan.refusal(&state).is_none());
-        let landing = plan.land(&mut state).unwrap();
-        assert_eq!(landing.count, plan.cuts().len());
-        assert!(plan.refusal(&state).unwrap().contains("already hold sounds"));
-    }
-}
+#[path = "plan_tests.rs"]
+mod tests;

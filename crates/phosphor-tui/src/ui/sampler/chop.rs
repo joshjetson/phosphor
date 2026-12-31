@@ -40,8 +40,13 @@ const MAX_WAVE_ROWS: usize = 8;
 /// The width the row labels are padded to.
 const LABEL_W: usize = 13;
 
-const FREE_KEYS: &str = " j/k row \u{00b7} h/l change \u{00b7} enter holds a cut \u{00b7} a add \
+/// The keys on the cuts row, where Enter holds a cut.
+const CUTS_KEYS: &str = " j/k row \u{00b7} h/l change \u{00b7} enter holds a cut \u{00b7} a add \
                          \u{00b7} d remove \u{00b7} p play \u{00b7} c lands \u{00b7} esc cancels";
+
+/// The keys on a setting, where Enter lands the chop.
+const SETTING_KEYS: &str = " j/k row \u{00b7} h/l change \u{00b7} H/L more \u{00b7} enter lands \
+                            \u{00b7} p play \u{00b7} esc cancels";
 
 const HELD_KEYS: &str = " held \u{00b7} h/l moves the cut \u{00b7} H/L moves the slice's end \
                          \u{00b7} j/k unit \u{00b7} esc lets go";
@@ -70,15 +75,22 @@ fn header(map: &Map, chop: &ChopScreen, width: usize) -> Line<'static> {
     row.line()
 }
 
-/// Where the slices will go, or why they cannot.
+/// Where the slices will go, or why they cannot — or, while a long
+/// recording is being listened to, how far through it is.
 fn landing_line(map: &Map, chop: &ChopScreen, width: usize) -> Line<'static> {
+    if let Some(done) = chop.listening {
+        let band = phosphor_app::sampler::chop::controls::band_label(chop.plan.band);
+        let text = format!(" listening for {band}\u{2026} {:.0}% \u{00b7} esc stops", done * 100.0);
+        return Line::from(Span::styled(clip_text(&text, width), theme::amber_bright()));
+    }
+    let key = if chop.current() == ChopRow::Cuts { "c" } else { "enter" };
     let text = match chop.plan.refusal(map.state) {
         Some(reason) => {
             let red = Style::default().fg(theme::rec_active_val()).bg(theme::bg_val());
             return Line::from(Span::styled(clip_text(&format!(" \u{2715} {reason}"), width), red));
         }
         None if chop.plan.cuts().is_empty() => " no cuts yet".into(),
-        None => format!(" c lands them on {}", chop.plan.keys_label()),
+        None => format!(" {key} lands them on {}", chop.plan.keys_label()),
     };
     Line::from(Span::styled(clip_text(&text, width), theme::dim()))
 }
@@ -165,7 +177,16 @@ pub(super) fn chop_lines(map: &Map, width: usize, height: usize) -> Option<Vec<L
     let pcm = plan.pcm();
     let frames = pcm.frames();
 
-    let controls = control_rows(map, chop, width);
+    // On a short pane the settings scroll, the cursor's row always among
+    // them: header, landing, a row of picture, the ruler and the keys
+    // come first.
+    let mut controls = control_rows(map, chop, width);
+    let room = height.saturating_sub(5).max(1);
+    if controls.len() > room {
+        let here = chop.rows().iter().position(|&r| r == chop.current()).unwrap_or(0);
+        let first = (here + 1).saturating_sub(room);
+        controls = controls.into_iter().skip(first).take(room).collect();
+    }
     let wave = picture_rows(chop, height);
 
     let (start, end) = plan.region();
@@ -192,7 +213,11 @@ pub(super) fn chop_lines(map: &Map, width: usize, height: usize) -> Option<Vec<L
     }));
     lines.push(cuts_row(map, chop, frames, width));
     lines.extend(controls);
-    let keys = if chop.held { HELD_KEYS } else { FREE_KEYS };
+    let keys = match (chop.held, chop.current()) {
+        (true, _) => HELD_KEYS,
+        (false, ChopRow::Cuts) => CUTS_KEYS,
+        (false, _) => SETTING_KEYS,
+    };
     lines.push(Line::from(Span::styled(clip_text(keys, width), theme::dim())));
     lines.truncate(height);
     Some(lines)

@@ -30,6 +30,7 @@ mod min_deque;
 mod noise;
 mod note_voices;
 pub mod odyssey;
+pub mod onset;
 pub mod organ;
 pub mod oscillator;
 mod oversample;

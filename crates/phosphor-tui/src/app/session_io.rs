@@ -268,9 +268,11 @@ impl App {
         // A freeze still rendering is of a track about to stop existing:
         // stopped, and its part file with it, before the song goes.
         self.abandon_freeze();
-        // A bounce the same, and a comp printing.
+        // A bounce the same, and a comp printing — and a chop's band
+        // being read, for a screen the song takes with it.
         self.abandon_bounce();
         self.abandon_print();
+        self.stop_chop_listening();
         // So is a table being imported onto one of its tracks, and a file
         // on its way into it.
         self.abandon_table_import();

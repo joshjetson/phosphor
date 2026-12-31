@@ -194,6 +194,8 @@ mod test_live_routing;
 #[cfg(test)]
 mod test_chop;
 #[cfg(test)]
+mod test_chop_card;
+#[cfg(test)]
 mod deck_sim;
 #[cfg(test)]
 mod test_deck_coverage;

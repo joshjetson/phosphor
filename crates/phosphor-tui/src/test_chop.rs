@@ -6,7 +6,7 @@
 //! puts the right sound on the right key.
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
@@ -26,14 +26,14 @@ mod tests {
     const HITS: [usize; 4] = [4_800, 16_800, 28_800, 40_800];
     const GHOST: usize = 52_800;
 
-    fn app() -> App {
+    pub(crate) fn app() -> App {
         let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
         app.browse_samples = Some(scratch("browse"));
         app.browse_sessions = Some(scratch("sessions"));
         app
     }
 
-    fn scratch(tag: &str) -> PathBuf {
+    pub(crate) fn scratch(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("phosphor-chop-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -64,7 +64,7 @@ mod tests {
     }
 
     /// A sampler track with the break on C4, and the command queue drained.
-    fn loaded(dir: &Path) -> App {
+    pub(crate) fn loaded(dir: &Path) -> App {
         let wav = dir.join("break.wav");
         write_break(&wav);
         let mut app = app();
@@ -76,31 +76,31 @@ mod tests {
         app
     }
 
-    fn load_typed(app: &mut App, path: &str) {
+    pub(crate) fn load_typed(app: &mut App, path: &str) {
         press(app, KeyCode::Char('a'));
         press(app, KeyCode::Char('/'));
         type_line(app, path);
         press(app, KeyCode::Enter);
     }
 
-    fn sampler(app: &App) -> &SamplerState {
+    pub(crate) fn sampler(app: &App) -> &SamplerState {
         app.nav.tracks.iter().find_map(|t| t.sampler.as_deref()).expect("no sampler")
     }
 
-    fn chop(app: &App) -> &ChopScreen {
+    pub(crate) fn chop(app: &App) -> &ChopScreen {
         app.nav.chop_here().expect("the chop screen is not open")
     }
 
-    fn pad_of(note: u8) -> usize {
+    pub(crate) fn pad_of(note: u8) -> usize {
         SamplerState::pad_of_note(note).unwrap()
     }
 
-    fn flash(app: &App) -> String {
+    pub(crate) fn flash(app: &App) -> String {
         app.status_message.as_ref().map(|(m, _)| m.clone()).unwrap_or_default()
     }
 
     /// Walk the row cursor to the row called `label`.
-    fn to_row(app: &mut App, label: &str) {
+    pub(crate) fn to_row(app: &mut App, label: &str) {
         for _ in 0..10 {
             press(app, KeyCode::Char('k'));
         }

@@ -458,17 +458,25 @@ opened onto an empty pane.
 
 Put a break — or any recording — on a pad and press `c`. The chop screen
 opens: the recording across the pane, a mark at every cut, and a short list
-of settings. Nothing on your kit changes until you press `c` again.
+of settings. Nothing on your kit changes until you land it: `Enter` on any
+setting, or `c`.
 
 - **mode** — *transient* cuts where the hits are. *grid* cuts a loop of so
   many **bars** every bar, half, beat, 1/8 or 1/16. *equal* cuts it into so
   many even **slices**.
-- **listen** (transient) — *everything*, *low · kicks*, *mid · snares* or
-  *high · hats*. Pick *kicks* and each slice runs from one kick to the next.
+- **listen** (transient) — *everything*, *low · kicks*, *mid · snares*,
+  *high · hats*, or *pitch · chord changes*. Pick *kicks* and each slice runs
+  from one kick to the next. Pick *pitch* for a chord progression or a
+  melody: it cuts wherever the notes change, even a chord held smoothly into
+  the next, where there is no hit to hear.
 - **sensitivity** — turn it up to catch quieter hits, down for only the big
   ones.
 - **fit** — keep only the strongest few. Fit 12 is one octave of bigger
-  slices.
+  slices; fit 16 fills sixteen pads.
+- **shortest** (transient) — the shortest a slice may be: 40 ms up to a
+  beat. A hit closer than that to the cut before it stays in that slice, so
+  a busy break can be cut into fewer, longer pieces without losing the
+  quiet hits that stand alone.
 - **from** — the first key. Slices go up from there, one per key. It starts
   on C2 (MIDI 36, where most slicers start), or on the first free keys
   above it.
@@ -491,8 +499,14 @@ slice's end, `j`/`k` change how far one press goes. `a` adds a cut, `d`
 removes one, `p` plays the slice again. Cuts you add or move stay where you
 put them when you change the settings.
 
-`c` lands it, and one `u` takes the whole chop back — the clip too. `Esc` leaves with
-nothing changed.
+`Enter` on any setting, or `c` anywhere, lands it, and one `u` takes the
+whole chop back — the clip too. `Esc` leaves with nothing changed. The next
+chop opens with the settings this one landed with.
+
+A long recording — a whole song sampled from your browser — is listened to
+while the screen stays alive: the line under the header says
+`listening for everything… 40% · esc stops`, and the cuts appear when it is
+done.
 
 `C` chops a file you have not loaded yet: it opens your samples folder
 (`/` types a path) and chops the one you pick, without putting it on a pad
@@ -853,8 +867,8 @@ a held knob strikes, and for the same reason. `Esc` is the way out.
 | `Esc` / `Enter` (grabbed) | Let go of the cut |
 | `a` / `d` | Add a cut / remove one |
 | `p` | Play the slice again |
-| `c` | Land the chop on the keys — one `u` takes it back |
-| `Esc` | Leave with nothing changed |
+| `Enter` (on a setting) or `c` | Land the chop on the keys — one `u` takes it back |
+| `Esc` | Leave with nothing changed — or, while a long recording is listened to, stop listening |
 
 Like the trim strip, the chop screen keeps every key until `Esc`, `Tab`
 included.

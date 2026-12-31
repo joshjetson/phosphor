@@ -92,9 +92,21 @@ impl Markers {
     /// A proposal too close to a pinned cut yields to it — the player put
     /// that one there on purpose.
     pub fn propose(&mut self, proposed: Vec<Marker>) {
+        self.propose_spaced(proposed, 0);
+    }
+
+    /// [`Self::propose`], with every proposed cut at least `spacing`
+    /// frames after the cut before it — the player's or another proposal:
+    /// a hit closer than that joins the slice before. Proposals are taken
+    /// in time order, so of two too close the earlier stands, as a slicer's
+    /// shortest-slice setting has it.
+    pub fn propose_spaced(&mut self, mut proposed: Vec<Marker>, spacing: u64) {
         self.list.retain(|m| m.pinned);
+        proposed.sort_by_key(|m| m.frame);
         for m in proposed {
-            if self.inside(m.frame) && self.clear_of_others(m.frame, None) {
+            let after = self.list.iter().filter(|kept| kept.frame <= m.frame).map(|kept| kept.frame).max();
+            let room = after.is_none_or(|before| m.frame - before >= spacing);
+            if room && self.inside(m.frame) && self.clear_of_others(m.frame, None) {
                 self.list.push(Marker { pinned: false, ..m });
             }
         }
