@@ -122,6 +122,7 @@ impl App {
             && nav.note_card.is_none()
             && !nav.preset_modal.open
             && !nav.favourites_view.open
+            && !nav.library.open
             && !nav.midi_learn.list_open
             && !nav.versions.open
             && !nav.history.open

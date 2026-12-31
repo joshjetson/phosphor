@@ -186,7 +186,8 @@ pub(super) fn render_bottom_bar(
     // to a live status message above and to a typed clip number, both of which
     // are the moment's business in a way a standing notice is not — and so
     // are the keys of a note tool's card or a menu while one is up.
-    let own_keys = nav.note_card.is_some() || nav.context_menu.is_some();
+    // The library's keys too: its line is all a narrow screen has for them.
+    let own_keys = nav.note_card.is_some() || nav.context_menu.is_some() || nav.library.open;
     if let Some(newer) = nav.update_notice().filter(|_| nav.number_buf.display().is_empty() && !own_keys) {
         let rest = Rect::new(
             cols[1].x,
@@ -253,6 +254,8 @@ pub(super) fn render_bottom_bar(
         footer(super::presets::keys(nav))
     } else if nav.favourites_view.open {
         footer(super::favourites::keys(nav))
+    } else if nav.library.open {
+        footer(super::library::KEYS)
     } else if let Some(open) = nav.note_card.as_ref() {
         // A note tool's card: the same keys on every one, and the
         // groove's print.
@@ -282,7 +285,12 @@ pub(super) fn render_bottom_bar(
     } else if nav.instrument_modal.open && nav.instrument_modal.filter.is_some() {
         // Every letter types into the search, so the keys that move are
         // the ones that are not letters.
-        vec![("\u{2191}\u{2193}","move"),("enter","add"),("tab","patches"),("esc","clear"),("\u{2190}\u{2192}","column")]
+        let mut keys = vec![("\u{2191}\u{2193}","move"),("enter","add"),("tab","patches"),("esc","clear"),("\u{2190}\u{2192}","column")];
+        // The same line in the library, among every sound.
+        if nav.instrument_modal.target == crate::state::InstrumentPick::NewTrack {
+            keys.push(("^f","every sound"));
+        }
+        keys
     } else if nav.instrument_modal.open {
         let enter = if nav.instrument_modal.target == crate::state::InstrumentPick::NewTrack { "add" } else { "choose" };
         // The way out early, so 60 columns keep it to click.

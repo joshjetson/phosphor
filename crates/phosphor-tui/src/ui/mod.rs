@@ -30,6 +30,7 @@ mod deck_strip;
 use deck_strip::*;
 mod export;
 mod favourites;
+mod library;
 pub(crate) mod hit;
 use hit::{BracePart, Control, Edge, HitMap, KeyRoom, List, Target, ViewTab};
 mod hit_tips;
@@ -454,6 +455,9 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
     } else if nav.favourites_view.open {
         cover(hits);
         favourites::render(frame, nav, hits);
+    } else if nav.library.open {
+        cover(hits);
+        library::render(frame, nav, hits);
     } else if nav.midi_learn.list_open {
         cover(hits);
         render_midi_map(frame, nav);

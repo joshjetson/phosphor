@@ -54,6 +54,7 @@ pub mod session;
 pub mod sidechain;
 pub mod session_load;
 pub mod sound_ref;
+pub mod sound_search;
 pub mod state;
 pub mod stretch;
 pub mod surface;

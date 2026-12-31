@@ -37,6 +37,21 @@ handle_favourites_key	Char('G')	scroll shortcut: the arrows reach the same place
 handle_favourites_key	Char('q')	alias of Esc: BACK does the same
 handle_favourites_key	End	scroll shortcut: the arrows reach the same place
 handle_favourites_key	Home	scroll shortcut: the arrows reach the same place
+handle_favourites_key	Ctrl+Char('f')	the find carried to the library: a typed line, which needs a keyboard
+handle_add_browser_key	Ctrl+Char('f')	the search carried to the library: a typed line, which needs a keyboard
+handle_library_key	Backspace	typing a search: the library is a typed line and needs the on-screen keyboard
+handle_library_key	Char('*')	starring from the library: the favourites view and a panel's star are the deck's way
+handle_library_key	Ctrl+Char('j')	moving while typing a search: the deck's NAVIGATE moves anyway
+handle_library_key	Ctrl+Char('k')	moving while typing a search: the deck's NAVIGATE moves anyway
+handle_library_key	Ctrl+Char('n')	moving while typing a search: the deck's NAVIGATE moves anyway
+handle_library_key	Ctrl+Char('p')	moving while typing a search: the deck's NAVIGATE moves anyway
+handle_library_key	Ctrl+Char('t')	a new track from the library: the add browser adds one from the deck
+handle_library_key	Ctrl+Char('u')	clearing a typed line: BACK clears it
+handle_library_key	Ctrl+Char('w')	a word off a typed line: needs a keyboard to have typed it
+handle_library_key	End	scroll shortcut: the arrows reach the same place
+handle_library_key	Home	scroll shortcut: the arrows reach the same place
+handle_library_key	PageDown	scroll shortcut: the arrows reach the same place
+handle_library_key	PageUp	scroll shortcut: the arrows reach the same place
 handle_add_browser_key	Ctrl+Char('j')	moving while typing a search: the deck's NAVIGATE moves anyway
 handle_add_browser_key	Ctrl+Char('k')	moving while typing a search: the deck's NAVIGATE moves anyway
 handle_add_browser_key	Ctrl+Char('n')	moving while typing a search: the deck's NAVIGATE moves anyway

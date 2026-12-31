@@ -43,6 +43,7 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 List::FxMenu => ("effect", "adds it"),
                 List::Presets => ("preset", "loads it"),
                 List::Favourites => ("favourite", "loads it"),
+                List::Library => ("sound", "loads it"),
                 List::Files => ("file", "opens it"),
                 List::Versions => ("version", "goes back"),
                 List::History => ("step", "jumps there"),

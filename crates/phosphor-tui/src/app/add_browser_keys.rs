@@ -28,6 +28,14 @@ impl App {
             KeyCode::Right | KeyCode::Tab => self.add_browser_right(),
             KeyCode::Enter => self.add_browser_enter(),
             KeyCode::Backspace if searching => self.nav.add_browser_backspace(),
+            // The find carried over to the library: presets, effects and
+            // the rest beside the patches. Not for a pad's source, which
+            // the library does not choose.
+            KeyCode::Char('f') if ctrl && self.nav.instrument_modal.target == InstrumentPick::NewTrack => {
+                let text = self.nav.instrument_modal.filter.clone().unwrap_or_default();
+                self.nav.instrument_modal.close();
+                self.open_library(&text);
+            }
             KeyCode::Char(_) if ctrl => {}
             KeyCode::Char(ch) if searching => self.nav.add_browser_type(ch),
             KeyCode::Char('j') => self.nav.step_add_browser(1),

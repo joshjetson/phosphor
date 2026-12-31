@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.184 — The library: find any sound
+
+Space then capital L opens the library: one search over every sound in Phosphor — every synth's patches, drum kits, the sampler, effect sounds, your presets and your own kits. Type and it narrows as you go, forgiving a typo ("brsas" finds the brasses), putting exact names first and lifting your favourites and the track's own synth. Tab narrows to synths, drums, effects, your sounds or your stars; Enter loads a sound onto the track (or adds a track for another instrument) and an effect sound onto its effect; * stars. A frozen track asks before it changes.
+
+Also: Ctrl+J and Ctrl+K now move in lists as the help always said — Ctrl+K used to be taken by the computer keyboard everywhere.
+
 ## 0.3.183 — Your sounds in every song: presets and favourites
 
 Save any sound you've tweaked and use it in every song on this computer. On any instrument's panel — every synth, the drum machines, the sampler and plugins — w opens your presets and W saves the sound (it asks before saving over one). A plugin preset now keeps the plugin's whole state. While a preset plays, the patch reads "user: <name>", and the song remembers it. There's no longer a limit of 128 per instrument.

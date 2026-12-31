@@ -352,6 +352,8 @@ pub(crate) enum List {
     Presets,
     /// The favourites view, by entry (its group names are not rows).
     Favourites,
+    /// The library's list (Space+L).
+    Library,
     /// The file picker, and the save picker.
     Files,
     /// Saved versions, Space+U.
