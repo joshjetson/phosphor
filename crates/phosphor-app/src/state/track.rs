@@ -265,8 +265,14 @@ pub struct TrackState {
     /// nothing — and unfreezing gives it back, so a freeze and an unfreeze
     /// leave the track as the player had it.
     pub arm_on_unfreeze: bool,
-    /// Which of the interface's inputs an audio track records.
+    /// Which of the interface's inputs an audio track records — or the
+    /// computer's own sound.
     pub input: phosphor_core::audio_input::InputChoice,
+    /// What of the computer's sound the track records when its input is
+    /// the computer: everything, or one app. Kept while the input is
+    /// elsewhere, so stepping back to `sys` finds the app again. See
+    /// [`crate::audio_track::computer`].
+    pub computer: phosphor_core::computer_audio::Target,
     /// Whether an armed audio track lets its input through to the speakers.
     pub monitor: bool,
     /// How this track's notes follow the chord track. Off unless asked,
@@ -384,6 +390,7 @@ impl TrackState {
             frozen: None,
             arm_on_unfreeze: false,
             input: phosphor_core::audio_input::InputChoice::One,
+            computer: phosphor_core::computer_audio::Target::Everything,
             monitor: true,
             follow: phosphor_core::midi_fx::Follow::Off,
             lfos: crate::lfo::Lfos::default(),
@@ -561,6 +568,7 @@ impl TrackState {
         self.folded = saved.folded;
         self.frozen = saved.frozen.clone();
         self.input = saved.input;
+        self.computer = saved.computer.clone();
         self.monitor = saved.monitor;
         self.follow = saved.follow;
         self.lfos = saved.lfos;

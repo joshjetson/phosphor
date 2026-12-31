@@ -38,6 +38,7 @@ mod clip_view;
 use clip_view::*;
 mod context_menu;
 mod side_picker;
+mod source_picker;
 pub(crate) mod piano_roll;
 use piano_roll::render_piano_roll;
 mod roll_lane;
@@ -423,6 +424,8 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         context_menu::render_context_menu(frame, menu, hits);
     } else if let Some(picker) = nav.side_picker.as_ref() {
         side_picker::render(frame, nav, picker, hits);
+    } else if let Some(picker) = nav.audio_setup.computer.picker.as_ref() {
+        source_picker::render(frame, picker, hits);
     } else if let Some(picker) = nav.automation.picker.as_ref() {
         envelope_picker::render(frame, nav, picker, hits);
     } else if nav.confirm_modal.open {

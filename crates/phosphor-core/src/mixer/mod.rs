@@ -63,12 +63,10 @@ pub struct Mixer {
     /// This block of the interface's input, its inputs interleaved —
     /// see [`crate::audio_input`]. Filled through [`Mixer::input_block`]
     /// before `process`, and only good for the block it was filled for.
-    input: Vec<f32>,
-    /// How many frames of `input` this block has; none when the engine
-    /// has no input.
-    input_frames: usize,
-    /// How many inputs a frame of `input` carries.
-    input_width: usize,
+    input: input_block::InputBlock,
+    /// This block of the computer's own sound, left and right — see
+    /// [`crate::computer_audio`]. Filled through [`Mixer::computer_block`].
+    computer: input_block::InputBlock,
     /// The setup card's test tone, while it is on.
     test_tone: Option<test_tone::TestTone>,
     /// Where a set being recorded leaves — the master as it leaves for the
@@ -269,7 +267,8 @@ pub enum Retired {
     /// A removed track's delay line.
     DelayLine(compensation::DelayLine),
     /// The interface's input a newer one replaced — another device chosen
-    /// on the setup card.
+    /// on the setup card — or a capture of the computer's sound that
+    /// stopped or moved to another app.
     Input(crate::audio_input::InputReceiver),
     /// Pad-tap buffers a newer pad key replaced. See [`pad_keys`].
     PadTaps(Box<PadTaps>),
@@ -346,9 +345,9 @@ impl Mixer {
             scratch_l: vec![0.0; max_buffer_size],
             scratch_r: vec![0.0; max_buffer_size],
             live_events: Vec::with_capacity(256),
-            input: vec![0.0; max_buffer_size * crate::audio_input::MAX_INPUTS],
-            input_frames: 0,
-            input_width: crate::audio_input::LEAST_WIDTH,
+            input: input_block::InputBlock::new(max_buffer_size, crate::audio_input::MAX_INPUTS),
+            // The computer's sound is always stereo.
+            computer: input_block::InputBlock::new(max_buffer_size, crate::audio_input::LEAST_WIDTH),
             test_tone: None,
             set_tap: None,
             recording_set: false,
@@ -557,14 +556,14 @@ impl Mixer {
     /// interleaved. The engine fills it from the interface just before
     /// `process`; a block nobody filled has no input at all.
     pub fn input_block(&mut self, frames: usize) -> &mut [f32] {
-        let len = frames * self.input_width;
-        // A driver past its own stated maximum, as for every other buffer
-        // here: one allocation is a glitch, the alternative is a panic.
-        if self.input.len() < len {
-            self.input.resize(len, 0.0);
-        }
-        self.input_frames = frames;
-        &mut self.input[..len]
+        self.input.fill(frames)
+    }
+
+    /// Where the next block of the computer's own sound goes: `frames`
+    /// frames, left and right interleaved — as [`Mixer::input_block`], for
+    /// the tracks recording the computer.
+    pub fn computer_block(&mut self, frames: usize) -> &mut [f32] {
+        self.computer.fill(frames)
     }
 
     /// How many inputs a frame of [`Mixer::input_block`] carries: the open
@@ -572,7 +571,7 @@ impl Mixer {
     /// taken. The buffer is made wide enough for any, so this never
     /// allocates.
     pub fn set_input_width(&mut self, width: usize) {
-        self.input_width = width.clamp(crate::audio_input::LEAST_WIDTH, crate::audio_input::MAX_INPUTS);
+        self.input.set_width(width);
     }
 
     /// An input a newer one replaced, handed back to be dropped off the
@@ -658,6 +657,7 @@ mod count_in;
 mod envelopes;
 mod frozen;
 mod groups;
+mod input_block;
 mod limiter;
 mod live_held;
 mod live_midi;
@@ -755,6 +755,8 @@ mod tests_takes;
 mod tests_punch;
 #[cfg(test)]
 mod tests_returns;
+#[cfg(test)]
+mod tests_computer;
 #[cfg(test)]
 mod tests_channel_eq;
 #[cfg(test)]

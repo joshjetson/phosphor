@@ -203,6 +203,7 @@ Tell us what you think, and what you're making, on
 [MIDI files](#midi-files--bring-a-song-in-send-one-out)
 
 **Recording and arranging** — [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) ·
+[Sample from your browser](#sample-from-your-browser--record-what-the-computer-plays) ·
 [Import a WAV or MP3](#import-a-wav-or-mp3--a-sound-file-on-a-track-spacei-i) ·
 [Fades and crossfades](#fades-and-crossfades--smooth-edges-on-audio-clips-f) ·
 [Comping and punching in](#comping-and-punching-in--the-best-of-every-take-e-space-) ·
@@ -2893,6 +2894,40 @@ computer.
   (`w`), when it follows the tempo: see
   [Time-stretch](#time-stretch--loops-follow-the-tempo).
 
+## Sample from your browser — record what the computer plays
+
+Heard something in a video or a song you want to sample? Record it
+straight onto an audio track — no screen recorder, no editor in between —
+then chop it.
+
+1. **`Space` then small `a`**, the **Tracks** family, **Audio track**. It
+   arrives armed.
+2. On its header, press **`Enter`** on the input cell (`in1`) until it reads
+   **`sys`** — the computer's own sound. On a Mac, **`o`** there picks one
+   app (Chrome, Safari, Spotify…) or all computer audio. The first time,
+   macOS asks to allow **Screen Recording** for your terminal: allow it in
+   System Settings › Privacy & Security › Screen Recording, then reopen
+   the terminal.
+3. Turn the loop off (**`Space l`**, then **`Enter`**) so it records one long
+   take, and press **`R`**.
+4. Play the video or the song in your browser. The meter on the track
+   moves.
+5. Press **`R`** again to stop. The take lands on the track.
+6. On the clip, press **`C`**: the chop screen opens on what the clip plays.
+   Choose how to cut it, then **`c`** lands the slices on a new sampler track
+   under it — one `u` takes it all back, and `Esc` leaves nothing behind.
+
+- Monitoring starts off on `sys`: the computer is already playing the
+  sound, and hearing it through Phosphor too would double it.
+- On a Mac, Phosphor's own sound is left out. On Windows it records
+  everything the output plays, Phosphor included, so stop the song or mute
+  the click; on Linux it records the sound server's "Monitor of …" input
+  (pick one as the default input in pavucontrol if it is not listed). Not
+  available over SSH or with `--no-audio`.
+- Takes land in time like any recording, and a capture at another rate is
+  converted to the song's.
+- Clear the rights to a sample before you release music with it.
+
 ## Import a WAV or MP3 — a sound file on a track (Space+I, `I`)
 
 Bring a drum loop, a vocal, a sample pack's one-shot or a bounce from
@@ -5576,7 +5611,9 @@ chord, `r` learns a pad grid; click a triangle to play it. Full section:
 [Tonnetz](#tonnetz--walk-from-chord-to-chord-one-key-a-move).
 
 **Chop a recording** — On a sampler's pad map, `c` chops the sound on the
-pad under the caret, or `C` picks a file from `samples/` to chop. Pick how it
+pad under the caret, or `C` picks a file from `samples/` to chop; on an
+audio clip in the tracks pane, `C` chops what the clip plays onto a new
+sampler track under it. Pick how it
 cuts (`listen: low · kicks` cuts from kick to kick), `c` lands one slice per
 key from C2 up, `u` takes it back. A chop never overwrites a sound. Full
 section: [Chop](#chop--cut-a-recording-across-the-keys--c).
@@ -6172,6 +6209,12 @@ names a section there. `J`/`K` move it with its music, `Enter` loops it,
 `y`/`p` copy and stamp it, `n` renames, `d` deletes. See
 [Arranging](#arranging--sections-groups-freeze).
 
+**Sample from your browser (record the computer)** — On an audio track's
+header, `Enter` on the input cell until it reads `sys`; on a Mac `o` there
+picks one app. `R` records what the computer plays, `R` stops, and `C` on
+the clip chops it onto a new sampler track. Full section:
+[Sample from your browser](#sample-from-your-browser--record-what-the-computer-plays).
+
 **Sampler** — `Space` then small `a`, the **Samplers** family, *Sampler*: the track arrives with its pad
 map open and the keyboard drawn across it, eighty-eight pads, one per key.
 `h`/`l` walk the bed and `H`/`L` an octave — or play a key and the caret goes
@@ -6733,7 +6776,9 @@ step), `_` ties the previous step. `r` again to disarm.
 | `A` | Show or hide the track's automation lanes; see [Automation lanes](#automation-lanes--knobs-moving-over-the-song-a) |
 | `S` on a clip | Split it at the playhead (to the nearest sixteenth) |
 | `t` | Razor mode: `h`/`l` move the cut line, `H`/`L` a bar, `j`/`k` a track, `Enter` or a click cuts, `Esc` ends it (also the `✂` left of the bar numbers) |
-| `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 |
+| `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 → `sys` (the computer's own sound) |
+| `o` on `sys` | Mac: what `sys` records — one app, or all computer audio |
+| `C` on an audio clip | Chop what it plays onto a new sampler track under it |
 | `Enter` on `fol` | Instrument tracks: follow the chord track — off → scale → chords → voicing |
 | `i` | Audio tracks: monitoring on / off |
 | `I` | Import a `.wav`, `.mp3` or `.mid` — the Space+I list; an audio file lands at the playhead on this audio track, or a new one below |
@@ -6782,6 +6827,7 @@ in a mix.
 | `t` | Razor mode (see Tracks Pane) |
 | `[` / `]` | Audio clips: the take before / after |
 | `j` / `k` | Audio clips: clip gain down / up by 1 dB |
+| `C` | Audio clips: chop what it plays onto a new sampler track under it |
 | `w` / `W` | Audio clips: sync — follow the tempo by beats, smooth, repitch, or off |
 | `<` / `>` | Audio clips: the tempo it was made at, down / up by 1 |
 | `{` / `}` | Audio clips: that tempo halved / doubled |

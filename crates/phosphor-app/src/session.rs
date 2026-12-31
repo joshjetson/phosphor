@@ -327,6 +327,11 @@ pub struct SessionTrack {
     /// which is every other track.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub input: u8,
+    /// The one app an audio track records of the computer's sound. Absent
+    /// for all computer audio, which is every track written before the
+    /// computer could be recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer_app: Option<phosphor_core::computer_audio::AppInfo>,
     /// Whether an audio track monitors its input. Absent when it does,
     /// which is every other track.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
@@ -925,6 +930,10 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             frozen_key: frozen_harmony.and_then(|names| names.key()).map(|key| key.to_session()),
             frozen_keys: track.frozen.as_ref().and_then(|f| f.keys),
             input: track.input.to_u8(),
+            computer_app: match &track.computer {
+                phosphor_core::computer_audio::Target::App(app) => Some(app.clone()),
+                phosphor_core::computer_audio::Target::Everything => None,
+            },
             monitor: track.monitor,
             follow: track.follow.to_u8(),
             lfos: crate::lfo::session::to_session(track),
@@ -1293,6 +1302,7 @@ mod tests {
                     frozen_key: None,
                     frozen_keys: None,
                     input: 0,
+                    computer_app: None,
                     monitor: true,
                     follow: 2,
                     lfos: Vec::new(),
@@ -1426,6 +1436,7 @@ mod tests {
                     frozen_key: None,
                     frozen_keys: None,
                 input: 0,
+                computer_app: None,
                 monitor: true,
                 follow: 0,
                 lfos: Vec::new(),

@@ -169,6 +169,10 @@ fn restore_track(
     track.soloed = st.soloed;
     track.volume = st.volume;
     track.input = phosphor_core::audio_input::InputChoice::from_u8(st.input);
+    track.computer = st
+        .computer_app
+        .clone()
+        .map_or(phosphor_core::computer_audio::Target::Everything, phosphor_core::computer_audio::Target::App);
     track.monitor = st.monitor;
     track.follow = phosphor_core::midi_fx::Follow::from_u8(st.follow);
     track.eq = crate::session::channel_eq::from_session(st.eq.as_ref());

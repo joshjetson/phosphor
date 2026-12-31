@@ -114,7 +114,7 @@ impl App {
         }
     }
 
-    fn open_chop_screen(&mut self, track_idx: usize, source: LayerState) {
+    pub(crate) fn open_chop_screen(&mut self, track_idx: usize, source: LayerState) {
         let Some(track_id) = self.nav.tracks[track_idx].mixer_id else { return };
         let name = source.name.clone();
         let Some(mut plan) = ChopPlan::new(source) else {
@@ -140,6 +140,7 @@ impl App {
 
     /// `esc`: leave with nothing changed.
     fn close_chop(&mut self, words: &str) {
+        self.cancel_chop_bridge();
         self.nav.sampler_chop = None;
         self.stop_sampler_preview();
         self.flash(words);
@@ -213,7 +214,11 @@ impl App {
             (landing.first..landing.first + landing.count).collect()
         };
         let replayed = plan.clip.then(|| self.write_replay_clip(track_idx, &plan, landing.first)).flatten();
-        self.nav.commit_undo(before, "chop");
+        // On a sampler made for this chop from an audio clip, the track
+        // and its pads are the one step.
+        if !self.land_chop_bridge(track_idx) {
+            self.nav.commit_undo(before, "chop");
+        }
         self.sync_sampler_pads(track_idx, pads);
         self.nav.sampler_chop = None;
         self.nav.clip_view.sampler.layer = 0;

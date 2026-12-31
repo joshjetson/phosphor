@@ -587,7 +587,7 @@ impl Mixer {
                 if let Some(tap) = self.set_tap.as_mut().filter(|_| on != self.recording_set) {
                     let frame = tap.frame();
                     tap.mark(if on {
-                        crate::record_tap::TakeMark::Start { frame, tick: 0, channels: 2 }
+                        crate::record_tap::TakeMark::Start { frame, tick: 0, channels: 2, computer: false }
                     } else {
                         crate::record_tap::TakeMark::Stop { frame }
                     });

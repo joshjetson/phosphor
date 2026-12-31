@@ -196,6 +196,7 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
     }
     lines.push(row(Some(CardRow::Tone), "tone", if setup.test_tone { "on \u{b7} 440 Hz".into() } else { "off".into() }));
     lines.push(row(Some(CardRow::Cue), "cue", setup.cue_words()));
+    lines.push(row(Some(CardRow::Computer), phosphor_app::audio_track::computer::LABEL, setup.computer.card_words()));
     lines.push(row(Some(CardRow::Plugins), "plugins", nav.plugin_scan.line()));
     if setup.input.is_some() && cfg!(target_os = "macos") {
         lines.push(Line::from(Span::styled(

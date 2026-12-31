@@ -28,12 +28,14 @@ use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputM
 mod add_browser_keys;
 mod add_track;
 mod arrows;
+pub(crate) mod audio_chop;
 mod audio_clip_ops;
 pub(crate) mod audio_import;
 mod audio_devices;
 mod audio_setup;
 mod capture;
 mod chords;
+pub(crate) mod computer_audio;
 mod clip_clipboard;
 mod clip_link;
 mod clip_loop;
@@ -210,6 +212,23 @@ pub struct App {
     /// Where the setup card's device lists come from: the system's, or —
     /// with no audio, and in every test — a list of its own.
     pub(crate) devices: Box<dyn phosphor_core::devices::AudioDevices>,
+    /// Where the computer's own sound comes from: the system's, or — with
+    /// no audio, and in every test — one that has none, or a made-up one.
+    /// See `computer_audio`.
+    pub(crate) computer_audio: Box<dyn phosphor_core::computer_audio::ComputerAudio>,
+    /// Where a capture of the computer's sound is handed to the audio
+    /// callback. `None` with no audio device, which is every test.
+    pub(crate) computer_handoff: Option<crossbeam_channel::Sender<phosphor_core::audio_input::InputReceiver>>,
+    /// The capture running, held so it keeps running.
+    pub(crate) computer_capture: Option<computer_audio::ComputerCapture>,
+    /// When an app that was not open is looked for again.
+    pub(crate) computer_retry: Option<std::time::Instant>,
+    /// A take of the computer under way: since when, and whether anything
+    /// has been heard.
+    pub(crate) computer_quiet: Option<(std::time::Instant, bool)>,
+    /// The sampler `C` on an audio clip made for its chop, while the chop
+    /// is open on it. See `audio_chop`.
+    pub(crate) chop_bridge: Option<audio_chop::ChopBridge>,
     /// The engine as its drivers see it, for a newly chosen output to
     /// drive. `None` only in a test app, which drives nothing.
     drive: Option<Arc<EngineDrive>>,
@@ -745,6 +764,7 @@ impl App {
             },
         );
         let mut input_handoff = None;
+        let mut computer_handoff = None;
         // Start audio engine — flush any stale MIDI before first callback
         let mut retired = None;
         let mut silent_clock = None;
@@ -795,6 +815,9 @@ impl App {
                 let (handoff, takes_input) = crossbeam_channel::bounded(1);
                 engine_audio.take_input_from(takes_input);
                 input_handoff = Some(handoff);
+                let (handoff, takes_computer) = crossbeam_channel::bounded(1);
+                engine_audio.take_computer_from(takes_computer);
+                computer_handoff = Some(handoff);
                 audio_setup.output = Some(backend.device_name());
                 audio_setup.no_input = None;
                 audio_setup.outputs = backend.channels();
@@ -838,6 +861,18 @@ impl App {
         };
         audio_setup.cue = cue;
         audio_setup.chosen = chosen;
+        // The computer's own sound: the system's only with a device to
+        // record it beside, and never in a test.
+        let computer_audio: Box<dyn phosphor_core::computer_audio::ComputerAudio> =
+            if computer_handoff.is_some() && !cfg!(test) {
+                Box::new(phosphor_core::computer_audio::SystemComputerAudio)
+            } else {
+                let why = if enable_audio { "no sound device" } else { "no audio (--no-audio)" };
+                Box::new(phosphor_core::computer_audio::NoComputerAudio(why.into()))
+            };
+        audio_setup.computer.availability = computer_audio.availability();
+        audio_setup.computer.terminal =
+            phosphor_app::audio_track::computer::terminal_name(std::env::var("TERM_PROGRAM").ok().as_deref());
         let mut nav = NavState::new(state::initial_tracks());
         nav.audio_setup = audio_setup;
         nav.playground.meter = playground_meter;
@@ -897,6 +932,12 @@ impl App {
             }),
             input_handoff,
             devices,
+            computer_audio,
+            computer_handoff,
+            computer_capture: None,
+            computer_retry: None,
+            computer_quiet: None,
+            chop_bridge: None,
             drive: engine_drive,
             request,
             max_buffer_frames,
@@ -1297,6 +1338,7 @@ impl App {
             self.poll_aim();
             self.poll_table_import();
             self.poll_audio_import();
+            self.follow_computer();
             self.poll_recorder();
             self.tick_versions(std::time::Instant::now());
             self.poll_input_clips();

@@ -370,7 +370,7 @@ mod tests {
         // set-3, set-4 — never set-2-2.
         std::fs::write(dir.join("set.wav"), b"an older set").unwrap();
         files.send((free_name(&dir, "set"), "set".into())).unwrap();
-        tap.mark(TakeMark::Start { frame: tap.frame(), tick: 0, channels: 2 });
+        tap.mark(TakeMark::Start { frame: tap.frame(), tick: 0, channels: 2, computer: false });
         for i in 0..6_000 {
             tap.push(i as f32, i as f32);
         }

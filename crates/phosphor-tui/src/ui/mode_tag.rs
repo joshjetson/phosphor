@@ -106,6 +106,9 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         ("-- FIND --", theme::amber_bright())
     } else if nav.export.open {
         ("-- EXPORT --", theme::amber_bright())
+    } else if nav.audio_setup.computer.picker.is_some() {
+        // The list of what `sys` records has the keys until a pick or Esc.
+        ("-- SOURCE --", theme::amber_bright())
     } else if nav.audio_setup.open && nav.midi_out.setup_midi {
         ("-- SETUP \u{b7} MIDI --", theme::amber_bright())
     } else if let Some(picker) = nav.audio_setup.picker.as_ref().filter(|_| nav.audio_setup.open) {

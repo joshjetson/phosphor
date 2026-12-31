@@ -158,6 +158,24 @@ impl EngineShared {
     }
 }
 
+/// A source of input on the audio thread: the ring it reads, and where a
+/// newer ring arrives from.
+#[derive(Default)]
+struct InputSlot {
+    live: Option<crate::audio_input::InputReceiver>,
+    handoff: Option<crossbeam_channel::Receiver<crate::audio_input::InputReceiver>>,
+}
+
+impl InputSlot {
+    /// A newer ring, if one has arrived, takes the old one's place; the
+    /// old one is answered, to go back and be dropped off this thread. One
+    /// try on a channel that never allocates.
+    fn refresh(&mut self) -> Option<crate::audio_input::InputReceiver> {
+        let fresh = self.handoff.as_ref()?.try_recv().ok()?;
+        self.live.replace(fresh)
+    }
+}
+
 /// Audio-thread-only state. NOT Send — lives inside the audio callback closure.
 pub struct EngineAudio {
     channels: u16,
@@ -181,12 +199,14 @@ pub struct EngineAudio {
     /// Whether this thread has asked to run as real-time audio yet.
     promoted: bool,
     /// The interface's input, when there is one — see [`crate::audio_input`].
-    input: Option<crate::audio_input::InputReceiver>,
-    /// Where the input arrives from once it is opened. The input is opened
-    /// only when something needs it — opening one is what makes macOS ask
-    /// for the microphone, and a player who never records should never be
-    /// asked — by which time this side is already on the audio thread.
-    input_handoff: Option<crossbeam_channel::Receiver<crate::audio_input::InputReceiver>>,
+    /// It is opened only when something needs it — opening one is what
+    /// makes macOS ask for the microphone, and a player who never records
+    /// should never be asked — by which time this side is already on the
+    /// audio thread, so it arrives through the slot's handoff.
+    input: InputSlot,
+    /// The computer's own sound, while a track records it — see
+    /// [`crate::computer_audio`]. Arrives the same way.
+    computer: InputSlot,
     /// How long until the block being rendered is heard, as the device
     /// last said. What the input's round trip is measured against.
     heard_in: std::time::Duration,
@@ -220,8 +240,8 @@ impl EngineAudio {
             mixer: None,
             overruns: None,
             promoted: false,
-            input: None,
-            input_handoff: None,
+            input: InputSlot::default(),
+            computer: InputSlot::default(),
             heard_in: std::time::Duration::ZERO,
             timed: true,
         };
@@ -280,8 +300,8 @@ impl EngineAudio {
             mixer: Some(mixer),
             overruns: None,
             promoted: false,
-            input: None,
-            input_handoff: None,
+            input: InputSlot::default(),
+            computer: InputSlot::default(),
             heard_in: std::time::Duration::ZERO,
             timed: true,
         }
@@ -292,7 +312,14 @@ impl EngineAudio {
     /// bounded channel that never allocates — and from then on takes a
     /// block of it each time it renders one.
     pub fn take_input_from(&mut self, handoff: crossbeam_channel::Receiver<crate::audio_input::InputReceiver>) {
-        self.input_handoff = Some(handoff);
+        self.input.handoff = Some(handoff);
+    }
+
+    /// Where a capture of the computer's own sound arrives from, the same
+    /// way: each block the callback takes one block of it, for the tracks
+    /// recording the computer.
+    pub fn take_computer_from(&mut self, handoff: crossbeam_channel::Receiver<crate::audio_input::InputReceiver>) {
+        self.computer.handoff = Some(handoff);
     }
 
     /// How long until the block about to be rendered is heard — the
@@ -396,14 +423,21 @@ impl EngineAudio {
             // A newer input — the first, or another device chosen — takes
             // the old one's place, which goes back to be dropped off this
             // thread. One try on a channel that never allocates.
-            if let Some(fresh) = self.input_handoff.as_ref().and_then(|h| h.try_recv().ok()) {
-                mixer.set_input_width(fresh.width());
-                if let Some(old) = self.input.replace(fresh) {
-                    mixer.retire_input(old);
-                }
+            if let Some(old) = self.input.refresh() {
+                mixer.retire_input(old);
             }
-            if let Some(input) = self.input.as_mut() {
+            if let Some(input) = self.input.live.as_mut() {
+                mixer.set_input_width(input.width());
                 input.pop_block(mixer.input_block(num_frames), self.heard_in);
+            }
+            // The computer's sound is captured before it reaches the
+            // output, as the mix leaves this callback: so how late it is,
+            // is measured to the moment this block is made, not heard.
+            if let Some(old) = self.computer.refresh() {
+                mixer.retire_input(old);
+            }
+            if let Some(computer) = self.computer.live.as_mut() {
+                computer.pop_block(mixer.computer_block(num_frames), std::time::Duration::ZERO);
             }
             mixer.set_heard_in(self.heard_in);
             mixer.process(output, &self.midi_scratch, transport);

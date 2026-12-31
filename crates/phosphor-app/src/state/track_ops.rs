@@ -138,21 +138,58 @@ impl NavState {
 
 
     /// An audio track's input, on to the next of in 1, in 2 and the pair,
-    /// then in 3, in 4 and theirs, as far as the open input has them.
-    /// Part of the mix, so one undo step a press; answers the new choice.
+    /// then in 3, in 4 and theirs, as far as the open input has them, then
+    /// the computer's own sound where it can be had. Part of the mix, so
+    /// one undo step a press; answers the new choice.
+    ///
+    /// Arriving at the computer turns monitoring off — the computer plays
+    /// the sound already — and, armed beside another track recording one
+    /// app, takes that app: one capture runs at a time.
     pub fn cycle_input(&mut self) -> Option<phosphor_core::audio_input::InputChoice> {
         let track_idx = self.track_cursor;
         if !self.tracks.get(track_idx)?.is_audio() {
             return None;
         }
         let inputs = self.audio_setup.input_channels();
+        let computer = self.audio_setup.computer.offered();
         let before = self.undo_checkpoint(undo::UndoScope::TrackMix { track_idx });
+        let input = self.tracks.get(track_idx)?.input.next_in_cycle(inputs, computer);
+        let shared = crate::audio_track::computer::wanted(&self.tracks)
+            .filter(|(at, _)| *at != track_idx && input.is_computer() && self.tracks[track_idx].armed)
+            .map(|(_, target)| target);
         let track = self.tracks.get_mut(track_idx)?;
-        track.input = track.input.next_within(inputs);
+        track.input = input;
+        if input.is_computer() {
+            track.monitor = false;
+            if let Some(target) = shared {
+                track.computer = target;
+            }
+        }
         track.sync_to_audio();
-        let input = track.input;
         self.commit_undo(before, "input");
         Some(input)
+    }
+
+    /// What of the computer's sound the track at `track_idx` records: one
+    /// undo step, like its input. Refused, in words, while another armed
+    /// track records something else of the computer — one capture runs at
+    /// a time.
+    pub fn choose_computer(&mut self, track_idx: usize, target: phosphor_core::computer_audio::Target) -> Result<(), String> {
+        let track = self.tracks.get(track_idx).ok_or("that track has gone")?;
+        if track.computer == target {
+            return Ok(());
+        }
+        if track.armed {
+            if let Some(why) = crate::audio_track::computer::refusal(&self.audio_setup.computer, &self.tracks, track_idx, &target) {
+                return Err(why);
+            }
+        }
+        let before = self.undo_checkpoint(undo::UndoScope::TrackMix { track_idx });
+        if let Some(track) = self.tracks.get_mut(track_idx) {
+            track.computer = target;
+        }
+        self.commit_undo(before, "source");
+        Ok(())
     }
 
     /// Whether an armed audio track lets its input through. Audition

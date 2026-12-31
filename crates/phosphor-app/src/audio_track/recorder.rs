@@ -89,11 +89,41 @@ enum Order {
 /// The latency word that says "not measured yet".
 const UNMEASURED: u64 = u64::MAX;
 
+/// How late each source's recordings arrive, in frames — `None` while one
+/// is open and not yet measured. The interface's sound and the computer's
+/// own each come by their own road, so a take is placed by the one it was
+/// recorded from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Lags {
+    pub interface: Option<u64>,
+    pub computer: Option<u64>,
+}
+
+impl Lags {
+    /// The lag of a take from the computer, or from the interface.
+    #[must_use]
+    pub const fn of(self, computer: bool) -> Option<u64> {
+        if computer {
+            self.computer
+        } else {
+            self.interface
+        }
+    }
+}
+
+/// One lag for every take, whichever source it is from.
+impl From<Option<u64>> for Lags {
+    fn from(lag: Option<u64>) -> Self {
+        Self { interface: lag, computer: lag }
+    }
+}
+
 /// The screen's handle on the writer thread.
 pub struct Recorder {
     orders: Sender<Order>,
     events: Receiver<Event>,
-    latency: Arc<AtomicU64>,
+    /// The interface's lag, then the computer's, as [`UNMEASURED`] or frames.
+    latency: Arc<[AtomicU64; 2]>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -104,7 +134,7 @@ impl Recorder {
     pub fn start(sample_rate: u32, folder: PathBuf) -> Self {
         let (orders, inbox) = crossbeam_channel::unbounded();
         let (outbox, events) = crossbeam_channel::unbounded();
-        let latency = Arc::new(AtomicU64::new(0));
+        let latency = Arc::new([AtomicU64::new(0), AtomicU64::new(0)]);
         let shared = Arc::clone(&latency);
         let thread = std::thread::Builder::new()
             .name("phosphor-recorder".into())
@@ -145,8 +175,11 @@ impl Recorder {
     /// the player's nudge together — `None` while an input is open and not
     /// yet measured, and then a take waits for the measurement rather than
     /// landing late by the whole round trip.
-    pub fn set_latency(&self, frames: Option<u64>) {
-        self.latency.store(frames.unwrap_or(UNMEASURED), Ordering::Relaxed);
+    pub fn set_latency(&self, lags: impl Into<Lags>) {
+        let lags = lags.into();
+        for (word, lag) in self.latency.iter().zip([lags.interface, lags.computer]) {
+            word.store(lag.unwrap_or(UNMEASURED), Ordering::Relaxed);
+        }
     }
 
     /// The next thing the writer has to say, if it has said anything.
@@ -159,7 +192,7 @@ impl Recorder {
 /// The thread: orders, then every track's ring, again and again, until the
 /// screen goes away — and then every take still open is finished, so a
 /// recording survives the application closing in the middle of it.
-fn run(inbox: &Receiver<Order>, outbox: &Sender<Event>, rate: u32, mut folder: PathBuf, latency: &AtomicU64) {
+fn run(inbox: &Receiver<Order>, outbox: &Sender<Event>, rate: u32, mut folder: PathBuf, latency: &[AtomicU64; 2]) {
     let mut tracks: Vec<TrackWriter> = Vec::new();
     loop {
         match inbox.recv_timeout(POLL) {
@@ -173,9 +206,10 @@ fn run(inbox: &Receiver<Order>, outbox: &Sender<Event>, rate: u32, mut folder: P
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
-        let lag = Some(latency.load(Ordering::Relaxed)).filter(|&l| l != UNMEASURED);
+        let lag = |word: &AtomicU64| Some(word.load(Ordering::Relaxed)).filter(|&l| l != UNMEASURED);
+        let lags = Lags { interface: lag(&latency[0]), computer: lag(&latency[1]) };
         for track in &mut tracks {
-            send_all(outbox, track.service(&folder, lag, rate));
+            send_all(outbox, track.service(&folder, lags, rate));
         }
     }
     for mut track in tracks {
@@ -203,8 +237,19 @@ struct OpenTake {
     begin: u64,
     /// ...and the one recording stopped at, once that is known.
     end: Option<u64>,
-    /// Frames of interface delay at its head — `None` until measured.
+    /// Frames of delay at its head — `None` until measured.
     latency: Option<u64>,
+    /// Recorded from the computer's own sound, and so late by its lag
+    /// rather than the interface's.
+    computer: bool,
+}
+
+/// What a take is of: its channels and whether it is the computer's own
+/// sound — as a take mark says.
+#[derive(Debug, Clone, Copy)]
+struct Source {
+    channels: u16,
+    computer: bool,
 }
 
 impl OpenTake {
@@ -212,18 +257,19 @@ impl OpenTake {
     /// answered, and the take records into memory all the same.
     fn create(
         folder: &Path,
-        channels: u16,
+        source: Source,
         start_tick: i64,
         begin: u64,
         rate: u32,
         latency: Option<u64>,
     ) -> (Self, Option<io::Error>) {
+        let Source { channels, computer } = source;
         let path = claim_name(folder).unwrap_or_else(|_| free_name(folder));
         let (file, error) = match WavFile::create(&path, rate, channels, Depth::Int24) {
             Ok(file) => (Some(file), None),
             Err(e) => (None, Some(e)),
         };
-        (Self { file, path, data: Vec::new(), channels, start_tick, begin, end: None, latency }, error)
+        (Self { file, path, data: Vec::new(), channels, start_tick, begin, end: None, latency, computer }, error)
     }
 
     /// The stream frame the take's last sound arrives before: where
@@ -374,20 +420,22 @@ impl TrackWriter {
     }
 
     /// Read everything the ring holds, applying every mark at its frame,
-    /// into `folder` with `latency` frames of delay — `None` while it is
-    /// not measured yet. Answers what landed, failed or was lost.
-    pub fn service(&mut self, folder: &Path, latency: Option<u64>, rate: u32) -> Vec<Event> {
+    /// into `folder` with each take's source's `lags` of delay — `None`
+    /// while that is not measured yet. Answers what landed, failed or was
+    /// lost.
+    pub fn service(&mut self, folder: &Path, lags: impl Into<Lags>, rate: u32) -> Vec<Event> {
+        let lags = lags.into();
         let mut events = Vec::new();
         // A take that started before the first measurement takes it now.
-        if let Some(latency) = latency {
-            for take in self.current.iter_mut().chain(self.closing.iter_mut()) {
+        for take in self.current.iter_mut().chain(self.closing.iter_mut()) {
+            if let Some(latency) = lags.of(take.computer) {
                 take.latency.get_or_insert(latency);
             }
         }
         loop {
             while let Some(mark) = self.reader.peek_mark().filter(|m| m.frame() <= self.consumed) {
                 self.reader.pop_mark();
-                self.apply(mark, folder, latency, rate, &mut events);
+                self.apply(mark, folder, lags, rate, &mut events);
             }
             let next_mark = self.reader.peek_mark().map(|m| m.frame());
             let mut frames = self.reader.available().min(CHUNK);
@@ -429,25 +477,28 @@ impl TrackWriter {
         self.finish_done(rate, events);
     }
 
-    fn apply(&mut self, mark: TakeMark, folder: &Path, latency: Option<u64>, rate: u32, events: &mut Vec<Event>) {
+    fn apply(&mut self, mark: TakeMark, folder: &Path, lags: Lags, rate: u32, events: &mut Vec<Event>) {
         match mark {
-            TakeMark::Start { frame, tick, channels } => {
+            TakeMark::Start { frame, tick, channels, computer } => {
                 self.end_current(frame);
-                self.open(folder, channels, tick, frame, rate, latency, events);
+                self.open(folder, Source { channels, computer }, tick, frame, rate, lags.of(computer), events);
             }
-            TakeMark::Wrap { frame, tick, channels } => {
-                let latency_now = self.current.as_ref().map_or(latency, |t| t.latency);
+            TakeMark::Wrap { frame, tick, channels, computer } => {
+                let latency_now = self.current.as_ref().map_or(lags.of(computer), |t| t.latency);
                 self.end_current(frame);
-                self.open(folder, channels, tick, frame, rate, latency_now, events);
+                self.open(folder, Source { channels, computer }, tick, frame, rate, latency_now, events);
             }
             TakeMark::Stop { frame } => self.end_current(frame),
             TakeMark::Discard { frame, restart } => {
                 // Dropped unfinished: the `.part` goes with it.
                 let thrown = self.current.take();
-                let channels = thrown.as_ref().map_or(1, |t| t.channels);
+                let source = thrown.as_ref().map_or(Source { channels: 1, computer: false }, |t| Source {
+                    channels: t.channels,
+                    computer: t.computer,
+                });
                 drop(thrown);
                 if let Some(tick) = restart {
-                    self.open(folder, channels, tick, frame, rate, latency, events);
+                    self.open(folder, source, tick, frame, rate, lags.of(source.computer), events);
                 }
             }
             TakeMark::Gap { frames, .. } => {
@@ -479,14 +530,15 @@ impl TrackWriter {
     fn open(
         &mut self,
         folder: &Path,
-        channels: u16,
+        source: Source,
         tick: i64,
         frame: u64,
         rate: u32,
         latency: Option<u64>,
         events: &mut Vec<Event>,
     ) {
-        let (take, error) = OpenTake::create(folder, channels.max(1), tick, frame, rate, latency);
+        let source = Source { channels: source.channels.max(1), ..source };
+        let (take, error) = OpenTake::create(folder, source, tick, frame, rate, latency);
         if let Some(e) = error {
             events.push(Event::Failed {
                 track_id: self.track_id,

@@ -277,7 +277,8 @@ impl Cells {
             if !track.monitor {
                 in_s = in_s.add_modifier(Modifier::CROSSED_OUT | Modifier::DIM);
             }
-            if nav.audio_setup.missing_input(track.input).is_some() {
+            let computer_trouble = track.input.is_computer() && nav.audio_setup.computer.trouble_for(&track.computer).is_some();
+            if nav.audio_setup.missing_input(track.input).is_some() || computer_trouble {
                 in_s = in_s.fg(theme::rec_active_val());
             }
             Some(Span::styled(phosphor_app::audio_track::setup::input_label(track.input), in_s))

@@ -42,6 +42,7 @@ mod help;
 pub mod history;
 mod input_modal;
 mod picker_purpose;
+pub mod narrowing;
 pub mod plugin_browser;
 pub mod control_search;
 pub mod ruler;

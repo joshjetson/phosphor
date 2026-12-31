@@ -79,6 +79,10 @@ impl App {
             if key.kind != KeyEventKind::Release && self.side_picker_key(*key) {
                 return;
             }
+            // And the list of what `sys` records.
+            if key.kind != KeyEventKind::Release && self.source_picker_key(*key) {
+                return;
+            }
             // And an automation lane's control picker.
             if key.kind != KeyEventKind::Release && self.lane_picker_key(*key) {
                 return;
@@ -993,6 +997,7 @@ impl App {
                     KeyCode::Char('o') => self.toggle_clip_loop(idx),
                     // The razor: cut it at the playhead, or the mode.
                     KeyCode::Char('S') => self.split_at_playhead(idx),
+                    KeyCode::Char('C') => self.chop_audio_clip(idx),
                     KeyCode::Char('t') => self.toggle_razor(),
                     // Its fades: the mode, or one straight to the playhead.
                     KeyCode::Char('f') => self.enter_fades(idx),
@@ -1234,12 +1239,15 @@ impl App {
                 }
                 if self.nav.track_element == crate::state::TrackElement::Input {
                     if let Some(track) = self.nav.current_track() {
-                        let word = phosphor_app::audio_track::setup::input_label(track.input);
-                        let message = match self.nav.audio_setup.missing_input(track.input) {
-                            Some(why) => format!("{word} records silence \u{b7} {why} \u{b7} Enter for the next input"),
-                            None => format!("records {word} \u{b7} Enter for the next input"),
-                        };
+                        let message = self.input_words(track);
+                        let computer = track.armed && track.input.is_computer();
                         self.flash(message);
+                        // Arrived at the computer on an armed track: the
+                        // capture starts now, so the meter moves and any
+                        // permission is asked for here, not at R.
+                        if computer {
+                            self.ensure_computer();
+                        }
                     }
                 }
                 // An audio clip locks for moving, trimming, its takes and
@@ -1256,7 +1264,18 @@ impl App {
                 if !self.nav.fx_menu.open
                 && self.nav.current_track().is_some_and(|t| t.is_audio()) =>
             {
-                self.toggle_monitoring();
+                if !self.refuse_computer_monitoring() {
+                    self.toggle_monitoring();
+                }
+            }
+            // `o` on an audio track's input: what `sys` records.
+            KeyCode::Char('o')
+                if !self.nav.fx_menu.open
+                && self.nav.track_selected
+                && self.nav.track_element == crate::state::TrackElement::Input
+                && self.nav.current_track().is_some_and(|t| t.is_audio()) =>
+            {
+                self.computer_source_key();
             }
             // I brings a file in, as Space+I does: a WAV or an MP3 onto
             // this audio track, or a new one; a MIDI file's tracks.
@@ -1293,6 +1312,16 @@ impl App {
             {
                 if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
                     self.split_at_playhead(idx);
+                }
+            }
+            // C chops a recording onto a sampler, as the pad map's C does.
+            KeyCode::Char('C')
+                if self.nav.track_selected
+                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_))
+                && !self.nav.fx_menu.open =>
+            {
+                if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
+                    self.chop_audio_clip(idx);
                 }
             }
             KeyCode::Char('t') if !self.nav.fx_menu.open => self.toggle_razor(),

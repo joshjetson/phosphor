@@ -97,6 +97,8 @@ pub struct AudioSetup {
     pub picker: Option<DevicePicker>,
     /// The card's row under its cursor, an index into [`CardRow::ALL`].
     pub row: usize,
+    /// The computer's own sound, as an input. See [`super::computer`].
+    pub computer: super::computer::ComputerSetup,
 }
 
 /// The card's rows the cursor stops on, top to bottom; Enter does each
@@ -115,10 +117,14 @@ pub enum CardRow {
     Cue,
     /// Enter: a plugin scan.
     Plugins,
+    /// What recording the computer's sound is doing; on a Mac, Enter opens
+    /// the system's Screen Recording setting.
+    Computer,
 }
 
 impl CardRow {
-    pub const ALL: [Self; 6] = [Self::Input, Self::Output, Self::Latency, Self::Tone, Self::Cue, Self::Plugins];
+    pub const ALL: [Self; 7] =
+        [Self::Input, Self::Output, Self::Latency, Self::Tone, Self::Cue, Self::Computer, Self::Plugins];
 }
 
 /// The config key the cue's route is kept under: like the nudge, it
@@ -140,6 +146,9 @@ const INPUT_LABELS: [&str; InputChoice::ALL.len()] =
 /// header and the setup card write it.
 #[must_use]
 pub fn input_label(choice: InputChoice) -> &'static str {
+    if choice.is_computer() {
+        return super::computer::LABEL;
+    }
     INPUT_LABELS[usize::from(choice.to_u8())]
 }
 
@@ -157,11 +166,33 @@ impl AudioSetup {
     /// measure, and the nudge alone places the silence recorded.
     #[must_use]
     pub fn latency_frames(&self) -> Option<u64> {
-        let measured = match self.input.as_ref() {
-            Some(input) => Some(input.status.round_trip.load(Ordering::Relaxed)).filter(|&f| f > 0)?,
+        self.latency_of(self.input.as_ref().map(|input| &*input.status), self.nudge_ms)
+    }
+
+    /// How late a recording of the computer's own sound arrives, the same
+    /// way: the capture's measured lateness and the plugins' delay the
+    /// player heard the song through. No nudge — the nudge corrects the
+    /// interface's round trip by ear, and the capture is stamped by the
+    /// system's own clock.
+    #[must_use]
+    pub fn computer_latency_frames(&self) -> Option<u64> {
+        self.latency_of(self.computer.status(), 0)
+    }
+
+    /// Both, for the writer: each take is placed by its own source's.
+    #[must_use]
+    pub fn lags(&self) -> super::recorder::Lags {
+        super::recorder::Lags { interface: self.latency_frames(), computer: self.computer_latency_frames() }
+    }
+
+    /// The lateness of a source reporting into `status` — or of none, when
+    /// it is not open — moved by `nudge_ms`.
+    fn latency_of(&self, status: Option<&InputStatus>, nudge_ms: i32) -> Option<u64> {
+        let measured = match status {
+            Some(status) => Some(status.round_trip.load(Ordering::Relaxed)).filter(|&f| f > 0)?,
             None => 0,
         };
-        let nudge = i64::from(self.nudge_ms) * i64::from(self.sample_rate) / 1000;
+        let nudge = i64::from(nudge_ms) * i64::from(self.sample_rate) / 1000;
         Some((i64::from(measured) + self.plugin_delay as i64 + nudge).max(0) as u64)
     }
 
@@ -185,6 +216,11 @@ impl AudioSetup {
     /// one again — and the screen says what is missing here.
     #[must_use]
     pub fn missing_input(&self, choice: InputChoice) -> Option<String> {
+        // The computer is not one of the interface's inputs: what may be
+        // wrong with it is its own (`ComputerSetup::trouble_for`).
+        if choice.is_computer() {
+            return None;
+        }
         let input = self.input.as_ref()?;
         (input.channels < choice.needs()).then(|| {
             format!("this input has {} channel{}", input.channels, if input.channels == 1 { "" } else { "s" })
@@ -452,6 +488,28 @@ mod tests {
             setup.step_row(true);
         }
         assert_eq!(setup.card_row(), CardRow::Plugins);
+    }
+
+    /// A take of the computer is placed by the capture's own measure and
+    /// the plugins' delay, never by the interface's round trip or its
+    /// nudge; with no capture running there is nothing to wait for.
+    #[test]
+    fn the_computer_is_placed_by_its_own_lateness() {
+        use super::super::computer::OpenComputer;
+        let mut setup = with_input("in", "out");
+        setup.input.as_ref().unwrap().status.round_trip.store(480, Ordering::Relaxed);
+        setup.nudge_ms = 10;
+        setup.plugin_delay = 64;
+        assert_eq!(setup.computer_latency_frames(), Some(64), "no capture still has the plugins' delay");
+        let (_, _, status) = phosphor_core::computer_audio::computer_ring(48_000);
+        setup.computer.open = Some(OpenComputer { target: phosphor_core::computer_audio::Target::Everything, status });
+        assert_eq!(setup.computer_latency_frames(), None, "a capture not measured yet passed for a measured one");
+        setup.computer.status().unwrap().round_trip.store(3_000, Ordering::Relaxed);
+        let lags = setup.lags();
+        assert_eq!(lags.computer, Some(3_064));
+        assert_eq!(lags.interface, Some(480 + 64 + 480));
+        assert_eq!(input_label(InputChoice::Computer), "sys");
+        assert!(setup.missing_input(InputChoice::Computer).is_none());
     }
 
     #[test]
