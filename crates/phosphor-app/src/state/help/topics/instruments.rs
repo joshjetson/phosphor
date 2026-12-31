@@ -58,6 +58,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("W", "save the sound as a preset"),
         Key("*", "star the sound: its patch or preset"),
         Key("spc+F", "every favourite"),
+        Key("spc+L", "the library: search every sound"),
         Note("A preset is for every song on this computer. The"),
         Note("patch reads user: name while one plays. A star"),
         Note("never saves: W keeps a moved panel."),

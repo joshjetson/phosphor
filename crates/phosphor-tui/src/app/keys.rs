@@ -477,6 +477,12 @@ impl App {
             return;
         }
 
+        // The library: a line to type into, so every key is its own.
+        if self.nav.library.open {
+            self.handle_library_key(key);
+            return;
+        }
+
         // The MIDI map's list, for the preset browser's reason: the forget
         // question is raised from here and takes the keys while it is up.
         if self.nav.midi_learn.list_open {

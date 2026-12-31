@@ -253,6 +253,8 @@ pub(super) fn render_bottom_bar(
         footer(super::presets::keys(nav))
     } else if nav.favourites_view.open {
         footer(super::favourites::keys(nav))
+    } else if nav.library.open {
+        footer(super::library::KEYS)
     } else if let Some(open) = nav.note_card.as_ref() {
         // A note tool's card: the same keys on every one, and the
         // groove's print.
@@ -282,7 +284,12 @@ pub(super) fn render_bottom_bar(
     } else if nav.instrument_modal.open && nav.instrument_modal.filter.is_some() {
         // Every letter types into the search, so the keys that move are
         // the ones that are not letters.
-        vec![("\u{2191}\u{2193}","move"),("enter","add"),("tab","patches"),("esc","clear"),("\u{2190}\u{2192}","column")]
+        let mut keys = vec![("\u{2191}\u{2193}","move"),("enter","add"),("tab","patches"),("esc","clear"),("\u{2190}\u{2192}","column")];
+        // The same line in the library, among every sound.
+        if nav.instrument_modal.target == crate::state::InstrumentPick::NewTrack {
+            keys.push(("^f","every sound"));
+        }
+        keys
     } else if nav.instrument_modal.open {
         let enter = if nav.instrument_modal.target == crate::state::InstrumentPick::NewTrack { "add" } else { "choose" };
         // The way out early, so 60 columns keep it to click.

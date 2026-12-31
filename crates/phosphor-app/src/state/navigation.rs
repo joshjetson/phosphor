@@ -45,6 +45,9 @@ impl NavState {
             'w' => Some(SpaceAction::Presets),
             // A capital, as K and M are: f is the practice room.
             'F' => Some(SpaceAction::Favourites),
+            // A capital, as F is: l is the loop. The library is where every
+            // sound is, as Live and Bitwig call theirs.
+            'L' => Some(SpaceAction::Library),
             'f' => Some(SpaceAction::Fingers),
             'x' => Some(SpaceAction::Playground),
             'c' => Some(SpaceAction::MidiMap),
