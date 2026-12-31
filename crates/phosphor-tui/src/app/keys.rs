@@ -380,7 +380,11 @@ impl App {
                 KeyCode::Right => { self.nav.input_modal.move_right(); }
                 KeyCode::Home => { self.nav.input_modal.move_home(); }
                 KeyCode::End => { self.nav.input_modal.move_end(); }
-                KeyCode::Char(ch) => { self.nav.input_modal.type_char(ch); }
+                // Held control is a shortcut somebody meant, not a letter:
+                // Ctrl+K reaches the field now, and must not type a `k`.
+                KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.nav.input_modal.type_char(ch);
+                }
                 _ => {}
             }
             return;

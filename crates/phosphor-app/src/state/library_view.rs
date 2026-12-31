@@ -56,6 +56,9 @@ pub struct LibraryView {
     pub top: Cell<usize>,
     /// How many rows the last frame drew: what a page is.
     pub page: Cell<usize>,
+    /// The player's preset names, kept across opens and read again from a
+    /// bank only when its file has been written since.
+    pub preset_names: crate::sound_search::PresetNames,
 }
 
 impl LibraryView {

@@ -5,8 +5,9 @@
 //! the effects' named settings, the player's own presets and kits, and the
 //! instruments themselves, installed plugins among them. The built-in part
 //! is the same every run and is built once, the first time the library
-//! opens ([`factory`]); the player's part is read again each time it opens
-//! ([`own`]), so a preset saved a minute ago is in it.
+//! opens ([`factory`]); the player's part is looked at again each time it
+//! opens ([`own`]), so a preset saved a minute ago is in it — a bank file
+//! read again only when it has been written since ([`PresetNames`]).
 //!
 //! A typed line is cut into words, and every word must meet the sound
 //! somewhere — its name, its instrument, its bank, its tags — as a whole
@@ -23,6 +24,7 @@
 
 mod catalog;
 pub mod effects;
+mod presets;
 mod rank;
 pub mod words;
 
@@ -30,6 +32,7 @@ use crate::sound_ref::{Resolved, SoundRef};
 use crate::state::{FxType, InstrumentType};
 
 pub use catalog::{factory, own, Factory, Own};
+pub use presets::PresetNames;
 pub use rank::{score, Query, Tier};
 use words::Words;
 

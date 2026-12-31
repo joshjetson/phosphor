@@ -30,10 +30,11 @@ impl App {
     }
 
     /// The player's sounds: every instrument's presets, the kits, and the
-    /// instrument plugins installed — read now, so a preset saved a moment
-    /// ago is there. A bank that will not read is passed over and left
-    /// alone; the preset window says why when it is opened on it.
-    fn library_own(&self) -> Vec<Entry> {
+    /// instrument plugins installed — looked at now, so a preset saved a
+    /// moment ago is there, each bank read again only when its file has
+    /// been written since. A bank that will not read is passed over and
+    /// left alone; the preset window says why when it is opened on it.
+    fn library_own(&mut self) -> Vec<Entry> {
         let plugins: Vec<_> = PluginBrowser::new(true)
             .rows(&self.nav.plugin_scan, &self.nav.recent_plugins)
             .into_iter()
@@ -46,8 +47,8 @@ impl App {
         if let Some(dir) = self.preset_dir.as_deref() {
             let built_in = InstrumentType::ALL.iter().copied().filter(|i| !i.is_sequencer());
             for instrument in built_in.chain(plugins.iter().map(|&id| InstrumentType::Plugin(id))) {
-                match phosphor_app::preset::load_bank(dir, instrument) {
-                    Ok(bank) if !bank.presets.is_empty() => presets.push((instrument, bank.sorted_names())),
+                match self.nav.library.preset_names.names(dir, instrument) {
+                    Ok(names) if !names.is_empty() => presets.push((instrument, names.to_vec())),
                     Ok(_) => {}
                     Err(e) => tracing::warn!("library: {instrument:?} presets not read: {e}"),
                 }
@@ -57,7 +58,7 @@ impl App {
     }
 
     /// A key while the library is up. It takes every key: every letter
-    /// types, Space and h j k l too, so the arrows and Ctrl+N/P move.
+    /// types, Space and h j k l too, so the arrows and Ctrl+J/K move.
     pub(crate) fn handle_library_key(&mut self, key: KeyEvent) {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let nav = &mut self.nav;
@@ -73,10 +74,9 @@ impl App {
             KeyCode::Char('t') if ctrl => self.library_enter(true),
             KeyCode::Down => view.step(1),
             KeyCode::Up => view.step(-1),
-            // Ctrl+N and Ctrl+P, as in the add browser: Ctrl+K is the
-            // computer keyboard's everywhere, so Ctrl+J would be half a pair.
-            KeyCode::Char('n') if ctrl => view.step(1),
-            KeyCode::Char('p') if ctrl => view.step(-1),
+            // Ctrl+J/K, and Ctrl+N/P, as in the add browser.
+            KeyCode::Char('j' | 'n') if ctrl => view.step(1),
+            KeyCode::Char('k' | 'p') if ctrl => view.step(-1),
             KeyCode::PageDown => view.page_step(true),
             KeyCode::PageUp => view.page_step(false),
             KeyCode::Home => view.cursor = 0,
@@ -136,6 +136,11 @@ impl App {
         };
         let showing = self.nav.clip_view.fx.slot.filter(|&s| chain.get(s).is_some_and(|i| i.fx_type == fx));
         let existing = if add { None } else { showing.or_else(|| chain.iter().position(|i| i.fx_type == fx)) };
+        // A frozen track's inserts rest under its frozen audio: an effect
+        // put on now would not be heard, so it asks to be unfrozen first.
+        if self.ask_unfreeze_to_edit(track_idx) {
+            return Opened::Nothing;
+        }
         let before = self.nav.undo_checkpoint(UndoScope::TrackFx { track_idx });
         let (slot, added) = match existing {
             Some(slot) => (slot, false),

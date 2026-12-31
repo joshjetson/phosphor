@@ -186,7 +186,8 @@ pub(super) fn render_bottom_bar(
     // to a live status message above and to a typed clip number, both of which
     // are the moment's business in a way a standing notice is not — and so
     // are the keys of a note tool's card or a menu while one is up.
-    let own_keys = nav.note_card.is_some() || nav.context_menu.is_some();
+    // The library's keys too: its line is all a narrow screen has for them.
+    let own_keys = nav.note_card.is_some() || nav.context_menu.is_some() || nav.library.open;
     if let Some(newer) = nav.update_notice().filter(|_| nav.number_buf.display().is_empty() && !own_keys) {
         let rest = Rect::new(
             cols[1].x,

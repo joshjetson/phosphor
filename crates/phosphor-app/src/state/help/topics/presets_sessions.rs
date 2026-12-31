@@ -37,7 +37,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("the kits, effect sounds, plugins. Type and it finds"),
         Note("names, synths and banks \u{2014} typos too \u{2014} best first."),
         Key("type", "every letter types, space and hjkl too"),
-        Key("\u{2191} / \u{2193}", "move \u{00b7} ctrl+n / ctrl+p too"),
+        Key("\u{2191} / \u{2193}", "move \u{00b7} ctrl+j / ctrl+k too"),
         Key("enter", "load it here \u{2014} or a new track if"),
         Note("  the track plays another instrument"),
         Key("ctrl+t", "always a new track (or a new effect)"),

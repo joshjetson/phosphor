@@ -1603,7 +1603,7 @@ kits (yours too), the effects' sounds and your plugins.
   what you typed, then the rest. Your favourites and the synth on this track
   come first among equals.
 - `↑`/`↓` move (every letter types, so `j`/`k` do too — use the arrows or
-  `Ctrl+N`/`Ctrl+P`). `Tab` narrows the list to synths, drums, effects,
+  `Ctrl+J`/`Ctrl+K`). `Tab` narrows the list to synths, drums, effects,
   instruments, your own sounds or your stars.
 
 **Load it.** `Enter` works like the favourites: a sound for the instrument
@@ -2960,7 +2960,7 @@ bar of a good take without singing the rest again.
 ### Comping
 
 1. **Record a few passes.** On an audio track, put the loop brace round
-   the part (`Space+L`) and press **`R`**. Every pass round the loop is a
+   the part (`Space` then small `l`) and press **`R`**. Every pass round the loop is a
    take, stacked on the clip; `R` stops.
 2. **Lock the clip** (`h`/`l` to it, `Enter`) and press **`e`**. A row for
    each take opens under the track, the newest on top (`-- TAKES --`). Each
@@ -3010,7 +3010,7 @@ brings the old bars back.
 
 ### Punching in — record only inside the brace
 
-1. **Put the loop brace on the bars to fix** (`Space+L`, then `h`/`l` and
+1. **Put the loop brace on the bars to fix** (`Space` then small `l`, then `h`/`l` and
    `H`/`L` for its ends).
 2. **Turn the punch on:** `Space` then `|`, or `Enter` on the transport's
    **`punch`** cell (after `rec`). Each press steps it: `punch:1` (a bar of
@@ -5836,7 +5836,7 @@ whole clip, `G` a bar, `(` / `)` the track's previous / next clip; the
 strip at the top is the whole clip to click and drag. See
 [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g).
 
-**Loop** — `Space+L` (a small `l`; capital `L` is the library) from anywhere focuses the loop brace; `Enter` toggles
+**Loop** — `Space` then small `l` (capital `L` is the library) from anywhere focuses the loop brace; `Enter` toggles
 looping on/off. `h`/`l` move the start marker, `H`/`L` the end, and `g`
 cycles the marker grid — bar → beat → 1/8 → 1/16 → 1/32 — so the brace can
 close down to a single thirty-second. `j`/`k` slide the whole brace along the
@@ -6049,7 +6049,7 @@ recording, `u` scraps the pass under your fingers and the loop keeps
 rolling.
 
 **Record one bar only (the punch)** — Put the loop brace on the bars to
-fix (`Space+L`), then `Space` `|` (or `Enter` on the transport's `punch`
+fix (`Space` then small `l`), then `Space` `|` (or `Enter` on the transport's `punch`
 cell) turns the punch on with a bar of pre-roll. `R` starts the song a bar
 early and records only inside the brace. See
 [Comping and punching in](#comping-and-punching-in--the-best-of-every-take-e-space-).
@@ -7044,7 +7044,7 @@ In the `to` list:
 | typing | The name |
 | `Esc` | Back to the panel, nothing changed |
 
-### Loop Editor (Space+L)
+### Loop Editor (Space then small l)
 
 | Key | Action |
 |-----|--------|

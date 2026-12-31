@@ -206,13 +206,23 @@ impl App {
             app.nav.tracks.get(here).is_some_and(|t| t.instrument_type == Some(instrument) && !t.is_audio())
         };
         let name = phosphor_app::state::elide_right(name, 24);
+        // A frozen track plays its frozen audio, so a sound laid over its
+        // panel would not be heard: it asks to be unfrozen first, and a yes
+        // plays this Enter again.
+        let frozen = |app: &mut Self| app.ask_unfreeze_to_edit(here);
         match resolved {
             Resolved::Factory(instrument, index) if !add && plays(self, instrument) => {
+                if frozen(self) {
+                    return Opened::Nothing;
+                }
                 self.load_factory_onto(here, instrument, index);
                 self.flash(format!("loaded {name} \u{00b7} u undoes"));
                 Opened::Here
             }
             Resolved::Preset(instrument, preset) if !add && plays(self, instrument) => {
+                if frozen(self) {
+                    return Opened::Nothing;
+                }
                 if self.load_preset_onto(here, &preset) { Opened::Here } else { Opened::Nothing }
             }
             Resolved::Kit(kit) => {
@@ -221,6 +231,9 @@ impl App {
                     return Opened::Nothing;
                 };
                 if !add && self.nav.tracks.get(here).is_some_and(|t| t.takes_user_kits()) {
+                    if frozen(self) {
+                        return Opened::Nothing;
+                    }
                     self.load_kit_onto(here, index);
                     self.flash(format!("loaded {name} \u{00b7} u undoes"));
                     return Opened::Here;

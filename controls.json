@@ -81,7 +81,7 @@
     "*": "star or unstar the row — an instrument, a kit (yours too), a plugin, or one patch in the patch column; the Favourites family lists them in family order, your starred presets among them (Enter adds a track playing one). The same list as Space F's favourites, kept in favourites.json by name — synth, bank and patch, never a place in the bank. A preference of this computer, not an undo step",
     "1-4": "add one of the last four adds at once (the Recent family and the strip under the list); before anything has been added they are an audio track, the Phosphor Synth and the kit a Drum Rack opens on; a plugin that is no longer installed adds nothing: <name> isn't installed · rescan from Plugins",
     "Esc": "out of the patches, then clears the search, then closes; it reopens on the family and row you left (not the search)",
-    "Ctrl+F": "while searching a new track's sound: the same line in the library (Space L), among every sound — your presets and the effects' sounds too"
+    "Ctrl+F": "while searching a new track's sound: the same line in the library (Space then capital L), among every sound — your presets and the effects' sounds too"
   },
   "undo_history": {
     "description": "Space+Z: the undo stack as a list, newest first. Undone steps sit dimmed above now (marked redo); the step a save left is marked saved; the bottom row is the song as opened (or older steps forgotten, past 100 steps). Each row says how long ago (hidden below 70 columns). Opens on now; a new step, u or Ctrl+R puts the cursor back on now.",
@@ -116,13 +116,13 @@
     "a": "always a new track playing it",
     "d": "take it off the list (y/n); a click on its star asks too",
     "/": "find by name, bank or instrument as it is typed (-- FIND --); Esc gives the whole list back",
-    "Ctrl+F": "the find carried over to the library (Space L), among every sound",
+    "Ctrl+F": "the find carried over to the library (Space then capital L), among every sound",
     "Esc": "close (q too)"
   },
   "library": {
     "description": "Space then capital L (-- LIBRARY --), the Space menu's library row, or Ctrl+F from the add browser's or the favourites' find, which brings what was typed: every sound in Phosphor in one list — every built-in synth's factory and library patches with their banks, the drum kits, the sampler, the effects' named settings (the compressor's characters, the time processor's, pitch shifter's, vocoder's, filter's, saturator's and gate's sounds, the limiter's styles), your presets for every instrument, your drum kits, and the instruments themselves, installed plugins among them. Opens straight into typing. Each word typed must meet the sound's name, instrument, bank or tags (pad, bass, brass, keys, drums, effect, mine…) as a whole word, the start of one, inside one, or — while fewer than twenty sounds answer — with a typo (one wrong, missing, extra or swapped letter in four to six letters, two from seven; the first letter right). Ranked: the exact name, then names that start with the line, then whole words, then inside, then typos; inside a rank a match on the name beats one on the bank, then your favourites, then the track's own instrument, then the shorter name. A row: the star, the name with the matched letters lit, the instrument or effect, the bank, what kind of sound it is (bank and kind give way on a narrow screen). Nothing typed: the sounds you loaded from here this run, then your favourites (everything, when there are neither). No sound plays while browsing: Enter is the audition. The built-in sounds are read once a run; your presets and kits each time it opens.",
     "typing": "every letter types, Space and h j k l too; Backspace takes one back (on nothing it does nothing); Ctrl+W a word, Ctrl+U the whole line",
-    "↑/↓": "move (Ctrl+N / Ctrl+P too); PgUp / PgDn a screenful; Home / End the top and the bottom",
+    "↑/↓": "move (Ctrl+J / Ctrl+K and Ctrl+N / Ctrl+P too); PgUp / PgDn a screenful; Home / End the top and the bottom",
     "Enter": "as in the favourites: the instrument the track plays — load it there, one undo step, the window staying open to try the next · another instrument — a new track after this one playing it, one undo step, the window closes · a whole instrument — adds a track · an effect's sound — onto that effect on the track (the one whose panel is showing, else the first), or the effect added where the effect menu puts it with that sound, one undo step",
     "Ctrl+T": "always a new track playing it (an effect's sound: always a new effect)",
     "*": "star or unstar the sound under the cursor — it never types; the same favourites as everywhere (an effect's sound cannot be a favourite yet). A click on the row's star does it too",
@@ -682,7 +682,7 @@
     }
   },
   "loop_editor": {
-    "enter_via": "Space+L",
+    "enter_via": "Space then small l (capital L is the library)",
     "h/l": "move loop start left/right by one grid step",
     "H/L": "move loop end left/right by one grid step",
     "g": "cycle the marker grid: bar / beat / 1/8 / 1/16",
@@ -1041,7 +1041,7 @@
     "return": "a return's header or its lane: rename n · effects spc 3 (its rack in the clip view) · mute m (on/off shown) · pre-fader sends (Enter on pst, on/off shown) · add return a · delete return… spc d — no arm, freeze or group: a return records nothing and plays into the master",
     "master": "the master's header or its lane: effects spc 3 (its rack) · mute m (on/off shown) · mono check (Enter on mono, on/off shown) · add return a · open the mixer spc 4 (every strip side by side; the master's page has the same line, clickable)",
     "program": "an instrument's patch control, the bank row over it, or a bank knob (the [inst] tab's panel and face, and the [synth] column): next bank L · previous bank H (the stride, keeping the place in the bank) · next patch in bank l · previous patch in bank h (round inside the bank) · pick bank… dbl-click (asks for a bank by its name — A2, 3, M — on the bank row, or on the bank knob of a Prophet-6, TEO-5 or DX7); dim where the instrument has one bank · presets… w (the preset window) · save as preset… W · favourite on/off *",
-    "ruler": "the bar numbers (the brace and the sections' names on them too), about the bar right-clicked: loop this bar spc l (the brace on that bar, the loop on, the brace's editor focused as Space L focuses it) · add section here a · song ends here e (the ruler opened on that bar's sections row, as Space T, and its own a or e pressed; add section here is dim where one starts) · snap # · grid `",
+    "ruler": "the bar numbers (the brace and the sections' names on them too), about the bar right-clicked: loop this bar spc l (the brace on that bar, the loop on, the brace's editor focused as Space then small l focuses it) · add section here a · song ends here e (the ruler opened on that bar's sections row, as Space T, and its own a or e pressed; add section here is dim where one starts) · snap # · grid `",
     "roll": "the piano roll's overview strip: zoom in z · zoom out Z · whole clip or highlight w · go to bar… G · go to playhead g · previous clip ( · next clip ) — each runs the roll's key",
     "notes": "the piano roll's notes (? in the roll, or a right-click on its empty grid), about the highlight or the whole clip: quantize Q · quantize… spc q · played timing back · groove… ; · octave up } · octave down { · fit to scale F · invert… · duplicate D · chop t · glue · legato E · reverse · strum… · overlaps… · humanize… · velocity… · select by… — see note_tools",
     "take": "a take's row in a comp's take lanes (-- TAKES --), its cursor put on that take at the pointer's grid line: this take whole w · swipe from here enter · this take over the brace t (dim when the brace is off the comp) · hear it alone s · print the comp c · delete take… d — each the take lanes' own key; see comping",

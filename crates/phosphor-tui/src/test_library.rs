@@ -242,6 +242,102 @@ mod tests {
         assert!(small.contains('\u{25B6}'), "the cursor scrolled off:\n{small}");
     }
 
+    /// Track 0 frozen, as a freeze leaves it.
+    fn freeze(app: &mut App) {
+        let map = std::sync::Arc::clone(&app.nav.tempo);
+        app.nav.tracks[0].frozen =
+            Some(phosphor_app::freeze::Frozen::new(std::path::PathBuf::from("f.wav"), None, map, None));
+    }
+
+    /// A patch onto a frozen track asks first and changes nothing; the yes
+    /// unfreezes it and the Enter is played again — from the library and
+    /// from the favourites, which share the code.
+    #[test]
+    fn a_frozen_track_asks_before_a_patch() {
+        let mut app = song(InstrumentType::Juno106);
+        freeze(&mut app);
+        let before = app.nav.tracks[0].synth_params.clone();
+        library(&mut app, "brass");
+        cursor_onto(&mut app, |e| {
+            matches!(e.target, Target::Sound(Resolved::Factory(InstrumentType::Juno106, index)) if index > 0)
+        });
+        let Some(Target::Sound(Resolved::Factory(_, index))) = app.nav.library.selected().map(|e| e.target.clone()) else {
+            panic!()
+        };
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.confirm_modal.open, "a patch onto a frozen track did not ask");
+        assert_eq!(app.nav.confirm_modal.kind, ConfirmKind::Unfreeze);
+        assert_eq!(app.nav.tracks[0].synth_params, before, "the frozen track's panel changed before the answer");
+        press(&mut app, KeyCode::Char('y'));
+        assert!(app.nav.tracks[0].frozen.is_none());
+        assert_eq!(phosphor_app::factory::index_of(InstrumentType::Juno106, &app.nav.tracks[0].synth_params), Some(index));
+
+        // The favourites: the same question.
+        let mut app = song(InstrumentType::Juno106);
+        freeze(&mut app);
+        let sound = SoundRef::factory(InstrumentType::Juno106, 9).unwrap();
+        app.nav.favourites_mut().toggle(sound);
+        press(&mut app, KeyCode::Char(' '));
+        press_shift(&mut app, 'F');
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.confirm_modal.open, "a favourite onto a frozen track did not ask");
+        assert_eq!(app.nav.tracks[0].synth_params, before);
+        press(&mut app, KeyCode::Char('n'));
+        assert!(app.nav.tracks[0].frozen.is_some());
+        assert_eq!(app.nav.tracks[0].synth_params, before, "a no changed the panel");
+    }
+
+    /// An effect's sound onto a frozen track asks too: no effect is added
+    /// under the frozen audio until the yes.
+    #[test]
+    fn a_frozen_track_asks_before_an_effect() {
+        let mut app = song(InstrumentType::Synth);
+        freeze(&mut app);
+        library(&mut app, "flange");
+        cursor_onto(&mut app, |e| e.kind == Kind::Effect && e.name == "flange");
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.confirm_modal.open, "an effect onto a frozen track did not ask");
+        assert!(app.nav.tracks[0].fx_chain.is_empty(), "the effect went in before the answer");
+        press(&mut app, KeyCode::Char('y'));
+        assert!(app.nav.tracks[0].frozen.is_none());
+        assert_eq!(app.nav.tracks[0].fx_chain.len(), 1);
+        assert_eq!(app.nav.tracks[0].fx_chain[0].fx_type, FxType::TimeProcessor);
+    }
+
+    /// Ctrl+K moves up a list that is being typed into, beside Ctrl+J —
+    /// the library, the add browser's search — and still turns the
+    /// computer keyboard on where nothing is typed.
+    #[test]
+    fn ctrl_k_moves_where_keys_are_typed() {
+        let mut app = song(InstrumentType::Juno106);
+        library(&mut app, "pad");
+        press_ctrl(&mut app, 'j');
+        press_ctrl(&mut app, 'j');
+        assert_eq!(app.nav.library.cursor, 2);
+        press_ctrl(&mut app, 'k');
+        assert_eq!(app.nav.library.cursor, 1, "Ctrl+K did not reach the library");
+        assert!(!app.nav.computer_keys.on, "Ctrl+K turned the computer keyboard on under the library");
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Esc);
+
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('a'));
+        press(&mut app, KeyCode::Char('/'));
+        type_line(&mut app, "bass");
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Down);
+        let at = app.nav.instrument_modal.cursor;
+        press_ctrl(&mut app, 'k');
+        assert_eq!(app.nav.instrument_modal.cursor, at - 1, "Ctrl+K did not reach the add browser's search");
+        assert!(!app.nav.computer_keys.on);
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.nav.instrument_modal.open);
+
+        press_ctrl(&mut app, 'k');
+        assert!(app.nav.computer_keys.on, "Ctrl+K no longer turns the computer keyboard on");
+    }
+
     /// Ctrl+F from the favourites' find brings the line to the library.
     #[test]
     fn ctrl_f_carries_the_line() {
