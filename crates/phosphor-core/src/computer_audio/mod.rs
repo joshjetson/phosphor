@@ -34,7 +34,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::audio_input::{InputReceiver, InputSender, InputStatus};
 
-pub use feed::computer_ring;
+pub use feed::{computer_ring, Convert, MakeConvert};
 pub(crate) use feed::Feed;
 
 /// One application that can be recorded, as the system names it.
@@ -152,9 +152,20 @@ pub trait ComputerAudio {
     fn open(&self, rate: u32, target: &Target) -> Result<Opened, OpenError>;
 }
 
-/// The system's own way to its sound, on this platform.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct SystemComputerAudio;
+/// The system's own way to its sound, on this platform, converting what it
+/// captures to the engine's rate with the converter it is given.
+#[derive(Clone)]
+pub struct SystemComputerAudio {
+    convert: MakeConvert,
+}
+
+impl SystemComputerAudio {
+    /// The system's capture, converting with what `convert` makes.
+    #[must_use]
+    pub fn new(convert: MakeConvert) -> Self {
+        Self { convert }
+    }
+}
 
 impl ComputerAudio for SystemComputerAudio {
     fn availability(&self) -> Availability {
@@ -173,7 +184,7 @@ impl ComputerAudio for SystemComputerAudio {
     fn open(&self, rate: u32, target: &Target) -> Result<Opened, OpenError> {
         match self.availability() {
             Availability::Unavailable(why) => Err(OpenError::Failed(why)),
-            Availability::Ready { .. } => platform::open(rate, target),
+            Availability::Ready { .. } => platform::open(rate, target, &self.convert),
         }
     }
 }
@@ -197,7 +208,7 @@ use loopback as platform;
 
 #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 mod platform {
-    use super::{AppInfo, Availability, OpenError, Opened, Target};
+    use super::{AppInfo, Availability, MakeConvert, OpenError, Opened, Target};
 
     pub(super) fn availability() -> Availability {
         Availability::Unavailable("this system can't record its own sound".into())
@@ -207,7 +218,7 @@ mod platform {
         Vec::new()
     }
 
-    pub(super) fn open(_rate: u32, _target: &Target) -> Result<Opened, OpenError> {
+    pub(super) fn open(_rate: u32, _target: &Target, _convert: &MakeConvert) -> Result<Opened, OpenError> {
         Err(OpenError::Failed("this system can't record its own sound".into()))
     }
 }

@@ -29,6 +29,17 @@ use crate::state::{elide_right, TrackState};
 /// The three letters a track's input cell says for the computer.
 pub const LABEL: &str = "sys";
 
+/// The system's capture of its own sound, converting to the engine's rate
+/// with the import's band-limited converter run a block at a time — handed
+/// to the engine from here, which knows nothing of DSP.
+#[must_use]
+pub fn system_capture() -> phosphor_core::computer_audio::SystemComputerAudio {
+    phosphor_core::computer_audio::SystemComputerAudio::new(std::sync::Arc::new(|from, to| {
+        let mut streaming = phosphor_dsp::resample::Streaming::new(from, to);
+        Box::new(move |input: &[f32], out: &mut Vec<f32>| streaming.push(input, out))
+    }))
+}
+
 /// The columns a message has beside a mode tag in a 60-column terminal:
 /// what is said about the computer's sound keeps its point inside them.
 pub const BAR_WIDTH: usize = 43;

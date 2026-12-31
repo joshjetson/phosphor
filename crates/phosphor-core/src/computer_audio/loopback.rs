@@ -14,7 +14,7 @@
 
 use cpal::traits::{DeviceTrait, HostTrait};
 
-use super::{computer_ring, AppInfo, Availability, Capture, Feed, OpenError, Opened, Target};
+use super::{computer_ring, AppInfo, Availability, Capture, Feed, MakeConvert, OpenError, Opened, Target};
 
 /// The device to read back, its name, and its own setting.
 fn source() -> Result<(cpal::Device, String, cpal::SupportedStreamConfig), String> {
@@ -57,11 +57,11 @@ pub(super) fn apps() -> Vec<AppInfo> {
     Vec::new()
 }
 
-pub(super) fn open(rate: u32, target: &Target) -> Result<Opened, OpenError> {
+pub(super) fn open(rate: u32, target: &Target, convert: &MakeConvert) -> Result<Opened, OpenError> {
     let (device, name, config) = source().map_err(OpenError::Failed)?;
     let (sender, receiver, status) = computer_ring(rate);
     let (from, channels) = (config.sample_rate().0, usize::from(config.channels().max(1)));
-    let mut feed = Feed::new(sender, from, rate);
+    let mut feed = Feed::new(sender, from, rate, std::sync::Arc::clone(convert));
     let stream = crate::cpal_input::record_stream(&device, &name, &config, move |data, ago| {
         feed.interleaved(data, channels, from, ago);
     })

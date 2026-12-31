@@ -17,7 +17,6 @@ crossbeam-channel.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 serde.workspace = true
-phosphor-dsp.workspace = true
 
 # Recording the computer's sound through ScreenCaptureKit, loaded at run
 # time (see `computer_audio::mac`). Both already in the build under the
@@ -27,6 +26,7 @@ objc2 = "0.6"
 block2 = "0.6"
 
 [dev-dependencies]
+phosphor-dsp.workspace = true
 criterion.workspace = true
 proptest.workspace = true
 assert_no_alloc.workspace = true

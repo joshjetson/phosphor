@@ -2,17 +2,25 @@
 //! stereo, converted to the engine's rate, and stamped with when it was
 //! captured — all on the capture's own thread, never the audio thread.
 //!
-//! The conversion is the import's own band-limited one, run a block at a
-//! time ([`phosphor_dsp::resample::Streaming`]): a 48 kHz capture in a
-//! 44.1 kHz song keeps its pitch and its length to the frame. Its work is
-//! bounded by the block it is given.
+//! The conversion is handed in ([`MakeConvert`]): the engine knows nothing
+//! of DSP, and the application gives it the import's own band-limited
+//! converter, run a block at a time, so a 48 kHz capture in a 44.1 kHz
+//! song keeps its pitch and its length to the frame. Its work is bounded
+//! by the block it is given.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use phosphor_dsp::resample::Streaming;
-
 use crate::audio_input::{wide_input_ring, InputReceiver, InputSender, InputStatus, LEAST_WIDTH};
+
+/// A running rate conversion: stereo frames in, every output frame they
+/// complete appended to the vector. Answers where the first of them falls,
+/// in input frames from the start of the block given (negative by the
+/// filter's reach), or `None` when none was completed.
+pub type Convert = Box<dyn FnMut(&[f32], &mut Vec<f32>) -> Option<f64> + Send>;
+
+/// What makes a [`Convert`] from one rate (the first) to another.
+pub type MakeConvert = Arc<dyn Fn(u32, u32) -> Convert + Send + Sync>;
 
 /// How much of the computer's sound the ring gathers before the engine
 /// reads it, in seconds. A capture hands its sound over in bursts — tens
@@ -33,7 +41,8 @@ pub fn computer_ring(rate: u32) -> (InputSender, InputReceiver, Arc<InputStatus>
 /// A capture's way into the ring.
 pub(crate) struct Feed {
     sender: InputSender,
-    convert: Streaming,
+    make: MakeConvert,
+    convert: Convert,
     /// The rate the capture delivers at, and the engine's.
     from: u32,
     to: u32,
@@ -45,9 +54,10 @@ pub(crate) struct Feed {
 
 impl Feed {
     /// A feed into `sender` from a capture at `from` frames a second, for
-    /// an engine at `to`.
-    pub(crate) fn new(sender: InputSender, from: u32, to: u32) -> Self {
-        Self { sender, convert: Streaming::new(from, to), from, to, stereo: Vec::new(), converted: Vec::new() }
+    /// an engine at `to`, converting with what `make` makes.
+    pub(crate) fn new(sender: InputSender, from: u32, to: u32, make: MakeConvert) -> Self {
+        let convert = make(from, to);
+        Self { sender, make, convert, from, to, stereo: Vec::new(), converted: Vec::new() }
     }
 
     /// The capture now delivers at `from`: a converter for it, if that is
@@ -56,7 +66,7 @@ impl Feed {
     fn deliver_at(&mut self, from: u32) {
         if from != self.from && from > 0 {
             self.from = from;
-            self.convert = Streaming::new(from, self.to);
+            self.convert = (self.make)(from, self.to);
         }
     }
 
@@ -85,15 +95,24 @@ impl Feed {
     /// reach, and is stamped by when that instant was captured.
     fn send(&mut self, captured_ago: Duration) {
         self.converted.clear();
-        let Some(at) = self.convert.push(&self.stereo, &mut self.converted) else { return };
+        let Some(at) = (self.convert)(&self.stereo, &mut self.converted) else { return };
         let ago = captured_ago.as_secs_f64() - at / f64::from(self.from.max(1));
         self.sender.push(&self.converted, LEAST_WIDTH, Duration::from_secs_f64(ago.max(0.0)));
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// The converter the application hands in: the DSP crate's, here only
+    /// as a test's dependency.
+    pub(crate) fn sinc() -> MakeConvert {
+        Arc::new(|from, to| {
+            let mut streaming = phosphor_dsp::resample::Streaming::new(from, to);
+            Box::new(move |input: &[f32], out: &mut Vec<f32>| streaming.push(input, out))
+        })
+    }
 
     /// A capture at the engine's rate goes straight in, its mono made a
     /// middle; one at 48 kHz in a 44.1 kHz engine comes out 44.1 frames for
@@ -101,7 +120,7 @@ mod tests {
     #[test]
     fn a_capture_lands_in_the_ring_at_the_engines_rate() {
         let (sender, mut receiver, _) = wide_input_ring(48_000, LEAST_WIDTH);
-        let mut feed = Feed::new(sender, 48_000, 48_000);
+        let mut feed = Feed::new(sender, 48_000, 48_000, sinc());
         feed.planar(&[0.5, 0.25], &[0.5, 0.25], 48_000, Duration::ZERO);
         feed.interleaved(&[0.1, 0.2, 0.9, 0.3, 0.4, 0.9], 3, 48_000, Duration::ZERO);
         let mut out = [0.0f32; 8];
@@ -112,7 +131,7 @@ mod tests {
         // converts: a second in is a second out, short by the converter's
         // reach still waiting for its last taps.
         let (sender, mut receiver, _) = wide_input_ring(44_100, LEAST_WIDTH);
-        let mut feed = Feed::new(sender, 44_100, 44_100);
+        let mut feed = Feed::new(sender, 44_100, 44_100, sinc());
         let second = vec![1.0f32; 48_000];
         feed.planar(&second, &second, 48_000, Duration::ZERO);
         let mut out = vec![0.0f32; 2 * 44_100];

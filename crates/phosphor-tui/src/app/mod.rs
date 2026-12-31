@@ -865,7 +865,7 @@ impl App {
         // record it beside, and never in a test.
         let computer_audio: Box<dyn phosphor_core::computer_audio::ComputerAudio> =
             if computer_handoff.is_some() && !cfg!(test) {
-                Box::new(phosphor_core::computer_audio::SystemComputerAudio)
+                Box::new(phosphor_app::audio_track::computer::system_capture())
             } else {
                 let why = if enable_audio { "no sound device" } else { "no audio (--no-audio)" };
                 Box::new(phosphor_core::computer_audio::NoComputerAudio(why.into()))

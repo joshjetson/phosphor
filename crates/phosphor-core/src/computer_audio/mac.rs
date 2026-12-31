@@ -32,7 +32,7 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, AnyProtocol, Bool, ClassBuilder, NSObject, Sel};
 use objc2::{msg_send, sel, ClassType};
 
-use super::{computer_ring, AppInfo, Availability, Capture, Feed, OpenError, Opened, Target};
+use super::{computer_ring, AppInfo, Availability, Capture, Feed, MakeConvert, OpenError, Opened, Target};
 
 const SCREEN_CAPTURE_KIT: &CStr = c"/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit";
 const APP_KIT: &CStr = c"/System/Library/Frameworks/AppKit.framework/AppKit";
@@ -525,7 +525,7 @@ fn filter(content: &AnyObject, target: &Target) -> Result<Retained<AnyObject>, O
     filter.ok_or_else(|| failed("the filter was refused"))
 }
 
-pub(super) fn open(rate: u32, target: &Target) -> Result<Opened, OpenError> {
+pub(super) fn open(rate: u32, target: &Target, convert: &MakeConvert) -> Result<Opened, OpenError> {
     let api = api().ok_or_else(|| OpenError::Failed(TOO_OLD.into()))?;
     // SAFETY: CoreGraphics' documented calls. The request is what puts the
     // system's question in front of the player, the first time only.
@@ -540,7 +540,8 @@ pub(super) fn open(rate: u32, target: &Target) -> Result<Opened, OpenError> {
 
     let (sender, receiver, status) = computer_ring(rate);
     let stopped = Arc::new(Mutex::new(None));
-    let shared = Arc::new(Shared { feed: Mutex::new(Feed::new(sender, delivered, rate)), stopped: Arc::clone(&stopped) });
+    let feed = Feed::new(sender, delivered, rate, Arc::clone(convert));
+    let shared = Arc::new(Shared { feed: Mutex::new(feed), stopped: Arc::clone(&stopped) });
     // SAFETY: a new object of the class registered above, its ivar set
     // before anything else sees it.
     let tap: Retained<AnyObject> = unsafe { msg_send![tap_class(), new] };
@@ -654,7 +655,8 @@ mod tests {
     #[ignore = "records this Mac's sound; asks for Screen Recording the first time"]
     fn real_capture() {
         let rate = 44_100;
-        let (capture, mut receiver, status) = match open(rate, &Target::Everything) {
+        let convert = super::super::feed::tests::sinc();
+        let (capture, mut receiver, status) = match open(rate, &Target::Everything, &convert) {
             Ok(opened) => opened,
             Err(e) => panic!("did not start: {e:?}"),
         };
