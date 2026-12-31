@@ -88,6 +88,27 @@ impl TrackState {
         }
     }
 
+    /// Why one more MIDI effect of `fx_type` cannot join this track's rack
+    /// as it stands, or `None`: the notes' reasons above, then the rack's
+    /// own — one of each kind, and only so many that play.
+    #[must_use]
+    pub fn midi_fx_add_refusal(&self, fx_type: MidiFxType) -> Option<String> {
+        if let Some(why) = self.midi_fx_refusal(fx_type) {
+            return Some(why);
+        }
+        if self.mixer_id.is_none() {
+            return Some("midi fx live on instrument tracks".to_string());
+        }
+        if self.midi_fx.iter().any(|s| s.fx_type == fx_type) {
+            return Some(format!("this track already has a {}", fx_type.label()));
+        }
+        // The audio thread's rack holds the devices that play; the
+        // wingman takes none of its room.
+        let playing = self.midi_fx.iter().filter(|s| s.fx_type.in_signal_path()).count();
+        (fx_type.in_signal_path() && playing >= phosphor_core::midi_fx::MAX_MIDI_FX_SLOTS)
+            .then(|| "the midi rack is full".to_string())
+    }
+
     /// Whether a live chordulator fits this track's notes: it listens to
     /// the left hand, so the chord track's follow stands aside rather than
     /// bend the same notes twice.

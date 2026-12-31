@@ -17,7 +17,8 @@ use phosphor_app::state::{elide_right, InstrumentType, NavState};
 use phosphor_dsp::synth::EnvShape;
 
 use super::super::kit::pictures;
-use super::{family_colour, fill, text};
+use super::family_colour;
+use crate::ui::kit::browser::{fill, frame_box, text, wrap_into};
 use crate::theme::{self, blend, lighten};
 use crate::ui::hit::{HitMap, List, Target};
 
@@ -284,36 +285,11 @@ fn picture_frame(buf: &mut Buffer, r: Rect, title: &str, draw: impl FnOnce(&mut 
         return;
     }
     let bg = theme::overlay_bg();
-    super::frame_box(buf, r, Style::default().fg(lighten(bg, 12)).bg(bg));
+    frame_box(buf, r, Style::default().fg(lighten(bg, 12)).bg(bg));
     text(buf, r.x + 2, r.y, &elide_right(title, usize::from(r.width - 4)), theme::bright().bg(bg).add_modifier(Modifier::BOLD));
     let inner = Rect::new(r.x + 1, r.y + 1, r.width - 2, r.height - 2);
     fill(buf, inner, theme::bg_val());
     draw(buf, inner);
-}
-
-/// Words wrapped into `area` from row `y`; answers the row after them.
-fn wrap_into(buf: &mut Buffer, area: Rect, mut y: u16, words: &str, style: Style) -> u16 {
-    let width = usize::from(area.width);
-    let mut line = String::new();
-    for word in words.split_whitespace() {
-        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
-            if y >= area.bottom() {
-                return y;
-            }
-            text(buf, area.x, y, &line, style);
-            y += 1;
-            line.clear();
-        }
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        line.push_str(word);
-    }
-    if !line.is_empty() && y < area.bottom() {
-        text(buf, area.x, y, &elide_right(&line, width), style);
-        y += 1;
-    }
-    y
 }
 
 /// An envelope picture's name and shape.

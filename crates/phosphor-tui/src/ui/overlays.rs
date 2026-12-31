@@ -174,15 +174,6 @@ fn help_line(line: HelpLine, width: usize) -> Line<'static> {
     }
 }
 
-/// The insert menu's last row: the way into the installed effect plugins.
-fn plugins_row(here: bool) -> Line<'static> {
-    let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
-    Line::from(vec![
-        Span::styled(if here { "\u{25B6} " } else { "  " }, style),
-        Span::styled("plugins \u{203a}", style),
-    ])
-}
-
 pub(super) fn render_confirm_modal(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let area = frame.area();
     let msg = &nav.confirm_modal.message;
@@ -558,57 +549,6 @@ pub(super) fn keys_line(hits: &mut HitMap, inner: Rect, row: usize, pairs: &[(&'
         keys.push(Span::styled(*what, theme::muted()));
     }
     Line::from(keys)
-}
-
-pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
-    let area = frame.area();
-    // Position menu near center
-    let mw = 28u16;
-    // Every row and the border, so a new effect never pushes the plugins
-    // row out of the box.
-    let mh = (nav.fx_menu.item_count() as u16 + 2).min(area.height);
-    let mx = (area.width.saturating_sub(mw)) / 2;
-    let my = (area.height.saturating_sub(mh)) / 2;
-    let menu_area = Rect::new(mx, my, mw, mh);
-
-    // Background
-    frame.render_widget(Clear, menu_area);
-    let block = Block::default()
-        .style(Style::default().bg(theme::overlay_bg()))
-        .borders(ratatui::widgets::Borders::ALL)
-        .border_style(theme::border_style())
-        .title(Span::styled(" add fx ", theme::amber_bright()));
-    frame.render_widget(block, menu_area);
-
-    let inner = Rect::new(mx + 1, my + 1, mw - 2, mh.saturating_sub(2));
-
-    let mut items: Vec<(std::borrow::Cow<'static, str>, bool)> =
-        FxType::ALL.iter().map(|f| (f.label(), false)).collect();
-    for m in crate::state::MidiFxType::ALL.iter().take(nav.fx_menu.midi_count()) {
-        items.push((m.menu_label().into(), false));
-    }
-
-    // A screen too short for every row shows a window of them with the
-    // cursor's among them: the smallest one is a row short of the whole
-    // list, the plugins row included.
-    let first = super::knobs::window_start(items.len() + 1, usize::from(inner.height), nav.fx_menu.cursor);
-    let mut lines: Vec<Line> = Vec::new();
-    for (i, (label, active)) in items.iter().enumerate().skip(first) {
-        hits.line(inner, lines.len(), Target::Row(List::FxMenu, i));
-        let is_cur = nav.fx_menu.cursor == i;
-        let indicator = if is_cur { "\u{25B6} " } else { "  " };
-        let check = if *active { "\u{25CF} " } else { "  " };
-        let s = if is_cur { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
-        lines.push(Line::from(vec![
-            Span::styled(indicator, s),
-            Span::styled(check, if *active { theme::amber() } else { theme::dim() }),
-            Span::styled(label.clone(), s),
-        ]));
-    }
-    hits.line(inner, lines.len(), Target::Row(List::FxMenu, items.len()));
-    lines.push(plugins_row(nav.fx_menu.on_plugins_row()));
-
-    frame.render_widget(Paragraph::new(lines), inner);
 }
 
 /// The progression editor: one row per chord — root, quality, slash bass —

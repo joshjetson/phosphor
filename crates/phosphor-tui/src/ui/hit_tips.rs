@@ -39,6 +39,7 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 List::Sections => return Some(format!("section {d} click jumps to it {d} key j/k")),
                 List::Devices => return Some(format!("device {d} click opens it {d} key {{ }}")),
                 List::Families => return Some(format!("family {d} click opens it {d} key j/k")),
+                List::FxSections => return Some(format!("section {d} click opens it {d} key j/k")),
                 List::Rack => ("effect", "opens it"),
                 List::FxMenu => ("effect", "adds it"),
                 List::Presets => ("preset", "loads it"),

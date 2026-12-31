@@ -14,6 +14,7 @@ use crate::state::*;
 use crate::theme;
 
 mod add_browser;
+mod fx_browser;
 mod audio_panel;
 use audio_panel::*;
 mod audio_setup;
@@ -450,6 +451,8 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         cover(hits);
         render_stamp_list(frame, pick);
     } else if let Some(browser) = nav.plugin_browser().filter(|_| !nav.space_menu.open) {
+        // A step down inside the effects browser, drawn over its sheet.
+        fx_browser::render(frame, nav, hits);
         cover(hits);
         plugin_browser::render(frame, nav, browser, hits);
     } else if nav.instrument_modal.open {
@@ -477,7 +480,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         history::render_history(frame, nav, hits);
     } else if nav.fx_menu.open {
         cover(hits);
-        render_fx_menu(frame, nav, hits);
+        fx_browser::render(frame, nav, hits);
     }
 }
 

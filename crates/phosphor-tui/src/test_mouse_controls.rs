@@ -453,8 +453,9 @@ fn the_add_fx_menu_picks_and_adds_as_enter_does() {
     };
     let mut clicked = setup();
     let mut keyed = setup();
-    double_click(&mut clicked, Target::Row(List::FxMenu, 2));
-    keys(&mut keyed, "jj");
+    // The browser opens on its EQ & filter section: the second row.
+    double_click(&mut clicked, Target::Row(List::FxMenu, 1));
+    keys(&mut keyed, "j");
     press(&mut keyed, KeyCode::Enter);
     let order = |app: &App| app.nav.current_track().unwrap().fx_chain.iter().map(|f| f.fx_type).collect::<Vec<_>>();
     assert_eq!(order(&clicked), order(&keyed));

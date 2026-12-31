@@ -1,5 +1,6 @@
-//! Menu state — FxMenu, InstrumentModal, the preset browser and the
-//! confirm modal. The space menu is `space_menu`, help is `help`, the text
+//! Menu state — the effect and instrument types, the preset browser and
+//! the confirm modal. The effects browser is `fx_browser`, the add browser
+//! `add_browser`, the space menu `space_menu`, help is `help`, the text
 //! field is `input_modal`, quantize is a `note_card`.
 
 use std::borrow::Cow;
@@ -290,49 +291,6 @@ impl FxInstance {
     #[must_use]
     pub fn is_active(&self) -> bool {
         !self.bypass
-    }
-}
-
-/// FX menu state (opened when pressing Enter on fx button).
-#[derive(Debug)]
-pub struct FxMenu {
-    pub open: bool,
-    pub cursor: usize,
-    /// The effect plugins, when the bottom row has been opened — see
-    /// [`super::plugin_browser`].
-    pub plugins: Option<super::PluginBrowser>,
-    /// Whether the MIDI effects are listed: not on a strip with no notes
-    /// to play them on — a return, the master — where every one of them
-    /// could only be refused. See [`super::NavState::open_fx_menu`].
-    pub midi: bool,
-}
-
-impl Default for FxMenu {
-    fn default() -> Self { Self::new() }
-}
-
-impl FxMenu {
-    pub fn new() -> Self {
-        Self { open: false, cursor: 0, plugins: None, midi: true }
-    }
-
-    /// The MIDI effects the menu lists: all of them, or none.
-    pub fn midi_count(&self) -> usize {
-        if self.midi { super::MidiFxType::ALL.len() } else { 0 }
-    }
-
-    /// The built-in effects, the MIDI effects when listed, and the
-    /// `plugins` row.
-    pub fn item_count(&self) -> usize {
-        FxType::ALL.len() + self.midi_count() + 1
-    }
-
-    pub fn move_up(&mut self) {
-        if self.cursor > 0 { self.cursor -= 1; }
-    }
-
-    pub fn move_down(&mut self) {
-        if self.cursor + 1 < self.item_count() { self.cursor += 1; }
     }
 }
 

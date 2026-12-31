@@ -329,10 +329,10 @@ program with `program` — stepping the program stays in its bank (see
 Phosphor plays the CLAP and VST3 instruments and effects you already have.
 
 **Add one.** For an instrument, press `Space` then small `a` and open the **Plugins**
-family. For an effect, open a track's effect menu (`a` in `[trk fx]`)
-and go to its last row. The first time, Phosphor scans for plugins and shows
+family. For an effect, open a track's effects browser (`a` in `[trk fx]`)
+and `l` on its Plugins section. The first time, Phosphor scans for plugins and shows
 its progress; `Esc` stops it. In the add browser `/` narrows the list; in
-the effect menu's list, type to narrow it. `j`/`k` (or the arrow keys) move,
+the effects browser's plugin list, type to narrow it. `j`/`k` (or the arrow keys) move,
 `Enter` picks. The ones you used last sit at the top.
 
 **Where it looks.** The usual folders for your system — on a Mac

@@ -9,6 +9,7 @@
 //!   Esc      → back out one level
 
 pub mod add_browser;
+pub mod fx_browser;
 pub mod arrange;
 mod audio_clip;
 pub mod audio_fade;
@@ -72,6 +73,7 @@ pub mod undo;
 mod whats_new;
 
 pub use add_browser::{InstrumentModal, InstrumentPick};
+pub use fx_browser::FxMenu;
 pub use audio_clip::{frames_between, tick_after_frames, AudioClip, AudioTake};
 pub use audio_landing::Placed;
 pub use clip_link::{LinkBlock, LinkCensus, LinkPaste, LinkedYank};
@@ -643,9 +645,10 @@ impl NavState {
 
     /// Whether a field that takes typed letters is up: a name or value
     /// prompt, the file picker or the plugin list (both narrow as they are
-    /// typed into, even before the first letter), the add browser (its `/`
-    /// search, and its digits that add a recent), or the search on a
-    /// plugin's panel. The arrow keys walk every one of them.
+    /// typed into, even before the first letter), the add browser and the
+    /// effects browser (their `/` search, and their digits that add a
+    /// recent), or the search on a plugin's panel. The arrow keys walk every
+    /// one of them.
     ///
     /// One list, asked by every shortcut that would otherwise fire from the
     /// middle of a word — `u` undoing, `'` arming a section jump — so a new
@@ -658,6 +661,7 @@ impl NavState {
             || self.plugin_browser().is_some()
             || (self.space_menu.open && self.space_menu.search.is_some())
             || self.instrument_modal.open
+            || self.fx_menu.open
             || self.library.open
     }
 

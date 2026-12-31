@@ -348,7 +348,8 @@ pub(crate) enum List {
     Rack,
     /// The devices along the top of a device's page, as `{` `}` walk.
     Devices,
-    /// The add-fx menu.
+    /// The effects browser's sections, and the open section's rows.
+    FxSections,
     FxMenu,
     /// The preset list.
     Presets,

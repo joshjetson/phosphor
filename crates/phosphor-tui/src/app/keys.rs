@@ -281,6 +281,17 @@ impl App {
             return;
         }
 
+        // The effects browser takes every key while it is up, over whatever
+        // opened it — a track's rack, a circle's, the mixer's — and the
+        // plugins' own list, a step down inside it, takes them first.
+        if self.nav.fx_menu.open && !self.nav.input_modal.open && !self.nav.file_picker.open {
+            if self.nav.plugin_browser().is_some() && self.handle_plugin_browser_key(key) {
+                return;
+            }
+            self.handle_fx_browser_key(key);
+            return;
+        }
+
         // Quantize modal — j/k navigate, h/l adjust, Enter applies
         // The practice room's keys, when it is open. Unclaimed keys fall
         // through, so the space menu and the transport stay reachable.
@@ -598,12 +609,6 @@ impl App {
             && key.code != KeyCode::BackTab
         {
             self.handle_loop_editor_key(key);
-            return;
-        }
-
-        // The effect plugins' list, a step down inside the insert menu, so
-        // it takes the keys first.
-        if self.nav.plugin_browser().is_some() && self.handle_plugin_browser_key(key) {
             return;
         }
 
@@ -1187,10 +1192,6 @@ impl App {
             KeyCode::Char('l') | KeyCode::Right => {
                 self.nav.clip_marks.clear();
                 self.nav.move_right();
-            }
-            KeyCode::Enter if self.nav.fx_menu.open => {
-                dbg::user("Enter → choose fx");
-                self.fx_menu_choose();
             }
             // A clip number being typed: Enter takes it at once, as the
             // bar's `clip:12_` invites, rather than acting on the cell under

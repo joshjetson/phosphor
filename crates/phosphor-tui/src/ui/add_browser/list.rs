@@ -10,12 +10,13 @@ use ratatui::style::{Modifier, Style};
 use phosphor_app::plugins;
 use phosphor_app::state::add_browser::cards::card_for;
 use phosphor_app::state::add_browser::catalog::{self, synth_group, Family};
-use phosphor_app::state::add_browser::{filter, Column, InstrumentPick, Item, Pick};
+use phosphor_app::state::add_browser::{Column, InstrumentPick, Item, Pick};
 use phosphor_app::state::{elide_right, InstrumentType, NavState};
 
-use super::{family_colour, fill, text};
+use super::family_colour;
+use crate::theme::{self, blend};
 use crate::ui::hit::{HitMap, List, Target};
-use crate::theme::{self, blend, lighten};
+use crate::ui::kit::browser::{self, text, ItemRow, Tone};
 
 /// One line of the column.
 enum Shown {
@@ -91,11 +92,7 @@ pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, h
         }
     }
     // More below the window, said with how many.
-    let below = lines.len().saturating_sub(first + height);
-    if below > 0 {
-        let more = format!("\u{25BE}{below}");
-        text(buf, body.right().saturating_sub(more.chars().count() as u16), body.bottom() - 1, &more, theme::amber_bright().bg(bg));
-    }
+    browser::more_below(buf, body, lines.len().saturating_sub(first + height));
 }
 
 /// The column's lines: synths under their group headings while browsing,
@@ -136,14 +133,6 @@ fn layout(family: Family, items: &[Item], headings: bool) -> Vec<Shown> {
 /// One row: the cursor's bar, a star, the name (its matched letters lit),
 /// the patch count, and a few words of character.
 fn item_row(buf: &mut Buffer, nav: &NavState, r: Rect, item: Item, here: bool, focused: bool, wanted: &str) {
-    let bg = theme::overlay_bg();
-    let row_bg = if here && focused { lighten(theme::bg_val(), 16) } else if here { lighten(theme::bg_val(), 9) } else { bg };
-    fill(buf, r, row_bg);
-    let accent = theme::glow().accent;
-    if here {
-        text(buf, r.x, r.y, "\u{258C}", Style::default().fg(accent).bg(row_bg));
-    }
-    let w = usize::from(r.width);
     let (name, count, words, alive) = match item {
         Item::Rescan => {
             let words = match &nav.plugin_scan.running {
@@ -188,42 +177,20 @@ fn item_row(buf: &mut Buffer, nav: &NavState, r: Rect, item: Item, here: bool, f
         }),
         _ => item.pick().is_some_and(|p| nav.instrument_modal.prefs.is_favourite(p)),
     };
-    if fav {
-        text(buf, r.x + 1, r.y, "\u{2605}", Style::default().fg(blend(bg, accent, 80)).bg(row_bg));
-    }
     let indent = u16::from(item.pick().is_some_and(|p| p.is_patch() && p.instrument_type() != Some(InstrumentType::DrumRack)));
-    let fc = family_colour(nav.instrument_modal.family);
-    let name_fg = if !alive {
-        theme::rec_active_val()
-    } else if here {
-        theme::highlight_val()
-    } else {
-        blend(bg, fc, 90)
+    let row = ItemRow {
+        name: &name,
+        count: &count,
+        words: &words,
+        here,
+        focused,
+        star: fav,
+        indent,
+        colour: family_colour(nav.instrument_modal.family),
+        tone: if alive { Tone::Live } else { Tone::Gone },
+        wanted,
     };
-    let name_w = (w.saturating_sub(4) / 2).clamp(6, 22) - usize::from(indent) * 2;
-    let name_x = r.x + 3 + indent * 2;
-    if indent > 0 {
-        text(buf, name_x - 2, r.y, "\u{203A}", theme::dim().bg(row_bg));
-    }
-    let shown = elide_right(&name, name_w);
-    let style = Style::default().fg(name_fg).bg(row_bg);
-    text(buf, name_x, r.y, &shown, if here { style.add_modifier(Modifier::BOLD) } else { style });
-    // The letters the search matched, lit, so the eye sees why it is here.
-    if let Some((at, len)) = filter::find(&shown, wanted) {
-        let lit: String = shown.chars().skip(at).take(len).collect();
-        text(buf, name_x + at as u16, r.y, &lit, Style::default().fg(accent).bg(row_bg).add_modifier(Modifier::BOLD));
-    }
-    let count_end = r.x + 3 + 2 + name_w as u16 + 4;
-    if !count.is_empty() && count_end <= r.right() {
-        text(buf, count_end - count.len() as u16, r.y, &count, Style::default().fg(theme::normal_val()).bg(row_bg));
-    }
-    // Without a count, the words take its column too.
-    let words_x = if count.is_empty() { r.x + 3 + name_w as u16 + 2 } else { count_end + 2 };
-    if words_x + 4 < r.right() {
-        let room = usize::from(r.right() - words_x);
-        let fg = if !alive { theme::rec_active_val() } else if here { theme::normal_val() } else { theme::quiet_val() };
-        text(buf, words_x, r.y, &elide_right(&words, room), Style::default().fg(fg).bg(row_bg));
-    }
+    browser::item_row(buf, r, &row);
 }
 
 /// A pick's name, patch count, few words, and whether it can be added.
@@ -273,29 +240,12 @@ fn patches(buf: &mut Buffer, nav: &NavState, area: Rect, hits: &mut HitMap) {
 
 /// The last four adds, one key each, at the foot of the column.
 fn recent_strip(buf: &mut Buffer, nav: &NavState, r: Rect) {
-    let bg = theme::overlay_bg();
-    let line = Style::default().fg(lighten(bg, 10)).bg(bg);
-    for x in r.left()..r.right() {
-        buf[(x, r.y)].set_char('\u{2508}').set_style(line);
-    }
-    text(buf, r.x, r.y + 1, "\u{25F7} RECENT", theme::muted().bg(bg).add_modifier(Modifier::BOLD));
-    let recent = &nav.instrument_modal.prefs.recent;
-    if recent.is_empty() {
-        text(buf, r.x + 10, r.y + 1, "nothing yet", theme::dim().bg(bg));
-        return;
-    }
-    let hint = "1\u{2013}4 adds one";
-    text(buf, r.right().saturating_sub(hint.chars().count() as u16), r.y + 1, hint, theme::dim().bg(bg));
-    let mut x = r.x;
-    for (i, &pick) in recent.iter().enumerate() {
-        let label = elide_right(&pick.label(), 16);
-        let need = label.chars().count() as u16 + 5;
-        if x + need > r.right() {
-            break;
-        }
-        x = text(buf, x, r.y + 2, &(i + 1).to_string(), Style::default().fg(theme::glow().accent).bg(bg).add_modifier(Modifier::BOLD)) + 1;
-        let fc = family_colour(pick.family());
-        let chip = if pick.is_available() { Style::default().fg(lighten(fc, 40)).bg(blend(bg, fc, 30)) } else { Style::default().fg(theme::rec_active_val()).bg(bg) };
-        x = text(buf, x, r.y + 2, &format!(" {label} "), chip) + 2;
-    }
+    let recent: Vec<(String, ratatui::style::Color, bool)> = nav
+        .instrument_modal
+        .prefs
+        .recent
+        .iter()
+        .map(|&pick| (pick.label(), family_colour(pick.family()), pick.is_available()))
+        .collect();
+    browser::recent_strip(buf, r, &recent);
 }

@@ -17,12 +17,8 @@ use std::borrow::Cow;
 use super::*;
 use crate::state::undo::{UndoGesture, UndoScope};
 use phosphor_app::engine_build::Commands;
-use phosphor_app::playground::fx::PLUGINS_REFUSED;
 use phosphor_app::playground::PlaygroundState;
-use phosphor_app::state::FxType;
 
-/// What the add menu's MIDI rows say on a circle.
-const MIDI_REFUSED: &str = "midi effects play a track's notes \u{b7} not a loop";
 /// What a loop's knob says to an LFO.
 const TRACK_ONLY: &str = "LFOs are a track's \u{b7} a loop's knobs turn by hand";
 
@@ -46,8 +42,7 @@ impl App {
 
     /// A key while the fx panel has the keys: every key is the panel's.
     pub(crate) fn loop_fx_keys(&mut self, key: crossterm::event::KeyEvent) -> bool {
-        let busy = self.nav.fx_menu.open || self.nav.clip_view.fx.locked;
-        if key.code == KeyCode::Tab && !busy {
+        if key.code == KeyCode::Tab && !self.nav.clip_view.fx.locked {
             self.nav.drop_loop_fx();
             self.flash("circles \u{b7} tab: the effects again");
             return true;
@@ -61,22 +56,20 @@ impl App {
             self.handle_fx_panel_keys(key);
             return true;
         }
-        if !self.nav.fx_menu.open {
-            match key.code {
-                KeyCode::Esc | KeyCode::Char('q') => {
-                    self.nav.drop_loop_fx();
-                    return true;
-                }
-                KeyCode::Char('y') => return self.copy_loop_fx(),
-                KeyCode::Char('p') => return self.paste_loop_fx(),
-                KeyCode::Char('B') => {
-                    if let Some(index) = self.nav.loop_fx_index() {
-                        self.toggle_circle_fx(index);
-                    }
-                    return true;
-                }
-                _ => {}
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.nav.drop_loop_fx();
+                return true;
             }
+            KeyCode::Char('y') => return self.copy_loop_fx(),
+            KeyCode::Char('p') => return self.paste_loop_fx(),
+            KeyCode::Char('B') => {
+                if let Some(index) = self.nav.loop_fx_index() {
+                    self.toggle_circle_fx(index);
+                }
+                return true;
+            }
+            _ => {}
         }
         self.handle_fx_chain_keys(key);
         true
@@ -114,14 +107,20 @@ impl App {
     /// Enter on the add menu with the fx panel's keys: a built-in effect
     /// onto the circle; the MIDI rows and the plugins say why not.
     pub(crate) fn loop_fx_menu_choose(&mut self) {
-        let (cursor, plugins) = (self.nav.fx_menu.cursor, self.nav.fx_menu.on_plugins_row());
-        self.nav.fx_menu.open = false;
-        match FxType::ALL.get(cursor).filter(|_| !plugins) {
-            Some(&fx_type) => {
+        let entry = self.nav.fx_menu.entry();
+        self.nav.fx_menu.close();
+        match entry {
+            phosphor_app::state::fx_browser::Entry::Fx(fx_type) => {
                 let added = self.edit_loop_fx("add loop effect", |pg, index, out| pg.add_fx(index, fx_type, out));
+                if matches!(added, Some(Ok(_))) {
+                    self.nav.fx_menu.added(entry);
+                }
                 self.put_loop_fx(added, &fx_type.label());
             }
-            None => self.flash(if plugins { PLUGINS_REFUSED } else { MIDI_REFUSED }),
+            other => {
+                let why = self.nav.fx_entry_refusal(other).unwrap_or_default();
+                self.flash(why);
+            }
         }
     }
 

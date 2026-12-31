@@ -52,14 +52,11 @@ impl NavState {
         self.clip_view.fx_cursor = 0;
     }
 
-    /// The add-effect menu, from the top, for the strip under the cursor:
-    /// its MIDI effects listed only where there are notes for them (see
-    /// [`TrackState::takes_midi_fx`]). A circle's menu lists them, and
-    /// says why not when one is chosen.
+    /// The effects browser, for the strip under the cursor, where it was
+    /// last left. Every row is listed on every strip; one the strip cannot
+    /// take is dimmed and says why (see `fx_browser::refusal`).
     pub fn open_fx_menu(&mut self) {
-        let midi = self.loop_fx().is_some() || self.current_track().is_none_or(TrackState::takes_midi_fx);
         self.fx_menu.open_at_top();
-        self.fx_menu.midi = midi;
     }
 
     /// `Enter` on a strip's `fx` cell: its rack, with the keys, and the

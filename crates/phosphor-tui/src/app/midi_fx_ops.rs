@@ -7,7 +7,6 @@
 
 use super::*;
 use crate::state::{MidiFxInstance, MidiFxType};
-use phosphor_core::midi_fx::MAX_MIDI_FX_SLOTS;
 
 impl App {
     /// Put a fresh effect of `fx_type` in its place in the track's MIDI
@@ -27,20 +26,7 @@ impl App {
 
     /// Why `fx_type` cannot join the track's rack, in words, or `None`.
     fn midi_fx_refusal(&self, track_index: usize, fx_type: MidiFxType) -> Option<String> {
-        let track = self.nav.tracks.get(track_index)?;
-        if let Some(why) = track.midi_fx_refusal(fx_type) {
-            return Some(why);
-        }
-        if track.mixer_id.is_none() {
-            return Some("midi fx live on instrument tracks".to_string());
-        }
-        if track.midi_fx.iter().any(|s| s.fx_type == fx_type) {
-            return Some(format!("this track already has a {}", fx_type.label()));
-        }
-        // The audio thread's rack holds the devices that play; the
-        // wingman takes none of its room.
-        let playing = track.midi_fx.iter().filter(|s| s.fx_type.in_signal_path()).count();
-        (fx_type.in_signal_path() && playing >= MAX_MIDI_FX_SLOTS).then(|| "the midi rack is full".to_string())
+        self.nav.tracks.get(track_index)?.midi_fx_add_refusal(fx_type)
     }
 
     /// Install `instance` in its canonical place — the chord device leads,

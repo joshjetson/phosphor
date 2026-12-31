@@ -83,6 +83,16 @@
     "Esc": "out of the patches, then clears the search, then closes; it reopens on the family and row you left (not the search)",
     "Ctrl+F": "while searching a new track's sound: the same line in the library (Space then capital L), among every sound — your presets and the effects' sounds too"
   },
+  "fx_browser": {
+    "description": "a in a strip's rack ([trk fx]), or Enter on an empty fx cell (-- FX --): the add browser's sheet for effects. Sections on the left — Recent, Favourites, EQ & filter (eq, filter), Dynamics (comp, gate, limiter, utility), Drive & colour (saturator, tape, vintage sampler 1), Space & time (delay, reverb, time processor 1), Pitch & voice (pitch shifter 1, vocoder), MIDI effects (chord, chordulator, tonnetz, arp, wingman), Audio processing (auto chop: a process run once on a clip, not an insert), Plugins — the open section's rows in the middle, a card on the right saying what it is and where it goes (slot 3 on bass, after comp). Every row is listed on every strip: one the strip cannot take is dimmed with its reason in place of its words (midi effects need an instrument track) and Enter says it and adds nothing. The header says what it goes on; the last row says in full what Enter does. Under 100x26 two columns, the card folded to two lines. It opens where it was last left (the first time, on eq)",
+    "j/k": "move down / up the column the cursor is in",
+    "h/l": "between the sections and the list; l on Plugins opens the effect plugins' own list (letters narrow it, Enter loads one, Esc back to the sections)",
+    "Enter": "add the effect at its place in the chain, one undo step; a MIDI effect into the MIDI rack; auto chop opens the chop screen on the clip at hand (see sampler.chop)",
+    "/": "search (-- FX · FILTER --): names, their few words and the sections' names (space finds the reverb); an empty section gives way to one with hits. Every letter types; ↑/↓ or Ctrl+J/K move, ←/→ the columns, Enter adds, Esc clears, Backspace on an empty search ends it",
+    "*": "star or unstar the row; the Favourites section lists them in the order starred. A preference of this computer, kept in config.json by name, not an undo step",
+    "1-4": "add one of the last four added at once (the Recent section and the strip under the list)",
+    "Esc": "clears the search, then closes (q too)"
+  },
   "undo_history": {
     "description": "Space+Z: the undo stack as a list, newest first. Undone steps sit dimmed above now (marked redo); the step a save left is marked saved; the bottom row is the song as opened (or older steps forgotten, past 100 steps). Each row says how long ago (hidden below 70 columns). Opens on now; a new step, u or Ctrl+R puts the cursor back on now.",
     "j/k": "move",
@@ -131,7 +141,7 @@
     "mouse": "a click picks a row, a double-click loads it, the wheel moves the cursor, a click on the star stars it"
   },
   "plugins": {
-    "description": "CLAP and VST3 instruments and effects, from the usual folders and CLAP_PATH. Space then small a: its Plugins family lists the instruments; the last row of the effect menu is plugins (effects); the first time it is opened Phosphor scans, each file in a process of its own so a plugin that crashes is skipped, and keeps what it found in plugins.json",
+    "description": "CLAP and VST3 instruments and effects, from the usual folders and CLAP_PATH. Space then small a: its Plugins family lists the instruments; the effects browser's Plugins section lists the effects (l opens the list); the first time it is opened Phosphor scans, each file in a process of its own so a plugin that crashes is skipped, and keeps what it found in plugins.json",
     "typing": "narrows the list (name or maker); backspace widens it again",
     "j/k": "move, while nothing has been typed — the arrows and ctrl+n / ctrl+p always",
     "Enter": "pick the plugin under the cursor: a new track playing it, or an insert on the track · on the rescan row (below the plugins, at the bottom of the list, counting the list's own kind: 1 instrument · 2 skipped), or on a skipped file under it: scan again",
@@ -820,7 +830,7 @@
   },
   "midi_fx": {
     "_about": "MIDI effects run on the notes before the instrument, on live playing AND clip playback; recording stores the raw keys you played, never the generated notes — change the effect later and old takes play through the new setting",
-    "add": "a in the [trk fx] tab (or enter on the fx cell) opens the add menu — 'chord · midi', 'chordulator · midi', 'tonnetz · midi', 'arp · midi' and 'wingman · midi' are the MIDI entries; they land above the audio effects in the same list. Chord, chordulator and tonnetz need pitched notes: a Drum Rack, sampler pads, audio tracks, groups and buses refuse them and say why (the arp works on drums, for rolls)",
+    "add": "a in the [trk fx] tab (or enter on the fx cell) opens the effects browser — its MIDI effects section holds 'chord · midi', 'chordulator · midi', 'tonnetz · midi', 'arp · midi' and 'wingman · midi'; they land above the audio effects in the rack. Chord, chordulator and tonnetz need pitched notes: a Drum Rack, sampler pads, audio tracks, groups and buses refuse them and say why (the arp works on drums, for rolls)",
     "arp_panel": "enter on the arp opens its panel: j/k picks a knob, h/l adjusts (H/L strides), b bypass, esc back",
     "arp_params": "style up/down/updown/played/chord/random · rate 1/4..1/32 incl. dotted+triplet · gate 1-200% · octaves 1-4 · latch off/hold (hold keeps the chord after hands leave; a new chord replaces it) · vel 0=as played or fixed · swing 50-75% (54/56/58 are the MPC feels)",
     "bypass_remove": "m (or b) mutes/bypasses the effect under the cursor — in the chain list and inside every panel (a muted MIDI effect flushes its held notes so nothing hangs); d removes with confirm, u undoes either",
@@ -1161,7 +1171,7 @@
     "wheel on a knob": "turns it a step a notch, but only the knob the keys are already on: click it first · a wheel that began scrolling stays a scroll until it rests a quarter second",
     "eq band": "click its number on the curve or its chip to pick the band · drag across for its frequency (as h/l), up and down for its gain (3 dB a row, as the band held on gain strides it) — a cut or a pass has no gain, so up and down is its Q · the trim drags whichever way you start · the wheel on the picked band is its Q · a double click holds the band, as enter: its type, freq, gain, q, slope and on come up under the chips, each clicked to pick it (as j/k), dragged to turn it (as h/l), double-clicked to type a value",
     "face pages": "click a page name or a page dot to turn to it, as [ and ] do · click a device on the chain along the top to open it, as { and } do",
-    "click a list row": "the cursor there, walked as the arrows walk it: the [trk fx] rack, the section index, the add-fx menu, presets, the file and save pickers, saved versions, the undo history, plugins, the add browser's families, sounds and patches, the practice room's drills · a double-click chooses it as enter does — an effect opens, a preset loads, a version asks, the history jumps",
+    "click a list row": "the cursor there, walked as the arrows walk it: the [trk fx] rack, the section index, the effects browser's sections and rows, presets, the file and save pickers, saved versions, the undo history, plugins, the add browser's families, sounds and patches, the practice room's drills · a double-click chooses it as enter does — an effect opens, a preset loads, a version asks, the history jumps",
     "click a switch": "a slot's dot in [trk fx] bypasses it, as b does · the star cell of an add-browser row stars it, as f does · two clicks switch twice",
     "drag a slot": "in [trk fx], up or down the rack: moves the effect along the chain, a row a slot, as [ and ] do",
     "answer a question": "click y yes or n no on the question's bottom edge, as the keys answer; a click elsewhere answers nothing, and a click within a moment of the click that asked is ignored · while a question or a typed field is up the bottom bar shows only its own keys (y yes · n no · esc, or enter · esc)",

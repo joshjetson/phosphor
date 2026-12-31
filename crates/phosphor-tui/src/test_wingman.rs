@@ -84,7 +84,6 @@ mod tests {
         let (mut app, _, bass) = song();
         app.add_midi_fx(bass, MidiFxType::Arp);
         app.nav.fx_menu.cursor = FxType::ALL.len() + MidiFxType::ALL.iter().position(|&t| t == MidiFxType::Wingman).unwrap();
-        app.nav.fx_menu.midi = true;
         app.fx_menu_choose();
         let rack: Vec<MidiFxType> = app.nav.tracks[bass].midi_fx.iter().map(|s| s.fx_type).collect();
         assert_eq!(rack, vec![MidiFxType::Arp, MidiFxType::Wingman], "the wingman is not last");

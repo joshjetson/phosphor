@@ -63,7 +63,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("j / k", "walk the chain in the [trk fx] tab"),
         Gap,
         Heading("midi fx (chord and arp)"),
-        Note("The add menu's \u{00b7}midi entries run on the notes,"),
+        Note("The effects browser's MIDI entries run on the notes,"),
         Note("before the instrument, live and on playback both."),
         Note("Recording still stores the keys you pressed."),
         Gap,

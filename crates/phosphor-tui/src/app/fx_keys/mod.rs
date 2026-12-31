@@ -72,21 +72,8 @@ pub(super) const GAIN_COARSE: f32 = 3.0;
 impl App {
     /// One key, in the chain list.
     pub(crate) fn handle_fx_chain_keys(&mut self, key: crossterm::event::KeyEvent) -> bool {
-        // While the add-fx menu is up it takes the keys, exactly as it does
-        // when opened from the track strip. Without this arm, Enter fell
-        // through to "open the slot's panel" on a chain that had no slots,
-        // and the chosen effect was never added — the menu over the chain
-        // was a menu whose Enter went to the room behind it.
-        if self.nav.fx_menu.open {
-            match key.code {
-                KeyCode::Char('j') | KeyCode::Down => self.nav.fx_menu.move_down(),
-                KeyCode::Char('k') | KeyCode::Up => self.nav.fx_menu.move_up(),
-                KeyCode::Enter => self.fx_menu_choose(),
-                KeyCode::Esc | KeyCode::Char('q') => self.nav.fx_menu.open = false,
-                _ => {}
-            }
-            return true;
-        }
+        // The effects browser over the chain takes its keys before this is
+        // reached (see `handle_fx_browser_key`), wherever it was opened.
         // One cursor walks the combined rack: MIDI slots first — they lead
         // in the signal — then the audio inserts. `rack_slot_at` says which
         // half a position names.

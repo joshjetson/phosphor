@@ -1,9 +1,9 @@
 //! The installed plugins, as a list to pick from.
 //!
 //! The add browser's Plugins family lists the instrument plugins with these
-//! rows; the insert-effect menu's last row opens the effect plugins as a
-//! list of its own, drawn in the menu's box — a step down, `add ›
-//! plugins`, the way a DAW's browser opens a folder in place.
+//! rows; the effects browser's Plugins section opens the effect plugins as
+//! a list of its own, drawn in the section's column, which takes the keys
+//! while it is open — the way a DAW's browser opens a folder in place.
 //!
 //! The house list rules: `j`/`k` walk the list until a letter has been
 //! typed; from the first letter on, letters narrow it (name or vendor, any
@@ -45,22 +45,6 @@ pub struct PluginBrowser {
 pub struct PluginScanView {
     pub report: Report,
     pub running: Option<String>,
-}
-
-/// The insert menu's way into the effect plugins: its last row.
-impl super::FxMenu {
-    /// Open from the top, with the plugin list put away.
-    pub fn open_at_top(&mut self) {
-        self.open = true;
-        self.cursor = 0;
-        self.plugins = None;
-    }
-
-    /// Whether the cursor is on the last row, the way into the plugins.
-    #[must_use]
-    pub fn on_plugins_row(&self) -> bool {
-        self.cursor + 1 == self.item_count()
-    }
 }
 
 impl PluginScanView {

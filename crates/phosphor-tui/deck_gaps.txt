@@ -28,6 +28,13 @@ dispatch_event	PageDown	scroll shortcut: the arrows reach the same place
 dispatch_event	PageUp	scroll shortcut: the arrows reach the same place
 handle_add_browser_key	Backspace	typing a search: needs the on-screen keyboard; the deck walks the families and lists without one
 handle_add_browser_key	Char('*')	a favourite: a preference, starred from a keyboard or a click on its star; the deck adds from the families as they are
+handle_fx_browser_key	Backspace	typing a search: needs the on-screen keyboard; the deck walks the sections and lists without one
+handle_fx_browser_key	Char('*')	a favourite: a preference, starred from a keyboard or a click on its star; the deck adds from the sections as they are
+handle_fx_browser_key	Char('q')	closes as Esc does: the deck's BACK is Esc
+handle_fx_browser_key	Ctrl+Char('j')	moving while typing a search: the deck's NAVIGATE moves anyway
+handle_fx_browser_key	Ctrl+Char('k')	moving while typing a search: the deck's NAVIGATE moves anyway
+handle_fx_browser_key	Ctrl+Char('n')	moving while typing a search: the deck's NAVIGATE moves anyway
+handle_fx_browser_key	Ctrl+Char('p')	moving while typing a search: the deck's NAVIGATE moves anyway
 dispatch_event	Char('*')	a preset starred in the preset window: a preference, starred from a keyboard or a click on its star
 sound_keys	Char('*')	the panel's sound starred: a preference, starred from a keyboard or the patch control's right-click menu
 sound_keys	Char('W')	the panel saved as a preset: needs a keyboard to name it; w opens the preset window, where ENTER on its save row asks
@@ -100,7 +107,6 @@ handle_file_picker_keys	Ctrl+Char('n')	typing: needs the on-screen keyboard
 handle_file_picker_keys	Ctrl+Char('p')	typing: needs the on-screen keyboard
 handle_file_picker_keys	PageDown	scroll shortcut: the arrows reach the same place
 handle_file_picker_keys	PageUp	scroll shortcut: the arrows reach the same place
-handle_fx_chain_keys	Char('q')	alias of Esc: BACK does the same
 handle_eq_panel_keys	Char('5')	jump shortcut: the arrows reach the same place
 handle_eq_panel_keys	Char('6')	jump shortcut: the arrows reach the same place
 handle_eq_panel_keys	Char('7')	jump shortcut: the arrows reach the same place

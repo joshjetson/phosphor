@@ -32,6 +32,7 @@ pub mod markers;
 pub mod onset;
 pub mod plan;
 pub mod replay;
+pub mod source;
 
 #[cfg(test)]
 pub(crate) mod testkit;

@@ -23,7 +23,7 @@ impl App {
         }
         // A section and a device are reached by the click alone: there is
         // nothing more for Enter to do on them.
-        if double && !matches!(list, List::Sections | List::Devices) {
+        if double && !matches!(list, List::Sections | List::Devices | List::FxSections) {
             self.press_code(KeyCode::Enter, KeyModifiers::NONE);
         }
     }
@@ -87,6 +87,20 @@ impl App {
         if list == List::Sections {
             return self.nav.synth_column_is_index();
         }
+        // The effects browser's two columns, moved between as h and l do
+        // — but without l's step into the plugins' own list, which a click
+        // on a row of the list does not ask for.
+        match list {
+            List::FxSections => {
+                self.nav.fx_menu.left();
+                return true;
+            }
+            List::FxMenu => {
+                self.nav.fx_menu.right();
+                return true;
+            }
+            _ => {}
+        }
         let column = match list {
             List::Families => Column::Families,
             List::Items => Column::List,
@@ -115,7 +129,8 @@ impl App {
                 let open = nav.device_open()?;
                 nav.devices().iter().position(|&d| d == open)?
             }
-            List::FxMenu => nav.fx_menu.cursor,
+            List::FxSections => nav.fx_menu.section.index(),
+            List::FxMenu => nav.fx_menu.row()?,
             List::Presets => nav.preset_modal.cursor,
             List::Favourites => nav.favourites_view.cursor,
             List::Library => nav.library.cursor,

@@ -8,6 +8,7 @@ one section apiece.
 
 **On this page**
 
+- [Adding an effect — the effects browser](#adding-an-effect--the-effects-browser)
 - [Sends, returns and the master](#sends-returns-and-the-master)
 - [The mixer — every strip side by side (Space+4)](#the-mixer--every-strip-side-by-side-space4)
 - [Sidechain — another sound ducks this one](#sidechain--another-sound-ducks-this-one)
@@ -20,6 +21,36 @@ one section apiece.
 - [Saturator — warmth, grit and fuzz at the same loudness](#saturator--warmth-grit-and-fuzz-at-the-same-loudness)
 - [Gate — cut the spill and the hum, or key a snare off the kick](#gate--cut-the-spill-and-the-hum-or-key-a-snare-off-the-kick)
 - [Utility — gain, width, mono bass and phase](#utility--gain-width-mono-bass-and-phase)
+
+---
+
+## Adding an effect — the effects browser
+
+Open a track's rack (`Enter` on its `fx` cell) and press `a`. The effects
+browser opens, built like the add browser (`Space` then `a`):
+
+- **Sections down the left** — Recent, Favourites, EQ & filter, Dynamics,
+  Drive & colour, Space & time, Pitch & voice, MIDI effects, Audio
+  processing and Plugins. `h`/`l` move between the sections and the list,
+  `j`/`k` move down a column.
+- **`Enter` adds** the effect under the cursor at its place in the chain —
+  the card on the right says where (`slot 3 on bass, after comp`). One `u`
+  takes it out again.
+- **`/` searches** names, what they do and the sections: `room` finds the
+  reverb. `*` stars a favourite, and `1`–`4` add one of the last four you
+  added.
+- **Nothing is hidden.** A row the track cannot take is dimmed and says
+  why instead — `midi effects need an instrument track` on the master.
+- **Plugins** — `l` on the Plugins section opens your effect plugins; type
+  to narrow the list, `Enter` loads one, `Esc` comes back.
+- **Audio processing** holds jobs that run once on a clip rather than
+  sitting on the track. The first is **auto chop**, which cuts a recording
+  onto a sampler's keys: on an audio clip it opens the
+  [chop screen](sampler-and-drums.md#chop--cut-a-recording-across-the-keys--c)
+  on a new sampler track, and on a sampler it picks a recording to chop.
+
+It opens where you left it. On a small terminal the card folds into two
+lines at the bottom.
 
 ---
 

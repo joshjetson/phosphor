@@ -12,72 +12,30 @@ mod list;
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Modifier};
 use ratatui::Frame;
 
 use phosphor_app::state::add_browser::{catalog, Column, Family, InstrumentPick, Item, Pick};
 use phosphor_app::state::{elide_right, InstrumentType, NavState};
 
 use super::hit::{HitMap, List, Target};
-use super::kit::put_str;
-use super::kit::sheet::{sentence, veil};
-use crate::theme::{self, blend, lighten};
-
-/// The narrowest and shortest a sheet with three columns is drawn in; under
-/// either, the folded layout.
-const WIDE_W: u16 = 100;
-const WIDE_H: u16 = 26;
-
-/// How wide the families column is, its gap included.
-const FAMILIES_W: u16 = 22;
+use super::kit::browser::{self, section_row, text, SectionRow};
+use super::kit::sheet::sentence;
+use crate::theme;
 
 /// Draw the browser over whatever is on the screen.
 pub(super) fn render(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let area = frame.area();
     let buf = frame.buffer_mut();
-    // Everything but the bottom bar, which keeps saying the mode and keys.
-    let behind = Rect { height: area.height.saturating_sub(1), ..area };
-    veil(buf, behind);
-    let wide = area.width >= WIDE_W && area.height >= WIDE_H;
-    let sheet = if wide {
-        let mx = if area.width >= 140 { 4 } else { 1 };
-        let my = if area.height >= 36 { 3 } else { 1 };
-        Rect::new(area.x + mx, area.y + my, area.width - 2 * mx, area.height.saturating_sub(my + 1))
-    } else {
-        // The whole screen under the top bar: a small terminal has no room
-        // for a floating box.
-        Rect::new(area.x, area.y + 1, area.width, area.height.saturating_sub(2))
-    };
-    if sheet.width < 20 || sheet.height < 6 {
-        return;
-    }
-    let bg = theme::overlay_bg();
-    fill(buf, sheet, bg);
-    let edge = Style::default().fg(blend(theme::bg_val(), theme::glow().accent, 60)).bg(bg);
-    if wide {
-        frame_box(buf, sheet, edge);
-    } else {
-        for x in sheet.left()..sheet.right() {
-            buf[(x, sheet.y)].set_char('\u{2594}').set_style(edge);
-        }
-    }
-    let inner = if wide {
-        Rect::new(sheet.x + 2, sheet.y + 1, sheet.width - 4, sheet.height - 2)
-    } else {
-        Rect::new(sheet.x + 1, sheet.y + 1, sheet.width - 2, sheet.height - 1)
-    };
-    header(buf, nav, Rect { height: 1, ..inner }, wide);
-    if wide {
-        rule(buf, sheet.x + 1, inner.y + 1, sheet.width - 2);
-        let body = Rect::new(inner.x, inner.y + 3, inner.width, inner.height.saturating_sub(6));
-        wide_body(buf, nav, body, hits);
-        rule(buf, sheet.x + 1, inner.bottom() - 2, sheet.width - 2);
+    let Some(sheet) = browser::sheet(buf, area) else { return };
+    header(buf, nav, sheet.header, sheet.wide);
+    if sheet.wide {
+        wide_body(buf, nav, sheet.body, hits);
         let (key, words) = enter_sentence(nav);
-        sentence(buf, Rect::new(sheet.x + 1, inner.bottom() - 1, sheet.width - 2, 1), key, &words);
+        sentence(buf, sheet.foot, key, &words);
     } else {
-        let body = Rect::new(inner.x, inner.y + 1, inner.width, inner.height.saturating_sub(3));
-        small_body(buf, nav, body, hits);
-        card::folded(buf, nav, Rect::new(sheet.x, inner.bottom() - 2, sheet.width, 2));
+        small_body(buf, nav, sheet.body, hits);
+        card::folded(buf, nav, sheet.foot);
     }
 }
 
@@ -86,15 +44,9 @@ fn wide_body(buf: &mut Buffer, nav: &NavState, body: Rect, hits: &mut HitMap) {
     if body.height < 4 {
         return;
     }
-    families(buf, nav, Rect { width: FAMILIES_W - 3, ..body }, hits);
-    rule_down(buf, body.x + FAMILIES_W - 2, body.y.saturating_sub(1), body.height + 1);
-    let rest = body.width.saturating_sub(FAMILIES_W);
-    let list_w = (rest * 45 / 100).clamp(30, 60);
-    let list_area = Rect::new(body.x + FAMILIES_W, body.y, list_w, body.height);
+    let (left, list_area, card_area) = browser::wide_columns(buf, body);
+    families(buf, nav, left, hits);
     list::render(buf, nav, list_area, true, hits);
-    let card_x = list_area.right() + 3;
-    rule_down(buf, card_x - 2, body.y.saturating_sub(1), body.height + 1);
-    let card_area = Rect::new(card_x, body.y, body.right().saturating_sub(card_x), body.height);
     card::render(buf, nav, card_area, hits);
 }
 
@@ -104,43 +56,26 @@ fn small_body(buf: &mut Buffer, nav: &NavState, body: Rect, hits: &mut HitMap) {
     if body.height < 2 {
         return;
     }
-    let fw = 12;
-    families(buf, nav, Rect { width: fw, ..body }, hits);
-    rule_down(buf, body.x + fw + 1, body.y, body.height);
-    let list_area = Rect::new(body.x + fw + 3, body.y, body.width.saturating_sub(fw + 3), body.height);
+    let (left, list_area) = browser::small_columns(buf, body);
+    families(buf, nav, left, hits);
     list::render(buf, nav, list_area, false, hits);
 }
 
 /// The top row: the tag, the search, and where the track will land.
 fn header(buf: &mut Buffer, nav: &NavState, row: Rect, wide: bool) {
-    let bg = theme::overlay_bg();
     let modal = &nav.instrument_modal;
-    let accent = theme::glow().accent;
     let tag = match modal.target {
         InstrumentPick::NewTrack => " ADD ",
         InstrumentPick::PadSource { .. } => " PAD ",
         InstrumentPick::DreamLayer { .. } => " LAYER ",
     };
-    let mut x = text(buf, row.x, row.y, tag, Style::default().fg(theme::bg_val()).bg(accent).add_modifier(Modifier::BOLD));
-    x = text(buf, x + 1, row.y, "/", Style::default().fg(accent).bg(bg).add_modifier(Modifier::BOLD)) + 1;
-    match modal.filter.as_deref() {
-        Some(typed) => {
-            x = text(buf, x, row.y, typed, Style::default().fg(theme::highlight_val()).bg(bg).add_modifier(Modifier::BOLD));
-            text(buf, x, row.y, "\u{258F}", Style::default().fg(accent).bg(bg));
-        }
-        None => {
-            let hint = if wide { "filter: instruments, kits, patch names" } else { "filter" };
-            text(buf, x, row.y, hint, theme::muted().bg(bg));
-        }
-    }
+    let hint = if wide { "filter: instruments, kits, patch names" } else { "filter" };
+    let x = browser::tag_and_search(buf, row, tag, modal.filter.as_deref(), hint);
     let right = match modal.target {
         InstrumentPick::NewTrack => lands(nav, wide),
         InstrumentPick::PadSource { .. } | InstrumentPick::DreamLayer { .. } => modal.title(),
     };
-    let room = usize::from(row.width.saturating_sub(x - row.x + 12));
-    let right = elide_right(&right, room);
-    let w = right.chars().count() as u16;
-    text(buf, row.right().saturating_sub(w), row.y, &right, theme::normal().bg(bg));
+    browser::header_right(buf, row, x, &right);
 }
 
 /// Where Space A's track lands, in words: `lands after 4 bass · armed`.
@@ -184,27 +119,23 @@ fn families(buf: &mut Buffer, nav: &NavState, area: Rect, hits: &mut HitMap) {
             .filter(|i| matches!(i, Item::Pick(_) | Item::UserKit(_) | Item::Favourite(_)))
             .count();
         let open = family == modal.family;
-        let focus = open && modal.column == Column::Families;
-        let row_bg = if focus { lighten(theme::bg_val(), 16) } else if open { lighten(theme::bg_val(), 9) } else { bg };
-        fill(buf, Rect::new(area.x, y, area.width, 1), row_bg);
-        hits.add(Rect::new(area.x, y, area.width, 1), Target::Row(List::Families, i));
-        let empty = count == 0 && modal.filter.is_some();
-        let fc = family_colour(family);
+        let r = Rect::new(area.x, y, area.width, 1);
+        hits.add(r, Target::Row(List::Families, i));
         let mark = match family {
             Family::Recent => '\u{25F7}',
             Family::Favourites => '\u{2605}',
             _ => '\u{258C}',
         };
-        let mark_fg = if empty { theme::dim_val() } else if open { fc } else { blend(bg, fc, 70) };
-        buf[(area.x, y)].set_char(mark).set_style(Style::default().fg(mark_fg).bg(row_bg));
-        let name = if short && family == Family::Favourites { "Faves" } else { family.label() };
-        let fg = if empty { theme::dim_val() } else if open { theme::highlight_val() } else { theme::normal_val() };
-        let style = Style::default().fg(fg).bg(row_bg);
-        text(buf, area.x + 2, y, name, if open { style.add_modifier(Modifier::BOLD) } else { style });
-        if !short {
-            let n = count.to_string();
-            text(buf, area.right().saturating_sub(n.len() as u16 + 1), y, &n, theme::muted().bg(row_bg));
-        }
+        let row = SectionRow {
+            mark,
+            colour: family_colour(family),
+            name: if short && family == Family::Favourites { "Faves" } else { family.label() },
+            count: (!short).then_some(count),
+            open,
+            focus: open && modal.column == Column::Families,
+            empty: count == 0 && modal.filter.is_some(),
+        };
+        section_row(buf, r, &row);
         y += 1;
     }
     // What the plugin scan found, under the families on a tall sheet.
@@ -300,57 +231,4 @@ fn family_colour(family: Family) -> Color {
         Family::Plugins => 4,
         Family::Tracks => 5,
     })
-}
-
-// ── Drawing helpers ──
-
-/// Text at `(x, y)`, clipped to the buffer; answers the column after it.
-fn text(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style) -> u16 {
-    put_str(buf, x, y, s, style);
-    x.saturating_add(s.chars().count() as u16)
-}
-
-fn fill(buf: &mut Buffer, area: Rect, bg: Color) {
-    let area = area.intersection(buf.area);
-    for y in area.top()..area.bottom() {
-        for x in area.left()..area.right() {
-            buf[(x, y)].set_char(' ').set_style(Style::default().bg(bg));
-        }
-    }
-}
-
-/// A rule across, in the sheet's quiet line colour.
-fn rule(buf: &mut Buffer, x: u16, y: u16, w: u16) {
-    let style = Style::default().fg(lighten(theme::overlay_bg(), 10)).bg(theme::overlay_bg());
-    for i in 0..w {
-        put_str(buf, x + i, y, "\u{2500}", style);
-    }
-}
-
-/// A rule down.
-fn rule_down(buf: &mut Buffer, x: u16, y: u16, h: u16) {
-    let style = Style::default().fg(lighten(theme::overlay_bg(), 10)).bg(theme::overlay_bg());
-    for i in 0..h {
-        put_str(buf, x, y + i, "\u{2502}", style);
-    }
-}
-
-/// A box with rounded corners.
-fn frame_box(buf: &mut Buffer, r: Rect, style: Style) {
-    if r.width < 2 || r.height < 2 {
-        return;
-    }
-    let (right, bottom) = (r.right() - 1, r.bottom() - 1);
-    for x in r.x + 1..right {
-        put_str(buf, x, r.y, "\u{2500}", style);
-        put_str(buf, x, bottom, "\u{2500}", style);
-    }
-    for y in r.y + 1..bottom {
-        put_str(buf, r.x, y, "\u{2502}", style);
-        put_str(buf, right, y, "\u{2502}", style);
-    }
-    put_str(buf, r.x, r.y, "\u{256D}", style);
-    put_str(buf, right, r.y, "\u{256E}", style);
-    put_str(buf, r.x, bottom, "\u{2570}", style);
-    put_str(buf, right, bottom, "\u{256F}", style);
 }

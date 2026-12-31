@@ -66,11 +66,12 @@ track**, for recording a voice, a guitar or a mic — see
 [Audio tracks](recording.md#audio-tracks--record-a-voice-a-guitar-a-mic).
 
 **Add an effect** — Select the track, then `h`/`l` to its `fx` cell and
-`Enter`: the effect menu opens. `j`/`k` to choose — audio effects first,
-then `chord · midi`, `chordulator · midi`, `tonnetz · midi` and `arp · midi`, which transform
-notes before the instrument, and `wingman · midi`, which lights another track's keys
-on the roll — and `Enter` adds it. (The same menu opens with `a` from inside
-the `[trk fx]` tab.)
+`Enter`: the effects browser opens (or `a` from inside the `[trk fx]`
+tab). `h`/`l` between its sections and the list, `j`/`k` to choose, `/` to
+search, `Enter` adds it. The MIDI effects section holds `chord`,
+`chordulator`, `tonnetz` and `arp`, which transform notes before the
+instrument, and `wingman`, which lights another track's keys on the roll.
+See [the effects browser](mixing-and-effects.md#adding-an-effect--the-effects-browser).
 
 **Arm for recording** — Select the track (arming and selecting go together:
 MIDI records onto the *selected* track), then press `r`. The dot glows

@@ -42,6 +42,33 @@ pub(crate) fn press_with(app: &mut App, code: KeyCode, modifiers: KeyModifiers) 
     app.handle_event(Event::Key(KeyEvent { code, modifiers, kind: KeyEventKind::Press, state: KeyEventState::NONE }));
 }
 
+/// In the open effects browser, walk to `entry` by the keys alone: up the
+/// sections to the top, down to the entry's section, into its list and
+/// down to the entry. On the Plugins section the `l` opens their list, as
+/// it does for a player.
+pub(crate) fn pick_fx(app: &mut App, entry: phosphor_app::state::fx_browser::Entry) {
+    use phosphor_app::state::fx_browser::{catalog::section_of, Section};
+    press(app, KeyCode::Char('h'));
+    for _ in 0..Section::ALL.len() {
+        press(app, KeyCode::Char('k'));
+    }
+    let section = section_of(entry);
+    for _ in 0..section.index() {
+        press(app, KeyCode::Char('j'));
+    }
+    press(app, KeyCode::Char('l'));
+    if section == Section::Plugins {
+        return;
+    }
+    for _ in 0..8 {
+        press(app, KeyCode::Char('k'));
+    }
+    let row = app.nav.fx_menu.items().iter().position(|&e| e == entry).unwrap_or(0);
+    for _ in 0..row {
+        press(app, KeyCode::Char('j'));
+    }
+}
+
 /// Type a line into whatever has the keys, a character at a time.
 pub(crate) fn type_line(app: &mut App, text: &str) {
     for ch in text.chars() {

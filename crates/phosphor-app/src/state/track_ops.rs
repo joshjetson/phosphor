@@ -360,11 +360,16 @@ impl NavState {
     /// effect this build cannot make yet, a strip the mixer has never heard
     /// of.
     pub fn fx_menu_select(&mut self) -> FxAdd {
-        self.fx_menu.open = false;
-        let Some(&fx_type) = FxType::ALL.get(self.fx_menu.cursor) else {
+        let entry = self.fx_menu.entry();
+        self.fx_menu.close();
+        let super::fx_browser::Entry::Fx(fx_type) = entry else {
             return FxAdd::Nothing;
         };
-        self.add_fx(fx_type)
+        let added = self.add_fx(fx_type);
+        if matches!(added, FxAdd::Added { .. }) {
+            self.fx_menu.added(entry);
+        }
+        added
     }
 
     /// Read every plugin in the song back into the state its slot carries —

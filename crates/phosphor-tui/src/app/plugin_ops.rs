@@ -54,6 +54,7 @@ impl App {
     pub(crate) fn read_player_files(&mut self, dream: Option<std::path::PathBuf>) {
         self.nav.recent_plugins = plugins::recent::load();
         self.nav.instrument_modal.prefs = phosphor_app::state::add_browser::prefs::Prefs::load();
+        self.nav.fx_menu.prefs = phosphor_app::state::fx_browser::FxPrefs::load();
         self.nav.dream = phosphor_app::state::dream_panel::DreamPanel::new(phosphor_app::dream::library::Library::load(dream));
     }
 
@@ -231,9 +232,11 @@ impl App {
         }
     }
 
-    /// Open the effect plugins' list in the insert menu. The instrument
-    /// plugins are the add browser's own Plugins family.
+    /// Open the effect plugins' list in the effects browser's Plugins
+    /// section. The instrument plugins are the add browser's own Plugins
+    /// family.
     pub(crate) fn open_plugin_browser(&mut self) {
+        self.nav.fx_menu.point_at(phosphor_app::state::fx_browser::Entry::Plugins);
         self.nav.fx_menu.plugins = Some(PluginBrowser::new(false));
     }
 
@@ -300,7 +303,7 @@ impl App {
     pub(crate) fn pick_plugin(&mut self, id: PluginId, instrument: bool) {
         self.close_plugin_browser();
         self.nav.instrument_modal.close();
-        self.nav.fx_menu.open = false;
+        self.nav.fx_menu.close();
         self.flash(format!("loading {}\u{2026}", short_name(id)));
         self.plugin_wait = Some(PluginWait::Pick { id, instrument });
     }
@@ -370,8 +373,10 @@ impl App {
         }
     }
 
-    /// Back from the plugin list to the insert menu it opened from.
+    /// Back from the plugin list to the effects browser's sections, on
+    /// Plugins, where it opened from.
     fn close_plugin_browser(&mut self) {
         self.nav.fx_menu.plugins = None;
+        self.nav.fx_menu.left();
     }
 }

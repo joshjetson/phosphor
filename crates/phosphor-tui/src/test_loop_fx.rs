@@ -5,6 +5,7 @@
 
 use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEventKind};
 
+use phosphor_app::state::fx_browser::Entry;
 use phosphor_app::state::FxType;
 use phosphor_core::mixer::playground::LoopFx;
 use phosphor_core::mixer::MixerCommand;
@@ -12,7 +13,7 @@ use phosphor_core::mixer::MixerCommand;
 use crate::app::App;
 use crate::test_mouse::{click, frame, mouse, space, spot};
 use crate::test_playground::{song, with_circles};
-use crate::test_support::{press, press_ctrl, press_shift, screen};
+use crate::test_support::{pick_fx, press, press_ctrl, press_shift, screen};
 use crate::ui::hit::{Spot, Target};
 
 /// The playground up with its two circles, the cursor on the first.
@@ -24,16 +25,13 @@ fn on_a_circle() -> App {
     app
 }
 
-/// Tab, `a`, and Enter on the add menu's row for `fx_type`.
+/// Tab, `a`, and Enter on the effects browser's row for `fx_type`.
 fn add(app: &mut App, fx_type: FxType) {
     if app.nav.loop_fx().is_none() {
         press(app, KeyCode::Tab);
     }
     press(app, KeyCode::Char('a'));
-    let row = FxType::ALL.iter().position(|&t| t == fx_type).unwrap();
-    for _ in 0..row {
-        press(app, KeyCode::Char('j'));
-    }
+    pick_fx(app, Entry::Fx(fx_type));
     press(app, KeyCode::Enter);
 }
 
@@ -147,19 +145,14 @@ fn a_loop_refuses_midi_and_plugins_and_copies_an_effect() {
     let mut app = on_a_circle();
     press(&mut app, KeyCode::Tab);
     press(&mut app, KeyCode::Char('a'));
-    let rows = app.nav.fx_menu.item_count();
-    for _ in 0..FxType::ALL.len() {
-        press(&mut app, KeyCode::Char('j'));
-    }
+    pick_fx(&mut app, Entry::Midi(phosphor_app::state::MidiFxType::Chord));
     press(&mut app, KeyCode::Enter);
     assert!(chain(&app).is_empty(), "a midi effect went on a loop");
     assert!(app.status_message.as_ref().is_some_and(|(m, _)| m.contains("midi effects")));
-    press(&mut app, KeyCode::Char('a'));
-    for _ in 0..rows {
-        press(&mut app, KeyCode::Char('j'));
-    }
-    press(&mut app, KeyCode::Enter);
+    // The plugins' row says why too: `l` on it is the way into them.
+    pick_fx(&mut app, Entry::Plugins);
     assert!(app.status_message.as_ref().is_some_and(|(m, _)| m.contains("plugins go on a track")));
+    press(&mut app, KeyCode::Esc);
     add(&mut app, FxType::Tape);
     press(&mut app, KeyCode::Char('y'));
     press(&mut app, KeyCode::Tab);

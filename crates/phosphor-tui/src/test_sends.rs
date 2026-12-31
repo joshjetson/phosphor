@@ -120,21 +120,20 @@ mod tests {
         assert!(text.contains("fed by 1") && text.contains("50%"), "the return's page does not say who feeds it:\n{text}");
     }
 
-    /// The master's `fx` opens its empty rack with the add menu on it, and
-    /// the menu lists no MIDI effects there; an EQ chosen goes in and can
-    /// be opened.
+    /// The master's `fx` opens its empty rack with the effects browser on
+    /// it, and the MIDI effects there are refused in words; an EQ chosen
+    /// goes in and can be opened.
     #[test]
     fn an_eq_on_the_master_can_be_added_opened_and_turned() {
+        use phosphor_app::state::fx_browser::Entry;
         let mut app = app();
         let master = row(&app, TrackState::is_master);
         on_cell(&mut app, master, TrackElement::Fx);
         press(&mut app, KeyCode::Enter);
         assert!(app.nav.fx_menu.open, "the empty master opened without its add menu");
-        assert_eq!(app.nav.fx_menu.item_count(), FxType::ALL.len() + 1, "midi effects on the master's menu");
-        let eq = FxType::ALL.iter().position(|&f| f == FxType::Eq).unwrap();
-        for _ in 0..eq {
-            press(&mut app, KeyCode::Char('j'));
-        }
+        let arp = app.nav.fx_entry_refusal(Entry::Midi(crate::state::MidiFxType::Arp));
+        assert!(arp.is_some(), "a midi effect is offered on the master");
+        crate::test_support::pick_fx(&mut app, Entry::Fx(FxType::Eq));
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.nav.tracks[master].fx_chain.first().map(|f| f.fx_type), Some(FxType::Eq));
         press(&mut app, KeyCode::Enter);

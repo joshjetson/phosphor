@@ -12,25 +12,32 @@ impl App {
     /// command — the same shape `SetInstrument` has, and for the same reason.
     /// Nothing is ever built on the audio thread.
     pub(crate) fn fx_menu_choose(&mut self) {
+        use phosphor_app::state::fx_browser::Entry;
         // The playground's fx panel adds to its circle's chain.
         if self.nav.loop_fx().is_some() {
             return self.loop_fx_menu_choose();
         }
-        // The last row opens the effect plugins, a step down in the same box.
-        if self.nav.fx_menu.on_plugins_row() {
-            self.open_plugin_browser();
-            return;
-        }
-        // The menu's tail rows are the MIDI effects; they go through their
-        // own door, which takes its own undo step.
-        let audio_count = crate::state::FxType::ALL.len();
-        let cursor = self.nav.fx_menu.cursor;
-        if cursor >= audio_count && self.nav.fx_menu.midi {
-            self.nav.fx_menu.open = false;
-            if let Some(&fx_type) = crate::state::MidiFxType::ALL.get(cursor - audio_count) {
+        let entry = self.nav.fx_menu.entry();
+        match entry {
+            // The plugins open their own list, in the section's column.
+            Entry::Plugins => return self.open_plugin_browser(),
+            // A MIDI effect goes through its own door, which takes its own
+            // undo step.
+            Entry::Midi(fx_type) => {
+                self.nav.fx_menu.close();
+                let before = self.nav.tracks.get(self.nav.track_cursor).map_or(0, |t| t.midi_fx.len());
                 self.add_midi_fx(self.nav.track_cursor, fx_type);
+                if self.nav.tracks.get(self.nav.track_cursor).is_some_and(|t| t.midi_fx.len() > before) {
+                    self.nav.fx_menu.added(entry);
+                }
+                return;
             }
-            return;
+            // A process runs once, on its own screen.
+            Entry::Process(process) => {
+                self.nav.fx_menu.close();
+                return self.run_process(process);
+            }
+            Entry::Fx(_) => {}
         }
         let before = self.nav.undo_checkpoint(
             crate::state::undo::UndoScope::TrackFx { track_idx: self.nav.track_cursor },

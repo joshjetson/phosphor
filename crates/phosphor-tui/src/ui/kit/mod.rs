@@ -2,6 +2,8 @@
 //! from, so that a meter, a knob or a curve looks and behaves the same in a
 //! track header, an effect panel and a device page.
 //!
+//! * [`browser`] — the browser sheet the add and effects browsers share:
+//!   its frame, its sections column and its list rows;
 //! * [`choices`] — a list to choose one thing from, in place of the rows
 //!   that opened it;
 //! * [`plot`] — the braille canvas every curve is drawn on, and the
@@ -22,6 +24,7 @@
 //! the theme for their colours by role; where they sit on a screen is the
 //! screen's business.
 
+pub(crate) mod browser;
 pub(crate) mod choices;
 pub(crate) mod flash;
 pub(crate) mod knob;

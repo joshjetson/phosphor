@@ -489,7 +489,13 @@ impl NavState {
             return;
         }
         if self.fx_menu.open {
-            self.fx_menu.open = false;
+            // Out of the search first, then the browser — which remembers
+            // where it was.
+            if self.fx_menu.filter.is_some() {
+                self.fx_menu.clear_filter();
+            } else {
+                self.fx_menu.close();
+            }
             return;
         }
         match self.focused_pane {
