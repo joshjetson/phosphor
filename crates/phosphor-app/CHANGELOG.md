@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.188 — Auto chop, and a tidier effects browser
+
+Press C on any clip to chop it across a sampler's keys automatically. A card asks how first — by the hits it hears (kicks, snares, chord changes), into equal slices, or on the beat — shows where the cuts will fall, and c lands it. An audio clip (a browser recording or an imported loop) lands on a new sampler track with a replay clip that plays the slices in the original rhythm, so the song sounds the same and you can rearrange the chops by moving notes; the chopped clip comes off its track and the new track gets the same effects, sends, fader and pan. A clip of notes — chords you played on a synth — is played through its instrument first and cut where each chord was heard, swing included; a chord played twice shares one key. Inside a sampler or drum rack, C picks a file and chops it onto the keys or pads. One u takes it all back.
+
+The effects menu is now a browser like the add-instrument one: sections (EQ & filter, dynamics, drive, space & time, pitch, MIDI effects, audio processing, plugins), recent picks and favourites, / to search and * to star. Effects that can't go on a track show greyed with the reason.
+
 ## 0.3.187 — Right-click in iTerm2
 
 If right-clicking did nothing in iTerm2, iTerm2 was keeping the click for its own menu — it does that until you tick one setting. Phosphor now notices and, on the first click of a session, tells you where: iTerm2 → Settings → Pointer → "Right click reported to apps, does not open menu" (it works at once, two-finger clicks included). ? always opens the same menu from the keys. On a Mac, Ctrl+click now counts as a right-click too, and the help and the troubleshooting guide explain all of it.
