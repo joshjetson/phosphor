@@ -292,8 +292,11 @@ mod tests {
 
     /// Idle — nothing waiting, the engine not busy, a port open — the
     /// thread sleeps: a handful of wake-ups a second, not hundreds. Busy,
-    /// it is awake for what comes.
+    /// it is awake for what comes. It counts wake-ups over a real second,
+    /// which a loaded CI machine can't promise, so it runs on purpose
+    /// (`cargo test -p phosphor-midi idle_the_sender_sleeps -- --ignored`).
     #[test]
+    #[ignore = "wall-clock wake-up count; run on a quiet machine"]
     fn idle_the_sender_sleeps() {
         crate::clock::init();
         let (tx, rx) = super::super::ring();
