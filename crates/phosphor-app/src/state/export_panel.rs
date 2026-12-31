@@ -310,7 +310,7 @@ pub fn missing_sounds(tracks: &[TrackState]) -> usize {
 /// so an audio file cannot have them. A MIDI file has their notes.
 #[must_use]
 pub fn external_synths(tracks: &[TrackState]) -> usize {
-    tracks.iter().filter(|t| t.external_out().is_some() && !t.muted).count()
+    tracks.iter().filter(|t| t.plays_hardware() && !t.muted).count()
 }
 
 /// Plugins the song names that will not load, and so are not in an export:

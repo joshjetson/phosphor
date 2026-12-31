@@ -400,6 +400,15 @@ impl TrackState {
         self.dream.as_deref().filter(|_| self.instrument_type == Some(super::InstrumentType::Dream))
     }
 
+    /// Whether some of what this track plays is a synth on a MIDI port —
+    /// an external synth, or a Dream patch with a hardware layer — which a
+    /// render, a freeze or a bounce cannot hear.
+    #[must_use]
+    pub fn plays_hardware(&self) -> bool {
+        self.external_out().is_some()
+            || self.dream_track().and_then(|d| d.patch.as_ref()).is_some_and(crate::dream::Patch::has_hardware)
+    }
+
     /// Where this track's notes go out, when it is an external synth.
     #[must_use]
     pub fn external_out(&self) -> Option<&crate::midi_out::External> {

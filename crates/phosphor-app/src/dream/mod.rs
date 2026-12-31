@@ -19,6 +19,7 @@
 
 pub mod build;
 pub mod column;
+pub mod hardware;
 pub mod library;
 pub mod snapshot;
 
@@ -161,6 +162,12 @@ impl Patch {
     #[must_use]
     pub fn new(name: &str) -> Self {
         Self { id: new_id(), name: name.trim().to_string(), layers: Vec::new() }
+    }
+
+    /// Whether a layer plays a hardware synth.
+    #[must_use]
+    pub fn has_hardware(&self) -> bool {
+        self.layers.iter().any(|l| matches!(l.source, Source::External(_)))
     }
 
     /// Whether another layer fits.

@@ -22,6 +22,9 @@ impl App {
             self.nav.dream.follow(idx, &dream);
         }
         let layers = self.dream_layers(idx);
+        if self.nav.dream.hardware.is_some() {
+            return self.dream_hardware_keys(idx, key);
+        }
         if self.nav.dream.learn.is_some() {
             if key.code == KeyCode::Esc {
                 self.nav.dream.learn = None;
@@ -95,6 +98,12 @@ impl App {
         match (self.nav.dream.row, self.nav.dream.layer(layers)) {
             (Row::Layer(_), None) => self.open_layer_picker(idx, None),
             (Row::Layer(_), Some(layer)) => match self.nav.dream.column {
+                // A hardware layer's sound is its port and program.
+                Column::Sound if self.layer_external(idx, layer).is_some() => {
+                    self.nav.dream.hardware = Some(layer);
+                    self.nav.midi_out.row = 0;
+                    self.flash("enter on port picks the synth \u{b7} esc back to the layers");
+                }
                 Column::Sound => self.open_layer_picker(idx, Some(layer)),
                 Column::Ped => self.press_dream_cell(idx, layer, true, false),
                 column => {

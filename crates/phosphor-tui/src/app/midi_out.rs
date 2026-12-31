@@ -19,13 +19,16 @@ pub(crate) struct MidiOut {
     /// Whether the player has been told that the ring overflowed: once a
     /// run is enough to say it.
     told_dropped: bool,
+    /// Where each Dream track's hardware layers were last built to send.
+    pub(crate) dream: phosphor_app::dream::hardware::Routes,
 }
 
 impl MidiOut {
     /// Start the sender, and the ring's engine end to hand the mixer.
     pub(crate) fn start() -> (Self, phosphor_midi::out::OutTx) {
         let (ports, tx) = OutPorts::start();
-        (Self { ports, sent: Sent::default(), clock: None, orders: Vec::new(), told_dropped: false }, tx)
+        let dream = phosphor_app::dream::hardware::Routes::default();
+        (Self { ports, sent: Sent::default(), clock: None, orders: Vec::new(), told_dropped: false, dream }, tx)
     }
 
     /// The port manager, which the deck's lights go out through too.
@@ -64,7 +67,7 @@ impl App {
         // on an external synth, whose keys go straight out. A wake-up a
         // frame then, and none at all otherwise.
         let transport = &self.engine.transport;
-        let live = self.nav.current_track().is_some_and(|t| t.external_out().is_some());
+        let live = self.nav.current_track().is_some_and(phosphor_app::state::TrackState::plays_hardware);
         if transport.is_playing() || transport.is_counting_in() || live {
             out.ports.wake();
         }
@@ -85,6 +88,11 @@ impl App {
                 Order::Send { port, messages } => out.ports.send_now(&port, messages),
             }
         }
+        // A Dream patch whose hardware layer's port came or went is built
+        // again, after this borrow of the ports ends.
+        let moved = out.dream.moved(&self.nav.tracks, &|ext| {
+            phosphor_app::midi_out::route(ext, ports.slot(&ext.port).filter(|_| ports.is_open(&ext.port)))
+        });
         // The engine makes the clock only while a port it goes to is open:
         // with none plugged in, it pushes nothing for the sender to wake to.
         let prefs = &self.nav.midi_out.clock;
@@ -102,6 +110,9 @@ impl App {
         }
         if self.nav.midi_out.open != open {
             self.nav.midi_out.open = open;
+        }
+        for idx in moved {
+            self.install_dream(idx);
         }
     }
 

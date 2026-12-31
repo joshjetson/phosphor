@@ -73,7 +73,7 @@ impl App {
         if track.instrument_type.is_none() {
             return self.flash("only instrument tracks freeze");
         }
-        if track.external_out().is_some() {
+        if track.plays_hardware() {
             return self.flash(EXTERNAL_OFFLINE);
         }
         if self.freeze_job.is_some() {

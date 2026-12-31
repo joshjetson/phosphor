@@ -121,7 +121,9 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         ("-- DREAM \u{b7} LEARN --", theme::amber_bright())
     } else if nav.dream.held && nav.panel_has_keys() && nav.current_track().is_some_and(|t| t.dream_track().is_some()) {
         ("-- HOLD --", theme::amber_bright())
-    } else if nav.midi_out.chooser.is_some() && nav.current_track().is_some_and(|t| t.external_out().is_some()) {
+    } else if nav.midi_out.chooser.is_some()
+        && nav.current_track().is_some_and(|t| t.external_out().is_some() || (t.dream_track().is_some() && nav.dream.hardware.is_some()))
+    {
         // The port list has the keys until a port is picked or Esc.
         ("-- MENU --", theme::amber_bright())
     } else if nav.versions.open {

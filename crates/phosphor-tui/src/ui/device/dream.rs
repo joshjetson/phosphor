@@ -37,6 +37,18 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream
     lines.push(bank_row(nav, focused, w));
     lines.push(patch_row(nav, dream, focused, w));
     let patch = dream.patch.as_ref();
+    // A hardware layer's settings, open in place of the table: the
+    // external synth's own panel, the same rows and port list.
+    let hardware = panel.hardware.and_then(|l| patch?.layers.get(l)).and_then(|l| match &l.source {
+        phosphor_app::dream::Source::External(ext) => Some(ext),
+        phosphor_app::dream::Source::Sound(_) => None,
+    });
+    if let Some(ext) = hardware {
+        let top = (lines.len() as u16 + 1).min(area.height);
+        frame.render_widget(Paragraph::new(lines), Rect { height: top, ..area });
+        super::external::render(frame, Rect { y: area.y + top, height: area.height - top, ..area }, nav, ext);
+        return;
+    }
     let layers = patch.map_or(0, |p| p.layers.len());
     // The keyboard takes a ruler and a row a layer, when there is room
     // for it beneath the table.

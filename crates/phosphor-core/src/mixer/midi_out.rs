@@ -74,12 +74,16 @@ impl super::Mixer {
             for route in self.tracks.iter().filter_map(|t| t.midi_route) {
                 out.push(OutEvent { at: block.at(0.0, 0), dest: route.port, kind: OutKind::Release { channel: ALL_CHANNELS } });
             }
+            for track in &self.tracks {
+                track.layer_out.release(out, |_| block.at(0.0, 0));
+            }
             // Answered only once every release fitted.
             if out.dropped() == dropped {
                 self.out_state.dropped_seen = dropped;
             }
         }
         send_tracks(&mut self.tracks, out, &block);
+        super::layer_out::send_layers(&mut self.tracks, out, &block);
         let clock = ClockBlock { map: (!self.tempo_map.is_constant()).then_some(&*self.tempo_map), ..clock };
         self.midi_clock.block(&clock, &mut |frame, message| {
             out.push(OutEvent::bytes(block.at(frame, 0), CLOCK, message));

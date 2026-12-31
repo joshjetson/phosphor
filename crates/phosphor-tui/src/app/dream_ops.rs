@@ -68,8 +68,11 @@ impl App {
         track.synth_params = dream.params();
         let (Some(track_id), dream) = (track.mixer_id, dream.clone()) else { return };
         let routes = self.dream_routes();
+        let built = phosphor_app::dream::hardware::routes(dream.patch.as_ref(), &*routes);
         self.send_built(|out| out.push(phosphor_app::dream::build::command(track_id, &dream, &*routes)));
+        drop(routes);
         self.push_params_to_audio(idx);
+        self.dream_built(idx, built);
     }
 
     /// The controls worked out again and told to the host: a zone or a

@@ -650,6 +650,7 @@ mod audio_clips;
 mod bus;
 mod clip_fades;
 mod clock_out;
+mod layer_out;
 mod midi_out;
 mod command_cost;
 mod commands;
@@ -720,6 +721,8 @@ mod tests_audio;
 mod tests_fades;
 #[cfg(test)]
 mod tests_midi_out;
+#[cfg(test)]
+mod tests_layer_out;
 #[cfg(test)]
 mod compensation_tests;
 #[cfg(test)]

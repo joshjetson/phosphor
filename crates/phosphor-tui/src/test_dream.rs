@@ -210,6 +210,49 @@ mod tests {
         }
     }
 
+    /// A hardware synth as a layer: chosen from the browser's track kinds,
+    /// its port picked from the list and its program set on the external
+    /// synth's own rows, each an undo step; the song can no longer render
+    /// all of itself, and says so.
+    #[test]
+    fn a_hardware_layer_picks_its_port_and_program() {
+        let computer = Computer::new("hardware");
+        let mut app = computer.run();
+        let idx = dream_track(&mut app);
+        bank_and_patch(&mut app);
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Char('a'));
+        app.nav.instrument_modal.set_family(Family::Tracks);
+        app.nav.instrument_modal.cursor = 0;
+        press(&mut app, KeyCode::Enter);
+        assert!(patch(&app, idx).has_hardware(), "the track kinds' external synth was not a layer");
+        assert!(app.nav.tracks[idx].plays_hardware());
+        app.nav.dream.column = phosphor_app::dream::column::Column::Sound;
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.dream.hardware, Some(0));
+        app.nav.midi_out.ports = vec!["Juno-106 MIDI 1".into()];
+        press(&mut app, KeyCode::Enter);
+        assert!(screen(&app, 120, 40).contains("-- MENU --"));
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Enter);
+        for _ in 0..4 {
+            press(&mut app, KeyCode::Char('j'));
+        }
+        press(&mut app, KeyCode::Char('l'));
+        let ext = |app: &App| match &patch(app, idx).layers[0].source {
+            phosphor_app::dream::Source::External(e) => e.clone(),
+            phosphor_app::dream::Source::Sound(_) => panic!("not a hardware layer"),
+        };
+        assert_eq!((ext(&app).port.as_str(), ext(&app).program), ("Juno-106 MIDI 1", Some(0)));
+        let text = screen(&app, 120, 40);
+        assert!(text.contains("EXTERNAL \u{b7} Juno-106 MIDI 1"), "{text}");
+        press(&mut app, KeyCode::Char('u'));
+        assert_eq!(ext(&app).program, None);
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(app.nav.dream.hardware, None);
+        assert!(screen(&app, 140, 40).contains("ext \u{b7} Juno-106 MIDI 1 ch 1"));
+    }
+
     /// A deleted bank asks first, and the track moves on to what is left.
     #[test]
     fn deleting_a_bank_asks_and_undoes() {

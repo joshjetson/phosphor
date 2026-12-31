@@ -149,6 +149,10 @@ pub struct AudioTrack {
     /// synth's own volume is not changed until the player, a lane or an
     /// LFO moves one.
     pub(super) midi_mix: Option<midi_out::MixSent>,
+    /// The routes the instrument's own hardware layers have sent on (a
+    /// Dream patch's), so a mute, a stop or a full ring lets go of them.
+    /// See [`midi_out`].
+    pub(super) layer_out: layer_out::LayerOut,
 }
 
 impl AudioTrack {
@@ -268,6 +272,7 @@ impl AudioTrack {
             midi_route: None,
             midi_heard: false,
             midi_mix: None,
+            layer_out: layer_out::LayerOut::default(),
         }
     }
 }

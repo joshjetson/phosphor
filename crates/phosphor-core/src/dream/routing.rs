@@ -178,14 +178,22 @@ impl DreamHost {
         }
     }
 
-    /// The controllers as last played, to a patch that has just arrived.
+    /// The controllers as last played, to a patch that has just arrived —
+    /// only those moved off where an instrument starts, so a hardware synth
+    /// is not sent a wheel nobody touched every time its patch is built.
     pub(super) fn tell(&mut self) {
         let at = MidiEvent { sample_offset: 0, status: 0, data1: 0, data2: 0 };
-        let c = self.controls;
+        let (c, rest) = (self.controls, Controls::default());
         for layer in 0..MAX_LAYERS {
-            self.push(NOW, layer, &at, 0xB0, 1, c.modulation);
-            self.push(NOW, layer, &at, 0xB0, 11, c.expression);
-            self.push(NOW, layer, &at, 0xE0, c.bend.0, c.bend.1);
+            if c.modulation != rest.modulation {
+                self.push(NOW, layer, &at, 0xB0, 1, c.modulation);
+            }
+            if c.expression != rest.expression {
+                self.push(NOW, layer, &at, 0xB0, 11, c.expression);
+            }
+            if c.bend != rest.bend {
+                self.push(NOW, layer, &at, 0xE0, c.bend.0, c.bend.1);
+            }
             if self.zones[layer].pedal && c.pedal >= 64 {
                 self.push(NOW, layer, &at, 0xB0, 64, c.pedal);
             }

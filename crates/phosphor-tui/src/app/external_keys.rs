@@ -52,7 +52,7 @@ impl App {
     }
 
     /// The port list, its cursor on the track's port, read fresh.
-    fn open_port_list(&mut self, current: &str) {
+    pub(crate) fn open_port_list(&mut self, current: &str) {
         self.rescan_midi_out();
         let choices = self.nav.midi_out.choices(current);
         let at = choices.iter().position(|c| c.name == current).unwrap_or(0);

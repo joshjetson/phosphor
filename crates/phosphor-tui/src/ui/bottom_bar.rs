@@ -672,7 +672,7 @@ pub(super) fn render_bottom_bar(
                      ("d","del"),("esc","exit"),("%","chance"),("<>","vel\u{00b1}")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig
-                && nav.current_track().is_some_and(|t| t.external_out().is_some()) =>
+                && nav.current_track().is_some_and(|t| t.external_out().is_some() || (t.dream_track().is_some() && nav.dream.hardware.is_some())) =>
                 if nav.midi_out.chooser.is_some() {
                     vec![("jk","move"),("enter","pick"),("esc","back")]
                 } else {

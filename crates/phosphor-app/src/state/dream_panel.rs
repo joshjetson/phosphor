@@ -63,6 +63,9 @@ pub struct DreamPanel {
     /// The track the bank row last followed: a panel opened on another
     /// Dream track stands on that track's bank (see [`DreamPanel::follow`]).
     pub followed: Option<usize>,
+    /// The hardware layer whose settings are open in place of the table:
+    /// the external synth's own rows, and its port list.
+    pub hardware: Option<usize>,
 }
 
 impl DreamPanel {
@@ -90,6 +93,7 @@ impl DreamPanel {
         self.followed = Some(track);
         self.held = false;
         self.learn = None;
+        self.hardware = None;
         if let Some(at) = dream.patch.as_ref().and_then(|p| self.library.find(&p.id)) {
             self.bank = at.bank;
         }

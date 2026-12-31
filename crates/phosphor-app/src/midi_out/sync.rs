@@ -38,12 +38,14 @@ pub struct Sent {
     programs: HashMap<usize, (String, Vec<[u8; 3]>)>,
 }
 
-/// Every port in use: the external synths' and the clock's, each once.
+/// Every port in use: the external synths', the Dream patches' hardware
+/// layers' and the clock's, each once.
 #[must_use]
 pub fn wanted(tracks: &[TrackState], clock: &ClockPrefs) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     let ext = tracks.iter().filter_map(TrackState::external_out).map(|e| e.port.clone());
-    for name in ext.chain(clock.ports.iter().map(|p| p.port.clone())) {
+    let layers = crate::dream::hardware::ports(tracks).map(str::to_string);
+    for name in ext.chain(layers).chain(clock.ports.iter().map(|p| p.port.clone())) {
         if !name.is_empty() && !names.contains(&name) {
             names.push(name);
         }
