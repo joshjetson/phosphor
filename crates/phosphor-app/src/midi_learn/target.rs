@@ -41,6 +41,10 @@ pub enum Button {
     Metronome,
     NextTrack,
     PreviousTrack,
+    /// The selected Dream Synth's next patch in its bank: a footswitch
+    /// walking a set list.
+    NextPatch,
+    PreviousPatch,
 }
 
 /// What a learned control does.
@@ -103,7 +107,7 @@ impl Mix {
 }
 
 impl Button {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 10] = [
         Self::PlayPause,
         Self::Stop,
         Self::Record,
@@ -112,6 +116,8 @@ impl Button {
         Self::Metronome,
         Self::NextTrack,
         Self::PreviousTrack,
+        Self::NextPatch,
+        Self::PreviousPatch,
     ];
 
     fn key(self) -> &'static str {
@@ -124,6 +130,8 @@ impl Button {
             Self::Metronome => "metronome",
             Self::NextTrack => "next-track",
             Self::PreviousTrack => "previous-track",
+            Self::NextPatch => "next-dream-patch",
+            Self::PreviousPatch => "previous-dream-patch",
         }
     }
 
@@ -137,6 +145,8 @@ impl Button {
             Self::Metronome => "metronome",
             Self::NextTrack => "next track",
             Self::PreviousTrack => "previous track",
+            Self::NextPatch => "next Dream patch",
+            Self::PreviousPatch => "previous Dream patch",
         }
     }
 }
@@ -144,7 +154,7 @@ impl Button {
 impl Target {
     /// Every target that is not an instrument's: the rows the list always
     /// shows, learned or not.
-    pub const FIXED: [Self; 12] = [
+    pub const FIXED: [Self; 14] = [
         Self::Button(Button::ALL[0]),
         Self::Button(Button::ALL[1]),
         Self::Button(Button::ALL[2]),
@@ -153,6 +163,8 @@ impl Target {
         Self::Button(Button::ALL[5]),
         Self::Button(Button::ALL[6]),
         Self::Button(Button::ALL[7]),
+        Self::Button(Button::ALL[8]),
+        Self::Button(Button::ALL[9]),
         Self::Mix(Mix::ALL[0]),
         Self::Mix(Mix::ALL[1]),
         Self::Mix(Mix::ALL[2]),

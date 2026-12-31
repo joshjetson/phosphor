@@ -66,6 +66,12 @@ pub struct DreamPanel {
     /// The hardware layer whose settings are open in place of the table:
     /// the external synth's own rows, and its port list.
     pub hardware: Option<usize>,
+    /// A controller's bank select (CC 0), waiting for the program change
+    /// that picks a patch in that bank, as the MIDI standard has it.
+    pub bank_select: Option<u8>,
+    /// The performance view (`v`): the patch's name large, the ones either
+    /// side of it, and the keyboard with every zone labelled.
+    pub stage: bool,
 }
 
 impl DreamPanel {
@@ -148,6 +154,9 @@ impl DreamPanel {
         if self.learn.is_some() {
             return vec![("keys", "play the answer"), ("esc", "cancel")];
         }
+        if self.stage {
+            return vec![("hl", "patch"), ("[]", "patch"), ("jk", "bank"), ("v", "panel"), ("esc", "back")];
+        }
         if self.held {
             return self.column.held_keys().to_vec();
         }
@@ -157,7 +166,7 @@ impl DreamPanel {
             Row::Patch => &[("hl", "patch"), ("a", "new"), ("n", "name"), ("d", "delete"), ("y/p", "copy"), ("J/K", "order")][..],
             Row::Layer(_) => &[("hl", "column"), ("enter", "hold"), ("a", "layer"), ("r", "learn"), ("m", "mute"), ("d", "delete"), ("y/p", "copy")][..],
         });
-        keys.extend([("[]", "patch"), ("jk", "row"), ("esc", "back")]);
+        keys.extend([("[]", "patch"), ("v", "stage"), ("jk", "row"), ("esc", "back")]);
         keys
     }
 }

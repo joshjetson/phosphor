@@ -152,6 +152,10 @@ impl DreamHost {
                     }
                 }
             }
+            // Bank select is the Dream Synth's own, as a program change is:
+            // a hardware layer is sent its own bank when its patch is built,
+            // never the controller's.
+            0xB0 if d1 == 0 || d1 == 32 => {}
             // All sound off and all notes off reach everything held.
             0xB0 if d1 == 120 || d1 == 123 => {
                 self.forget_held();

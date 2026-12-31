@@ -126,6 +126,13 @@ impl App {
             }
             return false;
         }
+        // A program change, and a bank select before it, pick the selected
+        // Dream Synth's patch: the controller's, not a note to record.
+        match event {
+            MidiMessageType::ProgramChange { program, .. } if self.dream_program_change(program) => return false,
+            MidiMessageType::ControlChange { controller: 0, value, .. } if self.dream_bank_select(value) => return false,
+            _ => {}
+        }
         // A Dream layer learning its zone, its velocities or where it
         // lands takes it the same way: answers, and they still sound.
         if self.nav.dream.learn.is_some() {

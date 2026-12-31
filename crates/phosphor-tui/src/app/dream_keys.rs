@@ -18,12 +18,21 @@ impl App {
     /// A key on a Dream Synth's panel. Answers whether it was one.
     pub(crate) fn dream_keys(&mut self, key: KeyEvent) -> bool {
         let Some(idx) = self.dream_here() else { return false };
-        if let Some(dream) = self.dream_of(idx).cloned() {
-            self.nav.dream.follow(idx, &dream);
-        }
+        self.dream_focus(idx);
         let layers = self.dream_layers(idx);
         if self.nav.dream.hardware.is_some() {
             return self.dream_hardware_keys(idx, key);
+        }
+        if self.nav.dream.stage {
+            match key.code {
+                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('v') => self.nav.dream.stage = false,
+                KeyCode::Char('h') | KeyCode::Left | KeyCode::Char('[') => self.step_dream_patch(idx, false),
+                KeyCode::Char('l') | KeyCode::Right | KeyCode::Char(']') => self.step_dream_patch(idx, true),
+                KeyCode::Char('k') | KeyCode::Up => self.step_dream_bank(idx, false),
+                KeyCode::Char('j') | KeyCode::Down => self.step_dream_bank(idx, true),
+                _ => return false,
+            }
+            return true;
         }
         if self.nav.dream.learn.is_some() {
             if key.code == KeyCode::Esc {
@@ -87,6 +96,10 @@ impl App {
                 None => self.flash("m mutes a layer \u{b7} move onto one"),
             },
             KeyCode::Char('r') => self.start_dream_learn(layers),
+            KeyCode::Char('v') => {
+                self.nav.dream.stage = true;
+                self.flash("stage view \u{b7} h/l patch \u{b7} v back to the layers");
+            }
             _ => return false,
         }
         true

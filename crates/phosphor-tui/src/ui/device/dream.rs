@@ -28,6 +28,9 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream
         && nav.clip_view.focus == ClipViewFocus::PianoRoll
         && nav.clip_view.clip_tab == ClipTab::InstConfig;
     let panel = &nav.dream;
+    if panel.stage {
+        return super::dream_stage::render(frame, area, nav, dream);
+    }
     // A walk of the library by patch id and one comparison of the patch,
     // a frame, while this tab is open: the library is the player's own
     // banks — tens of patches, not thousands — and keeping a cached answer
@@ -65,7 +68,7 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream
         if gap == 1 {
             lines.push(Line::from(""));
         }
-        super::dream_keyboard::lines(&mut lines, nav, patch.map_or(&[][..], |p| &p.layers), w);
+        super::dream_keyboard::lines(&mut lines, nav, patch.map_or(&[][..], |p| &p.layers), w, false);
     }
     lines.truncate(h);
     frame.render_widget(Paragraph::new(lines), area);

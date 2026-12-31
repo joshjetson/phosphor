@@ -229,3 +229,5 @@ dream_keys	Char('q')	alias of Esc: BACK does the same
 dream_keys	Char('*')	says a Dream patch lives in the banks: nothing for the deck to send
 dream_keys	Char('U')	the library's newer version into the song: a desk decision, made at the keyboard
 dream_keys	Char('W')	the song's patch over the library's: asks y/n, a desk decision made at the keyboard
+dream_keys	Char('v')	the stage view: a screen to look at, not a control; the deck's own lights and pads step the set list
+dream_hardware_keys	Char('q')	alias of Esc: BACK does the same

@@ -80,6 +80,7 @@ pub(crate) mod midi_out;
 mod dream_keys;
 mod dream_layers;
 mod dream_library_ops;
+mod dream_live;
 mod dream_midi;
 mod dream_ops;
 mod external_keys;

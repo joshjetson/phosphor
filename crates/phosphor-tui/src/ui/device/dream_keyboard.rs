@@ -14,8 +14,9 @@ use phosphor_app::dream::Layer;
 const LOW: usize = 21;
 const HIGH: usize = 108;
 
-/// The ruler and a bar a layer, onto `lines`.
-pub(in crate::ui) fn lines(lines: &mut Vec<Line<'static>>, nav: &NavState, layers: &[Layer], w: usize) {
+/// The ruler and a bar a layer, onto `lines`; with `labelled`, each bar
+/// carries its layer's name inside its zone — the stage view's big labels.
+pub(in crate::ui) fn lines(lines: &mut Vec<Line<'static>>, nav: &NavState, layers: &[Layer], w: usize, labelled: bool) {
     let room = w.saturating_sub(4).max(1);
     let keys = HIGH - LOW + 1;
     let per = keys.div_ceil(room);
@@ -45,16 +46,26 @@ pub(in crate::ui) fn lines(lines: &mut Vec<Line<'static>>, nav: &NavState, layer
         let colour = super::dream::layer_colour(i);
         let mut spans = vec![Span::styled(format!("  {} ", i + 1), Style::default().fg(colour))];
         let (lo, hi) = (usize::from(layer.zone.low), usize::from(layer.zone.high));
+        let mine = |c: usize| cell_keys(c).any(|k| (lo..=hi).contains(&k));
+        // The label, from the zone's first cell on, as far as the zone goes.
+        let first = (0..cells).find(|&c| mine(c));
+        let label: Vec<char> = if labelled { format!(" {} ", layer.label()).chars().collect() } else { Vec::new() };
         for c in 0..cells {
-            let mine = cell_keys(c).any(|k| (lo..=hi).contains(&k));
+            let mine = mine(c);
             let style = match (mine, layer.mix.muted, lit(c)) {
                 (false, ..) => theme::dim(),
                 (true, true, _) => theme::dim(),
                 (true, false, true) => Style::default().fg(colour).add_modifier(Modifier::REVERSED | Modifier::BOLD),
+                (true, false, false) if labelled => Style::default().fg(theme::bg_val()).bg(colour).add_modifier(Modifier::BOLD),
                 (true, false, false) => Style::default().fg(colour),
             };
-            let glyph = if mine { "\u{2580}" } else { "\u{00b7}" };
-            spans.push(Span::styled(glyph, style));
+            let text = match first.and_then(|f| c.checked_sub(f)).and_then(|i| label.get(i)) {
+                Some(ch) if mine => ch.to_string(),
+                _ if mine && labelled => " ".to_string(),
+                _ if mine => "\u{2580}".to_string(),
+                _ => "\u{00b7}".to_string(),
+            };
+            spans.push(Span::styled(text, style));
         }
         lines.push(Line::from(spans));
     }

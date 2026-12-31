@@ -253,6 +253,54 @@ mod tests {
         assert!(screen(&app, 140, 40).contains("ext \u{b7} Juno-106 MIDI 1 ch 1"));
     }
 
+    /// On stage: the controller's program change picks patch N+1, a bank
+    /// select before it picks the bank, one past the end says so; the
+    /// stage view shows the name large and every zone labelled.
+    #[test]
+    fn program_changes_and_the_stage_view() {
+        let computer = Computer::new("stage");
+        let mut app = computer.run();
+        let idx = dream_track(&mut app);
+        bank_and_patch(&mut app);
+        press(&mut app, KeyCode::Char('j'));
+        add_layer(&mut app, InstrumentType::Rhodes);
+        // A second patch in the bank, and a second bank with one patch.
+        app.nav.dream.row = Row::Patch;
+        press(&mut app, KeyCode::Char('a'));
+        press(&mut app, KeyCode::Enter);
+        app.nav.dream.row = Row::Bank;
+        press(&mut app, KeyCode::Char('a'));
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Char('a'));
+        press(&mut app, KeyCode::Enter);
+        app.nav.dream.bank = 0;
+        app.handle_tap_event(MidiMessageType::ProgramChange { channel: 0, program: 0 }, None);
+        assert_eq!(patch(&app, idx).name, "patch 1");
+        app.handle_tap_event(MidiMessageType::ProgramChange { channel: 0, program: 1 }, None);
+        assert_eq!(patch(&app, idx).name, "patch 2");
+        app.handle_tap_event(MidiMessageType::ProgramChange { channel: 0, program: 9 }, None);
+        assert!(flash(&app).starts_with("no patch 10"), "{}", flash(&app));
+        app.handle_tap_event(MidiMessageType::ControlChange { channel: 0, controller: 0, value: 1 }, None);
+        app.handle_tap_event(MidiMessageType::ProgramChange { channel: 0, program: 0 }, None);
+        assert_eq!(app.nav.dream.bank, 1);
+        assert_eq!(app.nav.tracks[idx].dream_track().unwrap().bank, "bank 2");
+        // The stage view, on the first patch's split.
+        app.handle_tap_event(MidiMessageType::ControlChange { channel: 0, controller: 0, value: 0 }, None);
+        app.handle_tap_event(MidiMessageType::ProgramChange { channel: 0, program: 0 }, None);
+        press(&mut app, KeyCode::Char('v'));
+        let text = screen(&app, 140, 40);
+        assert!(text.contains("P A T C H   1") && text.contains("-- STAGE --"), "{text}");
+        assert!(text.contains("Rhodes"), "the zone is not labelled:\n{text}");
+        assert!(text.contains("patch 2 \u{25B8}"), "no next patch:\n{text}");
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(patch(&app, idx).name, "patch 2");
+        let small = screen(&app, 60, 16);
+        assert!(small.contains("STAGE"), "{small}");
+        press(&mut app, KeyCode::Char('v'));
+        assert!(!app.nav.dream.stage);
+    }
+
     /// A deleted bank asks first, and the track moves on to what is left.
     #[test]
     fn deleting_a_bank_asks_and_undoes() {
