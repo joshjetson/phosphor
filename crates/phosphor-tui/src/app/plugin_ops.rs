@@ -40,6 +40,22 @@ pub(crate) fn plugin_failed(id: PluginId) -> String {
 }
 
 impl App {
+    /// The real launch's first step: this run may write the player's
+    /// files, and the ones it keeps are read — the recent plugins, the add
+    /// browser's recents and favourites, the Dream Synth's banks.
+    pub(crate) fn open_player_files(&mut self) {
+        plugins::arm();
+        self.read_player_files(phosphor_app::dream::library::Library::default_path());
+    }
+
+    /// The player's files read, the Dream Synth's from `dream`: what a run
+    /// that writes them starts from. A test names a scratch file.
+    pub(crate) fn read_player_files(&mut self, dream: Option<std::path::PathBuf>) {
+        self.nav.recent_plugins = plugins::recent::load();
+        self.nav.instrument_modal.prefs = phosphor_app::state::add_browser::prefs::Prefs::load();
+        self.nav.dream = phosphor_app::state::dream_panel::DreamPanel::new(phosphor_app::dream::library::Library::load(dream));
+    }
+
     /// What the real launch does for plugins, and only the real launch: say
     /// that this run may write what it learns into Phosphor's folder, bring
     /// back the recent list (and the add browser's recents and favourites,
@@ -48,11 +64,7 @@ impl App {
     /// other — then ask about a plugin that crashed it, and start the
     /// background scan.
     pub(crate) fn start_plugins(&mut self) {
-        plugins::arm();
-        self.nav.recent_plugins = plugins::recent::load();
-        self.nav.instrument_modal.prefs = phosphor_app::state::add_browser::prefs::Prefs::load();
-        // The Dream Synth's banks are kept by the same rule.
-        self.nav.dream = phosphor_app::state::dream_panel::DreamPanel::load();
+        self.open_player_files();
         let crashed = plugins::crash::last_run();
         let copy = crashed.as_ref().and_then(|(note, _)| note.autosave.clone()).filter(|p| p.is_file());
         if let Some((note, times)) = crashed {

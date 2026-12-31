@@ -74,14 +74,16 @@ fn a_hardware_layer_plays_its_keys_on_its_own_port() {
     assert_eq!(got, vec![(2, vec![0x93, 48, 100]), (2, vec![0x83, 48, 0])], "{got:?}");
 }
 
-/// Muted mid-note: the synth is told to let go, once.
+/// Muted mid-note: the synth is told to let go of the layer's own note,
+/// once — never the whole channel, which an external-synth track on the
+/// same port and channel may be playing.
 #[test]
-fn a_muted_dream_track_lets_its_synth_go() {
+fn a_muted_dream_track_lets_go_of_its_own_notes_only() {
     let (mut mixer, transport, mut rx, handle) = rig();
     transport.play();
     run(&mut mixer, &transport, &mut rx, 2);
     handle.config.muted.store(true, std::sync::atomic::Ordering::Relaxed);
     let got = run(&mut mixer, &transport, &mut rx, 4);
-    let releases = got.iter().filter(|e| e.dest == 2 && matches!(e.kind, OutKind::Release { channel: 3 })).count();
-    assert_eq!(releases, 1, "{got:?}");
+    assert_eq!(notes(&got), vec![(2, vec![0x83, 48, 0])], "{got:?}");
+    assert!(!got.iter().any(|e| matches!(e.kind, OutKind::Release { .. })), "the whole channel was let go: {got:?}");
 }

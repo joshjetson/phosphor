@@ -5,8 +5,10 @@
 //! [`phosphor_plugin::routed`]), and this pass stamps and pushes them the
 //! way an external-synth track's notes go — the same clock, the same
 //! compensation, the synth's own latency. A track that goes quiet (a mute,
-//! another's solo) lets go of every route it sent on, once; so does a stop.
-//! A render has no ring, so it never plays hardware.
+//! another's solo) lets go of the notes it sent, once; so does a stop. It
+//! lets go of its own notes only, one note-off each: an external-synth
+//! track on the same port and channel keeps what it is playing. A render
+//! has no ring, so it never plays hardware.
 
 use phosphor_midi::out::{data_len, is_channel_message, OutEvent, OutKind, OutTx};
 
@@ -15,34 +17,71 @@ use super::midi_out::{MidiRoute, OutBlock};
 use super::AudioTrack;
 
 /// Most distinct routes one track's layers are remembered on: every
-/// layer, in the patch playing and the one ringing out.
-const ROUTES: usize = crate::dream::MAX_LAYERS * 2;
+/// layer, in the patch playing and those ringing out.
+const ROUTES: usize = crate::dream::MAX_LAYERS * 4;
 
-/// What a track's hardware layers have sent on.
+/// What a track's hardware layers have sounding, route by route.
 #[derive(Debug, Default)]
 pub(super) struct LayerOut {
     routes: [Option<MidiRoute>; ROUTES],
+    /// The notes down on each route, a bit a key, and its pedal.
+    notes: [u128; ROUTES],
+    pedal: [bool; ROUTES],
     /// Whether the track was heard the last block it sent.
     heard: bool,
 }
 
 impl LayerOut {
-    /// Remember `route`, once. One past [`ROUTES`] is not remembered:
-    /// the layers of two patches cannot make one.
-    fn note(&mut self, route: MidiRoute) {
-        if self.routes.contains(&Some(route)) {
-            return;
-        }
-        if let Some(free) = self.routes.iter_mut().find(|r| r.is_none()) {
-            *free = Some(route);
+    /// Note what one event leaves sounding on `route`. A route past
+    /// [`ROUTES`] is not followed: the layers of every patch sounding
+    /// cannot make one.
+    fn follow(&mut self, route: MidiRoute, status: u8, data1: u8, data2: u8) {
+        let at = match self.routes.iter().position(|r| *r == Some(route)) {
+            Some(at) => at,
+            None => match self.routes.iter().position(Option::is_none) {
+                Some(free) => {
+                    self.routes[free] = Some(route);
+                    free
+                }
+                None => return,
+            },
+        };
+        let key = 1u128 << (data1 & 0x7F);
+        match status & 0xF0 {
+            0x90 if data2 > 0 => self.notes[at] |= key,
+            0x80 | 0x90 => self.notes[at] &= !key,
+            0xB0 if data1 == 64 => self.pedal[at] = data2 >= 64,
+            _ => {}
         }
     }
 
-    /// Let go of everything on every route sent on, at `at`.
-    pub(super) fn release(&self, out: &mut OutTx, at: impl Fn(&MidiRoute) -> u64) {
-        for route in self.routes.iter().flatten() {
-            out.push(OutEvent { at: at(route), dest: route.port, kind: OutKind::Release { channel: route.channel } });
+    /// End every note this track's layers have sounding, at `at`, and lift
+    /// a pedal they hold: a note-off a note, on its own route.
+    pub(super) fn release(&mut self, out: &mut OutTx, at: impl Fn(&MidiRoute) -> u64) {
+        for slot in 0..ROUTES {
+            let Some(route) = self.routes[slot] else { continue };
+            let when = at(&route);
+            let (notes, pedal) = (std::mem::take(&mut self.notes[slot]), std::mem::take(&mut self.pedal[slot]));
+            for key in (0..128u8).filter(|k| notes & (1u128 << k) != 0) {
+                out.push(OutEvent::bytes(when, route.port, &[0x80 | route.channel, key, 0]));
+            }
+            if pedal {
+                out.push(OutEvent::bytes(when, route.port, &[0xB0 | route.channel, 64, 0]));
+            }
         }
+    }
+}
+
+impl LayerOut {
+    /// The ring overflowed and an event may be lost, so what is sounding
+    /// is no longer known: every channel the layers sent on lets go of
+    /// everything, the safety net an external track's port gets too.
+    pub(super) fn release_channels(&mut self, out: &mut OutTx, at: u64) {
+        for route in self.routes.iter().flatten() {
+            out.push(OutEvent { at, dest: route.port, kind: OutKind::Release { channel: route.channel } });
+        }
+        self.notes = [0; ROUTES];
+        self.pedal = [false; ROUTES];
     }
 }
 
@@ -75,9 +114,9 @@ pub(super) fn send_layers(tracks: &mut [AudioTrack], out: &mut OutTx, block: &Ou
             if !is_channel_message(ev.status) {
                 continue;
             }
-            track.layer_out.note(route);
             let status = (ev.status & 0xF0) | (route.channel & 0x0F);
             let message = [status, ev.data1 & 0x7F, ev.data2 & 0x7F];
+            track.layer_out.follow(route, status, message[1], message[2]);
             let at = block.at(f64::from(ev.sample_offset), route.latency_us);
             out.push(OutEvent::bytes(at, route.port, &message[..1 + data_len(status)]));
         }

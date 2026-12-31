@@ -524,7 +524,8 @@ impl NavState {
             export: export_panel::ExportPanel::default(),
             preset_modal: PresetModal::new(),
             favourites_view: favourites_view::FavouritesView::default(),
-            dream: dream_panel::DreamPanel::load(),
+            // In memory until the launch reads the player's files.
+            dream: dream_panel::DreamPanel::default(),
             library: library_view::LibraryView::default(),
             kit_library: Vec::new(),
             element_locked: false,

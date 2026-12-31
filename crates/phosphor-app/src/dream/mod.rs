@@ -22,6 +22,7 @@ pub mod column;
 pub mod hardware;
 pub mod library;
 pub mod snapshot;
+pub mod undo;
 
 use serde::{Deserialize, Serialize};
 

@@ -81,15 +81,6 @@ impl DreamPanel {
         Self { library, ..Self::default() }
     }
 
-    /// The library on this computer when the run writes the player's
-    /// files; an empty one in memory otherwise, so a test never sees the
-    /// player's own banks.
-    #[must_use]
-    pub fn load() -> Self {
-        let path = if crate::plugins::armed() { Library::default_path() } else { None };
-        Self::new(Library::load(path))
-    }
-
     /// Stand the bank row on the bank `dream`'s patch is in, when the
     /// library has it — what the panel does when it opens on a track.
     pub fn follow(&mut self, track: usize, dream: &DreamTrack) {

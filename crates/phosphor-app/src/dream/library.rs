@@ -122,6 +122,10 @@ impl Library {
     /// Answers what `change` answered; the change stands in memory even when
     /// the save fails, and the reason waits in [`Library::take_error`].
     pub fn edit<R>(&mut self, change: impl FnOnce(&mut Vec<Bank>) -> R) -> R {
+        // The read, the change and the write, while no other Phosphor on
+        // this computer is between its own read and write: one that cannot
+        // take the lock still changes the file, as before there was one.
+        let _turn = self.path.as_deref().and_then(|p| crate::safe_file::lock_beside(p).ok());
         self.reload();
         let answer = change(&mut self.banks);
         self.save();

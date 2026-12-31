@@ -12,9 +12,13 @@ use super::fields::{self, Field};
 use super::host::DreamHost;
 use super::MAX_LAYERS;
 
-/// The current patch and the one before it.
+/// The current patch's slot; the slots after it hold the patches before,
+/// newest first, ringing out.
 pub(super) const NOW: usize = 0;
-pub(super) const OLD: usize = 1;
+
+/// How many patches sound at once: the current one and three ringing out,
+/// so three quick switches never cut a tail (see `host`).
+pub(super) const SLOTS: usize = 4;
 
 /// What a layer's zone decodes to, kept as whole numbers so a note never
 /// pays for a decode.
@@ -88,9 +92,9 @@ impl DreamHost {
         }
     }
 
-    /// End key `key` wherever it was sent, in both patches.
+    /// End key `key` wherever it was sent, in every patch sounding.
     fn let_go(&mut self, ev: &MidiEvent, key: usize, velocity: u8) {
-        for patch in [NOW, OLD] {
+        for patch in 0..SLOTS {
             for layer in 0..MAX_LAYERS {
                 let sent = std::mem::take(&mut self.held[patch][key][layer]);
                 if sent != 0 {
@@ -145,10 +149,12 @@ impl DreamHost {
                     if self.zones[layer].pedal {
                         self.push(NOW, layer, ev, 0xB0, 64, d2);
                     }
-                    // The old patch only ever hears the pedal let go, so
-                    // the notes it holds end when the player lifts it.
+                    // The patches ringing out only ever hear the pedal let
+                    // go, so the notes they hold end when it is lifted.
                     if d2 < 64 {
-                        self.push(OLD, layer, ev, 0xB0, 64, d2);
+                        for patch in 1..SLOTS {
+                            self.push(patch, layer, ev, 0xB0, 64, d2);
+                        }
                     }
                 }
             }
@@ -159,7 +165,7 @@ impl DreamHost {
             // All sound off and all notes off reach everything held.
             0xB0 if d1 == 120 || d1 == 123 => {
                 self.forget_held();
-                for patch in [NOW, OLD] {
+                for patch in 0..SLOTS {
                     for layer in 0..MAX_LAYERS {
                         self.push(patch, layer, ev, 0xB0, d1, d2);
                     }
@@ -205,7 +211,7 @@ impl DreamHost {
     }
 
     pub(super) fn forget_held(&mut self) {
-        self.held = [[[0; MAX_LAYERS]; 128]; 2];
-        self.held_count = [0; 2];
+        self.held = [[[0; MAX_LAYERS]; 128]; SLOTS];
+        self.held_count = [0; SLOTS];
     }
 }

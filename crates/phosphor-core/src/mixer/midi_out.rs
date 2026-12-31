@@ -74,8 +74,8 @@ impl super::Mixer {
             for route in self.tracks.iter().filter_map(|t| t.midi_route) {
                 out.push(OutEvent { at: block.at(0.0, 0), dest: route.port, kind: OutKind::Release { channel: ALL_CHANNELS } });
             }
-            for track in &self.tracks {
-                track.layer_out.release(out, |_| block.at(0.0, 0));
+            for track in &mut self.tracks {
+                track.layer_out.release_channels(out, block.at(0.0, 0));
             }
             // Answered only once every release fitted.
             if out.dropped() == dropped {

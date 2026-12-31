@@ -182,9 +182,51 @@ pub fn sync_folder(dir: &Path) {
     let _ = dir;
 }
 
+/// Hold `<path>.lock` for as long as the answer lives: an advisory lock,
+/// so two Phosphors that read a file, change it and write it back take
+/// turns instead of one writing over what the other wrote in between.
+/// The lock file is empty and never the player's data; it stays beside
+/// the file, and the lock goes with the answer (or the process).
+///
+/// # Errors
+///
+/// The file system's: the folder cannot be made, or the lock file cannot
+/// be opened or locked.
+pub fn lock_beside(path: &Path) -> io::Result<File> {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".lock");
+    let lock = PathBuf::from(name);
+    if let Some(folder) = lock.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(folder)?;
+    }
+    let file = File::options().create(true).truncate(false).write(true).open(&lock)?;
+    file.lock()?;
+    Ok(file)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two holders take turns: the second waits until the first is let go.
+    #[test]
+    fn a_lock_beside_waits_for_the_one_before() {
+        let dir = scratch("lock");
+        let path = dir.join("dream.json");
+        let first = lock_beside(&path).unwrap();
+        let waited = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = waited.clone();
+        let path2 = path.clone();
+        let other = std::thread::spawn(move || {
+            let _held = lock_beside(&path2).unwrap();
+            flag.load(Ordering::SeqCst)
+        });
+        std::thread::sleep(Duration::from_millis(100));
+        waited.store(true, Ordering::SeqCst);
+        drop(first);
+        assert!(other.join().unwrap(), "the second holder did not wait for the first");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn scratch(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("phosphor-safe-file-{}-{tag}", std::process::id()));

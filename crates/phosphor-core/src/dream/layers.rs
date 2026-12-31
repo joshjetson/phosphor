@@ -41,25 +41,114 @@ struct Layer {
     /// they are heading: a change glides across one block, never a step.
     gain: (f32, f32),
     target: (f32, f32),
-    /// Blocks since this layer last made a sound or was handed an event:
-    /// an instrument with nothing to play is not run (see `IDLE_BLOCKS`).
-    quiet: u32,
+    /// The notes it holds down now, a bit a key, and whether its pedal is
+    /// down: while either is so, the layer is playing whatever it sounds
+    /// like — a sound that starts late, a step list, a tremolo's trough.
+    held: u128,
+    pedal: bool,
+    /// Frames since it last held a note, had the pedal down or made a
+    /// sound, to the frame (see `RESTING`).
+    quiet: usize,
+    /// Whether its instrument is at rest: not run until it is next handed
+    /// an event, and started fresh then.
+    resting: bool,
 }
 
-/// Blocks of silence, with nothing played, after which a layer's
-/// instrument is no longer run until it is handed an event: about a tenth
-/// of a second at the usual block sizes. Four synths waiting on a key cost
-/// nothing, which is what lets a Raspberry Pi carry a split.
-const IDLE_BLOCKS: u32 = 16;
+/// How long a layer is silent, holding nothing, before its instrument is
+/// put to rest: a second, counted in frames, so the moment is the same
+/// whatever the block size. A layer wakes on its next event started fresh
+/// (`reset`) at that event's own frame, so what it plays after a rest is
+/// the same in a render and live, at any block size. Four synths waiting
+/// on a key cost nothing, which is what lets a Raspberry Pi carry a split.
+const RESTING_SECONDS: f64 = 1.0;
 
 /// Below this a block counts as silent: −120 dB.
 const SILENT: f32 = 1e-6;
+
+impl Layer {
+    /// Run the instrument over this block's `frames` into the layer's own
+    /// buffers, its events already listed. Answers whether there is
+    /// anything to mix: nothing while it rests.
+    ///
+    /// The layer rests at the frame it has been quiet for `rest_after`
+    /// frames, holding nothing; a rest that begins inside a block stops the
+    /// instrument there, and the frames after it are silence. An event
+    /// wakes it at the event's own frame, the instrument started fresh, so
+    /// neither moment depends on where the blocks fall.
+    fn play(&mut self, frames: usize, rest_after: usize) -> bool {
+        let Some(plugin) = self.plugin.as_mut() else { return false };
+        let first = self.events.first().map(|e| (e.sample_offset as usize).min(frames));
+        let mut played = false;
+        if !self.resting && self.held == 0 && !self.pedal {
+            let rest_in = rest_after.saturating_sub(self.quiet);
+            if rest_in < first.unwrap_or(frames) {
+                self.left[..frames].fill(0.0);
+                self.right[..frames].fill(0.0);
+                if rest_in > 0 {
+                    plugin.process(&[], &mut [&mut self.left[..rest_in], &mut self.right[..rest_in]], &[]);
+                    played = true;
+                }
+                self.resting = true;
+            }
+        }
+        let from = if self.resting {
+            let Some(at) = first else { return played };
+            if !played {
+                self.left[..frames].fill(0.0);
+                self.right[..frames].fill(0.0);
+            }
+            plugin.reset();
+            self.resting = false;
+            self.quiet = 0;
+            at
+        } else {
+            0
+        };
+        for ev in &mut self.events {
+            ev.sample_offset -= from as u32;
+        }
+        plugin.process(&[], &mut [&mut self.left[from..frames], &mut self.right[from..frames]], &self.events);
+        self.count_quiet(from, frames);
+        true
+    }
+
+    /// Follow what the block's events held and let go, and count the
+    /// frames since the layer was last busy, to the frame.
+    fn count_quiet(&mut self, from: usize, frames: usize) {
+        let mut eased = None;
+        for ev in &self.events {
+            let key = 1u128 << (ev.data1 & 0x7F);
+            match ev.status & 0xF0 {
+                0x90 if ev.data2 > 0 => self.held |= key,
+                0x80 | 0x90 => self.held &= !key,
+                0xB0 if ev.data1 == 64 => self.pedal = ev.data2 >= 64,
+                0xB0 if ev.data1 == 120 || ev.data1 == 123 => self.held = 0,
+                _ => {}
+            }
+            if self.held == 0 && !self.pedal {
+                eased = Some(from + ev.sample_offset as usize);
+            }
+        }
+        if self.held != 0 || self.pedal {
+            self.quiet = 0;
+            return;
+        }
+        let loud = |s: &f32| s.abs() > SILENT;
+        let last_sound = (from..frames).rev().find(|&i| loud(&self.left[i]) || loud(&self.right[i])).map(|i| i + 1);
+        self.quiet = match eased.max(last_sound) {
+            Some(mark) => frames - mark,
+            None => self.quiet + frames,
+        };
+    }
+}
 
 /// One patch's instruments, mixed.
 pub struct LayerSet {
     layers: Vec<Layer>,
     params: [f32; PARAMS],
     routed: Vec<RoutedEvent>,
+    /// [`RESTING_SECONDS`] in frames at the engine's rate.
+    rest_after: usize,
 }
 
 impl LayerSet {
@@ -80,10 +169,14 @@ impl LayerSet {
                 right: Vec::new(),
                 gain: (1.0, 1.0),
                 target: (1.0, 1.0),
+                held: 0,
+                pedal: false,
                 quiet: 0,
+                resting: false,
             })
             .collect();
-        let mut set = Self { layers, params: fields::defaults(), routed: Vec::with_capacity(EVENT_ROOM * MAX_LAYERS) };
+        let mut set =
+            Self { layers, params: fields::defaults(), routed: Vec::with_capacity(EVENT_ROOM * MAX_LAYERS), rest_after: 48_000 };
         for layer in 0..set.layers.len() {
             set.retarget(layer);
             set.layers[layer].gain = set.layers[layer].target;
@@ -124,6 +217,7 @@ impl Plugin for LayerSet {
     }
 
     fn init(&mut self, sample_rate: f64, max_buffer_size: usize) {
+        self.rest_after = (sample_rate * RESTING_SECONDS) as usize;
         for layer in &mut self.layers {
             layer.left = vec![0.0; max_buffer_size];
             layer.right = vec![0.0; max_buffer_size];
@@ -157,16 +251,13 @@ impl Plugin for LayerSet {
                 _ => {}
             }
         }
+        let rest_after = self.rest_after;
         for layer in &mut self.layers {
-            let Some(plugin) = layer.plugin.as_mut() else { continue };
-            if layer.events.is_empty() && layer.quiet >= IDLE_BLOCKS {
+            let frames = frames.min(layer.left.len());
+            if !layer.play(frames, rest_after) {
                 continue;
             }
-            let frames = frames.min(layer.left.len());
-            let (left, right) = (&mut layer.left[..frames], &mut layer.right[..frames]);
-            plugin.process(&[], &mut [&mut *left, &mut *right], &layer.events);
-            let peak = left.iter().chain(right.iter()).fold(0.0f32, |m, s| m.max(s.abs()));
-            layer.quiet = if peak > SILENT || !layer.events.is_empty() { 0 } else { layer.quiet.saturating_add(1) };
+            let (left, right) = (&layer.left[..frames], &layer.right[..frames]);
             // The gain glides from where it was to where it is going
             // across the block, so a level or pan turned while a chord
             // rings never clicks.
@@ -211,6 +302,9 @@ impl Plugin for LayerSet {
                 plugin.reset();
             }
             layer.quiet = 0;
+            layer.held = 0;
+            layer.pedal = false;
+            layer.resting = false;
             layer.gain = layer.target;
         }
         self.routed.clear();

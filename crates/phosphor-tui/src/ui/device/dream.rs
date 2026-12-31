@@ -157,6 +157,9 @@ fn table(lines: &mut Vec<Line<'static>>, nav: &NavState, patch: &Patch, focused:
                 theme::dim().add_modifier(Modifier::CROSSED_OUT)
             } else if *column == Column::Sound && layer.instrument().is_none() && !is_hardware(layer) {
                 Style::default().fg(theme::rec_active_val())
+            } else if is_hardware(layer) && matches!(column, Column::Vol | Column::Pan) {
+                // A hardware layer's level and pan are its synth's own.
+                theme::dim()
             } else {
                 theme::normal()
             };

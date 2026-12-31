@@ -64,7 +64,7 @@ impl App {
         self.nav.end_writes_for_next(true);
         let step = self.nav.undo_stack.pop_undo()?;
         crate::debug_log::system(&format!("undo: {}", step.label));
-        self.apply_slice(&step.before);
+        self.apply_slice_from(&step.before, &step.after);
         // A turn undone gives its lanes their control back.
         self.nav.set_turned(&step.turned, false);
         self.open_input_if_armed();
@@ -80,7 +80,7 @@ impl App {
         self.nav.end_writes_for_next(false);
         let step = self.nav.undo_stack.pop_redo()?;
         crate::debug_log::system(&format!("redo: {}", step.label));
-        self.apply_slice(&step.after);
+        self.apply_slice_from(&step.after, &step.before);
         self.nav.set_turned(&step.turned, true);
         self.open_input_if_armed();
         let label = step.label;
@@ -221,6 +221,23 @@ impl App {
     /// Make the application match a captured slice — state, selection,
     /// audio thread. Direction-blind: undo hands it a `before`, redo an
     /// `after`, and nothing here knows the difference.
+    /// Put `slice` back, knowing `from`, the other side of its step: what a
+    /// Dream step changed in the library is the difference between the two,
+    /// and only that is made to the file (see `phosphor_app::dream::undo`).
+    fn apply_slice_from(&mut self, slice: &StateSlice, from: &StateSlice) {
+        match (slice, from) {
+            (StateSlice::Dream { track_idx, dream, banks }, StateSlice::Dream { banks: was, .. }) => {
+                self.restore_dream(*track_idx, dream.clone(), banks, Some(was));
+            }
+            (StateSlice::Group(slices), StateSlice::Group(froms)) if slices.len() == froms.len() => {
+                for (slice, from) in slices.iter().zip(froms) {
+                    self.apply_slice_from(slice, from);
+                }
+            }
+            _ => self.apply_slice(slice),
+        }
+    }
+
     fn apply_slice(&mut self, slice: &StateSlice) {
         // A step of the song's, not the circles': the fx panel hands the
         // clip view back first, so the step's own tidying of it lands on
@@ -359,7 +376,9 @@ impl App {
                     track.external = external.clone();
                 }
             }
-            StateSlice::Dream { track_idx, dream, banks } => self.restore_dream(*track_idx, dream.clone(), banks),
+            // Without the step's other side nothing in the library is
+            // known to be this step's to change: the song's copy only.
+            StateSlice::Dream { track_idx, dream, banks } => self.restore_dream(*track_idx, dream.clone(), banks, None),
             StateSlice::Tempo { map } => {
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();

@@ -141,10 +141,9 @@ impl App {
         if let Err(refused) = Job::check(&self.nav.tracks, &self.nav.tempo, settings, self.nav.sample_rate, brace) {
             return self.flash(refused.sentence());
         }
-        let external = export_panel::external_synths(&self.nav.tracks);
-        if external > 0 && self.nav.export.settings.format.is_audio() {
-            let synths = if external == 1 { "1 external synth isn't" } else { "external synths aren't" };
-            let question = format!("{synths} in the file \u{b7} export anyway?  y/n");
+        let missing = export_panel::hardware_missing(&self.nav.tracks).filter(|_| self.nav.export.settings.format.is_audio());
+        if let Some(what) = missing {
+            let question = phosphor_app::state::elide_right(&format!("{what} in the file \u{b7} export anyway?  y/n"), 60);
             self.nav.confirm_modal.show(ConfirmKind::ExportExternal, &question);
             return;
         }

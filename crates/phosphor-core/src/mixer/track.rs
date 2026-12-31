@@ -151,8 +151,9 @@ pub struct AudioTrack {
     pub(super) midi_mix: Option<midi_out::MixSent>,
     /// The routes the instrument's own hardware layers have sent on (a
     /// Dream patch's), so a mute, a stop or a full ring lets go of them.
-    /// See [`midi_out`].
-    pub(super) layer_out: layer_out::LayerOut,
+    /// See [`midi_out`]. Boxed, made with the track off the audio thread,
+    /// so a track travelling in a command stays no wider than a pattern.
+    pub(super) layer_out: Box<layer_out::LayerOut>,
 }
 
 impl AudioTrack {
@@ -272,7 +273,7 @@ impl AudioTrack {
             midi_route: None,
             midi_heard: false,
             midi_mix: None,
-            layer_out: layer_out::LayerOut::default(),
+            layer_out: Box::default(),
         }
     }
 }

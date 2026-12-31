@@ -188,8 +188,42 @@ fn a_switch_lets_held_notes_ring_on_the_old_patch() {
     assert_eq!(notes(&old_log), vec![(0, 0x90, 60, 100), (0, 0x80, 60, 0)]);
     let new_notes = notes(&new_log);
     assert_eq!(new_notes, vec![(0, 0x90, 64, 100)]);
-    // A third patch hands back the first, to be freed by the caller.
+    // Three patches ring out; the fourth switch hands one back, to be
+    // freed by the caller.
+    assert!(h.set_sampler_child(Some(patch(&Log::default(), 1, &[]))).is_none());
+    assert!(h.set_sampler_child(Some(patch(&Log::default(), 1, &[]))).is_none());
     assert!(h.set_sampler_child(Some(patch(&Log::default(), 1, &[]))).is_some());
+}
+
+/// Stepping quickly through a set list while every patch still rings —
+/// a key held on each — never cuts a tail: no sample jumps by more than
+/// the fade's own step, and the oldest patch fades away rather than
+/// stopping.
+#[test]
+fn quick_switches_never_cut_a_ringing_tail() {
+    let log = Log::default();
+    let mut h = DreamHost::new(Some(patch(&log, 1, &[0.2])));
+    h.init(48_000.0, BLOCK);
+    let mut out = Vec::new();
+    let run = |h: &mut DreamHost, events: &[MidiEvent], out: &mut Vec<f32>| {
+        let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
+        h.process(&[], &mut [&mut l, &mut r], events);
+        out.extend_from_slice(&l);
+    };
+    run(&mut h, &[note(0x90, 40, 100)], &mut out);
+    for key in [50, 60, 70] {
+        h.set_sampler_child(Some(patch(&log, 1, &[0.2])));
+        run(&mut h, &[note(0x90, key, 100)], &mut out);
+    }
+    for _ in 0..60 {
+        run(&mut h, &[], &mut out);
+    }
+    // Each new note steps up by one patch's level, which is a note being
+    // played, not a cut; a cut would step down.
+    let worst_fall = out.windows(2).map(|w| w[0] - w[1]).fold(0.0f32, f32::max);
+    assert!(worst_fall < 0.01, "a tail was cut: a fall of {worst_fall}");
+    let last = *out.last().unwrap();
+    assert!((last - 0.6).abs() < 1e-4, "the oldest did not fade away, or another went with it: {last}");
 }
 
 /// A new patch is told the wheel and bend as last played, so nothing
@@ -264,14 +298,101 @@ fn playing_and_switching_never_allocate() {
     drop(gone);
 }
 
-/// Four layers waiting on a key cost almost nothing: an idle layer is not
-/// run, and wakes on its next note.
+/// Four layers waiting on a key cost almost nothing: a layer quiet for a
+/// second, holding nothing, is not run, and wakes on its next note.
 #[test]
-fn an_idle_layer_wakes_on_its_next_note() {
+fn a_resting_layer_wakes_on_its_next_note() {
     let log = Log::default();
     let mut h = host(&log, 1);
-    for _ in 0..40 {
+    for _ in 0..(48_000 / BLOCK + 10) {
         play(&mut h, &[]);
     }
+    log.lock().unwrap().clear();
     assert!(play(&mut h, &[note(0x90, 60, 100)]) > 0.0);
+    assert_eq!(notes(&log), vec![(0, 0x90, 60, 100)]);
+}
+
+/// An instrument whose sound starts `delay` frames after its note — a
+/// sample's lead-in, a pre-delay, a step list's first rest — and holds
+/// while the key does.
+struct Late {
+    delay: usize,
+    since: Option<usize>,
+}
+
+impl Plugin for Late {
+    fn info(&self) -> PluginInfo {
+        PluginInfo { name: "late".into(), version: String::new(), author: String::new(), category: PluginCategory::Instrument }
+    }
+    fn init(&mut self, _: f64, _: usize) {}
+    fn process(&mut self, _: &[&[f32]], outputs: &mut [&mut [f32]], events: &[MidiEvent]) {
+        let n = outputs[0].len();
+        let mut next = events.iter().peekable();
+        for i in 0..n {
+            while let Some(ev) = next.next_if(|e| e.sample_offset as usize == i) {
+                self.since = (ev.status & 0xF0 == 0x90 && ev.data2 > 0).then_some(0);
+            }
+            let v = match self.since.as_mut() {
+                Some(t) => {
+                    *t += 1;
+                    if *t > self.delay { 0.5 } else { 0.0 }
+                }
+                None => 0.0,
+            };
+            for out in outputs.iter_mut() {
+                out[i] = v;
+            }
+        }
+    }
+    fn parameter_count(&self) -> usize {
+        0
+    }
+    fn parameter_info(&self, _: usize) -> Option<ParameterInfo> {
+        None
+    }
+    fn get_parameter(&self, _: usize) -> f32 {
+        0.0
+    }
+    fn set_parameter(&mut self, _: usize, _: f32) {}
+    fn reset(&mut self) {
+        self.since = None;
+    }
+}
+
+/// Two seconds of a held note whose sound starts after one and a half,
+/// at `block` frames a block, the note struck after `lead` frames of
+/// silence long enough for the layer to rest first.
+fn render_late(block: usize, lead: usize) -> Vec<f32> {
+    let mut set = LayerSet::new(vec![LayerSpec { plugin: Some(Box::new(Late { delay: 72_000, since: None })), panel: Vec::new(), route: None }]);
+    set.init(48_000.0, block);
+    let mut h = DreamHost::new(Some(Box::new(set)));
+    h.init(48_000.0, block);
+    let total = lead + 96_000;
+    let mut out = Vec::with_capacity(total);
+    let (mut l, mut r) = (vec![0.0; block], vec![0.0; block]);
+    let mut at = 0;
+    while at < total {
+        let n = block.min(total - at);
+        let events: Vec<MidiEvent> = (at..at + n)
+            .filter(|&f| f == lead)
+            .map(|f| MidiEvent { sample_offset: (f - at) as u32, status: 0x90, data1: 60, data2: 100 })
+            .collect();
+        h.process(&[], &mut [&mut l[..n], &mut r[..n]], &events);
+        out.extend_from_slice(&l[..n]);
+        at += n;
+    }
+    out
+}
+
+/// A held note whose sound starts late is heard — the layer is playing
+/// while it holds a key, silent or not — and the same at 64 and at 512
+/// frames a block, before a rest and after one.
+#[test]
+fn a_held_note_that_starts_late_is_heard_at_any_block_size() {
+    for lead in [0, 60_000] {
+        let small = render_late(64, lead);
+        let large = render_late(512, lead);
+        assert!(small[lead + 80_000] > 0.4, "the late sound was never heard (lead {lead})");
+        assert_eq!(small, large, "64 and 512 frames a block differ (lead {lead})");
+    }
 }

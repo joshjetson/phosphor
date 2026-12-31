@@ -18,7 +18,7 @@ mod tests {
 
     use crate::app::App;
     use crate::state::*;
-    use crate::test_support::{press, press_shift, screen};
+    use crate::test_support::{press, press_ctrl, press_shift, screen, type_line};
 
     /// One computer: a Dream library of the test's own.
     struct Computer {
@@ -188,6 +188,54 @@ mod tests {
         assert_eq!(patch(&first, a).layers.len(), 2);
         press(&mut first, KeyCode::Char('u'));
         assert_eq!(patch(&first, a).layers.len(), 1);
+    }
+
+    /// Two Phosphors on one computer: the first makes a bank and a patch,
+    /// the second a bank of its own; the first undoes both of its steps,
+    /// and then redoes them. The second's bank is never touched.
+    #[test]
+    fn an_undo_never_takes_what_another_phosphor_made() {
+        let computer = Computer::new("two-undo");
+        let mut first = computer.run();
+        dream_track(&mut first);
+        bank_and_patch(&mut first);
+        let mut second = computer.run();
+        dream_track(&mut second);
+        second.nav.dream.row = Row::Bank;
+        press(&mut second, KeyCode::Char('a'));
+        type_line(&mut second, "theirs");
+        press(&mut second, KeyCode::Enter);
+        let names = |dir: &ScratchDir| -> Vec<String> {
+            Library::load(Some(dir.join("dream.json"))).banks().iter().map(|b| b.name.clone()).collect()
+        };
+        assert_eq!(names(&computer.dir), ["bank 1", "theirs"]);
+        // Undo the patch, the bank's name, the bank: the first's own steps.
+        for _ in 0..4 {
+            press(&mut first, KeyCode::Char('u'));
+        }
+        assert_eq!(names(&computer.dir), ["theirs"], "an undo took another Phosphor's bank");
+        for _ in 0..4 {
+            press_ctrl(&mut first, 'r');
+        }
+        assert_eq!(names(&computer.dir), ["bank 1", "theirs"]);
+    }
+
+    /// The launch's road to the player's files: with no dream.json yet,
+    /// the files read as a launch reads them, a bank made on the panel is
+    /// on the disk — the first write a real run once never made.
+    #[test]
+    fn the_first_bank_of_a_real_run_reaches_the_disk() {
+        let computer = Computer::new("first-write");
+        let path = computer.dir.join("dream.json");
+        let _ = std::fs::remove_file(&path);
+        let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
+        app.read_player_files(Some(path.clone()));
+        dream_track(&mut app);
+        app.nav.dream.row = Row::Bank;
+        press(&mut app, KeyCode::Char('a'));
+        press(&mut app, KeyCode::Enter);
+        assert!(path.exists(), "the bank never reached the disk");
+        assert_eq!(Library::load(Some(path)).banks().len(), 1);
     }
 
     /// The panel draws at every size the house supports, never panicking,

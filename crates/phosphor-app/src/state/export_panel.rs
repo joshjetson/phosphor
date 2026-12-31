@@ -313,6 +313,23 @@ pub fn external_synths(tracks: &[TrackState]) -> usize {
     tracks.iter().filter(|t| t.plays_hardware() && !t.muted).count()
 }
 
+/// What an audio file will be missing, said as exactly as it is: whole
+/// external-synth tracks, or only the hardware layer of a Dream patch
+/// whose other layers are in the file. `None` when nothing is.
+#[must_use]
+pub fn hardware_missing(tracks: &[TrackState]) -> Option<&'static str> {
+    let heard = |t: &&TrackState| !t.muted && t.plays_hardware();
+    let external = tracks.iter().filter(heard).filter(|t| t.external_out().is_some()).count();
+    let dream = tracks.iter().filter(heard).filter(|t| t.dream_track().is_some()).count();
+    Some(match (external, dream) {
+        (0, 0) => return None,
+        (1, 0) => "1 external synth isn't",
+        (0, 1) => "the Dream hardware layer isn't",
+        (0, _) => "Dream hardware layers aren't",
+        _ => "external synths aren't",
+    })
+}
+
 /// Plugins the song names that will not load, and so are not in an export:
 /// an instrument's track is silent, an effect's sound passes it by. Both
 /// are drawn red. A track playing frozen audio that is up to date does not

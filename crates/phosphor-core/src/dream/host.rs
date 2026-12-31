@@ -1,4 +1,4 @@
-//! The Dream Synth on a track: its zones, its two patches, and the switch
+//! The Dream Synth on a track: its zones, its patches, and the switch
 //! between them.
 //!
 //! Every note is routed in constant time (see `routing`). What each layer
@@ -6,18 +6,28 @@
 //! reaches exactly the layers and the transposed notes its press did, even
 //! if the zone was moved meanwhile or the patch has been switched since.
 //!
-//! A switch keeps the patch before sounding: keys held across it, and
-//! notes the pedal holds, end there, and its tails ring out; new notes
-//! play the new patch. Once the old patch has nothing held and has been
-//! silent for half a second it is no longer run. The patch before that is
-//! handed back to be freed off the audio thread.
+//! A switch keeps the patches before sounding — up to three, newest
+//! first: keys held across a switch, and notes the pedal holds, end there,
+//! and their tails ring out; new notes play the new patch. A patch ringing
+//! out rests once it holds nothing and has been silent for half a second.
+//! When all three are still sounding at a switch, the oldest fades out
+//! over 50 ms, so stepping quickly through a set list never cuts a tail
+//! with a click. A patch pushed out is handed back to be freed off the
+//! audio thread: a resting one first, the oldest otherwise.
 
 use phosphor_plugin::routed::RoutedEvent;
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo, TransportInfo};
 
 use super::fields::{self, Field, PARAMS};
-use super::routing::{Controls, Zone, NOW, OLD};
+use super::routing::{Controls, Zone, NOW, SLOTS};
 use super::{EVENT_ROOM, MAX_LAYERS};
+
+/// How long a patch ringing out takes to fade when it must make room.
+const FADE_SECONDS: f64 = 0.05;
+
+/// How long a patch ringing out is silent, holding nothing, before it
+/// rests.
+const REST_SECONDS: f64 = 0.5;
 
 /// The Dream Synth's instrument: see the module's notes.
 pub struct DreamHost {
@@ -25,23 +35,27 @@ pub struct DreamHost {
     pub(super) zones: [Zone; MAX_LAYERS],
     /// Which layers each key reaches, as a bitmask.
     pub(super) keys: [u8; 128],
-    patches: [Option<Box<dyn Plugin>>; 2],
+    /// The current patch, then those ringing out, newest first.
+    patches: [Option<Box<dyn Plugin>>; SLOTS],
     /// What each patch's layers were sent for each key: the note plus one,
     /// or 0 for nothing held.
-    pub(super) held: [[[u8; MAX_LAYERS]; 128]; 2],
-    /// How many entries of `held` are set, per patch: whether the old
-    /// patch still holds anything is asked every block, and answered here
-    /// without a walk.
-    pub(super) held_count: [u32; 2],
+    pub(super) held: [[[u8; MAX_LAYERS]; 128]; SLOTS],
+    /// How many entries of `held` are set, per patch: whether a patch
+    /// ringing out still holds anything is asked every block, and answered
+    /// here without a walk.
+    pub(super) held_count: [u32; SLOTS],
     /// Each patch's events for this block.
-    pub(super) events: [Vec<MidiEvent>; 2],
-    /// The old patch's own buffers, mixed in after the current one plays.
+    pub(super) events: [Vec<MidiEvent>; SLOTS],
+    /// A patch ringing out plays into these, then is mixed in.
     left: Vec<f32>,
     right: Vec<f32>,
-    /// Whether the old patch is still run, and for how many frames it has
-    /// been silent with nothing held.
-    old_awake: bool,
-    old_quiet: usize,
+    /// Per patch ringing out: whether it is still run, for how many frames
+    /// it has been silent holding nothing, and its fade (1 until it must
+    /// make room).
+    awake: [bool; SLOTS],
+    quiet: [usize; SLOTS],
+    fade: [f32; SLOTS],
+    fading: [bool; SLOTS],
     sample_rate: f64,
     pub(super) controls: Controls,
     /// A patch arrived: tell it the controllers before the next block.
@@ -60,22 +74,26 @@ impl DreamHost {
     /// Built off the audio thread, where its storage is sized.
     #[must_use]
     pub fn new(patch: Option<Box<dyn Plugin>>) -> Self {
+        let mut patches: [Option<Box<dyn Plugin>>; SLOTS] = Default::default();
+        patches[NOW] = patch;
         let mut host = Self {
             params: fields::defaults(),
             zones: [Zone::default(); MAX_LAYERS],
             keys: [0; 128],
-            patches: [patch, None],
-            held: [[[0; MAX_LAYERS]; 128]; 2],
-            held_count: [0; 2],
-            events: [Vec::with_capacity(EVENT_ROOM * MAX_LAYERS), Vec::with_capacity(EVENT_ROOM * MAX_LAYERS)],
+            patches,
+            held: [[[0; MAX_LAYERS]; 128]; SLOTS],
+            held_count: [0; SLOTS],
+            events: std::array::from_fn(|_| Vec::with_capacity(EVENT_ROOM * MAX_LAYERS)),
             left: Vec::new(),
             right: Vec::new(),
-            old_awake: false,
-            old_quiet: 0,
+            awake: [false; SLOTS],
+            quiet: [0; SLOTS],
+            fade: [1.0; SLOTS],
+            fading: [false; SLOTS],
             sample_rate: 48_000.0,
             controls: Controls::default(),
             tell_controls: false,
-            routed: Vec::with_capacity(EVENT_ROOM * MAX_LAYERS * 2),
+            routed: Vec::with_capacity(EVENT_ROOM * MAX_LAYERS * SLOTS),
         };
         for layer in 0..MAX_LAYERS {
             host.decode(layer);
@@ -84,45 +102,60 @@ impl DreamHost {
         host
     }
 
-    /// The whole parameter block onto patch `patch`: its levels and pans
-    /// are the host's. [`PARAMS`] stores.
-    fn push_params(&mut self, patch: usize) {
-        if let Some(p) = self.patches[patch].as_mut() {
+    /// The whole parameter block onto the current patch: its levels and
+    /// pans are the host's. [`PARAMS`] stores.
+    fn push_params(&mut self) {
+        if let Some(p) = self.patches[NOW].as_mut() {
             for (index, &value) in self.params.iter().enumerate() {
                 p.set_parameter(index, value);
             }
         }
     }
 
-    /// The old patch's block, mixed in: run while it still holds notes or
-    /// rings, and put to rest after half a second of silence with nothing
-    /// held and the pedal up.
-    fn ring_out(&mut self, outputs: &mut [&mut [f32]]) {
+    /// Swap everything slot `a` keeps with slot `b`'s: pointer moves and
+    /// small copies, nothing allocated.
+    fn swap_slots(&mut self, a: usize, b: usize) {
+        self.patches.swap(a, b);
+        self.held.swap(a, b);
+        self.held_count.swap(a, b);
+        self.events.swap(a, b);
+        self.awake.swap(a, b);
+        self.quiet.swap(a, b);
+        self.fade.swap(a, b);
+        self.fading.swap(a, b);
+    }
+
+    /// Patch `slot`, ringing out, mixed into `outputs` at its fade.
+    fn ring_out(&mut self, slot: usize, outputs: &mut [&mut [f32]]) {
         let frames = outputs.first().map_or(0, |o| o.len()).min(self.left.len());
-        if !self.events[OLD].is_empty() {
-            self.old_awake = true;
+        if !self.events[slot].is_empty() {
+            self.awake[slot] = true;
         }
-        if !self.old_awake {
+        if !self.awake[slot] {
             return;
         }
-        let Some(old) = self.patches[OLD].as_mut() else {
-            self.old_awake = false;
+        let Some(patch) = self.patches[slot].as_mut() else {
+            self.awake[slot] = false;
             return;
         };
         let (left, right) = (&mut self.left[..frames], &mut self.right[..frames]);
-        old.process(&[], &mut [&mut *left, &mut *right], &self.events[OLD]);
+        patch.process(&[], &mut [&mut *left, &mut *right], &self.events[slot]);
+        let fall = if self.fading[slot] { (1.0 / (self.sample_rate * FADE_SECONDS)) as f32 } else { 0.0 };
+        let mut gain = self.fade[slot];
         let mut peak = 0.0f32;
         if let [out_l, out_r, ..] = outputs {
             for (i, (l, r)) in left.iter().zip(right.iter()).enumerate() {
-                out_l[i] += l;
-                out_r[i] += r;
+                gain = (gain - fall).max(0.0);
+                out_l[i] += l * gain;
+                out_r[i] += r * gain;
                 peak = peak.max(l.abs()).max(r.abs());
             }
         }
-        let resting = self.held_count[OLD] == 0 && self.controls.pedal < 64 && peak < 1e-6;
-        self.old_quiet = if resting { self.old_quiet + frames } else { 0 };
-        if self.old_quiet as f64 >= self.sample_rate * 0.5 {
-            self.old_awake = false;
+        self.fade[slot] = gain;
+        let resting = gain == 0.0 || (self.held_count[slot] == 0 && self.controls.pedal < 64 && peak < 1e-6);
+        self.quiet[slot] = if resting { self.quiet[slot] + frames } else { 0 };
+        if gain == 0.0 || self.quiet[slot] as f64 >= self.sample_rate * REST_SECONDS {
+            self.awake[slot] = false;
         }
     }
 }
@@ -139,12 +172,13 @@ impl Plugin for DreamHost {
         for patch in self.patches.iter_mut().flatten() {
             patch.init(sample_rate, max_buffer_size);
         }
-        self.push_params(NOW);
+        self.push_params();
     }
 
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
-        self.events[NOW].clear();
-        self.events[OLD].clear();
+        for list in &mut self.events {
+            list.clear();
+        }
         if std::mem::take(&mut self.tell_controls) {
             self.tell();
         }
@@ -155,7 +189,9 @@ impl Plugin for DreamHost {
             Some(patch) => patch.process(&[], outputs, &self.events[NOW]),
             None => outputs.iter_mut().for_each(|o| o.fill(0.0)),
         }
-        self.ring_out(outputs);
+        for slot in 1..SLOTS {
+            self.ring_out(slot, outputs);
+        }
         self.routed.clear();
         for patch in self.patches.iter().flatten() {
             for ev in patch.routed_midi() {
@@ -192,7 +228,7 @@ impl Plugin for DreamHost {
 
     fn reset(&mut self) {
         self.forget_held();
-        self.old_awake = false;
+        self.awake = [false; SLOTS];
         self.controls = Controls::default();
         for patch in self.patches.iter_mut().flatten() {
             patch.reset();
@@ -212,18 +248,34 @@ impl Plugin for DreamHost {
     }
 
     /// A new patch, arrived started: it becomes the current one, the one
-    /// playing becomes the old one, and the old one comes back to be freed
-    /// by the caller off the audio thread. The name is the sampler's — one
-    /// road for a child instrument, whoever holds it.
+    /// playing rings out, and a patch pushed out — a resting one first, the
+    /// oldest otherwise — comes back to be freed by the caller off the
+    /// audio thread. The name is the sampler's: one road for a child
+    /// instrument, whoever holds it.
     fn set_sampler_child(&mut self, child: Option<Box<dyn Plugin>>) -> Option<Box<dyn Plugin>> {
-        let gone = self.patches[OLD].take();
-        self.patches[OLD] = self.patches[NOW].take();
-        self.held[OLD] = std::mem::replace(&mut self.held[NOW], [[0; MAX_LAYERS]; 128]);
-        self.held_count[OLD] = std::mem::take(&mut self.held_count[NOW]);
-        self.old_awake = self.patches[OLD].is_some();
-        self.old_quiet = 0;
+        let out = (1..SLOTS)
+            .find(|&s| self.patches[s].is_none())
+            .or_else(|| (1..SLOTS).rev().find(|&s| !self.awake[s]))
+            .unwrap_or(SLOTS - 1);
+        let gone = self.patches[out].take();
+        // The freed slot walks up to the front of those ringing out.
+        for slot in (1..out).rev() {
+            self.swap_slots(slot, slot + 1);
+        }
+        self.swap_slots(NOW, 1);
+        self.held[NOW] = [[0; MAX_LAYERS]; 128];
+        self.held_count[NOW] = 0;
+        self.awake[1] = self.patches[1].is_some();
+        self.quiet[1] = 0;
+        self.fade[1] = 1.0;
+        self.fading[1] = false;
+        // Every place full and still sounding: the oldest fades to make
+        // room, so the next switch has a quiet one to hand back.
+        if (1..SLOTS).all(|s| self.patches[s].is_some() && self.awake[s]) {
+            self.fading[SLOTS - 1] = true;
+        }
         self.patches[NOW] = child;
-        self.push_params(NOW);
+        self.push_params();
         self.tell_controls = true;
         gone
     }

@@ -217,18 +217,26 @@ impl App {
         self.say_dream_error();
     }
 
-    /// An undo or a redo of a Dream step: the copy, the library as it was,
-    /// and the patch built again.
-    pub(crate) fn restore_dream(&mut self, idx: usize, dream: Option<Box<DreamTrack>>, banks: &[Bank]) {
-        self.nav.dream.library.reload();
-        if self.nav.dream.library.banks() != banks {
-            self.nav.dream.library.edit(|now| *now = banks.to_vec());
-        }
+    /// An undo or a redo of a Dream step: the song's copy, and what the
+    /// step changed in the library — only that, made to the file as it is
+    /// now (`was` is the step's other side; see `phosphor_app::dream::undo`).
+    /// What another Phosphor changed since is kept, and said.
+    pub(crate) fn restore_dream(&mut self, idx: usize, dream: Option<Box<DreamTrack>>, banks: &[Bank], was: Option<&[Bank]>) {
+        let kept = match was {
+            Some(was) if was != banks => {
+                self.nav.dream.library.edit(|file| phosphor_app::dream::undo::revert(file, banks, was))
+            }
+            _ => Vec::new(),
+        };
         if let Some(track) = self.nav.tracks.get_mut(idx) {
             track.dream = dream;
         }
         self.install_dream(idx);
         self.nav.dream.clamp(self.dream_layers(idx));
+        if let Some(name) = kept.first() {
+            let name = phosphor_app::state::elide_right(name, 20);
+            self.flash(format!("'{name}' changed in another Phosphor \u{b7} kept"));
+        }
         self.say_dream_error();
     }
 
