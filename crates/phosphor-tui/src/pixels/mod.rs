@@ -25,7 +25,7 @@ use ratatui::buffer::{Buffer, Cell as Glyph};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier};
 
-pub use shape::{Area, Cover, Ink, Overlay, Overlays, Owned, Shape, Span4};
+pub use shape::{Area, Cover, Ink, Overlay, Overlays, Owned, Shape, Span4, GAP};
 
 thread_local! {
     /// On in a window, for the thread the app draws on.
@@ -94,6 +94,9 @@ pub(crate) enum Takes {
     Ink,
     /// Blanks and these marks only: a fader's notch beside its cap.
     Marks(&'static [char]),
+    /// What [`Self::Ink`] takes, and the marks a plot draws with: the dot
+    /// on a curve and the FM feedback loop. Words stay words.
+    Plot,
     /// None: a picture laid over the cells, every symbol drawn over it —
     /// the mouse's see-through selection box.
     Nothing,
@@ -106,10 +109,15 @@ impl Takes {
         let braille = c == ' ' || ('\u{2800}'..='\u{28FF}').contains(&c);
         match self {
             Self::Braille => braille,
-            Self::Ink => braille || ('\u{2500}'..='\u{259F}').contains(&c) || c == '\u{00B7}',
+            Self::Ink => Self::ink(c),
+            Self::Plot => Self::ink(c) || c == '\u{25CF}' || c == '\u{21BA}',
             Self::Marks(marks) => c == ' ' || marks.contains(&c),
             Self::Nothing => false,
         }
+    }
+
+    fn ink(c: char) -> bool {
+        c == ' ' || ('\u{2800}'..='\u{28FF}').contains(&c) || ('\u{2500}'..='\u{259F}').contains(&c) || c == '\u{00B7}'
     }
 }
 
@@ -145,11 +153,20 @@ pub fn print(cell: &Glyph) -> u64 {
 #[inline]
 pub(crate) fn add(buf: &Buffer, area: Rect, takes: Takes, draw: impl FnOnce(&mut Pen)) {
     if on() {
-        add_now(buf, area, takes, draw);
+        add_now(buf, area, takes, false, draw);
     }
 }
 
-fn add_now(buf: &Buffer, area: Rect, takes: Takes, draw: impl FnOnce(&mut Pen)) {
+/// [`add`] for a panel: said once what is in it has been drawn, so its
+/// cells are as they stay, and drawn under the pictures of what is in it.
+#[inline]
+pub(crate) fn add_under(buf: &Buffer, area: Rect, takes: Takes, draw: impl FnOnce(&mut Pen)) {
+    if on() {
+        add_now(buf, area, takes, true, draw);
+    }
+}
+
+fn add_now(buf: &Buffer, area: Rect, takes: Takes, under: bool, draw: impl FnOnce(&mut Pen)) {
     let area = area.intersection(buf.area);
     if area.is_empty() {
         return;
@@ -174,6 +191,7 @@ fn add_now(buf: &Buffer, area: Rect, takes: Takes, draw: impl FnOnce(&mut Pen)) 
             area: area.into(),
             cells: [cells as u32, sink.cells.len() as u32],
             shapes: [shapes as u32, sink.shapes.len() as u32],
+            under,
         };
         sink.overlays.push(overlay);
     });
@@ -211,5 +229,42 @@ impl Pen<'_> {
         if to > from {
             self.shape(Shape::Wave { at, columns: [from as u32, to as u32], ink });
         }
+    }
+
+    /// The heights of `height` across `at`, a point every two device
+    /// pixels, as a curve's points: `height` answers, for x 0..1 across,
+    /// the height 0..1 up from the bottom, or `None` for a gap — the very
+    /// function a terminal's plot is drawn from. Clamped, as the plot
+    /// clamps it, so a curve pushed past the box flattens on its edge.
+    pub fn sample(&mut self, at: Span4, height: &dyn Fn(f64) -> Option<f64>) -> [u32; 2] {
+        let n = (((at[2] - at[0]) * columns_per_cell() as f32 / 2.0).ceil() as usize).max(2);
+        let from = self.sink.values.len();
+        let span = (n - 1) as f64;
+        for i in 0..n {
+            let y = height(i as f64 / span).filter(|y| y.is_finite());
+            self.sink.values.push(y.map_or(GAP, |y| (1.0 - y.clamp(0.0, 1.0)) as f32));
+        }
+        [from as u32, self.sink.values.len() as u32]
+    }
+
+    /// A curve's points given outright, each a height from the top as a
+    /// fraction of its box.
+    pub fn points(&mut self, heights: impl IntoIterator<Item = f32>) -> [u32; 2] {
+        let from = self.sink.values.len();
+        self.sink.values.extend(heights);
+        [from as u32, self.sink.values.len() as u32]
+    }
+
+    /// A smooth curve of `height` (see [`Self::sample`]) over `at`, `width`
+    /// hairs across, the ground under it shaded from `fill`'s first ink at
+    /// the top to its second at the bottom when there is one. Answers the
+    /// points, for a caller that lights a stretch of them.
+    pub fn curve(&mut self, at: Span4, width: f32, ink: Ink, fill: Option<(Ink, Ink)>, height: &dyn Fn(f64) -> Option<f64>) -> [u32; 2] {
+        let points = self.sample(at, height);
+        if let Some((top, bottom)) = fill {
+            self.shape(Shape::Fill { at, points, base: 1.0, top, bottom });
+        }
+        self.shape(Shape::Curve { at, points, width, ink });
+        points
     }
 }

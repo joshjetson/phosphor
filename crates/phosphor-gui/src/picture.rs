@@ -6,11 +6,11 @@
 //! the circle a knob's box holds. Where a shape goes was worked out by the
 //! terminal's own drawing.
 
-use phosphor_tui::pixels::{Ink, Overlays, Shape, Span4};
+use phosphor_tui::pixels::{Ink, Overlays, Shape, Span4, GAP};
 
 use crate::colour;
 use crate::grid::CellSize;
-use crate::scene::{Quad, ARC, BOX, SEGMENT};
+use crate::scene::{Quad, ARC, BOX, GLOW, GRADIENT, SEGMENT};
 
 /// Device pixels, left, top, right, bottom.
 type Px = [f32; 4];
@@ -19,7 +19,9 @@ type Px = [f32; 4];
 pub fn build(overlays: &Overlays, cell: CellSize, out: &mut Vec<Quad>) {
     out.clear();
     let pen = Pen { cell, hair: (cell.w as f32 / 8.0).max(1.0) };
-    for overlay in &overlays.overlays {
+    // The panels first, under everything drawn in them.
+    let all = &overlays.overlays;
+    for overlay in all.iter().filter(|o| o.under).chain(all.iter().filter(|o| !o.under)) {
         let a = overlay.area;
         let clip = pen.px([f32::from(a.x), f32::from(a.y), f32::from(a.x + a.w), f32::from(a.y + a.h)]);
         for shape in overlays.shapes_of(overlay) {
@@ -112,6 +114,79 @@ impl Pen {
                     push(out, clip, [left, t - grow, left + step, b + grow], BOX, [0.0, 0.0], rgba(ink));
                 }
             }
+            Shape::Curve { at, points, width, ink } => self.curve(self.px(at), overlays.points(points), width, rgba(ink), clip, out),
+            Shape::Fill { at, points, base, top, bottom } => {
+                self.fill(self.px(at), overlays.points(points), base, [rgba(top), rgba(bottom)], clip, out);
+            }
+            Shape::Glow { at, soft, ink } => {
+                let [x0, y0, x1, y1] = self.px(at);
+                let s = soft * self.hair;
+                push_shaped(out, clip, [x0 - s, y0 - s, x1 + s, y1 + s], [x0, y0, x1, y1], GLOW, [s, 0.0], rgba(ink));
+            }
+            Shape::Shade { at, round, top, bottom } => {
+                let rect = self.px(at);
+                let bounds = [rect[0] - 1.0, rect[1] - 1.0, rect[2] + 1.0, rect[3] + 1.0];
+                push_two(out, clip, bounds, rect, GRADIENT, [round * self.hair, 0.0], [rgba(top), rgba(bottom)]);
+            }
+            Shape::Sweep { at, left, right } => {
+                let rect = self.px(at);
+                let bounds = [rect[0] - 1.0, rect[1] - 1.0, rect[2] + 1.0, rect[3] + 1.0];
+                push_two(out, clip, bounds, rect, GRADIENT, [0.0, 1.0], [rgba(left), rgba(right)]);
+            }
+            Shape::Disc { at, inset, top, bottom } => {
+                let (cx, cy, r) = self.circle(at);
+                let r = (r - inset * self.hair).max(0.0);
+                let rect = [cx - r, cy - r, cx + r, cy + r];
+                let bounds = [rect[0] - 1.0, rect[1] - 1.0, rect[2] + 1.0, rect[3] + 1.0];
+                push_two(out, clip, bounds, rect, GRADIENT, [r, 0.0], [rgba(top), rgba(bottom)]);
+            }
+        }
+    }
+
+    /// A curve as round-ended segments from point to point: they meet
+    /// without a seam, and a gap lifts the pen.
+    fn curve(&self, [x0, y0, x1, y1]: Px, points: &[f32], width: f32, colour: [u8; 4], clip: Px, out: &mut Vec<Quad>) {
+        let w = self.width(width);
+        let step = (x1 - x0) / (points.len().max(2) - 1) as f32;
+        let at = |i: usize| (points[i] > GAP).then(|| [x0 + i as f32 * step, y0 + points[i] * (y1 - y0)]);
+        for i in 1..points.len() {
+            let (Some([ax, ay]), Some([bx, by])) = (at(i - 1), at(i)) else { continue };
+            let bounds = [ax.min(bx) - w, ay.min(by) - w, ax.max(bx) + w, ay.max(by) + w];
+            push_shaped(out, clip, bounds, [ax, ay, bx, by], SEGMENT, [w, 0.0], colour);
+        }
+    }
+
+    /// The ground between a curve and its base, a column at a time on whole
+    /// pixels (so neighbours meet with no seam between them), each shaded
+    /// as the whole box is: the curve's end takes the colour the box has
+    /// that far from the base, the base's end the base's colour.
+    fn fill(&self, [x0, y0, x1, y1]: Px, points: &[f32], base: f32, [top, bottom]: [[u8; 4]; 2], clip: Px, out: &mut Vec<Quad>) {
+        let n = points.len();
+        if n < 2 {
+            return;
+        }
+        let col = self.hair.round().max(1.0);
+        let span = (x1 - x0).max(1.0);
+        let reach = base.max(1.0 - base).max(1e-3);
+        let by = y0 + base * (y1 - y0);
+        let mut x = x0.round();
+        while x < x1 {
+            // The curve's height in the middle of this column.
+            let f = ((x + col / 2.0 - x0) / span).clamp(0.0, 1.0) * (n - 1) as f32;
+            let (i, k) = ((f.floor() as usize).min(n - 2), f.fract());
+            let (a, b) = (points[i], points[i + 1]);
+            let t = a + (b - a) * k;
+            let ty = y0 + t * (y1 - y0);
+            // A curve on its base has no body there: nothing to send.
+            if a > GAP && b > GAP && (ty - by).abs() >= 0.25 {
+                let lit = mix(bottom, top, (t - base).abs() / reach);
+                let right = (x + col).min(x1.round());
+                // Above the base the curve's end is the top; below it, the
+                // bottom — a gradient runs top to bottom.
+                let (rect, colours) = if ty <= by { ([x, ty, right, by], [lit, bottom]) } else { ([x, by, right, ty], [bottom, lit]) };
+                push_two(out, clip, [rect[0], rect[1] - 1.0, rect[2], rect[3] + 1.0], rect, GRADIENT, [0.0, 0.0], colours);
+            }
+            x += col;
         }
     }
 
@@ -131,12 +206,23 @@ fn push(out: &mut Vec<Quad>, clip: Px, rect: Px, mode: u32, params: [f32; 2], co
 /// A quad over `bounds` — the pixels the shape can touch, a pixel more for
 /// its soft edge, inside its picture's `clip` — carrying the `shape`.
 fn push_shaped(out: &mut Vec<Quad>, clip: Px, bounds: Px, shape: Px, mode: u32, params: [f32; 2], colour: [u8; 4]) {
+    push_two(out, clip, bounds, shape, mode, params, [colour, [0; 4]]);
+}
+
+/// [`push_shaped`] with a second colour, for a gradient.
+fn push_two(out: &mut Vec<Quad>, clip: Px, bounds: Px, shape: Px, mode: u32, params: [f32; 2], [colour, colour2]: [[u8; 4]; 2]) {
     let (x0, y0) = (bounds[0].max(clip[0]), bounds[1].max(clip[1]));
     let (x1, y1) = (bounds[2].min(clip[2]), bounds[3].min(clip[3]));
-    if x1 <= x0 || y1 <= y0 || colour[3] == 0 {
+    if x1 <= x0 || y1 <= y0 || (colour[3] == 0 && colour2[3] == 0) {
         return;
     }
-    out.push(Quad { pos: [x0, y0], size: [x1 - x0, y1 - y0], uv: params, colour, mode, shape });
+    out.push(Quad { pos: [x0, y0], size: [x1 - x0, y1 - y0], uv: params, colour, mode, shape, colour2 });
+}
+
+/// `a` to `b` by `t`, channel by channel.
+fn mix(a: [u8; 4], b: [u8; 4], t: f32) -> [u8; 4] {
+    let t = t.clamp(0.0, 1.0);
+    std::array::from_fn(|i| (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * t).round() as u8)
 }
 
 #[cfg(test)]
@@ -150,7 +236,7 @@ mod tests {
     fn frame(shapes: Vec<Shape>, values: Vec<f32>) -> Vec<Quad> {
         let area = Area { x: 0, y: 0, w: 10, h: 4 };
         let cells = vec![Owned { print: 0, takes: true, ground: None }; 40];
-        let overlay = Overlay { area, cells: [0, 40], shapes: [0, shapes.len() as u32] };
+        let overlay = Overlay { area, cells: [0, 40], shapes: [0, shapes.len() as u32], under: false };
         let overlays = Overlays { overlays: vec![overlay], cells, shapes, values, covers: Vec::new() };
         let mut out = Vec::new();
         build(&overlays, CELL, &mut out);
@@ -200,6 +286,55 @@ mod tests {
     fn a_dot_is_round() {
         let q = frame(vec![Shape::Dot { x: 1.0, y: 0.5, size: 3.0, ink: RED }], vec![]);
         assert_eq!((q[0].mode, q[0].shape, q[0].uv), (BOX, [13.0, 15.0, 19.0, 21.0], [3.0, 0.0]));
+    }
+
+    /// A curve is a segment from each point to the next, a gap lifting the
+    /// pen either side of it.
+    #[test]
+    fn a_curve_is_segments_and_a_gap_lifts_the_pen() {
+        let curve = Shape::Curve { at: [0.0, 0.0, 4.0, 1.0], points: [0, 5], width: 2.0, ink: RED };
+        let q = frame(vec![curve], vec![0.0, 0.5, GAP, 0.5, 1.0]);
+        assert_eq!(q.len(), 2, "four joins, two of them across the gap");
+        assert!(q.iter().all(|q| q.mode == SEGMENT && q.uv == [4.0, 0.0]));
+        // From the first point (the top left) to the second, a quarter along.
+        assert_eq!(q[0].shape, [0.0, 0.0, 16.0, 18.0]);
+        assert_eq!(q[1].shape, [48.0, 18.0, 64.0, 36.0]);
+    }
+
+    /// A body is whole-pixel columns (two a hair here) from the curve down
+    /// to its base, its top taking the colour the box has that high; one
+    /// that crosses its base hangs from it below.
+    #[test]
+    fn a_body_is_columns_down_to_its_base() {
+        let (top, bottom) = (Ink::faded(Color::Rgb(200, 0, 0), 200), Ink::faded(Color::Rgb(200, 0, 0), 0));
+        let fill = |base: f32, values: Vec<f32>| frame(vec![Shape::Fill { at: [0.0, 0.0, 1.0, 1.0], points: [0, 2], base, top, bottom }], values);
+        let q = fill(1.0, vec![0.5, 0.5]);
+        assert_eq!(q.len(), 8, "sixteen pixels in columns of two");
+        assert!(q.iter().all(|q| q.mode == GRADIENT && q.shape[1] == 18.0 && q.shape[3] == 36.0));
+        assert!(q.windows(2).all(|w| w[0].shape[2] == w[1].shape[0]), "columns meet without a seam");
+        assert_eq!(q[0].colour[3], 100, "half way up, half the strength");
+        assert_eq!(q[0].colour2[3], 0);
+        let q = fill(0.25, vec![0.75, 0.75]);
+        assert_eq!((q[0].shape[1], q[0].shape[3]), (9.0, 27.0), "below its base, it hangs from it");
+        assert_eq!((q[0].colour[3], q[0].colour2[3]), (0, 133));
+        assert!(fill(0.5, vec![0.5, 0.5]).is_empty(), "on its base, nothing to draw");
+    }
+
+    /// A glow reaches its softness past its box; a shade, a sweep and a
+    /// disc are gradients — down, across, and round.
+    #[test]
+    fn lights_and_shades_carry_their_colours() {
+        let other = Ink::solid(Color::Rgb(0, 0, 200));
+        let q = frame(vec![Shape::Glow { at: [2.0, 1.0, 2.0, 1.0], soft: 4.0, ink: RED }], vec![]);
+        assert_eq!((q[0].mode, q[0].shape, q[0].uv), (GLOW, [32.0, 36.0, 32.0, 36.0], [8.0, 0.0]));
+        assert_eq!((q[0].pos, q[0].size), ([24.0, 28.0], [16.0, 16.0]));
+        let q = frame(vec![Shape::Shade { at: [0.0, 0.0, 1.0, 1.0], round: 2.0, top: RED, bottom: other }], vec![]);
+        assert_eq!((q[0].mode, q[0].uv, q[0].colour2), (GRADIENT, [4.0, 0.0], [0, 0, 200, 255]));
+        let q = frame(vec![Shape::Sweep { at: [0.0, 0.0, 1.0, 1.0], left: RED, right: other }], vec![]);
+        assert_eq!(q[0].uv, [0.0, 1.0], "across");
+        let q = frame(vec![Shape::Disc { at: [0.0, 0.0, 6.0, 3.0], inset: 1.0, top: RED, bottom: other }], vec![]);
+        assert_eq!(q[0].shape, [48.0 - 46.0, 54.0 - 46.0, 48.0 + 46.0, 54.0 + 46.0]);
+        assert_eq!(q[0].uv, [46.0, 0.0], "round all the way");
     }
 
     /// A waveform is a column a pixel wide each, at least a pixel tall,

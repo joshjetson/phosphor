@@ -59,6 +59,7 @@ fn a_terminal_works_out_no_picture_and_allocates_nothing() {
     let asked = allocations(|| {
         begin();
         add(&buf, buf.area, Takes::Ink, |_| called = true);
+        add_under(&buf, buf.area, Takes::Plot, |_| called = true);
     });
     assert!(!called, "the picture was worked out in a terminal");
     assert_eq!(asked, 0, "the terminal's path allocated");
@@ -118,6 +119,32 @@ fn change_is_news_and_sameness_is_not() {
     let mut after = shown.clone();
     assert!(take(&mut after));
     assert!(after.is_empty());
+}
+
+/// A curve's points are its function sampled a point every two device
+/// pixels, as heights from the top, clamped, a `None` a gap; a panel is
+/// marked to go under the rest; the plot rule takes the curve's marks and
+/// leaves words.
+#[test]
+fn a_curve_samples_its_function_and_a_panel_goes_under() {
+    let _window = Window::open();
+    let buf = knob_cells();
+    add_under(&buf, buf.area, Takes::Plot, |pen| {
+        let points = pen.sample([0.0, 0.0, 4.0, 1.0], &|x| (x < 0.9).then_some(x * 2.0 - 0.5));
+        pen.shape(Shape::Curve { at: [0.0, 0.0, 4.0, 1.0], points, width: 2.0, ink: Ink::solid(Color::White) });
+    });
+    let mut shown = Overlays::new();
+    take(&mut shown);
+    assert!(shown.overlays[0].under);
+    let Shape::Curve { points, .. } = shown.shapes[0] else { panic!("no curve") };
+    let p = shown.points(points);
+    // Four cells sixteen pixels wide: a point every two, 32.
+    assert_eq!(p.len(), 32);
+    assert_eq!(p[0], 1.0, "clamped at the floor");
+    assert_eq!(p[31], GAP, "a gap where the function has none");
+    let mid = p[12];
+    assert!((mid - (1.0 - (12.0 / 31.0 * 2.0 - 0.5))).abs() < 1e-6, "{mid}");
+    assert!(Takes::Plot.takes("\u{25CF}") && Takes::Plot.takes("\u{2508}") && !Takes::Plot.takes("k"));
 }
 
 /// A cell drawn over after the picture was made no longer prints the same;
