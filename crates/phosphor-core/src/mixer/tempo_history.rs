@@ -28,8 +28,9 @@ const ROOM: usize = 256;
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Point {
-    /// The first tick played at this tempo.
-    tick: i64,
+    /// Where this tempo began, to the fraction of a tick: the block start
+    /// it was first played from.
+    tick: f64,
     /// The seconds at that tick, from the top of the song: see
     /// [`TempoHistory::seconds_at`].
     seconds: f64,
@@ -54,19 +55,20 @@ impl Default for TempoHistory {
 impl TempoHistory {
     /// A block of `frames` at `rate` begins at `(tick, residual)`, at
     /// `centibpm`. A block that does not start where the last one ended
-    /// starts the history again; a new tempo is written from the next
-    /// whole tick, so the one the playhead is partway through is read at
-    /// the tempo it began at and the block joins the one before exactly.
+    /// starts the history again; a new tempo is written from the block's
+    /// start to the fraction of a tick — where the transport began playing
+    /// it — so the block joins the one before to the sample.
     pub fn block(&mut self, (tick, residual): (i64, u64), centibpm: u32, frames: usize, rate: u32) {
+        let from = tick as f64 + residual as f64 / (6000.0 * f64::from(rate.max(1)));
         if self.len == 0 || self.expect != Some((tick, residual)) {
             // The song up to here counted at the tempo it starts again at,
             // as a song of that one tempo counts it: so with no change since
             // the history reads exactly as one.
-            self.points[0] = Point { tick, seconds: Clock::Steady(centibpm).seconds(tick), centibpm };
+            let seconds = Clock::Steady(centibpm).seconds(tick) + (from - tick as f64) * tick_seconds(centibpm);
+            self.points[0] = Point { tick: from, seconds, centibpm };
             self.len = 1;
         } else if self.points[self.len - 1].centibpm != centibpm {
-            let from = tick + 1;
-            let seconds = self.seconds_at(from);
+            let seconds = self.seconds_exact(from);
             let last = &mut self.points[self.len - 1];
             if last.tick >= from {
                 last.centibpm = centibpm;
@@ -97,7 +99,7 @@ impl TempoHistory {
 
     /// The point in force at `tick`: the last at or before it, the first
     /// for a tick before them all. A binary search of a few hundred.
-    fn point(&self, tick: i64) -> Point {
+    fn point(&self, tick: f64) -> Point {
         let points = &self.points[..self.len.max(1)];
         points[points.partition_point(|p| p.tick <= tick).saturating_sub(1)]
     }
@@ -105,7 +107,7 @@ impl TempoHistory {
     /// The tempo at `tick`, in hundredths of a BPM.
     #[must_use]
     pub fn centibpm_at(&self, tick: i64) -> u32 {
-        self.point(tick).centibpm
+        self.point(tick as f64).centibpm
     }
 
     /// The tempo now: the last the history holds.
@@ -119,9 +121,19 @@ impl TempoHistory {
     /// back to the top.
     #[must_use]
     pub fn seconds_at(&self, tick: i64) -> f64 {
-        let p = self.point(tick);
-        p.seconds + Clock::Steady(p.centibpm).seconds(tick - p.tick)
+        self.seconds_exact(tick as f64)
     }
+
+    /// [`TempoHistory::seconds_at`] a place to the fraction of a tick.
+    fn seconds_exact(&self, tick: f64) -> f64 {
+        let p = self.point(tick);
+        p.seconds + (tick - p.tick) * tick_seconds(p.centibpm)
+    }
+}
+
+/// Seconds a tick is worth at `centibpm`: one tick of a song of that tempo.
+fn tick_seconds(centibpm: u32) -> f64 {
+    Clock::Steady(centibpm).seconds(1)
 }
 
 #[cfg(test)]
@@ -156,9 +168,9 @@ mod tests {
     fn a_change_keeps_the_time_already_played() {
         let mut h = TempoHistory::default();
         let at = play(&mut h, (0, 0), 12_000, 100);
-        let before = h.seconds_at(at.0 + 1);
+        let before = h.seconds_at(at.0);
         play(&mut h, at, 12_100, 100);
-        assert!((h.seconds_at(at.0 + 1) - before).abs() < 1e-12, "the time already played moved");
+        assert!((h.seconds_at(at.0) - before).abs() < 1e-12, "the time already played moved");
         let later = h.seconds_at(at.0 + 1 + 968) - h.seconds_at(at.0 + 1);
         assert!((later - 0.5).abs() < 1e-9, "the new tempo reads {later}");
     }

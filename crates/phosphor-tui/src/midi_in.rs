@@ -62,6 +62,10 @@ const RESCAN: Duration = Duration::from_secs(2);
 /// The client name every connection is made under.
 const CLIENT: &str = "phosphor";
 
+/// One port's connection, carrying what moves its driver's stamps onto
+/// the app's clock.
+type Connection = midir::MidiInputConnection<phosphor_midi::clock::Stamper>;
+
 /// Everything the callbacks share.
 #[derive(Clone)]
 struct Sinks {
@@ -171,7 +175,7 @@ pub(crate) struct MidiInputs {
     /// The client the port list is read through, kept for the life of the
     /// app so the system keeps it told about devices coming and going.
     lister: Option<midir::MidiInput>,
-    open: HashMap<String, (String, midir::MidiInputConnection<()>)>,
+    open: HashMap<String, (String, Connection)>,
     /// Every port ever connected, by the number its callback tells the
     /// echo filter: a port plugged in again gets a new one.
     names: Vec<String>,
@@ -310,7 +314,7 @@ impl MidiInputs {
         changes
     }
 
-    fn connect(&mut self, id: &str, name: &str) -> Option<midir::MidiInputConnection<()>> {
+    fn connect(&mut self, id: &str, name: &str) -> Option<Connection> {
         let input = midir::MidiInput::new(CLIENT).ok()?;
         let port = input.find_port_by_id(id.to_string())?;
         let deck = is_deck_port(name);
@@ -328,8 +332,16 @@ impl MidiInputs {
         let result = input.connect(
             &port,
             "phosphor-in",
-            move |_timestamp, data, _| sinks.receive(from, data, phosphor_midi::clock::now_micros()),
-            (),
+            move |backend, data, stamper: &mut phosphor_midi::clock::Stamper| {
+                // The clock keeps the driver's own stamp, so the ticks of
+                // one packet keep their spacing; everything else is stamped
+                // as it arrives, as it always was.
+                let arrival = phosphor_midi::clock::now_micros();
+                let stamped = stamper.stamp(backend, arrival);
+                let clock = data.first().is_some_and(|&s| phosphor_midi::clock_in::is_clock(s));
+                sinks.receive(from, data, if clock { stamped } else { arrival });
+            },
+            phosphor_midi::clock::Stamper::default(),
         );
         match result {
             Ok(connection) => {

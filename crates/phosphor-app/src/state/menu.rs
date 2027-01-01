@@ -636,6 +636,10 @@ impl PresetModal {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfirmKind {
+    /// Back on the song's own clock after following a master whose tempo
+    /// was not the song's: take the master's tempo for the song? What was
+    /// played and recorded against the master stays in time only then.
+    MasterTempo,
     DeleteTrack,
     DeleteClip,
     DeletePreset,

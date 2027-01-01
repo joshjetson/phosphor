@@ -318,7 +318,7 @@ pub(super) fn render_bottom_bar(
             Phase::Done(_) => vec![("enter","back"),("esc","close")],
         }
     } else if nav.audio_setup.open && nav.midi_out.setup_midi {
-        vec![("jk","port"),("enter","clock"),("hl","offset"),("tab","audio"),("esc","close")]
+        vec![("f","sync"),("jk","port"),("enter","clock"),("hl","offset"),("esc","close"),("F","internal"),("[]","delay"),("tab","audio")]
     } else if nav.audio_setup.open && nav.audio_setup.picker.is_some() {
         vec![("jk","move"),("enter","pick"),("esc","back")]
     } else if nav.audio_setup.open {

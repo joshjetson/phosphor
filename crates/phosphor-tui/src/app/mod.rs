@@ -266,6 +266,9 @@ pub struct App {
     _midi_status: Arc<MidiStatus>,
     /// Every MIDI input, opened as it appears. `None` when MIDI is off.
     midi_inputs: Option<crate::midi_in::MidiInputs>,
+    /// What following a MIDI clock remembers between frames: see
+    /// [`midi_sync`].
+    sync: midi_sync::SyncMemory,
     /// The engine's MIDI ring, for the computer keyboard's notes: the door
     /// a controller's notes go through, there with no port open.
     keys_ring: Arc<std::sync::Mutex<phosphor_midi::ring::MidiRingSender>>,
@@ -976,6 +979,7 @@ impl App {
             pending_both: None,
             _midi_status: midi_status,
             midi_inputs,
+            sync: midi_sync::SyncMemory::default(),
             keys_ring: midi_tx,
             #[cfg(test)]
             midi_keyboard_stand_in: false,

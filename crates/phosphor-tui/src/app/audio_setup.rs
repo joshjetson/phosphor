@@ -382,8 +382,10 @@ impl App {
     }
 
     /// The setup card's MIDI tab: j/k a port, Enter its clock (off, while
-    /// playing, always), h/l its offset (H/L by a millisecond), and `f`
-    /// which clock the song follows: its own, or an input's. Answers
+    /// playing, always), h/l its offset (H/L by a millisecond); `f` which
+    /// clock the song follows — its own, or an input's — `F` straight back
+    /// to its own, and `[` `]` the followed input's sync delay (`{` `}` by
+    /// 5 ms). Answers
     /// whether the key was one of these; Esc and the rest are the card's.
     fn midi_setup_keys(&mut self, code: KeyCode) -> bool {
         let rows = self.nav.midi_out.setup_ports().len();
@@ -391,6 +393,11 @@ impl App {
         let port = self.nav.midi_out.setup_port();
         match code {
             KeyCode::Char('f') => self.cycle_sync(),
+            KeyCode::Char('F') => self.sync_internal(),
+            KeyCode::Char('[') => self.step_sync_delay(-5),
+            KeyCode::Char(']') => self.step_sync_delay(5),
+            KeyCode::Char('{') => self.step_sync_delay(-50),
+            KeyCode::Char('}') => self.step_sync_delay(50),
             KeyCode::Char('j') | KeyCode::Down => self.nav.midi_out.setup_row = (row + 1).min(rows.saturating_sub(1)),
             KeyCode::Char('k') | KeyCode::Up => self.nav.midi_out.setup_row = row.saturating_sub(1),
             KeyCode::Enter | KeyCode::Char('c') => {

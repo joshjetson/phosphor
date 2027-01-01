@@ -491,9 +491,14 @@ pub enum MixerCommand {
     /// Follow the MIDI clock that arrives with the live MIDI, or stop
     /// following it: the master's tempo, Start, Stop, Continue and song
     /// position run the song. The front end lets through the clock of the
-    /// one port chosen. Sent to the live engine only. See
+    /// one port chosen, and sends this again whenever that port changes, so
+    /// the new one is read afresh. Sent to the live engine only. See
     /// [`super::clock_follow`].
     FollowClock(bool),
+    /// The sync delay for the port followed, in microseconds: how much
+    /// later than its master the song plays (earlier, negative) — for a
+    /// master whose own sound comes late, or a long cable path.
+    FollowDelay(i32),
     /// Where the MIDI out goes: the ring to the sender thread. Sent once
     /// to the live engine, never to a render — an export plays no
     /// hardware.

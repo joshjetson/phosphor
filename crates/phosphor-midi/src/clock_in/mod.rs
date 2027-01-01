@@ -28,11 +28,14 @@
 //! engine runs the same code on the audio thread — fixed-size state, no
 //! allocation, a handful of arithmetic a tick.
 
+mod fit;
 pub mod follow;
 pub mod tick_clock;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_rough;
 
 /// Song ticks (960 a beat) a clock tick moves the song on: 24 a beat.
 pub const SONG_TICKS_PER_CLOCK: i64 = 40;

@@ -87,13 +87,15 @@ song.
    On the master, turn its clock out on.
 2. `Space+g`, `Tab` for the **MIDI** tab. The top line says **sync
    internal**. Press `f` to follow your MIDI inputs one after another, and
-   stop on the master's. `f` again, past the last one, goes back to
-   internal.
-3. Press play on the master. Phosphor plays from bar 1 with it.
+   stop on the master's. Capital `F` goes straight back to internal.
+3. Press play on the master. Phosphor plays from bar 1 with it — on the
+   same downbeat, when the master's clock was already running.
 
 While it follows, the tempo on the top bar reads `ext:121.4`, the
 master's tempo. `+` and `-` don't change it; go back to internal for
-that. Start on the master plays from bar 1, Continue from where
+that. When you do, and the master's tempo wasn't the song's, Phosphor asks
+*use the master's tempo (121.4) for the song? y/n* — say yes to keep what
+you recorded against the master in time. Start on the master plays from bar 1, Continue from where
 Phosphor's playhead is, and a song position (some masters send one when
 you pick a bar) moves the playhead there.
 
@@ -106,6 +108,10 @@ you pick a bar) moves the playhead there.
   tempo reads `ext:121.4 lost` in red and the song plays on at that tempo.
   Plug it back in and it catches up with the master within a beat. Only
   the master's Stop stops the song.
+- **Sync delay.** If Phosphor sounds a little early or late against the
+  master — its own sound path is slow, or a long cable chain — `[` and `]`
+  move Phosphor later or earlier by half a millisecond (`{` `}` by five).
+  It's kept for each input.
 - **No loops.** If Phosphor also sends its clock to the same device, that
   clock is held while following (its row says `held · synced`), so the
   two never chase each other. Your setting comes back when you go

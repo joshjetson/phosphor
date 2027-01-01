@@ -18,6 +18,23 @@ use phosphor_core::mixer::{FollowState, FollowStatus};
 /// The `config.json` key: the name of the input followed, or nothing.
 pub const PREF: &str = "midi_follow";
 
+/// The `config.json` key for each input's sync delay, in tenths of a
+/// millisecond, by the input's name.
+pub const DELAY_PREF: &str = "midi_follow_delay";
+
+/// The furthest a sync delay goes either way, in tenths of a millisecond.
+pub const MAX_DELAY_TENTHS: i16 = 500;
+
+/// How to get back to the song's own clock, in the words every refusal
+/// ends with.
+const GO_INTERNAL: &str = "Space g, Tab, F goes internal";
+
+/// A port's name as a message says it: short enough for the way back to
+/// fit in 60 columns.
+fn short(port: &str) -> String {
+    crate::state::elide_right(port, 12)
+}
+
 /// How a word on the transport is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
@@ -39,6 +56,9 @@ pub struct MidiSync {
     pub inputs: Vec<String>,
     /// What the engine says of the clock it follows.
     pub status: Arc<FollowStatus>,
+    /// Each input's sync delay, in tenths of a millisecond: how much later
+    /// than that master the song plays.
+    pub delays: std::collections::BTreeMap<String, i16>,
 }
 
 impl MidiSync {
@@ -58,6 +78,52 @@ impl MidiSync {
     #[must_use]
     pub fn following(&self) -> bool {
         self.port.is_some()
+    }
+
+    /// The delays as the preference keeps them; none for a missing or
+    /// unreadable one.
+    #[must_use]
+    pub fn delays_from_pref(value: Option<serde_json::Value>) -> std::collections::BTreeMap<String, i16> {
+        value.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+    }
+
+    /// The delays to keep.
+    #[must_use]
+    pub fn delays_pref(&self) -> serde_json::Value {
+        serde_json::to_value(&self.delays).unwrap_or_default()
+    }
+
+    /// The sync delay of the input followed, in tenths of a millisecond.
+    #[must_use]
+    pub fn delay_tenths(&self) -> i16 {
+        self.port.as_ref().and_then(|p| self.delays.get(p)).copied().unwrap_or(0)
+    }
+
+    /// `[` / `]` (by `by` tenths): the followed input's sync delay moved,
+    /// within ±[`MAX_DELAY_TENTHS`]. Answers whether it moved; nothing
+    /// moves while the song keeps its own clock.
+    pub fn step_delay(&mut self, by: i16) -> bool {
+        let Some(port) = self.port.clone() else { return false };
+        let was = self.delay_tenths();
+        let now = (was + by).clamp(-MAX_DELAY_TENTHS, MAX_DELAY_TENTHS);
+        if now == 0 {
+            self.delays.remove(&port);
+        } else {
+            self.delays.insert(port, now);
+        }
+        now != was
+    }
+
+    /// The sync delay in words, as the bar says it once moved.
+    #[must_use]
+    pub fn delay_words(&self) -> String {
+        let tenths = self.delay_tenths();
+        let ms = f64::from(tenths.unsigned_abs()) / 10.0;
+        match tenths {
+            0 => "sync delay 0 ms \u{b7} Phosphor plays with the master".to_string(),
+            t if t > 0 => format!("sync delay +{ms:.1} ms \u{b7} Phosphor plays {ms:.1} ms later"),
+            _ => format!("sync delay -{ms:.1} ms \u{b7} Phosphor plays {ms:.1} ms earlier"),
+        }
     }
 
     /// Whether the input followed is plugged in.
@@ -122,7 +188,10 @@ impl MidiSync {
                     FollowState::Running => "playing",
                     FollowState::Lost => "clock lost",
                 };
-                format!("follow {port} \u{b7} {doing}")
+                match self.delay_tenths() {
+                    0 => format!("follow {port} \u{b7} {doing}"),
+                    t => format!("follow {port} \u{b7} {doing} \u{b7} delay {:+.1} ms", f64::from(t) / 10.0),
+                }
             }
         }
     }
@@ -132,10 +201,10 @@ impl MidiSync {
     /// the master on its next bar line.
     #[must_use]
     pub fn play_refusal(&self) -> Option<String> {
-        let port = self.port.as_deref()?;
+        let port = short(self.port.as_deref()?);
         match self.state() {
             FollowState::Running | FollowState::Free | FollowState::Lost | FollowState::Off => None,
-            FollowState::Waiting => Some(format!("waiting for clock from {port} \u{b7} Space+G to go internal")),
+            FollowState::Waiting => Some(format!("no clock from {port} \u{b7} {GO_INTERNAL}")),
             FollowState::Stopped => Some(format!("{port} is stopped \u{b7} press play there")),
         }
     }
@@ -143,7 +212,7 @@ impl MidiSync {
     /// What a tempo edit is told while following.
     #[must_use]
     pub fn tempo_refusal(&self) -> Option<String> {
-        self.port.as_deref().map(|port| format!("tempo follows {port} \u{b7} Space+G to go internal"))
+        self.port.as_deref().map(|port| format!("tempo follows {} \u{b7} {GO_INTERNAL}", short(port)))
     }
 
     /// Whether the clock going out to `output` is held while following,
@@ -212,11 +281,30 @@ mod tests {
         // The engine has said nothing yet: waiting for the clock.
         assert_eq!(s.state(), FollowState::Waiting);
         assert_eq!(s.tempo_cell(), Some(("--.-".to_string(), Tone::Waiting)));
-        assert!(s.play_refusal().unwrap().starts_with("waiting for clock from TR-8"));
-        assert!(s.tempo_refusal().unwrap().starts_with("tempo follows TR-8"));
+        assert_eq!(s.play_refusal().unwrap(), "no clock from TR-8 \u{b7} Space g, Tab, F goes internal");
+        assert_eq!(s.tempo_refusal().unwrap(), "tempo follows TR-8 \u{b7} Space g, Tab, F goes internal");
+        // A long name is cut so the way back still fits the bar.
+        let long = sync(Some("Elektron Digitakt MIDI 1"), &[]);
+        assert!(long.tempo_refusal().unwrap().chars().count() <= 60 && long.play_refusal().unwrap().chars().count() <= 60);
         assert_eq!(s.card_words(), "follow TR-8 \u{b7} waiting for clock");
         assert!(sync(Some("TR-8"), &[]).card_words().ends_with("(gone)"));
         assert!(sync(None, &[]).card_words().starts_with("internal"));
+    }
+
+    #[test]
+    fn the_sync_delay_is_each_inputs_and_kept() {
+        let mut s = sync(Some("TR-8"), &["TR-8"]);
+        assert!(s.step_delay(35));
+        assert_eq!(s.delay_words(), "sync delay +3.5 ms \u{b7} Phosphor plays 3.5 ms later");
+        assert!(s.card_words().ends_with("delay +3.5 ms"), "{}", s.card_words());
+        assert!(s.step_delay(-1000));
+        assert_eq!(s.delay_tenths(), -MAX_DELAY_TENTHS);
+        assert!(!s.step_delay(-5), "past the furthest");
+        let back = MidiSync::delays_from_pref(Some(s.delays_pref()));
+        assert_eq!(back.get("TR-8"), Some(&-MAX_DELAY_TENTHS));
+        s.port = Some("Keystep".into());
+        assert_eq!(s.delay_tenths(), 0, "another input has its own");
+        assert!(!sync(None, &[]).step_delay(5), "internal has no delay");
     }
 
     #[test]

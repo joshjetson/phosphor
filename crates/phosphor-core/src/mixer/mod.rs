@@ -409,8 +409,9 @@ impl Mixer {
     /// calls after each callback.
     pub fn advance_transport(&mut self, transport: &Transport, frames: usize) {
         if self.follow.on() {
-            self.follow.advanced(transport, frames, self.sample_rate);
-            transport.advance(frames as u32, self.sample_rate);
+            // A roll partway through the callback plays only its rest.
+            let played = self.follow.advanced(transport, frames, self.sample_rate);
+            transport.advance(played as u32, self.sample_rate);
         } else {
             transport.advance_on(frames as u32, self.sample_rate, &self.tempo_map);
         }
@@ -759,6 +760,10 @@ mod tests_follow;
 mod tests_clock_follow;
 #[cfg(test)]
 mod tests_clock_follow_song;
+#[cfg(test)]
+mod tests_clock_rough;
+#[cfg(test)]
+mod tests_clock_sim;
 #[cfg(test)]
 mod tests_chordulator;
 #[cfg(test)]

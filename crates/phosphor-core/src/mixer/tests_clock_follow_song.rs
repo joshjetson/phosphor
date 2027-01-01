@@ -1,9 +1,9 @@
 //! Following a MIDI clock in a song: the player sitting out and coming
 //! back in, and a recording played straight through the tempo changes
 //! that keep the song in step. The made-up master and the blocks at a
-//! made-up pace are [`super::tests_clock_follow`]'s.
+//! made-up pace are [`super::tests_clock_sim`]'s.
 
-use super::tests_clock_follow::{Master, Sim};
+use super::tests_clock_sim::{Master, Sim};
 use super::*;
 
 /// The player stops the song while the master runs on; play brings it

@@ -528,8 +528,9 @@ tab, `j`/`k` to a port, `Enter` for off / while playing / always, `h`/`l`
 its offset. Full section: [MIDI clock](live-performance.md#midi-clock--drum-machines-in-time).
 
 **MIDI clock in (follow a drum machine or another DAW)** — `Space+g`, `Tab`
-to the MIDI tab, `f` steps the sync: internal, then each MIDI input. The
-tempo reads `ext:121.4` while it follows. Full section:
+to the MIDI tab, `f` steps the sync: internal, then each MIDI input; `F`
+straight back to internal; `[` `]` the sync delay. The tempo reads
+`ext:121.4` while it follows. Full section:
 [Following a clock](live-performance.md#following-a-clock--play-in-time-with-your-gear).
 
 **MIDI learn (your own controller)** — Point at a control (an instrument

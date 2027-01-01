@@ -14,10 +14,17 @@
 //! USB frame moves a tick; opened up for a while when the master really
 //! changes tempo ([`DRIFT_TICKS`]).
 //!
-//! A reading a whole tick or more late is not jitter but ticks missed — a
-//! dropout, or the master paused its clock: the count takes the missing
-//! ones in (the spacing says how many), and a line is fitted afresh from
-//! there, the old spacing standing until it has two readings.
+//! Readings are not all ticks on time. Several can come at once — a USB
+//! packet carries a few, a busy driver holds some back and sends them
+//! together — and one can come late, or not at all. A burst's readings
+//! are counted but tell no time of their own; a reading well past where
+//! the next tick belongs ends a gap, and the ticks it spans are counted in
+//! (a burst just after it was the tick it was counted ahead for); and no
+//! one reading moves the loop by more than a fraction of a tick. So a late
+//! tick, a lost one, a held one or a clump of them leaves the count right
+//! and the tempo where it was.
+
+use super::fit::Fit;
 
 /// The loop's bandwidth once locked, in hertz. Measured against a clock
 /// with ±2 ms of jitter: see the tests.
@@ -36,60 +43,44 @@ const DRIFT_FLOOR_US: f64 = 250.0;
 const WIDE_HZ: f64 = 1.0;
 const WIDE_TICKS: u32 = 48;
 
-/// The jitter assumed of a clock just locked, in microseconds, until its
-/// own readings have said what it is: on the high side, so a fresh clock
-/// is not taken for one changing tempo.
-const FIRST_JITTER_US: f64 = 2_000.0;
+/// The least jitter a clock is taken to have, in microseconds: what the
+/// line's own scatter says, but never less, so a clean clock's one late
+/// tick is not taken for a change of tempo.
+const LEAST_JITTER_US: f64 = 300.0;
 
 /// Ticks the line is fitted through before the loop takes over: two beats.
 const FIT_TICKS: u32 = 48;
 
-/// The tempo range followed, as the spacing between ticks: 20 to 400 BPM.
-const MIN_PERIOD_US: f64 = 60e6 / (400.0 * 24.0);
+/// Readings in the line before its spacing is trusted to tell a burst or
+/// a gap from jitter.
+const TRUST_READINGS: u32 = 8;
+
+/// A reading less than this share of a tick after the one before came
+/// with it — a USB packet of several ticks, a driver that held some back —
+/// and tells nothing of when its tick was due.
+const BURST_SHARE: f64 = 0.5;
+
+/// A reading more than this many ticks past the last one's time is a tick
+/// after a missed one (or several): anything less is the one tick, late.
+const MISSED_AT: f64 = 1.75;
+
+/// The most a single reading may move the loop, as a share of a tick: a
+/// tick delivered very late says little more than a slightly late one.
+const ERROR_SHARE: f64 = 0.3;
+
+/// Readings in a row held back by that limit, all the same way, that make
+/// a jump of the master's tempo rather than jitter.
+const PINNED_READINGS: u8 = 4;
+
+/// The tempo range followed, as the spacing between ticks: 20 to 400 BPM,
+/// with room at the top for a 400 BPM clock's jitter.
+const MIN_PERIOD_US: f64 = 60e6 / (420.0 * 24.0);
 const MAX_PERIOD_US: f64 = 60e6 / (20.0 * 24.0);
 
 /// No tick for this long, or this many ticks' worth, and the clock is lost.
 /// A sixteenth's worth rides out a USB hiccup without a false alarm.
 const LOST_US: f64 = 250_000.0;
 const LOST_TICKS: f64 = 6.0;
-
-/// The line through the first ticks of a lock: running sums for a least
-/// squares fit of time against tick number, times from the first tick's.
-#[derive(Debug, Clone, Copy, Default)]
-struct Fit {
-    first: f64,
-    n: u32,
-    sum_k: f64,
-    sum_t: f64,
-    sum_kk: f64,
-    sum_kt: f64,
-}
-
-impl Fit {
-    fn starting(at: f64) -> Self {
-        Self { first: at, ..Self::default() }
-    }
-
-    /// A reading at `at`; answers the line's spacing and its time for this
-    /// tick, once two readings give a line.
-    fn add(&mut self, at: f64) -> Option<(f64, f64)> {
-        let k = f64::from(self.n);
-        let t = at - self.first;
-        self.n += 1;
-        self.sum_k += k;
-        self.sum_t += t;
-        self.sum_kk += k * k;
-        self.sum_kt += k * t;
-        let n = f64::from(self.n);
-        let spread = n * self.sum_kk - self.sum_k * self.sum_k;
-        if self.n < 2 || spread <= 0.0 {
-            return None;
-        }
-        let period = (n * self.sum_kt - self.sum_k * self.sum_t) / spread;
-        let intercept = (self.sum_t - period * self.sum_k) / n;
-        Some((period, self.first + intercept + period * k))
-    }
-}
 
 /// The ticks' timing, and the ticks counted.
 #[derive(Debug, Clone, Copy, Default)]
@@ -112,45 +103,143 @@ pub struct TickClock {
     jitter: f64,
     /// Ticks the loop still runs wide for, after a change of tempo.
     wide: u32,
+    /// Readings in a row that the error limit held back, signed by which
+    /// way: see [`PINNED_READINGS`].
+    pinned: i8,
+    /// Ticks the last reading was counted for past its own: a reading
+    /// taken for a tick after a missed one. A burst that follows was that
+    /// tick, held back, and is already counted.
+    credit: u64,
 }
 
 impl TickClock {
     /// A tick arrived at `at`. Answers how many ticks it moves the count
-    /// on: one, or more when it ends a gap.
+    /// on: one; more when it ends a gap; none when it is a tick already
+    /// counted, held back and sent with the one after it.
+    ///
+    /// Each reading is one of three things. A *burst* — less than half a
+    /// tick after the reading before — came in the same packet or was held
+    /// with it: it is counted, and its time belongs to the tick it came
+    /// with, not its own. A reading well past the next tick's place ends a
+    /// gap: the ticks it spans are counted, and it is the last of them. And
+    /// an ordinary reading is the next tick, early or late. Only ordinary
+    /// readings and gap ends move the timing, each by no more than
+    /// [`ERROR_SHARE`] of a tick, so one late or lost tick cannot throw the
+    /// tempo.
     pub fn tick(&mut self, at: u64) -> u64 {
-        self.heard = at;
         let now = at as f64;
+        let since = now - self.heard as f64;
+        self.heard = self.heard.max(at);
         if self.count == 0 {
-            self.fit = Some(Fit::starting(now));
-        } else if self.running() {
-            let elapsed = ((now - self.last) / self.period).round();
-            if elapsed >= 2.0 {
-                // Ticks were missed: counted in, and the line fitted again
-                // from here, at the spacing it had until it has two.
-                let missed = elapsed as u64;
-                self.count += missed;
-                self.last = now;
-                self.fit = Some(Fit::starting(now));
-                self.fit_reading(now);
-                return missed;
-            }
-        } else if now - self.last > MAX_PERIOD_US {
-            // A first tick long ago is not this one's neighbour: the clock
-            // starts from here.
-            self.fit = Some(Fit::starting(now));
-        }
-        self.count += 1;
-        if self.fit.is_some() {
-            self.fit_reading(now);
+            let mut fit = Fit::starting(now);
+            fit.add(now);
+            self.fit = Some(fit);
+            self.last = now;
+            self.count = 1;
             return 1;
         }
-        let predicted = self.last + self.period;
-        let error = now - predicted;
+        // Too far from the one before to be its neighbour, before the
+        // spacing is known: the clock starts again from here.
+        if !self.running() && since > MAX_PERIOD_US {
+            let mut fit = Fit::starting(now);
+            fit.add(now);
+            self.fit = Some(fit);
+            self.last = now;
+            self.count += 1;
+            return 1;
+        }
+        // The spacing is trusted to tell a burst or a gap once the line has
+        // a handful of readings: two jittery ticks can put it a sixth out,
+        // and a gap read off that would be counted into the line.
+        let trusted = self.period().filter(|_| self.fit.is_none_or(|f| f.n >= TRUST_READINGS));
+        // A burst is closer to the reading before than jitter could bring
+        // two ticks: under half a tick, and under a tick less three times
+        // the jitter the loop has measured — under a quarter while the line
+        // is drawn, before there is a measure.
+        let burst = match trusted {
+            Some(p) if self.fit.is_some() => since < p * BURST_SHARE / 2.0,
+            Some(p) => since < (p * BURST_SHARE).min(p - 3.0 * self.jitter.sqrt()),
+            None => since < MIN_PERIOD_US,
+        };
+        if burst {
+            return self.burst();
+        }
+        // A gap is a gap both from where the next tick belonged and from
+        // the reading before: jitter can fake one or the other, a master
+        // slowing down the first, never both.
+        let elapsed = match trusted {
+            Some(p) if (now - self.last) / p > MISSED_AT && since / p > MISSED_AT => ((now - self.last) / p).round() as u64,
+            _ => 1,
+        };
+        self.credit = elapsed - 1;
+        self.count += elapsed;
+        if let Some(fit) = self.fit.as_mut() {
+            fit.index = fit.index.saturating_add(elapsed as u32);
+            self.fit_reading(now);
+            return elapsed;
+        }
+        let p = self.period;
+        let predicted = self.last + p * elapsed as f64;
+        let raw = now - predicted;
+        let error = raw.clamp(-p * ERROR_SHARE, p * ERROR_SHARE);
+        // Reading after reading past what one may move it, all one way:
+        // not jitter but a master that jumped tempo, further than the loop
+        // can follow a fraction of a tick at a time. A line is drawn afresh
+        // from here, the old spacing standing until it has two readings.
+        let sign: i8 = if raw > 0.0 { 1 } else { -1 };
+        let beyond = raw.abs() > (p * ERROR_SHARE).max(3.0 * self.jitter.sqrt());
+        self.pinned = match (beyond, self.pinned == 0 || self.pinned.signum() == sign) {
+            (true, true) => self.pinned.saturating_add(sign),
+            (true, false) => sign,
+            (false, _) => 0,
+        };
+        if self.pinned.unsigned_abs() >= PINNED_READINGS {
+            self.pinned = 0;
+            let mut fit = Fit::again(now);
+            fit.add(now);
+            self.fit = Some(fit);
+            self.last = now;
+            return elapsed;
+        }
         self.watch_drift(error);
+        // After a dropout the master may have moved on: the loop opens up
+        // to find it again.
+        if since > LOST_US.max(LOST_TICKS * p) {
+            self.wide = WIDE_TICKS;
+        }
         let hz = if self.wide > 0 { WIDE_HZ } else { BANDWIDTH_HZ };
-        let (b, c) = crate::out::dll::gains(hz, self.period / 1e6);
+        let (b, c) = crate::out::dll::gains(hz, p / 1e6);
         self.last = predicted + b * error;
-        self.period = (self.period + c * error).clamp(MIN_PERIOD_US, MAX_PERIOD_US);
+        self.period = (p + c * error).clamp(MIN_PERIOD_US, MAX_PERIOD_US);
+        elapsed
+    }
+
+    /// A reading that came with the one before it. The tick a gap's end
+    /// was counted ahead for, if there is one; otherwise one more tick,
+    /// whose time is the one before's — so the reading before moves up to
+    /// it while the line is fitted, and the loop's prediction stands in
+    /// once it runs.
+    fn burst(&mut self) -> u64 {
+        if self.credit > 0 {
+            self.credit -= 1;
+            return 0;
+        }
+        self.count += 1;
+        match self.fit.as_mut() {
+            Some(fit) => {
+                fit.index = fit.index.saturating_add(1);
+                fit.move_up();
+                match fit.line() {
+                    Some((period, at, _)) if !(fit.again && fit.n < TRUST_READINGS) => {
+                        self.period = period.clamp(MIN_PERIOD_US, MAX_PERIOD_US);
+                        self.last = at;
+                    }
+                    _ if self.period > 0.0 => self.last += self.period,
+                    _ => {}
+                }
+            }
+            None => self.last += self.period,
+        }
         1
     }
 
@@ -169,23 +258,39 @@ impl TickClock {
         }
     }
 
-    /// A reading while the line is fitted: the line redrawn, and the loop
-    /// handed it once it has run its course.
+    /// A reading while the line is fitted, for the tick the line has
+    /// reached: into the line unless it lies far off it (a tick badly late,
+    /// once there is a line to be far from), the line redrawn, and the loop
+    /// handed it once it has run its course — the line's scatter its first
+    /// word on the clock's jitter.
     fn fit_reading(&mut self, now: f64) {
         let Some(fit) = self.fit.as_mut() else { return };
-        self.last = now;
-        if let Some((period, at)) = fit.add(now) {
-            if (MIN_PERIOD_US..=MAX_PERIOD_US).contains(&period) {
-                self.period = period;
+        fit.add(now);
+        // Drawn again after a jump of tempo, the line of a few readings is
+        // rougher than the spacing it replaces: that stands until the line
+        // has a handful, the readings themselves marking the place.
+        let known = fit.again && fit.n < TRUST_READINGS;
+        match fit.line() {
+            Some((period, at, _)) if !known => {
+                self.period = period.clamp(MIN_PERIOD_US, MAX_PERIOD_US);
                 self.last = at;
             }
+            _ => self.last = now,
         }
-        if fit.n >= FIT_TICKS && self.running() {
+        if fit.n >= FIT_TICKS && self.period > 0.0 {
+            let scatter = fit.line().map_or(0.0, |(_, _, s)| s).max(LEAST_JITTER_US);
             self.fit = None;
             self.drift = 0.0;
-            self.jitter = FIRST_JITTER_US * FIRST_JITTER_US;
+            self.jitter = scatter * scatter;
             self.wide = 0;
         }
+    }
+
+    /// The jitter the readings show, in microseconds, once the loop runs:
+    /// how far from the master's pulse a tick arrives, as a spread.
+    #[must_use]
+    pub fn jitter(&self) -> Option<f64> {
+        (self.fit.is_none() && self.running()).then(|| self.jitter.sqrt().max(LEAST_JITTER_US))
     }
 
     /// Whether the spacing is known: two ticks have come.

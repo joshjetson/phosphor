@@ -47,15 +47,49 @@ mod tests {
         assert_eq!(follows(&mut app), vec![true], "the engine was not told");
         press(&mut app, KeyCode::Char('f'));
         assert_eq!(app.nav.midi_sync.port.as_deref(), Some("TR-8"));
-        assert!(follows(&mut app).is_empty(), "told again for another port");
+        // Another port is another master: the engine reads it afresh.
+        assert_eq!(follows(&mut app), vec![true], "another port was not read afresh");
         let text = screen(&app, 100, 30);
         assert!(text.contains("follow TR-8 \u{b7} waiting for clock"), "{text}");
         assert!(text.contains("ext:--.-"), "{text}");
+        assert!(text.contains("f\u{b7}sync") || text.contains("f sync"), "the hint bar does not name f: {text}");
         assert!(said(&app).starts_with("sync: follow TR-8"), "{}", said(&app));
         press(&mut app, KeyCode::Char('f'));
         assert_eq!(app.nav.midi_sync.port, None);
         assert_eq!(follows(&mut app), vec![false]);
         assert!(screen(&app, 100, 30).contains("bpm:120"));
+        // F goes straight back from any input.
+        press(&mut app, KeyCode::Char('f'));
+        let _ = follows(&mut app);
+        press(&mut app, KeyCode::Char('F'));
+        assert_eq!(app.nav.midi_sync.port, None);
+        assert_eq!(follows(&mut app), vec![false]);
+        press(&mut app, KeyCode::Char('F'));
+        assert_eq!(said(&app), "tempo is already the song's own");
+    }
+
+    /// `]` and `}` move the followed input's sync delay, the engine told
+    /// and the card showing it; not following, it says to follow first.
+    #[test]
+    fn the_sync_delay_moves_by_half_a_millisecond() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char(']'));
+        assert_eq!(said(&app), "follow an input first \u{b7} f");
+        press(&mut app, KeyCode::Char('f'));
+        let _ = app.drain_mixer_commands();
+        press(&mut app, KeyCode::Char(']'));
+        press(&mut app, KeyCode::Char('}'));
+        let delays: Vec<i32> = app
+            .drain_mixer_commands()
+            .into_iter()
+            .filter_map(|c| match c {
+                MixerCommand::FollowDelay(us) => Some(us),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(delays, vec![500, 5_500]);
+        assert_eq!(said(&app), "sync delay +5.5 ms \u{b7} Phosphor plays 5.5 ms later");
+        assert!(screen(&app, 100, 30).contains("delay +5.5 ms"));
     }
 
     /// Following, the tempo is the master's: `+` says so and changes
@@ -69,7 +103,7 @@ mod tests {
         press(&mut app, KeyCode::Esc);
         press(&mut app, KeyCode::Char('+'));
         assert_eq!(app.nav.tempo.tempos(), before.tempos(), "the song's tempo moved");
-        assert!(said(&app).starts_with("tempo follows TR-8 \u{b7} Space+G"), "{}", said(&app));
+        assert_eq!(said(&app), "tempo follows TR-8 \u{b7} Space g, Tab, F goes internal");
         assert!(screen(&app, 100, 30).contains("ext:121.4"));
         app.nav.midi_sync.status.set(FollowState::Lost, Some(12_140));
         assert!(screen(&app, 100, 30).contains("ext:121.4 lost"));
@@ -108,6 +142,65 @@ mod tests {
         // The engine takes the play and comes in on the bar line.
         assert!(app.engine.transport.is_playing());
         assert_eq!(said(&app), "joins TR-8 on the next bar line");
+    }
+
+    /// The master's Stop, arriving as the transport stopping under the
+    /// app: tidied up as the player's own stop is — hardware notes let go
+    /// with the engine's panic among it.
+    #[test]
+    fn a_stop_from_the_master_is_tidied_up() {
+        let mut app = app();
+        app.follow_clock_from(Some("TR-8".into()), false);
+        app.engine.transport.play();
+        app.poll_midi_sync();
+        app.engine.transport.pause();
+        app.engine.panic_flag.store(false, std::sync::atomic::Ordering::Relaxed);
+        app.poll_midi_sync();
+        assert!(app.engine.panic_flag.load(std::sync::atomic::Ordering::Relaxed), "the master's stop was not tidied up");
+        // Once: the next frame has nothing to tidy.
+        app.engine.panic_flag.store(false, std::sync::atomic::Ordering::Relaxed);
+        app.poll_midi_sync();
+        assert!(!app.engine.panic_flag.load(std::sync::atomic::Ordering::Relaxed));
+    }
+
+    /// Back to internal from a master at 121.4 over a song at 120: asked
+    /// whether the song takes the master's tempo; yes does, one undo step.
+    #[test]
+    fn going_internal_offers_the_masters_tempo() {
+        let mut app = app();
+        app.follow_clock_from(Some("TR-8".into()), false);
+        app.nav.midi_sync.status.set(FollowState::Running, Some(12_140));
+        press(&mut app, KeyCode::Char('F'));
+        assert!(app.nav.confirm_modal.open, "nothing was asked");
+        assert!(app.nav.confirm_modal.message.contains("use the master's tempo (121.4)"), "{}", app.nav.confirm_modal.message);
+        press(&mut app, KeyCode::Char('y'));
+        assert_eq!(app.nav.tempo.centibpm_at(0), 12_140);
+        let _ = app.step_back();
+        assert_eq!(app.nav.tempo.centibpm_at(0), 12_000, "the tempo change did not undo");
+        // A master at the song's tempo: nothing to ask.
+        app.follow_clock_from(Some("TR-8".into()), false);
+        app.nav.midi_sync.status.set(FollowState::Running, Some(12_001));
+        app.sync_internal();
+        assert!(!app.nav.confirm_modal.open);
+        assert!(said(&app).starts_with("tempo is the song's own again"), "{}", said(&app));
+    }
+
+    /// R with re-record on cleared the loop range for a take waiting on the
+    /// master's Start; R again before it starts puts the range back.
+    #[test]
+    fn r_taken_back_before_the_master_starts_restores_the_range() {
+        let mut app = crate::test_mouse::app();
+        let index = app.nav.track_cursor;
+        let clips = app.nav.tracks[index].clips.len();
+        app.nav.record_replace = true;
+        app.follow_clock_from(Some("TR-8".into()), false);
+        app.nav.midi_sync.status.set(FollowState::Stopped, Some(12_000));
+        app.toggle_loop_record();
+        assert!(app.nav.tracks[index].clips.len() < clips, "re-record cleared nothing");
+        app.toggle_loop_record();
+        assert!(!app.engine.transport.is_recording());
+        assert_eq!(app.nav.tracks[index].clips.len(), clips, "the cleared range did not come back");
+        assert!(said(&app).contains("nothing recorded or cleared"), "{}", said(&app));
     }
 
     /// A clock going out to the master it follows is held, its setting

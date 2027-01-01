@@ -26,7 +26,7 @@ impl Mixer {
     /// a few milliseconds either side of exact at the change at most, and
     /// exact again from the next block's edge, which the transport lands on
     /// to the tick.
-    fn block_tempo(&mut self, transport: &Transport, tick: i64, frames: usize) -> (f64, f64) {
+    pub(super) fn block_tempo(&mut self, transport: &Transport, tick: i64, frames: usize) -> (f64, f64) {
         let map = &*self.tempo_map;
         let fresh = std::mem::take(&mut self.tempo_map_fresh);
         // Following a MIDI clock, the master's tempo is the song's, set on
@@ -41,7 +41,16 @@ impl Mixer {
                 transport.set_tempo_centi(map.base_centibpm());
             }
             let bpm = transport.tempo_bpm();
-            return (bpm, (bpm * Transport::PPQ as f64) / (60.0 * self.sample_rate as f64));
+            let tps = (bpm * Transport::PPQ as f64) / (60.0 * self.sample_rate as f64);
+            // The playhead is steered into step with a followed master;
+            // everything told a tempo — effects, MIDI effects, the clock
+            // sent on — hears the master's own, so a synced delay does not
+            // bend with each correction.
+            let told = match self.follow.base().filter(|_| following) {
+                Some(base) => f64::from(base) / 100.0,
+                None => bpm,
+            };
+            return (told, tps);
         }
         let centibpm = map.centibpm_at(tick);
         transport.set_tempo_centi(centibpm);

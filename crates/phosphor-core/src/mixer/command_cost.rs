@@ -126,6 +126,7 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetClockOut { .. }
         // Following a clock is a handful of fields set or cleared.
         | MixerCommand::FollowClock(_)
+        | MixerCommand::FollowDelay(_)
         | MixerCommand::SetMidiOut(_)
         | MixerCommand::MidiPanic
         // A tap moves in by value, as a track's does; a start or a stop is

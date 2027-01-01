@@ -46,9 +46,11 @@ impl Motion {
 pub enum Order {
     /// Start: stop, and the playhead to the top, ready for the first tick.
     Top,
-    /// The first tick after a Start or a Continue, at `at` (filtered, on
-    /// the input's clock): the song plays from where its playhead is.
-    Roll { at: f64 },
+    /// The first tick after a Start or a Continue, heard at `at` (filtered,
+    /// on the input's clock): the song plays from where its playhead is,
+    /// that being the master's place `first` — the run's first tick, which
+    /// a reading that brought several at once was not.
+    Roll { at: f64, first: i64 },
     /// Stop, while running: the master holds at song tick `at`, where its
     /// next tick would have been.
     Halt { at: i64 },
@@ -80,9 +82,13 @@ impl Follower {
                 match self.motion {
                     Motion::Armed => {
                         // The first tick of the run is where the master
-                        // stood; the gap before it is not the song's.
+                        // stood; the gap before it is not the song's. A
+                        // reading that brings several ticks at once is the
+                        // last of them, the first its downbeat.
                         self.motion = Motion::Running;
-                        return Some(Order::Roll { at: self.clock.last() });
+                        let first = self.at;
+                        self.at += SONG_TICKS_PER_CLOCK * moved.saturating_sub(1) as i64;
+                        return Some(Order::Roll { at: self.clock.last(), first });
                     }
                     Motion::Free if first => {}
                     Motion::Running | Motion::Free => self.at += SONG_TICKS_PER_CLOCK * moved as i64,
@@ -107,9 +113,12 @@ impl Follower {
                     self.at += SONG_TICKS_PER_CLOCK;
                     Some(Order::Halt { at: self.at })
                 }
+                // Stopped before its first tick, or a bare clock stopped:
+                // still a Stop — the song may have rolled already, on the
+                // downbeat's prediction or joined by the player.
                 Motion::Armed | Motion::Free => {
                     self.motion = Motion::Stopped;
-                    None
+                    Some(Order::Halt { at: self.at })
                 }
                 Motion::Stopped => None,
             },

@@ -61,26 +61,34 @@ impl Mixer {
         // A followed clock moves the transport before anything reads it:
         // its Start, Stop and song position, the player's keys answered,
         // and the tempo that keeps the song on the master's beat.
-        if self.follow.on() {
+        // A master's downbeat partway through the callback splits it there,
+        // as a count-in's last block is split: stopped before, rolling from.
+        let roll = if self.follow.on() {
             let block = clock_follow::FollowBlock { now: micros, heard, frames, rate: self.sample_rate, bars: &self.tempo_map };
-            self.follow.block(midi_messages, transport, &block);
-        }
+            self.follow.block(midi_messages, transport, &block)
+        } else {
+            None
+        };
         self.callback = Callback { at: 0, micros, centibpm: transport.tempo_centi(), out_micros: heard };
         let lead = transport
             .count_in_frames_left(self.sample_rate, self.callback.centibpm)
             .map_or(frames, |f| f.min(frames as u64) as usize);
-        if lead >= frames {
+        if let Some(downbeat) = roll {
+            self.process_split(output, midi_messages, transport, downbeat, true);
+        } else if lead >= frames {
             self.process_block(output, midi_messages, transport);
         } else {
-            self.process_split(output, midi_messages, transport, lead);
+            self.process_split(output, midi_messages, transport, lead, false);
         }
         // The callback's work is done: the worker threads sleep until the
         // next one, rather than spin through the gap. See `crate::parallel`.
         self.workers.rest(frames, self.sample_rate);
     }
 
-    /// The block a count-in runs out in, as its two parts.
-    fn process_split(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport, lead: usize) {
+    /// The block a count-in runs out in, as its two parts — or, with
+    /// `rolls`, the one a followed master's downbeat falls in, the
+    /// transport started between them.
+    fn process_split(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport, lead: usize, rolls: bool) {
         let frames = output.len() / 2;
         let interface = self.input.first_part(frames, lead);
         let computer = self.computer.first_part(frames, lead);
@@ -91,6 +99,9 @@ impl Mixer {
         }
         if computer {
             self.computer.second_part(frames, lead);
+        }
+        if rolls {
+            transport.play();
         }
         self.callback.at = lead;
         self.process_block(rolled, &[], transport);

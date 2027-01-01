@@ -107,7 +107,7 @@ fn midi_lines(nav: &NavState, width: usize, room: usize) -> Vec<Line<'static>> {
         theme::dim(),
     )));
     lines.push(Line::from(Span::styled(
-        elide_right("f sync \u{b7} j/k port \u{b7} enter clock \u{b7} h/l offset \u{b7} H/L by 1 ms \u{b7} esc", width),
+        elide_right("f sync \u{b7} F internal \u{b7} [ ] delay \u{b7} j/k port \u{b7} enter clock \u{b7} h/l offset", width),
         theme::muted(),
     )));
     lines
