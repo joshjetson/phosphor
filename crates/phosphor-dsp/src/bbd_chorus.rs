@@ -80,19 +80,33 @@ impl BbdChorus {
 
     /// Whether the lines hold nothing that can be heard and will not hiss
     /// as `table` plays them: a sample of silence through them is silence,
-    /// and moves nothing but the sweep. Where the write head stands then
-    /// makes no difference, since every sample it could read is silent.
+    /// and moves nothing but the sweep and the write head.
     pub(crate) fn is_silent(&self, table: &ChorusTable) -> bool {
         self.quiet >= self.fresh && (table.hiss <= 0.0 || self.hiss_left == 0)
     }
 
-    /// `frames` samples of silence while [`BbdChorus::is_silent`]: the
-    /// sweep turns exactly as [`BbdChorus::run`] turns it, and the lines,
-    /// silent whichever sample is next, are left as they are.
+    /// `frames` samples of silence while [`BbdChorus::is_silent`], exactly
+    /// as [`BbdChorus::run`] would have run them: the sweep turns, and the
+    /// write head moves on too, because where it stands is in the
+    /// arithmetic of every read after it, down to the last bit.
     pub(crate) fn idle(&mut self, frames: usize, table: &ChorusTable, sr: f64) {
         for _ in 0..frames {
             self.turn(table.rate, sr);
         }
+        let len = self.delay_l.len();
+        // Lines emptied by `clear` still hold their old samples, hidden
+        // until written over; silence is written where the head passes, as
+        // `run` would have written it, so none of them comes back.
+        if self.fresh < len {
+            for step in 0..frames.min(len) {
+                let at = (self.write_pos + step) % len;
+                self.delay_l[at] = 0.0;
+                self.delay_r[at] = 0.0;
+            }
+        }
+        self.write_pos = (self.write_pos + frames) % len;
+        self.fresh = self.fresh.saturating_add(frames).min(len);
+        self.quiet = self.quiet.saturating_add(frames).min(len);
     }
 
     /// The sweep a sample on at `rate` Hz.
@@ -113,13 +127,34 @@ impl BbdChorus {
         self.hiss_left = 0;
     }
 
-    /// One mono sample through the chorus with its buttons at `mode`: 0 off
-    /// (the dry signal on both sides), then I, II and both, by the
-    /// instrument's own three tables. Anything past both is both.
+    /// The table the buttons at `mode` sweep by — 0 off, then I, II and
+    /// both, by the instrument's own three tables, anything past both being
+    /// both — or `None` for off.
+    fn table(mode: usize, modes: &[ChorusTable; 3]) -> Option<&ChorusTable> {
+        mode.checked_sub(1).map(|i| &modes[i.min(2)])
+    }
+
+    /// One mono sample through the chorus with its buttons at `mode`: off
+    /// is the dry signal on both sides.
     pub(crate) fn play(&mut self, input: f32, mode: usize, modes: &[ChorusTable; 3], sr: f64) -> (f32, f32) {
-        match mode {
-            0 => (input, input),
-            mode => self.run(input, &modes[mode.min(3) - 1], sr),
+        match Self::table(mode, modes) {
+            None => (input, input),
+            Some(table) => self.run(input, table, sr),
+        }
+    }
+
+    /// [`BbdChorus::is_silent`] with the buttons at `mode`. Switched off,
+    /// the lines are not run, so whatever they hold waits, unchanged, for
+    /// the buttons to come back on.
+    pub(crate) fn is_silent_at(&self, mode: usize, modes: &[ChorusTable; 3]) -> bool {
+        Self::table(mode, modes).is_none_or(|table| self.is_silent(table))
+    }
+
+    /// [`BbdChorus::idle`] with the buttons at `mode`: nothing turns while
+    /// they are off.
+    pub(crate) fn idle_at(&mut self, frames: usize, mode: usize, modes: &[ChorusTable; 3], sr: f64) {
+        if let Some(table) = Self::table(mode, modes) {
+            self.idle(frames, table, sr);
         }
     }
 
@@ -222,6 +257,38 @@ mod tests {
         for n in 0..2_000 {
             let input = if n % 300 < 150 { signal(n) } else { 0.0 };
             assert_eq!(forgot.run(input, &TABLE, sr), zeroed.run(input, &TABLE, sr), "sample {n}");
+        }
+    }
+
+    /// A chorus idled through a silence plays on to the bit as one run
+    /// through it, whether its lines emptied by themselves or were cleared
+    /// with the old sound still in them, and however long the silence.
+    #[test]
+    fn idling_sounds_like_running_silence() {
+        let sr = 48_000.0;
+        let signal = |n: usize| ((n as f32) * 0.013).sin() * 0.5;
+        for (cleared, silence) in [(false, 700), (true, 37), (true, 5_000)] {
+            let mut ran = BbdChorus::new(sr);
+            for n in 0..1_000 {
+                ran.run(signal(n), &TABLE, sr);
+            }
+            if cleared {
+                ran.clear();
+            } else {
+                for _ in 0..ran.delay_l.len() {
+                    ran.run(0.0, &TABLE, sr);
+                }
+            }
+            let mut idled = ran.clone();
+            assert!(idled.is_silent(&TABLE));
+            for _ in 0..silence {
+                ran.run(0.0, &TABLE, sr);
+            }
+            idled.idle(silence, &TABLE, sr);
+            for n in 0..2_000 {
+                let (a, b) = (ran.run(signal(n), &TABLE, sr), idled.run(signal(n), &TABLE, sr));
+                assert!(a.0.to_bits() == b.0.to_bits() && a.1.to_bits() == b.1.to_bits(), "sample {n}: {a:?} against {b:?}");
+            }
         }
     }
 }

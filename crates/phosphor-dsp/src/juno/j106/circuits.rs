@@ -42,6 +42,13 @@ impl OutputHpf {
         self.pole.reset();
     }
 
+    /// Whether both sections are empty. The one its switch is not on is
+    /// asked too: it still holds what it had when the switch left it, and
+    /// plays that out when the switch comes back.
+    pub(super) fn is_silent(&self) -> bool {
+        self.shelf.is_silent() && self.pole.is_silent()
+    }
+
     pub(super) fn process(&mut self, input: f64, position: usize) -> f64 {
         match position {
             0 => self.shelf.process(input),

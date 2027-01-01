@@ -283,6 +283,13 @@ impl Firmware {
         self.voices = [VoiceCpu::new(); VOICES];
     }
 
+    /// Whether no voice can open its VCA until a key goes down: every key
+    /// up and every envelope at nothing, so neither position of the VCA
+    /// switch has anything to play.
+    pub(super) fn is_silent(&self) -> bool {
+        self.voices.iter().all(|v| !v.gate && v.env.level == 0)
+    }
+
     /// One pass of the main loop: every voice's voltages into `out`.
     pub(super) fn tick(&mut self, s: &Settings, lever: Bender, out: &mut [Cv; VOICES]) {
         let triangle = self.lfo.tick(s.lfo_step);

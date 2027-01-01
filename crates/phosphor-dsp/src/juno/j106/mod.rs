@@ -53,6 +53,7 @@ use crate::switch::selector;
 use super::bender::Bender;
 use super::dco::MixLevels;
 use super::noise::NoiseGen;
+use super::switches;
 use super::COUPLING_HZ;
 use assign::Assigner;
 use circuits::{OutputHpf, CHORUS};
@@ -95,7 +96,7 @@ impl Tone {
             },
             resonance: f64::from(byte(p[P_RESO])) / 127.0,
             hpf: selector(p[P_HPF], 4),
-            chorus: selector(p[P_CHORUS], 4),
+            chorus: switches::chorus(p[P_CHORUS]),
             gain: curves::level_gain(byte(p[P_LEVEL])) as f32 * OUTPUT_TRIM,
         }
     }
@@ -173,6 +174,23 @@ impl Juno106Synth {
         }
     }
 
+    /// One sample of everything that runs whether a voice sounds or not:
+    /// the CPU's loop, once a tick, setting every voltage for every voice,
+    /// and the noise source, whose sample it answers.
+    #[inline]
+    fn control(&mut self, settings: &Settings, resonance: f64) -> f64 {
+        self.tick_phase += self.tick_step;
+        if self.tick_phase >= 1.0 {
+            self.tick_phase -= 1.0;
+            let mut cvs = [Cv::SILENT; VOICES];
+            self.cpu.tick(settings, self.bender, &mut cvs);
+            for (voice, cv) in self.voices.iter_mut().zip(&cvs) {
+                voice.follow(cv, resonance, self.sample_rate, self.tick_step);
+            }
+        }
+        self.noise.tick()
+    }
+
     fn handle(&mut self, event: &MidiEvent, mode: Assign) {
         if self.bender.follow(event) {
             return;
@@ -240,25 +258,16 @@ impl Plugin for Juno106Synth {
                 next_event += 1;
             }
 
-            // The CPU's loop, once a tick: every voltage for every voice.
-            self.tick_phase += self.tick_step;
-            if self.tick_phase >= 1.0 {
-                self.tick_phase -= 1.0;
-                let mut cvs = [Cv::SILENT; VOICES];
-                self.cpu.tick(&settings, self.bender, &mut cvs);
-                for (voice, cv) in self.voices.iter_mut().zip(&cvs) {
-                    voice.follow(cv, tone.resonance, sr, self.tick_step);
-                }
-            }
-
-            let noise = self.noise.tick();
+            let noise = self.control(&settings, tone.resonance);
             let mut mono = 0.0;
             for voice in &mut self.voices {
                 if !voice.is_quiet() {
                     mono += voice.process(&tone.levels, noise, tone.resonance);
                 }
             }
-            let mono = self.hpf.process(self.coupling.tick(mono, self.coupling_pole), tone.hpf) as f32;
+            let blocked = self.coupling.tick(mono, self.coupling_pole);
+            self.coupling.let_go(mono);
+            let mono = self.hpf.process(blocked, tone.hpf) as f32;
 
             let (left, right) = match &mut self.chorus {
                 Some(chorus) => chorus.play(mono, tone.chorus, &CHORUS, sr),
@@ -272,6 +281,37 @@ impl Plugin for Juno106Synth {
             } else {
                 outputs[0][i] = (left + right) * 0.5;
             }
+        }
+    }
+
+    /// Every key up, every envelope at nothing and every voice quiet, and
+    /// nothing left in the couplings, the high-pass or the chorus lines,
+    /// their hiss stopped: a quiet voice is not run, so silence in is
+    /// silence out. An envelope still falling is not rest even with its
+    /// voice quiet on the GATE switch, for turning the switch to ENV would
+    /// open the VCA on it. The CPU's loop still turns — its LFO
+    /// and delay, the envelopes and glides, the voltages it hands each
+    /// voice — and so does the noise source; [`Plugin::rest`] turns them.
+    fn at_rest(&self) -> bool {
+        self.voices.iter().all(Voice::is_quiet)
+            && self.cpu.is_silent()
+            && self.coupling.is_silent()
+            && self.hpf.is_silent()
+            && self.output.is_silent()
+            && self.chorus.as_ref().is_none_or(|c| c.is_silent_at(switches::chorus(self.params[P_CHORUS]), &CHORUS))
+    }
+
+    /// The block's panel read as `process` reads it, then the CPU's ticks
+    /// and the noise run for `frames` samples exactly as `process` runs
+    /// them, and the chorus sweep turned as far.
+    fn rest(&mut self, frames: usize) {
+        let settings = Settings::from_panel(&self.params);
+        let tone = Tone::from_panel(&self.params);
+        for _ in 0..frames {
+            self.control(&settings, tone.resonance);
+        }
+        if let Some(chorus) = &mut self.chorus {
+            chorus.idle_at(frames, tone.chorus, &CHORUS, self.sample_rate);
         }
     }
 

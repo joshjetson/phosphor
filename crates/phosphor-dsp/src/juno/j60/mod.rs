@@ -47,6 +47,7 @@ use crate::switch::{knob_for, selector};
 
 use super::bender::Bender;
 use super::noise::NoiseGen;
+use super::switches;
 use super::COUPLING_HZ;
 use bank::BANK;
 use circuits::CHORUS;
@@ -227,6 +228,17 @@ impl Juno60Synth {
         if let Some(ref mut chorus) = self.chorus { chorus.clear(); }
     }
 
+    /// The block's panel, and the LFO set to its rate and delay: what every
+    /// block does first, run or rested.
+    fn follow_panel(&mut self) -> JunoPatch {
+        let patch = self.active_patch();
+        self.lfo.rate = patch.lfo_rate;
+        let (hold, fade) = lfo_delay_times(patch.lfo_delay);
+        self.lfo.hold = hold;
+        self.lfo.fade = fade;
+        patch
+    }
+
     /// The panel as it stands, in the units the engine works in. Every control
     /// is live — the preset is only where the knobs started.
     fn active_patch(&self) -> JunoPatch {
@@ -256,7 +268,7 @@ impl Juno60Synth {
             decay: decay_seconds(f64::from(p[P_DECAY])),
             sustain: f64::from(p[P_SUSTAIN]),
             release: decay_seconds(f64::from(p[P_RELEASE])),
-            chorus: selector(p[P_CHORUS], 4) as u8,
+            chorus: switches::chorus(p[P_CHORUS]) as u8,
         }
     }
 }
@@ -284,14 +296,9 @@ impl Plugin for Juno60Synth {
         if outputs.is_empty() { return; }
 
         let buf_len = outputs[0].len();
-        let patch = self.active_patch();
+        let patch = self.follow_panel();
         let gain = (patch.level as f32) * OUTPUT_TRIM;
         let sr = self.sample_rate;
-
-        self.lfo.rate = patch.lfo_rate;
-        let (hold, fade) = lfo_delay_times(patch.lfo_delay);
-        self.lfo.hold = hold;
-        self.lfo.fade = fade;
 
         let mut scratch = [0; MAX_EVENTS];
         let order = in_order(midi_events, &mut scratch);
@@ -350,7 +357,10 @@ impl Plugin for Juno60Synth {
             for v in &mut self.voices {
                 mono += v.tick(&patch, lfo_out, pitch_ratio, noise_val) as f32;
             }
-            let mono = self.coupling.tick(f64::from(mono), self.coupling_pole) as f32;
+            let mono = f64::from(mono);
+            let blocked = self.coupling.tick(mono, self.coupling_pole);
+            self.coupling.let_go(mono);
+            let mono = blocked as f32;
 
             // BBD Chorus
             let (left, right) = if let Some(ref mut chorus) = self.chorus {
@@ -371,6 +381,32 @@ impl Plugin for Juno60Synth {
             } else {
                 outputs[0][i] = (left + right) * 0.5;
             }
+        }
+    }
+
+    /// No voice sounding and nothing left in the couplings or the chorus
+    /// lines: a silent voice is not run at all, so silence in is silence
+    /// out. What still turns — the LFO, the noise source, the chorus sweep —
+    /// [`Plugin::rest`] turns.
+    fn at_rest(&self) -> bool {
+        !self.voices.iter().any(JunoVoice::is_sounding)
+            && self.coupling.is_silent()
+            && self.output.is_silent()
+            && self.chorus.as_ref().is_none_or(|c| c.is_silent_at(switches::chorus(self.params[P_CHORUS]), &CHORUS))
+    }
+
+    /// The block's panel read as `process` reads it, then the LFO, the
+    /// noise and the chorus sweep moved on `frames` samples, one sample at
+    /// a time as `process` moves them.
+    fn rest(&mut self, frames: usize) {
+        let patch = self.follow_panel();
+        let sr = self.sample_rate;
+        for _ in 0..frames {
+            self.lfo.tick(sr);
+            self.noise.tick();
+        }
+        if let Some(chorus) = &mut self.chorus {
+            chorus.idle_at(frames, usize::from(patch.chorus), &CHORUS, sr);
         }
     }
 

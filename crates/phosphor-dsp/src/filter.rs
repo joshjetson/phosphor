@@ -16,6 +16,17 @@ use std::f64::consts::PI;
 /// an instrument or effect holding one would never be at rest.
 pub(crate) const LET_GO: f64 = 1.0e-30;
 
+/// After a sample of input `x` into a one-pole whose memory is `state`:
+/// fed silence and under [`LET_GO`], the memory is emptied. For the poles
+/// instruments and effects keep as a bare number rather than a
+/// [`OnePole`]; decided sample by sample, as [`Svf::let_go`] is.
+#[inline]
+pub(crate) fn let_go(state: &mut f64, x: f64) {
+    if x == 0.0 && state.abs() < LET_GO {
+        *state = 0.0;
+    }
+}
+
 /// The coefficients one corner and one Q name.
 ///
 /// Worth holding when the corner stands still: `tan` per sample is most of
@@ -203,9 +214,7 @@ impl OnePole {
     /// [`Svf::let_go`] is.
     #[inline]
     pub(crate) fn let_go(&mut self, x: f64) {
-        if x == 0.0 && self.state.abs() < LET_GO {
-            self.state = 0.0;
-        }
+        let_go(&mut self.state, x);
     }
 
     pub fn reset(&mut self) {

@@ -11,6 +11,28 @@
 /// processors.
 const DENORMAL_FLOOR: f64 = crate::filter::LET_GO;
 
+/// How many silent samples have gone into a line in a row. Once the run is
+/// as long as the line, every sample in it is silence, known in constant
+/// time rather than by reading seconds of buffer a block.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SilentRun(usize);
+
+impl SilentRun {
+    /// A line that is all silence, as one just made or emptied is.
+    pub(crate) const EMPTY: Self = Self(usize::MAX);
+
+    /// One more sample written, silent or not.
+    #[inline]
+    pub(crate) fn push(&mut self, silent: bool) {
+        self.0 = if silent { self.0.saturating_add(1) } else { 0 };
+    }
+
+    /// Whether the run covers a line `len` samples long.
+    pub(crate) fn covers(self, len: usize) -> bool {
+        self.0 >= len
+    }
+}
+
 /// A delay line with a fractional read.
 ///
 /// `pos` is where the *next* sample goes, so a delay of `m` samples is a read
@@ -25,9 +47,7 @@ pub(crate) struct Line {
     /// The largest `back` a read may ask for and still have its four taps
     /// inside the buffer.
     limit: f64,
-    /// How many zeros have been written in a row: once it reaches the
-    /// capacity the whole line is silence, known without reading it.
-    zeros: usize,
+    zeros: SilentRun,
 }
 
 impl Line {
@@ -38,14 +58,14 @@ impl Line {
             mask: capacity - 1,
             pos: 0,
             limit: (capacity - 3) as f64,
-            zeros: capacity,
+            zeros: SilentRun::EMPTY,
         }
     }
 
     pub(crate) fn clear(&mut self) {
         self.buf.fill(0.0);
         self.pos = 0;
-        self.zeros = self.buf.len();
+        self.zeros = SilentRun::EMPTY;
     }
 
     #[inline]
@@ -54,14 +74,14 @@ impl Line {
         let stored = if f64::from(v).abs() < DENORMAL_FLOOR { 0.0 } else { v };
         self.buf[self.pos] = stored;
         self.pos = (self.pos + 1) & self.mask;
-        self.zeros = if stored == 0.0 { self.zeros.saturating_add(1) } else { 0 };
+        self.zeros.push(stored == 0.0);
     }
 
     /// Whether every sample in the line is zero: every read is silence,
     /// and a line of silence is the same whichever slot is written next,
     /// so one that rests need not move.
     pub(crate) fn is_silent(&self) -> bool {
-        self.zeros >= self.buf.len()
+        self.zeros.covers(self.buf.len())
     }
 
     /// A fractional read, four-point third-order Lagrange.
