@@ -13,9 +13,14 @@
 //! Built only with the `gui` feature of `phosphor-studio`, so nothing of
 //! winit or wgpu is in a build without it.
 
+mod accessibility;
 mod atlas;
+mod bloom;
+#[cfg(test)]
+mod bloom_tests;
 mod claims;
 mod colour;
+mod glow;
 mod glyphs;
 mod gpu;
 mod grid;

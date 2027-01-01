@@ -333,7 +333,17 @@ as always. A build without the window says so and tells you how to get it.
   plays) is on full in the window, drawn as soft light. The window keeps its
   own setting: Space+* there changes the window's and leaves the
   terminal's alone. If you turned motion off in the terminal, the window
-  starts off too.
+  starts off too, and so it does on a Mac set to reduce motion (System
+  Settings, Accessibility, Display) until you choose otherwise with Space+*.
+  Sparks there are small glowing embers with fading trails.
+- **The glow:** everything drawn glows softly, like a phosphor screen or
+  neon — text, lines, knobs, meters — and the thing you are changing glows
+  brightest: the knob or setting under the cursor (more while it is held),
+  the notes or clip you are on, the playhead. The background stays dark and
+  the letters stay sharp. **Cmd+G** (Ctrl+Shift+G elsewhere) steps it
+  full, soft, off; it is remembered. On a light theme (Paper, Manila,
+  Contrast Light) the glow is a faint darkening round the ink instead, so the
+  page stays clean. The terminal has no glow, so the key does nothing there.
 - **Text size:** Cmd `=` / Cmd `-` / Cmd `0` on a Mac, Ctrl+Shift `=` / `-` /
   `0` elsewhere. It is remembered, and so is the window's size.
 - **Right-click** always reaches Phosphor — no terminal setting needed.

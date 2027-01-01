@@ -56,14 +56,20 @@ pub(in crate::ui) fn glow_colour() -> Color {
     theme::lane_glow()
 }
 
-/// A spark as a window draws it: where its streak's head and tail really
-/// are, in cells, not on the nearest dot, and its colour.
+/// A spark as a window draws it: where it really is, in cells, not on the
+/// nearest dot, and where it was a moment ago and before — its trail, the
+/// head first — and its colour.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(in crate::ui) struct Flying {
-    pub head: (f32, f32),
-    pub tail: (f32, f32),
+    pub trail: [(f32, f32); TRAIL],
     pub colour: Color,
 }
+
+/// The points a window's spark trail is drawn through, the head first.
+pub(in crate::ui) const TRAIL: usize = 6;
+/// How far apart in time they are: the trail a spark leaves is six of these
+/// long, long while it flies fast and gathering in as it slows.
+const TRAIL_STEP_MS: u64 = 18;
 
 /// The roll's sparks, over what the roll drew.
 /// `drawn`, in a window, gathers each spark that lit a dot — where it
@@ -100,7 +106,8 @@ pub(in crate::ui) fn draw_roll(buf: &mut Buffer, map: &RollMap, nav: &NavState, 
         streak(dots(tail), dots(head), |p| lit = super::dot(buf, map.grid, p, fg, room));
         if let Some(drawn) = drawn.as_deref_mut().filter(|_| lit) {
             let cells = |(x, y): (f64, f64)| (f32::from(map.grid.x) + x as f32, f32::from(map.grid.y) + y as f32);
-            drawn.push(Flying { head: cells(head), tail: cells(tail), colour: fg });
+            let trail = std::array::from_fn(|k| cells(place(now.saturating_sub(k as u64 * TRAIL_STEP_MS).max(spark.born_ms))));
+            drawn.push(Flying { trail, colour: fg });
         }
     }
 }

@@ -230,6 +230,7 @@ fn rings(buf: &mut Buffer, area: Rect, face: &Face, size: KnobSize, focused: boo
         spots[i] = Rect { x: sx, width: slot.saturating_sub(1), ..area };
         let here = face.selected == Some(i) && focused;
         if here {
+            crate::pixels::light(Rect { x: sx, width: slot.saturating_sub(1), ..area }.intersection(area), crate::pixels::FOCUS);
             for y in area.y..area.bottom() {
                 for x in sx..sx + slot.saturating_sub(1) {
                     if buf.area.contains((x, y).into()) {
@@ -269,6 +270,7 @@ fn words(buf: &mut Buffer, area: Rect, face: &Face, per_row: u16, focused: bool)
         spots[i] = Rect::new(x, y, cell.saturating_sub(1), 1);
         let here = face.selected == Some(i) && focused;
         let style = if here {
+            crate::pixels::light(spots[i], crate::pixels::FOCUS);
             Style::default().fg(theme::bg_val()).bg(theme::glow().accent).add_modifier(Modifier::BOLD)
         } else {
             word_style(face, i, focused)

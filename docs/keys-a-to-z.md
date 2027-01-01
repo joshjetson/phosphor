@@ -965,7 +965,8 @@ See [Wingman](live-performance.md#wingman-see-another-tracks-keys-while-you-play
 
 **Window version (optional)** — Only in `phosphor --gui`, never in the
 terminal: text size with Cmd `=` / `-` / `0` on a Mac, Ctrl+Shift `=` / `-`
-/ `0` elsewhere; paste text with Cmd+Shift+V, or Ctrl+Shift+V / Shift+Insert;
+/ `0` elsewhere; the glow with Cmd+G (Ctrl+Shift+G elsewhere: full, soft,
+off); paste text with Cmd+Shift+V, or Ctrl+Shift+V / Shift+Insert;
 F11 (Ctrl+Cmd+F on a Mac) fills the screen; closing the window is `q`. Every
 other key is the same as in the terminal.
 See [Window version](setup.md#window-version-optional).

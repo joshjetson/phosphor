@@ -120,6 +120,9 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
             }
             let rect = Rect::new(area.x + a as u16, area.y, (b - a) as u16, h as u16);
             hits.add(rect, Target::Track(index, TrackElement::Clip(ci)));
+            if focused {
+                crate::pixels::light(rect, crate::pixels::FOCUS);
+            }
             // Its ends, where they are on screen, as the first and last
             // cell of the body's bottom row — the handles sit low, as a
             // region's do in Logic, so the start edge and the number on
@@ -223,6 +226,7 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     // its floor: in a narrow lane the line would otherwise put itself in
     // the middle of a word ("sy│th").
     if let Some(px) = playhead_column(&view, snap, w) {
+        crate::pixels::light(Rect::new(area.x + px as u16, area.y, 1, h as u16), crate::pixels::MOVING);
         let floor = h - 1;
         for (r, row) in grid.iter_mut().enumerate() {
             if r == floor && px < label_end {

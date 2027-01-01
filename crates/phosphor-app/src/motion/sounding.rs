@@ -30,6 +30,46 @@ pub struct Sounding {
     chord: Option<String>,
     named: u128,
     heard_ms: u64,
+    /// The keys played into the track: the newest one, as a clip's newest
+    /// note is read, for the envelope's dot to follow a note played live.
+    played: Played,
+}
+
+/// The newest key played into the track: which, when it went down, and
+/// when it came up; and the keys held last frame, to see a new one.
+#[derive(Debug, Default, Clone, Copy)]
+struct Played {
+    pitch: Option<u8>,
+    down_ms: u64,
+    up_ms: Option<u64>,
+    held: u128,
+}
+
+impl Played {
+    /// Read the keys held now: a key not held last frame is the newest
+    /// played — the highest, when several went down together — and the
+    /// newest coming up lets its voice go.
+    fn update(&mut self, keys: u128, now_ms: u64) {
+        let pressed = keys & !self.held;
+        if pressed != 0 {
+            *self = Self { pitch: Some(127 - pressed.leading_zeros() as u8), down_ms: now_ms, up_ms: None, held: keys };
+            return;
+        }
+        if let Some(p) = self.pitch.filter(|_| self.up_ms.is_none()) {
+            if keys & 1u128 << p == 0 {
+                self.up_ms = Some(now_ms);
+            }
+        }
+        self.held = keys;
+    }
+
+    /// The newest key as a note struck: seconds since it went down, and for
+    /// how long it was held once it came up.
+    fn struck(&self, now_ms: u64) -> Option<Struck> {
+        self.pitch?;
+        let seconds = |ms: u64| ms as f64 / 1000.0;
+        Some(Struck { since: seconds(now_ms.saturating_sub(self.down_ms)), held: self.up_ms.map(|up| seconds(up - self.down_ms)) })
+    }
 }
 
 impl Sounding {
@@ -49,8 +89,15 @@ impl Sounding {
                 self.newest = newest(nav, &row.clips[ci], snap.position_ticks);
             }
         }
-        if row.is_midi_target() {
-            bits |= nav.live_keys.bits();
+        let keys = if row.is_midi_target() { nav.live_keys.bits() } else { 0 };
+        bits |= keys;
+        // A key played live is a note struck too: the newer of it and the
+        // clip's newest note is the voice the envelope follows.
+        self.played.update(keys, now_ms);
+        if let Some(live) = self.played.struck(now_ms) {
+            if self.newest.is_none_or(|clip| live.since < clip.since) {
+                self.newest = Some(live);
+            }
         }
         self.drums = row.instrument_type == Some(crate::state::InstrumentType::DrumRack);
         if bits != 0 {

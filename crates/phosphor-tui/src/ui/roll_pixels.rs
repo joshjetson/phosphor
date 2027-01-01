@@ -104,17 +104,38 @@ pub(super) fn add(buf: &Buffer, grid: Rect, roll: &Roll, marks: &Marks) {
         }
         playhead(pen, left, (top, bottom), marks.playhead);
     });
+    // The window's glow brighter on the notes the cursor holds and down the
+    // playhead's column.
+    for note in roll.notes.iter().filter(|n| n.ring.is_some()) {
+        let (a, b) = note.place;
+        let x = a.max(0.0).floor() as u16;
+        let w = (b.ceil() as u16).saturating_sub(x).max(1);
+        pixels::light(Rect::new(grid.x + x, grid.y + note.row as u16, w, 1).intersection(grid), pixels::FOCUS);
+    }
+    if let Some(x) = marks.playhead.filter(|x| *x >= 0.0) {
+        pixels::light(Rect::new(grid.x + x as u16, grid.y, 1, grid.height).intersection(grid), pixels::MOVING);
+    }
 }
 
-/// A spark: a fading trail from where it was a moment ago, a soft light
-/// round where it is, and a bright point in it.
+/// A spark: a soft round ember with a light round it, and a trail behind
+/// it through where it was, thinning and fading to nothing — a comet's
+/// tail, not a stick.
 fn sparkle(pen: &mut Pen, s: &super::motion::sparks::Flying) {
-    let ((hx, hy), (tx, ty)) = (s.head, s.tail);
-    if (hx - tx).abs() + (hy - ty).abs() > 0.05 {
-        pen.shape(Shape::Line { at: [tx, ty, hx, hy], width: 1.5, ink: Ink::faded(s.colour, 90) });
+    use super::motion::sparks::TRAIL;
+    for k in (1..TRAIL).rev() {
+        let ((ax, ay), (bx, by)) = (s.trail[k], s.trail[k - 1]);
+        if (ax - bx).abs() + (ay - by).abs() < 0.02 {
+            continue;
+        }
+        // Nearest the head, nearly the ember's width and strength.
+        let near = 1.0 - (k - 1) as f32 / (TRAIL - 1) as f32;
+        let ink = Ink::faded(s.colour, (150.0 * near * near) as u8);
+        pen.shape(Shape::Line { at: [ax, ay, bx, by], width: 1.0 + 3.0 * near, ink });
     }
-    pen.shape(Shape::Glow { at: [hx, hy, hx, hy], soft: 6.0, ink: Ink::faded(s.colour, 150) });
-    pen.shape(Shape::Dot { x: hx, y: hy, size: 2.5, ink: Ink::solid(theme::lighten(s.colour, 30)) });
+    let (hx, hy) = s.trail[0];
+    pen.shape(Shape::Glow { at: [hx, hy, hx, hy], soft: 9.0, ink: Ink::faded(s.colour, 130) });
+    pen.shape(Shape::Dot { x: hx, y: hy, size: 5.0, ink: Ink::faded(s.colour, 220) });
+    pen.shape(Shape::Dot { x: hx, y: hy, size: 2.5, ink: Ink::solid(theme::lighten(s.colour, 40)) });
 }
 
 fn playhead(pen: &mut Pen, left: f32, (top, bottom): (f32, f32), at: Option<f64>) {

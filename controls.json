@@ -8,6 +8,7 @@
     "Ctrl+Z": "undo — the same as u",
     "Ctrl+Y": "redo — the same as Ctrl+R (Ctrl+Shift+Z too, from a terminal that sends it apart from Ctrl+Z; most send it as Ctrl+Z, which undoes)",
     "Cmd": "on a Mac, Cmd+C / X / V / Z / Shift+Z are the Ctrl versions when the terminal sends the kitty protocol's code for them (an iTerm2 profile of Send Escape Sequence mappings, [99;9u for Cmd+C — see docs/getting-started.md, Copy and paste the usual way); Cmd with any other key does nothing, never the bare letter",
+    "Cmd+G": "window version only (phosphor --gui; Ctrl+Shift+G off a Mac): the glow behind everything drawn, brighter on the control you are changing, the notes under the cursor and the playhead — steps full → soft → off; the bar says glow (window): soft · Cmd+G changes it; on a light theme (Paper, Manila, Contrast Light) it is a faint ink glow instead (glow (window): full ink); full on a first run; kept in config.json (window_glow); the terminal has no glow, so the key does nothing there",
     "Ctrl+S": "save — straight back to the open file; on a session that has never been saved it opens the save picker",
     "u": "undo (works everywhere except menus, modals and text entry — a name or value field, a picker's typed name, a plugin list's search, the find on a plugin's panel; while recording, scraps the newest layer — the in-flight pass first, then committed takes one per press — and the transport keeps rolling)",
     "Ctrl+R": "redo (a peeled take included; recording new material clears redo)",

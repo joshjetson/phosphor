@@ -156,6 +156,10 @@ impl phosphor_tui::window::Host for WindowHost {
         self.pump_until(Instant::now() + time, false);
     }
 
+    fn reduce_motion(&self) -> bool {
+        crate::accessibility::reduce_motion()
+    }
+
     fn close_asked(&mut self) -> bool {
         std::mem::take(&mut self.shell.close)
     }

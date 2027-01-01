@@ -39,5 +39,11 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("side's share, BAL which way it leans. Esc on"),
         Note("the tracks, Space+= again, or going to the clip"),
         Note("view closes it."),
+        Gap,
+        Note("In the window (phosphor --gui) everything"),
+        Note("glows, the control you change brightest:"),
+        Note("Cmd+G (Ctrl+Shift+G) steps full, soft, off."),
+        Note("The terminal has no glow. A Mac set to reduce"),
+        Note("motion opens the window with motion off."),
     ],
 };

@@ -10,7 +10,7 @@ use phosphor_tui::pixels::{Ink, Overlays, Shape, Span4, GAP};
 
 use crate::colour;
 use crate::grid::CellSize;
-use crate::scene::{Quad, ARC, BOX, GLOW, GRADIENT, SEGMENT};
+use crate::scene::{Quad, ARC, BOX, GLOW, GRADIENT, INK_LIGHT, SEGMENT};
 
 /// Device pixels, left, top, right, bottom.
 type Px = [f32; 4];
@@ -216,7 +216,19 @@ fn push_two(out: &mut Vec<Quad>, clip: Px, bounds: Px, shape: Px, mode: u32, par
     if x1 <= x0 || y1 <= y0 || (colour[3] == 0 && colour2[3] == 0) {
         return;
     }
-    out.push(Quad { pos: [x0, y0], size: [x1 - x0, y1 - y0], uv: params, colour, mode, shape, colour2 });
+    out.push(Quad { pos: [x0, y0], size: [x1 - x0, y1 - y0], uv: params, colour, mode, shape, colour2, emit: emit(mode) });
+}
+
+/// How much light a shape gives off for the glow: lines, rings and dots as
+/// text does; a shaded body or a panel, which covers far more of the
+/// screen, less, so the glow stays round the lines rather than fogging the
+/// whole picture; a soft light, which is a glow already, a little less.
+fn emit(mode: u32) -> f32 {
+    match mode {
+        GRADIENT => 0.15,
+        GLOW => 0.7,
+        _ => INK_LIGHT,
+    }
 }
 
 /// `a` to `b` by `t`, channel by channel.
@@ -237,7 +249,7 @@ mod tests {
         let area = Area { x: 0, y: 0, w: 10, h: 4 };
         let cells = vec![Owned { print: 0, takes: true, ground: None }; 40];
         let overlay = Overlay { area, cells: [0, 40], shapes: [0, shapes.len() as u32], under: false };
-        let overlays = Overlays { overlays: vec![overlay], cells, shapes, values, covers: Vec::new() };
+        let overlays = Overlays { overlays: vec![overlay], cells, shapes, values, ..Overlays::new() };
         let mut out = Vec::new();
         build(&overlays, CELL, &mut out);
         out

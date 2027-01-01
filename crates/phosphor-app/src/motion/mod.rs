@@ -137,23 +137,26 @@ impl Level {
     /// whatever the terminal is set to — but for an `off`, which is a
     /// player asking for a still screen and is kept. Once Space+* is
     /// pressed in the window, the window's own choice is kept from then
-    /// on, and the terminal's is never touched by it.
+    /// on, and the terminal's is never touched by it. `reduce` is the
+    /// computer's own "reduce motion" setting, which starts the window off
+    /// — only the playhead moving — until the player chooses there.
     #[must_use]
-    pub fn load_window() -> Self {
+    pub fn load_window(reduce: bool) -> Self {
         let own = crate::config::read(WINDOW_KEY);
         let terminal = crate::config::read(KEY);
-        Self::for_window(own.as_ref().and_then(|v| v.as_str()), terminal.as_ref().and_then(|v| v.as_str()))
+        Self::for_window(own.as_ref().and_then(|v| v.as_str()), terminal.as_ref().and_then(|v| v.as_str()), reduce)
     }
 
     /// The window's setting from its own word, or the terminal's when it has
-    /// none.
+    /// none, or off where the computer asks for less motion.
     #[must_use]
-    pub fn for_window(own: Option<&str>, terminal: Option<&str>) -> Self {
+    pub fn for_window(own: Option<&str>, terminal: Option<&str>, reduce: bool) -> Self {
         match (own, terminal) {
             (Some("off"), _) => Self::Off,
             (Some("calm"), _) => Self::Calm,
             (Some(_), _) => Self::Full,
             (None, Some("off")) => Self::Off,
+            (None, _) if reduce => Self::Off,
             (None, _) => Self::Full,
         }
     }
@@ -275,12 +278,22 @@ mod tests {
     /// which is kept; once the window has its own word, that is kept.
     #[test]
     fn a_window_opens_on_full_and_keeps_its_own_choice() {
-        assert_eq!(Level::for_window(None, None), Level::Full);
-        assert_eq!(Level::for_window(None, Some("calm")), Level::Full);
-        assert_eq!(Level::for_window(None, Some("full")), Level::Full);
-        assert_eq!(Level::for_window(None, Some("off")), Level::Off, "a still screen asked for stays still");
-        assert_eq!(Level::for_window(Some("full"), Some("off")), Level::Full, "the window's own choice wins");
-        assert_eq!(Level::for_window(Some("calm"), None), Level::Calm);
-        assert_eq!(Level::for_window(Some("off"), Some("full")), Level::Off);
+        assert_eq!(Level::for_window(None, None, false), Level::Full);
+        assert_eq!(Level::for_window(None, Some("calm"), false), Level::Full);
+        assert_eq!(Level::for_window(None, Some("full"), false), Level::Full);
+        assert_eq!(Level::for_window(None, Some("off"), false), Level::Off, "a still screen asked for stays still");
+        assert_eq!(Level::for_window(Some("full"), Some("off"), false), Level::Full, "the window's own choice wins");
+        assert_eq!(Level::for_window(Some("calm"), None, false), Level::Calm);
+        assert_eq!(Level::for_window(Some("off"), Some("full"), false), Level::Off);
+    }
+
+    /// The computer asking for less motion starts the window still, but the
+    /// player's own choice there still wins.
+    #[test]
+    fn reduce_motion_starts_the_window_still() {
+        assert_eq!(Level::for_window(None, None, true), Level::Off);
+        assert_eq!(Level::for_window(None, Some("full"), true), Level::Off);
+        assert_eq!(Level::for_window(Some("full"), None, true), Level::Full, "chosen in the window, kept");
+        assert_eq!(Level::for_window(Some("calm"), Some("off"), true), Level::Calm);
     }
 }

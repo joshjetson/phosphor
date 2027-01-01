@@ -118,6 +118,9 @@ fn draw_box(buf: &mut Buffer, inner: Rect, section: &Section, face: &Face<'_>, l
         let (value, _) = (face.travel)(control).map_or((0.0, false), |(min, max, at)| natural_position(at, min, max));
         let text = (face.short)(control);
         knob(buf, x, inner.y, &Ring { value, bipolar: (face.bipolar)(control), lit, text: &text, size: KnobSize::Small, swing: None });
+        if here && focused {
+            crate::pixels::light(Rect::new(x, inner.y, RING_W - 1, 4).intersection(inner), crate::pixels::FOCUS);
+        }
         let name = (face.name)(control);
         let name_x = x + (6u16.saturating_sub(name.len() as u16)) / 2;
         let style = if here && focused { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::muted() };
@@ -130,6 +133,10 @@ fn draw_box(buf: &mut Buffer, inner: Rect, section: &Section, face: &Face<'_>, l
     for (row, &control) in section.switches.iter().enumerate() {
         let y = inner.y + 4 + row as u16;
         let here = cursor == control;
+        if here && focused {
+            let strength = if nav.clip_view.fx.locked { crate::pixels::HELD } else { crate::pixels::FOCUS };
+            crate::pixels::light(Rect::new(inner.x, y, inner.width, 1).intersection(inner), strength);
+        }
         let name = row_name(nav, slot, control, (face.name)(control), here);
         let x = put_str(buf, inner.x, y, &name, if here && focused { theme::amber_bright() } else { theme::dim() });
         let style = cell_style(here, nav.clip_view.fx.locked, (face.live)(control), focused);

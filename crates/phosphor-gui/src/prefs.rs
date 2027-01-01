@@ -5,8 +5,11 @@
 
 use phosphor_app::config;
 
+use crate::glow::Glow;
+
 const TEXT_SIZE: &str = "window_text_size";
 const SIZE: &str = "window_size";
+const GLOW: &str = "window_glow";
 
 /// The text size, in points.
 pub fn text_size() -> f32 {
@@ -27,4 +30,13 @@ pub fn window_size() -> Option<(f64, f64)> {
 
 pub fn keep_window_size(w: f64, h: f64) {
     config::write(SIZE, serde_json::json!([w.round(), h.round()]));
+}
+
+/// The glow, as it was last set: full on a first run.
+pub fn glow() -> Glow {
+    Glow::from_word(config::read(GLOW).as_ref().and_then(|v| v.as_str()))
+}
+
+pub fn keep_glow(glow: Glow) {
+    config::write(GLOW, serde_json::Value::from(glow.word()));
 }

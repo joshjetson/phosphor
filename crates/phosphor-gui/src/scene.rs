@@ -51,7 +51,16 @@ pub struct Quad {
     pub shape: [f32; 4],
     /// The second colour of a [`GRADIENT`]; nothing for the rest.
     pub colour2: [u8; 4],
+    /// How much light it gives off for the glow, against its colour: the
+    /// shader weighs it again by how far that colour stands off the ground.
+    pub emit: f32,
 }
+
+/// A cell's background: a highlighted cell (the cursor's bar, a chosen
+/// tab) glows, and a panel a shade off the ground next to none.
+pub const GROUND_LIGHT: f32 = 0.3;
+/// Text and lines: the phosphor itself.
+pub const INK_LIGHT: f32 = 1.0;
 
 /// What the screen is: its cells, row by row.
 pub struct Screen<'a> {
@@ -69,8 +78,8 @@ fn rgba(c: Rgb) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
 }
 
-fn solid(x: u32, y: u32, w: u32, h: u32, c: Rgb) -> Quad {
-    Quad { pos: [x as f32, y as f32], size: [w as f32, h as f32], uv: [0.0; 2], colour: rgba(c), mode: SOLID, shape: [0.0; 4], colour2: [0; 4] }
+fn solid(x: u32, y: u32, w: u32, h: u32, c: Rgb, emit: f32) -> Quad {
+    Quad { pos: [x as f32, y as f32], size: [w as f32, h as f32], uv: [0.0; 2], colour: rgba(c), mode: SOLID, shape: [0.0; 4], colour2: [0; 4], emit }
 }
 
 /// The style a cell's picture is drawn in.
@@ -110,7 +119,7 @@ pub fn build(screen: &Screen, claims: &[Claim], pictures: &[Quad], mut glyph: im
             }
             let left = x as u32 * cw;
             let right = if end == cols { inner.0.max(end as u32 * cw) } else { end as u32 * cw };
-            out.push(solid(left, top, right - left, height, bg));
+            out.push(solid(left, top, right - left, height, bg, GROUND_LIGHT));
             x = end;
         }
     }
@@ -133,7 +142,7 @@ pub fn build(screen: &Screen, claims: &[Claim], pictures: &[Quad], mut glyph: im
             let claim = claim(x, y);
             let into = if claim == Claim::Over { &mut over } else { &mut *out };
             if claim == Claim::Over {
-                into.push(solid(left, top, wide * cw, ch, bg));
+                into.push(solid(left, top, wide * cw, ch, bg, GROUND_LIGHT));
             }
             if !symbol.is_empty() && symbol != " " && !matches!(claim, Claim::Taken(_)) {
                 if let Some(slot) = glyph(symbol, style_of(c), wide) {
@@ -145,15 +154,16 @@ pub fn build(screen: &Screen, claims: &[Claim], pictures: &[Quad], mut glyph: im
                         mode: GLYPH,
                         shape: [0.0; 4],
                         colour2: [0; 4],
+                        emit: INK_LIGHT,
                     });
                 }
             }
             let width = wide * cw;
             if c.modifier.contains(Modifier::UNDERLINED) {
-                lines.push(solid(left, top + (cell.baseline + thick).min(ch - thick), width, thick, fg));
+                lines.push(solid(left, top + (cell.baseline + thick).min(ch - thick), width, thick, fg, INK_LIGHT));
             }
             if c.modifier.contains(Modifier::CROSSED_OUT) {
-                lines.push(solid(left, top + cell.baseline.saturating_sub(ch * 3 / 10), width, thick, fg));
+                lines.push(solid(left, top + cell.baseline.saturating_sub(ch * 3 / 10), width, thick, fg, INK_LIGHT));
             }
             // A wide symbol covers the cell after it, whatever that holds.
             x += wide as usize;
@@ -201,7 +211,7 @@ mod tests {
         let mut buffer = Buffer::empty(Rect::new(0, 0, 3, 1));
         buffer.set_string(0, 0, "\u{2801}7m", Look::default().fg(Color::Rgb(9, 9, 9)).bg(Color::Rgb(1, 1, 1)));
         let screen = Screen { cells: &buffer.content, cols: 3, rows: 1, cell: CELL, inner: (24, 18) };
-        let picture = Quad { pos: [0.0; 2], size: [24.0, 18.0], uv: [0.0; 2], colour: [5, 5, 5, 255], mode: BOX, shape: [0.0, 0.0, 24.0, 18.0], colour2: [0; 4] };
+        let picture = Quad { pos: [0.0; 2], size: [24.0, 18.0], uv: [0.0; 2], colour: [5, 5, 5, 255], mode: BOX, shape: [0.0, 0.0, 24.0, 18.0], colour2: [0; 4], emit: 1.0 };
         let claims = [Claim::Taken(Some([7, 7, 7])), Claim::Free, Claim::Over];
         let mut out = Vec::new();
         build(&screen, &claims, &[picture], atlas(), &mut out);

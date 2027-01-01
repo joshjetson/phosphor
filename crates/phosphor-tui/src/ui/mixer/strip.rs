@@ -156,9 +156,14 @@ pub(super) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, row: usize, s
     meter_block(buf, area, &ctx, &rows, shape, hits);
 }
 
-/// A control's place registered: a click there is that control's.
+/// A control's place registered: a click there is that control's. The
+/// control under the cursor is lit there for a window's glow, brighter
+/// while held.
 fn hit(hits: &mut HitMap, ctx: &Ctx, rect: Rect, control: MixControl) {
     hits.add(rect, Target::Mixer(MixHit::Control(ctx.row, control)));
+    if ctx.cursor == Some(control) {
+        crate::pixels::light(rect, if ctx.held { crate::pixels::HELD } else { crate::pixels::FOCUS });
+    }
 }
 
 /// The header: the strip's number (a return's letter, the master's M) and

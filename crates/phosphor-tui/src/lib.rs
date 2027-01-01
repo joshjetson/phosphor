@@ -20,6 +20,8 @@ mod test_pixels_scenes;
 #[cfg(test)]
 mod test_pixels_faces;
 #[cfg(test)]
+mod test_pixels_glow;
+#[cfg(test)]
 mod test_window;
 #[cfg(test)]
 mod test_add_browser;
@@ -373,7 +375,7 @@ fn start(mut app: app::App, hangup: hangup::Hangup, enable_mouse: bool) -> app::
     // draws with it off, the screen as it always was. A window keeps its
     // own, full unless the player chose otherwise there.
     app.nav.motion.level =
-        if crate::pixels::on() { phosphor_app::motion::Level::load_window() } else { phosphor_app::motion::Level::load() };
+        if crate::pixels::on() { phosphor_app::motion::Level::load_window(crate::window::reduce_motion()) } else { phosphor_app::motion::Level::load() };
     // So is the automation write mode, touch or latch.
     app.nav.automation.record.mode = phosphor_app::envelope::record::Mode::load();
     app

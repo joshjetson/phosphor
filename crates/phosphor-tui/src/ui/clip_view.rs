@@ -389,6 +389,9 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState, hit
                 let val = values[i];
                 let is_cur = focused && cursor == i && !on_bank;
                 hits.line(area, lines.len(), Target::Control(Control::Strip(i)));
+                if is_cur {
+                    crate::pixels::light(Rect { y: area.y + lines.len() as u16, height: 1, ..area }.intersection(area), crate::pixels::FOCUS);
+                }
                 let name = params::control_name(&names, instrument, values, i);
                 let name = name.as_str();
 
