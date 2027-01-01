@@ -396,3 +396,32 @@ fn a_held_note_that_starts_late_is_heard_at_any_block_size() {
         assert_eq!(small, large, "64 and 512 frames a block differ (lead {lead})");
     }
 }
+
+/// A layer plays what its instrument plays on a track, to the bit: a
+/// Wavetable — which adds its voices into what it is handed — alone at
+/// full level in the centre, against the same synth given cleared buffers
+/// every block, as a track gives them.
+#[test]
+fn a_wavetable_layer_plays_what_the_wavetable_plays_on_a_track() {
+    use phosphor_dsp::wavetable::WavetableSynth;
+    let mut set = LayerSet::new(vec![LayerSpec { plugin: Some(Box::new(WavetableSynth::new())), panel: Vec::new(), route: None }]);
+    set.init(48_000.0, BLOCK);
+    let mut alone = WavetableSynth::new();
+    alone.init(48_000.0, BLOCK);
+    alone.reset();
+    let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
+    let mut loudest = 0.0f32;
+    for block in 0..400 {
+        let events: Vec<MidiEvent> = match block {
+            10 => vec![note(0x90, 60, 100), note(0x90, 67, 90)],
+            150 => vec![note(0x80, 60, 0), note(0x80, 67, 0)],
+            _ => Vec::new(),
+        };
+        set.process(&[], &mut [&mut l, &mut r], &events);
+        let (mut tl, mut tr) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
+        alone.process(&[], &mut [&mut tl, &mut tr], &events);
+        assert!(l == tl && r == tr, "block {block}: the layer differs from the synth on a track");
+        loudest = tl.iter().chain(&tr).fold(loudest, |m, s| m.max(s.abs()));
+    }
+    assert!(loudest > 0.01, "the chord never sounded");
+}

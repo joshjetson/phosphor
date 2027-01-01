@@ -77,13 +77,17 @@ impl Layer {
     /// neither moment depends on where the blocks fall.
     fn play(&mut self, frames: usize, rest_after: usize) -> bool {
         let Some(plugin) = self.plugin.as_mut() else { return false };
+        // Silence first, every block: an instrument may add into what it is
+        // handed rather than write over it, and the layer's buffers still
+        // hold the last block — a track's arrive cleared, and a layer plays
+        // what the same instrument would play on a track.
+        self.left[..frames].fill(0.0);
+        self.right[..frames].fill(0.0);
         let first = self.events.first().map(|e| (e.sample_offset as usize).min(frames));
         let mut played = false;
         if !self.resting && self.held == 0 && !self.pedal {
             let rest_in = rest_after.saturating_sub(self.quiet);
             if rest_in < first.unwrap_or(frames) {
-                self.left[..frames].fill(0.0);
-                self.right[..frames].fill(0.0);
                 if rest_in > 0 {
                     let outs = &mut [&mut self.left[..rest_in], &mut self.right[..rest_in]];
                     crate::rest::play_instrument(plugin.as_mut(), outs, &[], None);
@@ -94,10 +98,6 @@ impl Layer {
         }
         let from = if self.resting {
             let Some(at) = first else { return played };
-            if !played {
-                self.left[..frames].fill(0.0);
-                self.right[..frames].fill(0.0);
-            }
             plugin.reset();
             self.resting = false;
             self.quiet = 0;
