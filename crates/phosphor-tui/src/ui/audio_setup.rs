@@ -21,8 +21,8 @@ pub(super) fn render_audio_setup(frame: &mut Frame, nav: &NavState) {
     let midi = nav.midi_out.setup_midi;
     let mut lines = vec![tab_row(midi)];
     // The MIDI tab's port rows: what the screen holds less the border, the
-    // tabs, the heading and the two lines under the list.
-    let room = usize::from(area.height.saturating_sub(7)).max(1);
+    // tabs, the sync line, the heading and the two lines under the list.
+    let room = usize::from(area.height.saturating_sub(8)).max(1);
     lines.extend(match nav.audio_setup.picker.as_ref() {
         _ if midi => midi_lines(nav, text, room),
         Some(picker) => device_lines(picker, text, room),
@@ -55,17 +55,25 @@ fn tab_row(midi: bool) -> Line<'static> {
     Line::from(vec![tab("AUDIO", !midi), Span::raw(" "), tab("MIDI", midi), Span::styled("  tab switches", theme::muted())])
 }
 
-/// The MIDI tab: every output port, and where the clock goes. A port the
-/// clock is set for that is not plugged in keeps its row, red.
+/// The MIDI tab: which clock the song follows, every output port, and
+/// where the clock goes. A port the clock is set for that is not plugged
+/// in keeps its row, red; one the clock is held from while the song
+/// follows it says so.
 fn midi_lines(nav: &NavState, width: usize, room: usize) -> Vec<Line<'static>> {
     use phosphor_app::midi_out::clock::mode_label;
     use phosphor_app::midi_out::field::latency_words;
     let panel = &nav.midi_out;
+    let sync = &nav.midi_sync;
     let rows = panel.setup_ports();
-    let mut lines = vec![Line::from(Span::styled(
-        elide_right(&format!("{:<24} {:<14} offset", "output", "clock"), width),
-        theme::dim(),
-    ))];
+    let gone = sync.following() && !sync.present();
+    let sync_style = if gone { Style::default().fg(theme::rec_active_val()) } else { theme::normal() };
+    let mut lines = vec![
+        Line::from(vec![
+            Span::styled("sync    ", theme::dim()),
+            Span::styled(elide_right(&sync.card_words(), width.saturating_sub(8)), sync_style),
+        ]),
+        Line::from(Span::styled(elide_right(&format!("{:<24} {:<14} offset", "output", "clock"), width), theme::dim())),
+    ];
     if rows.is_empty() {
         lines.push(Line::from(Span::styled(elide_right("no MIDI outputs found \u{b7} plug a device in", width), theme::dim())));
     }
@@ -78,9 +86,11 @@ fn midi_lines(nav: &NavState, width: usize, room: usize) -> Vec<Line<'static>> {
         if !row.present {
             name.push_str(" (gone)");
         }
+        // Never sent back to the master the song follows.
+        let mode = if on && sync.holds_clock_out(&row.name) { "held \u{b7} synced" } else { mode_label(clock.mode) };
         // Trimmed: padding past the last word would be drawn in the row's
         // own colour, a dark patch on the card where no offset is shown.
-        let text = format!("{:<24} {:<14} {offset}", elide_right(&name, 24), mode_label(clock.mode)).trim_end().to_string();
+        let text = format!("{:<24} {:<14} {offset}", elide_right(&name, 24), mode).trim_end().to_string();
         let style = if i == at {
             Style::default().fg(theme::glow().amber_ink).bg(theme::amber_val())
         } else if !row.present {
@@ -97,7 +107,7 @@ fn midi_lines(nav: &NavState, width: usize, room: usize) -> Vec<Line<'static>> {
         theme::dim(),
     )));
     lines.push(Line::from(Span::styled(
-        elide_right("j/k port \u{b7} enter clock \u{b7} h/l offset \u{b7} H/L by 1 ms \u{b7} esc", width),
+        elide_right("f sync \u{b7} j/k port \u{b7} enter clock \u{b7} h/l offset \u{b7} H/L by 1 ms \u{b7} esc", width),
         theme::muted(),
     )));
     lines

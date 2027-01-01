@@ -97,6 +97,11 @@ impl App {
     /// is what to add to the countdown's message, or `None` when a warning
     /// the caller gave should stay on the bar. Answers whether it counts.
     pub(crate) fn roll_from_stopped(&mut self, roll: Roll, say: Option<&str>) -> bool {
+        // Following a MIDI clock, the master starts the song: see
+        // `midi_sync`.
+        if let Some(counted) = self.roll_following(roll) {
+            return counted;
+        }
         let transport = &self.engine.transport;
         let bars = transport.count_in_bars();
         let records = roll == Roll::LoopRecord || transport.is_recording();

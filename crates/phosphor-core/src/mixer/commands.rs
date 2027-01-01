@@ -568,6 +568,16 @@ impl Mixer {
                 self.midi_clock.on = on;
                 self.midi_clock.always = always;
             }
+            MixerCommand::FollowClock(on) => {
+                if on != self.follow.on() {
+                    self.follow.set_on(on);
+                    // Back on its own clock, the song takes its own tempo
+                    // again, as when a map arrives.
+                    if !on {
+                        self.tempo_map_fresh = true;
+                    }
+                }
+            }
             // Sent once, before any MIDI goes out: a second would free the
             // first ring here, on the audio thread.
             MixerCommand::SetMidiOut(out) => self.midi_out = Some(out),

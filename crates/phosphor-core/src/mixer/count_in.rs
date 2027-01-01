@@ -58,6 +58,13 @@ impl Mixer {
         let block = std::time::Duration::from_micros(frames as u64 * 1_000_000 / u64::from(self.sample_rate.max(1)));
         let heard = self.out_clock.block(micros, frames, self.sample_rate) as f64
             + self.heard_in.max(block).as_micros() as f64;
+        // A followed clock moves the transport before anything reads it:
+        // its Start, Stop and song position, the player's keys answered,
+        // and the tempo that keeps the song on the master's beat.
+        if self.follow.on() {
+            let block = clock_follow::FollowBlock { now: micros, heard, frames, rate: self.sample_rate, bars: &self.tempo_map };
+            self.follow.block(midi_messages, transport, &block);
+        }
         self.callback = Callback { at: 0, micros, centibpm: transport.tempo_centi(), out_micros: heard };
         let lead = transport
             .count_in_frames_left(self.sample_rate, self.callback.centibpm)

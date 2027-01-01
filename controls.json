@@ -620,10 +620,11 @@
     "s": "scan for plugins again — the same scan as the rescan row of the plugin list; the plugins row shows its progress",
     "o": "the playground's cue (headphones): off / outputs 3/4 (a device with 4+ outputs; the main stays on 1/2) / split (left ear cue, right ear main, both mono) — kept for this machine",
     "Esc / q / g": "close (Esc stops a running plugin scan first)",
-    "Tab": "the MIDI tab and back: every MIDI output port and where the clock goes (mode tag -- SETUP · MIDI --)",
+    "Tab": "the MIDI tab and back: which clock the song follows (f), every MIDI output port and where the clock goes (mode tag -- SETUP · MIDI --)",
     "MIDI tab j/k": "pick a port",
     "MIDI tab Enter": "its clock: off / while playing (Start, Stop, Continue and song position too) / always (ticking while stopped, for tempo-synced LFOs and delays) — kept for this machine in config.json",
     "MIDI tab h/l": "its clock offset by 0.1 ms (positive sends it earlier, for a device that follows late) — H/L by 1 ms, up to 50 ms either way",
+    "MIDI tab f": "sync: internal (the song's own tempo) / follow each MIDI input in turn — the master's tempo, Start (bar 1), Stop (the song holds where the master stopped), Continue (from the playhead) and song position (locates, stopped or playing) run the song. The bar's tempo reads ext:121.4 (ext:--.- before any clock, red ext:… lost when it stops coming — the song plays on at the last tempo until a Stop). The tempo can't be changed there (+/- say so); the song's tempo map waits for internal. Play while the master runs comes back in on the next bar line; stop sits the song out while the master runs on; play while it is stopped says to press play there; R arms recording for its Start, no count-in. The clock out to the same device is held (its row reads held · synced). Kept for this computer in config.json by name; an unplugged input shows (gone) and waits",
     "MIDI tab clock": "24 ticks a beat, following the tempo map; Start from bar 1, else song position then Continue; at a loop's wrap or a jump while playing, Stop, the new song position (the next sixteenth) and Continue on that sixteenth's tick, so a follower stays on the song's bar; none during a count-in; a port not plugged in keeps its setting, red"
   },
   "computer_audio": {

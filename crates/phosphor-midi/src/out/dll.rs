@@ -22,6 +22,16 @@ const BANDWIDTH: f64 = 0.5;
 /// A reading this far from the prediction is a break, not jitter.
 const BREAK_US: f64 = 40_000.0;
 
+/// The loop's two gains — on the phase and on the pace — for a bandwidth
+/// of `hz` when it is read every `step` seconds, damped as Adriaensen
+/// gives them, so a change is followed without ringing. Shared with the
+/// clock in's loop ([`crate::clock_in::tick_clock`]), which reads once a
+/// tick.
+pub(crate) fn gains(hz: f64, step: f64) -> (f64, f64) {
+    let omega = 2.0 * std::f64::consts::PI * hz * step;
+    (std::f64::consts::SQRT_2 * omega, omega * omega)
+}
+
 /// The loop.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct BlockClock {
@@ -47,8 +57,7 @@ impl BlockClock {
             return now as u64;
         }
         let start = self.next;
-        let omega = 2.0 * std::f64::consts::PI * BANDWIDTH * frames * self.per_frame / 1e6;
-        let (b, c) = (std::f64::consts::SQRT_2 * omega, omega * omega);
+        let (b, c) = gains(BANDWIDTH, frames * self.per_frame / 1e6);
         self.next += b * error + frames * self.per_frame;
         // The pace may only learn so far from nominal: a sound card's
         // crystal is within a fraction of a percent.

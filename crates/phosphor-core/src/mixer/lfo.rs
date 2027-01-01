@@ -116,11 +116,12 @@ impl LfoClock {
     /// The block from `tick` — to the fraction, so one block's end is the
     /// next one's start — `frames` long at `ticks_per_sample`, while the
     /// song plays; or, stopped, from `free_frames` into the engine's own
-    /// count at `bpm`.
+    /// count at `bpm`. `clock` is the song's, as audio clips read it — its
+    /// one tempo, its map, or the tempos a followed MIDI clock set.
     pub(super) fn of(
         playing: bool,
         (tick, ticks_per_sample, bpm): (f64, f64, f64),
-        map: &TempoMap,
+        clock: audio_clips::Clock<'_>,
         (frames, free_frames, sample_rate): (usize, u64, u32),
     ) -> Self {
         let rate = f64::from(sample_rate.max(1));
@@ -135,10 +136,9 @@ impl LfoClock {
         // A song of one tempo plays at the transport's, which the map need
         // not know yet — see `Mixer::block_tempo`.
         let seconds_per_tick = 60.0 / (bpm.max(1.0) * Transport::PPQ as f64);
-        let seconds = if map.is_constant() {
-            tick * seconds_per_tick
-        } else {
-            map.seconds_at(tick as i64) + tick.fract() * seconds_per_tick
+        let seconds = match clock {
+            audio_clips::Clock::Steady(_) => tick * seconds_per_tick,
+            _ => clock.seconds(tick as i64) + tick.fract() * seconds_per_tick,
         };
         Self {
             start: When::Song { tick, seconds },

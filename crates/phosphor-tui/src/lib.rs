@@ -141,6 +141,8 @@ mod test_automation_record;
 mod test_midi_learn;
 mod test_midi_out;
 #[cfg(test)]
+mod test_midi_sync;
+#[cfg(test)]
 mod test_plugins;
 #[cfg(test)]
 mod test_practice;

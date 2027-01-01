@@ -453,6 +453,9 @@ pub struct NavState {
     /// MIDI out: the external-synth panel, the ports there are and the
     /// clock's settings. See [`crate::midi_out::panel`].
     pub midi_out: crate::midi_out::panel::Panel,
+    /// Following a MIDI clock: the input followed and what the engine says
+    /// of it. See [`crate::midi_sync`].
+    pub midi_sync: crate::midi_sync::MidiSync,
     /// The LFO panel while it is up, and the LFO settings `y` copied. See
     /// [`crate::lfo::panel`].
     pub lfo: crate::lfo::panel::LfoUi,
@@ -583,6 +586,7 @@ impl NavState {
             recent_plugins: Vec::new(),
             audio_setup: crate::audio_track::setup::AudioSetup::silent(48_000, "no audio device"),
             midi_out: crate::midi_out::panel::Panel::default(),
+            midi_sync: crate::midi_sync::MidiSync::default(),
             lfo: crate::lfo::panel::LfoUi::default(),
             playground: crate::playground::PlaygroundState::default(),
             playground_screen: crate::playground::screen::Screen::default(),

@@ -85,6 +85,7 @@ mod midi_files;
 mod midi_learn;
 mod midi_learn_apply;
 pub(crate) mod midi_out;
+mod midi_sync;
 mod dream_keys;
 mod dream_layers;
 mod dream_library_ops;
@@ -747,6 +748,7 @@ impl App {
         let transport = engine.transport.clone();
         let limiter_gr = Arc::new(GrMeter::new());
         let playground_meter = Arc::new(phosphor_core::mixer::playground::PlaygroundMeter::default());
+        let follow_status = Arc::new(phosphor_core::mixer::FollowStatus::default());
 
         let midi_status = Arc::new(MidiStatus::new());
         let (midi_tx, midi_rx) = midi_ring_buffer();
@@ -813,6 +815,7 @@ impl App {
             );
             mixer.set_limiter_gr_meter(limiter_gr.clone());
             mixer.set_playground_meter(Arc::clone(&playground_meter));
+            mixer.set_follow_status(Arc::clone(&follow_status));
             // What the mix is done with comes back here to be dropped,
             // rather than being freed — or a plugin destroyed — on the
             // audio thread. See `phosphor_core::mixer::Retired`.
@@ -899,6 +902,7 @@ impl App {
         let mut nav = NavState::new(state::initial_tracks());
         nav.audio_setup = audio_setup;
         nav.playground.meter = playground_meter;
+        nav.midi_sync.status = follow_status;
         // A learned layout is this computer's, kept as a preference.
         if !cfg!(test) {
             let saved = phosphor_app::config::read(phosphor_app::computer_keys::LAYOUT_PREF);
@@ -1083,6 +1087,8 @@ impl App {
         // Knob moves are recorded at the tick the engine plays when they
         // arrive, read from the transport itself.
         app.nav.automation.record.set_clock(Arc::clone(&app.engine.transport));
+        // The MIDI clock this computer follows, if it follows one.
+        app.start_following();
         app
     }
 
@@ -1360,6 +1366,7 @@ impl App {
                 self.flash(format!("MIDI: {words}"));
             }
             self.refresh_deck_lights();
+            self.poll_midi_sync();
             self.poll_midi_out();
             // A controller's message is answered on the screen as a key is.
             input |= self.poll_step_record();

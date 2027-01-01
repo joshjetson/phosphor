@@ -84,7 +84,10 @@ impl super::Mixer {
         }
         send_tracks(&mut self.tracks, out, &block);
         super::layer_out::send_layers(&mut self.tracks, out, &block);
-        let clock = ClockBlock { map: (!self.tempo_map.is_constant()).then_some(&*self.tempo_map), ..clock };
+        // Following a clock, the song plays at one tempo at a time, as the
+        // master sets it: the map's tempos are not the song's then.
+        let mapped = !self.tempo_map.is_constant() && !self.follow.on();
+        let clock = ClockBlock { map: mapped.then_some(&*self.tempo_map), ..clock };
         self.midi_clock.block(&clock, &mut |frame, message| {
             out.push(OutEvent::bytes(block.at(frame, 0), CLOCK, message));
         });

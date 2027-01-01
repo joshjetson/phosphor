@@ -29,11 +29,15 @@ impl Mixer {
     fn block_tempo(&mut self, transport: &Transport, tick: i64, frames: usize) -> (f64, f64) {
         let map = &*self.tempo_map;
         let fresh = std::mem::take(&mut self.tempo_map_fresh);
-        if map.is_constant() {
+        // Following a MIDI clock, the master's tempo is the song's, set on
+        // the transport by the follower: the map's tempos stand aside, and
+        // the song plays as one of a single tempo.
+        let following = self.follow.on();
+        if following || map.is_constant() {
             // A map of one tempo arriving is the song's tempo being set — or
             // the last change being taken away, after the block before this
             // one wrote the old map's tempo into the transport.
-            if fresh {
+            if fresh && !following {
                 transport.set_tempo_centi(map.base_centibpm());
             }
             let bpm = transport.tempo_bpm();
@@ -190,13 +194,27 @@ impl Mixer {
         // to the fraction of a tick, and the song's clock — its one tempo,
         // or the map — which they move through themselves, splitting at the
         // loop wrap. The map is borrowed for the block, not counted.
+        // Following a MIDI clock, the clock is the tempos the song has
+        // played at, so a clip sounding through a change plays on without
+        // a seam (see `tempo_history`).
+        let following = self.follow.on();
+        if following {
+            let history = &mut self.follow.history;
+            if playing {
+                history.block((current_tick, transport.residual()), transport.tempo_centi(), num_frames, self.sample_rate);
+            } else {
+                history.stop();
+            }
+        }
         let clock_map: &crate::tempo_map::TempoMap = &self.tempo_map;
         let audio_block = audio_clips::AudioBlock {
             frames: num_frames,
             playing,
             position: current_tick,
             residual: transport.residual(),
-            clock: if clock_map.is_constant() {
+            clock: if following {
+                audio_clips::Clock::Followed(&self.follow.history)
+            } else if clock_map.is_constant() {
                 audio_clips::Clock::Steady(transport.tempo_centi())
             } else {
                 audio_clips::Clock::Map(clock_map)
@@ -216,7 +234,11 @@ impl Mixer {
         self.playground.begin_block(&playground::Block {
             frames: num_frames,
             sample_rate: self.sample_rate,
-            centibpm: if playing || clock_map.is_constant() { transport.tempo_centi() } else { clock_map.base_centibpm() },
+            centibpm: if playing || following || clock_map.is_constant() {
+                transport.tempo_centi()
+            } else {
+                clock_map.base_centibpm()
+            },
             signature: clock_map.signature_at(0),
             song: playing.then_some(playground::SongAt {
                 position: current_tick,
@@ -260,7 +282,7 @@ impl Mixer {
         let lfo_clock = lfo::LfoClock::of(
             playing,
             (transport.position_exact(self.sample_rate), ticks_per_sample, bpm),
-            &self.tempo_map,
+            audio_block.clock,
             (num_frames, self.lfo_free_frames, self.sample_rate),
         );
         if !playing {

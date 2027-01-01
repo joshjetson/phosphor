@@ -55,8 +55,12 @@ impl App {
             names.push(deck);
         }
         out.ports.want(names.iter().map(String::as_str));
+        // The clock is never sent back to the master it follows: held
+        // while following, the setting kept for when it is not.
+        let sync = &self.nav.midi_sync;
         for port in &self.nav.midi_out.clock.ports {
-            out.ports.set_clock(&port.port, self.nav.midi_out.clock.of(&port.port));
+            let clock = if sync.holds_clock_out(&port.port) { Default::default() } else { self.nav.midi_out.clock.of(&port.port) };
+            out.ports.set_clock(&port.port, clock);
         }
         let opened = out.ports.take_opened();
         if let Some(deck) = self.deck_out.as_mut() {
@@ -96,7 +100,8 @@ impl App {
         // The engine makes the clock only while a port it goes to is open:
         // with none plugged in, it pushes nothing for the sender to wake to.
         let prefs = &self.nav.midi_out.clock;
-        let live_clock = ClockPrefs { ports: prefs.ports.iter().filter(|p| out.ports.is_open(&p.port)).cloned().collect() };
+        let sending = |p: &&phosphor_app::midi_out::clock::ClockPort| out.ports.is_open(&p.port) && !sync.holds_clock_out(&p.port);
+        let live_clock = ClockPrefs { ports: prefs.ports.iter().filter(sending).cloned().collect() };
         let clock = live_clock.engine();
         if out.clock != Some(clock) {
             out.clock = Some(clock);

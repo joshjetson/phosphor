@@ -352,6 +352,20 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
     let point = map.tempos()[map.tempo_point_at(here)];
     let ramping = point.ramp && map.tempos().len() > map.tempo_point_at(here) + 1;
     let bpm = if ramping { format!("{:.0}", map.bpm_at(here)) } else { bpm_words(point.centibpm) };
+    // Following a MIDI clock, the cell is the master's tempo, "ext:121.4":
+    // dim before any clock has said it, red once it stops coming.
+    let (bpm_label, bpm, bpm_fg) = match nav.midi_sync.tempo_cell() {
+        Some((words, tone)) => {
+            use phosphor_app::midi_sync::Tone;
+            let ink = match tone {
+                Tone::Steady => theme::amber_bright_val(),
+                Tone::Waiting => theme::quiet_val(),
+                Tone::Lost => theme::rec_active_val(),
+            };
+            ("ext:", words, ink)
+        }
+        None => (bpm_label, bpm, bpm_fg),
+    };
     // The fields, each with how much it matters. The cell the transport
     // cursor is on is never dropped, or the cursor would vanish.
     let sel = |on: bool, keep: Keep| if on { Keep::Always } else { keep };

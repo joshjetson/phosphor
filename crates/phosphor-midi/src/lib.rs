@@ -5,6 +5,7 @@
 
 pub mod book;
 pub mod clock;
+pub mod clock_in;
 pub mod echo;
 pub mod message;
 pub mod note;
