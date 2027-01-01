@@ -151,6 +151,9 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
+- **0.3.196 — Song tools on the command line.** `phosphor --stems`,
+  `--loudness`, `--diff` and `--info` work on a song without opening it.
+  [More…](docs/command-line.md)
 - **0.3.195 — Pattern lanes.** Type a rhythm like `bd*2 [~ sn] hh*8` and it
   plays as a clip; change it while the song plays.
   [More…](docs/pattern-lanes.md)
@@ -161,8 +164,6 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
   and put it on any track in any song — or start from a factory one like
   `big hall` or `slapback`. Dream Synth layers get their own effects, sends
   and hold. [More…](docs/mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w)
-- **0.3.188 — Auto chop.** `C` on any clip cuts it onto a sampler's keys by
-  the hits it hears. [More…](docs/sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads)
 
 Every release is in the [CHANGELOG](CHANGELOG.md); older highlights are in
 [Earlier highlights](docs/whats-new.md).

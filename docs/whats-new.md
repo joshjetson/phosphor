@@ -14,8 +14,10 @@ curious about what came when. The full list of every change is in
 
 ## What's new
 
-**0.3.182 to 0.3.186.**
+**0.3.182 to 0.3.188.**
 
+- **0.3.188 — Auto chop.** `C` on any clip cuts it onto a sampler's keys by
+  the hits it hears. [More…](sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads)
 - **0.3.186 — Sample from your browser.** Record what the computer plays
   straight onto a track. [More…](recording.md#sample-from-your-browser--record-what-the-computer-plays)
 - **0.3.185 — The Dream Synth.** Build your own patches from up to four

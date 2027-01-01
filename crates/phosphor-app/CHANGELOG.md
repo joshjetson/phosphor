@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.196 — Song tools on the command line
+
+Four tools that work on a song without opening Phosphor — handy over SSH or on a Raspberry Pi, and they never change the song. phosphor --stems song.phos writes one WAV per track and return plus the master, all starting at bar 1 and the same length; the tracks and returns add up to the mix. phosphor --loudness song.phos (or a WAV or MP3) gives integrated loudness, short-term maximum, true peak and loudness range, and says what Spotify, Apple Music, YouTube and Tidal will do to it. phosphor --diff a.phos b.phos says what changed between two saves, track by track, and --versions lists the versions Phosphor kept so you can compare against one. phosphor --info song.phos lists every track with its instrument and patch, and any sample or plugin that's missing. Each has --json for scripts.
+
 ## 0.3.195 — Pattern lanes, and Phosphor's icon
 
 Type a rhythm and it plays. On a drum or instrument track, " opens a pattern field: write bd*2 [~ sn] hh*8, or c3 e3 g3 <b3 a3> on a synth, in the mini-notation TidalCycles and Strudel use, and Enter makes a looping clip from it. Change the text while the song plays and the new pattern comes in on the next bar. A mistake is shown in plain words at its column and nothing changes until it's right; c in the piano roll prints the pattern into ordinary notes you can edit. Rests, groups, one-per-bar alternation, speed-ups and slow-downs, repeats, holds, random drops that are the same every play, chords, a kit's second kick or snare, and Euclidean rhythms that match Strudel's exactly are all in; a pattern pasted from Strudel as s("…") works as it is.
