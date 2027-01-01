@@ -357,10 +357,9 @@ impl Plugin for Juno60Synth {
             for v in &mut self.voices {
                 mono += v.tick(&patch, lfo_out, pitch_ratio, noise_val) as f32;
             }
-            let mono = f64::from(mono);
-            let blocked = self.coupling.tick(mono, self.coupling_pole);
-            self.coupling.let_go(mono);
-            let mono = blocked as f32;
+            // No letting go of the coupling's tail, as on the Juno-106: the
+            // chorus hisses while anything but exact zero reaches it.
+            let mono = self.coupling.tick(f64::from(mono), self.coupling_pole) as f32;
 
             // BBD Chorus
             let (left, right) = if let Some(ref mut chorus) = self.chorus {

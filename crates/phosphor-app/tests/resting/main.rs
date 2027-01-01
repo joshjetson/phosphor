@@ -13,6 +13,7 @@
 
 mod effects;
 mod instruments;
+mod songs;
 
 const RATE: f64 = 48_000.0;
 const MAX_BLOCK: usize = 512;

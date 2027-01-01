@@ -80,7 +80,9 @@ fn instrument(kind: InstrumentType, params: &[f32], what: &str, within: Option<f
 /// the rack's twelve-second cap on a voice, a CS-80 patch with its SUSTAIN
 /// lever at the top, ten seconds of release, and the TEO-5's and the
 /// Prophet-6's delays, whose tails rest only at exact zero, some six
-/// hundred decibels down.
+/// hundred decibels down — as do the Junos' output couplings, which are
+/// left to fall that far by themselves so their chorus hiss ends where it
+/// always did.
 const RESTS_WITHIN: &[(InstrumentType, f64)] = &[
     (InstrumentType::B3, 0.5),
     (InstrumentType::DrumRack, 12.5),
@@ -90,8 +92,8 @@ const RESTS_WITHIN: &[(InstrumentType, f64)] = &[
     (InstrumentType::Cs80, 10.5),
     (InstrumentType::Wavetable, 3.5),
     (InstrumentType::Synth, 1.0),
-    (InstrumentType::Juno60, 4.0),
-    (InstrumentType::Juno106, 5.0),
+    (InstrumentType::Juno60, 13.0),
+    (InstrumentType::Juno106, 13.0),
     (InstrumentType::LittlePhatty, 3.0),
     (InstrumentType::Prophet6, 5.0),
     (InstrumentType::Odyssey, 1.0),

@@ -265,9 +265,11 @@ impl Plugin for Juno106Synth {
                     mono += voice.process(&tone.levels, noise, tone.resonance);
                 }
             }
-            let blocked = self.coupling.tick(mono, self.coupling_pole);
-            self.coupling.let_go(mono);
-            let mono = self.hpf.process(blocked, tone.hpf) as f32;
+            // No letting go here, however small the coupling's tail: the
+            // chorus hisses for as long as anything but exact zero reaches
+            // it, so emptying the tail early would end the hiss early and
+            // change every song that has one.
+            let mono = self.hpf.process(self.coupling.tick(mono, self.coupling_pole), tone.hpf) as f32;
 
             let (left, right) = match &mut self.chorus {
                 Some(chorus) => chorus.play(mono, tone.chorus, &CHORUS, sr),

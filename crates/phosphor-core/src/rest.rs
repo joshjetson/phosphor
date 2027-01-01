@@ -7,7 +7,9 @@
 //! same way. So there is no threshold, no hold time and nothing to wake:
 //! the question is asked afresh every block, after every note, knob, lane
 //! and LFO has reached it, and the first block with anything in it runs
-//! the ordinary way. The mix is the same samples resting or not.
+//! the ordinary way. The mix is the same samples resting or not — at most
+//! a silent sample's zero may carry the other sign. A hosted plugin rests
+//! only on its own word (see `phosphor_host`), and is taken at it.
 //!
 //! Both doors an instrument or an effect is run through are here, so every
 //! place that runs one rests it by the same rule.
