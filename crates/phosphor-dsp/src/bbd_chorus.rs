@@ -57,6 +57,10 @@ pub(crate) struct BbdChorus {
     /// How many of the most recent samples in the lines were written since
     /// they were last emptied; anything older reads as silence.
     fresh: usize,
+    /// How many of the most recent samples written were silence, up to the
+    /// lines' length: once it covers every fresh sample, nothing in the
+    /// lines can be heard.
+    quiet: usize,
 }
 
 impl BbdChorus {
@@ -70,6 +74,33 @@ impl BbdChorus {
             hiss_seed: 0,
             hiss_left: 0,
             fresh: max_samples,
+            quiet: max_samples,
+        }
+    }
+
+    /// Whether the lines hold nothing that can be heard and will not hiss
+    /// as `table` plays them: a sample of silence through them is silence,
+    /// and moves nothing but the sweep. Where the write head stands then
+    /// makes no difference, since every sample it could read is silent.
+    pub(crate) fn is_silent(&self, table: &ChorusTable) -> bool {
+        self.quiet >= self.fresh && (table.hiss <= 0.0 || self.hiss_left == 0)
+    }
+
+    /// `frames` samples of silence while [`BbdChorus::is_silent`]: the
+    /// sweep turns exactly as [`BbdChorus::run`] turns it, and the lines,
+    /// silent whichever sample is next, are left as they are.
+    pub(crate) fn idle(&mut self, frames: usize, table: &ChorusTable, sr: f64) {
+        for _ in 0..frames {
+            self.turn(table.rate, sr);
+        }
+    }
+
+    /// The sweep a sample on at `rate` Hz.
+    #[inline]
+    fn turn(&mut self, rate: f64, sr: f64) {
+        self.lfo_phase += rate / sr;
+        if self.lfo_phase >= 1.0 {
+            self.lfo_phase -= 1.0;
         }
     }
 
@@ -95,8 +126,7 @@ impl BbdChorus {
     /// One mono sample through the lines swept as `table` says: (left, right).
     pub(crate) fn run(&mut self, input: f32, table: &ChorusTable, sr: f64) -> (f32, f32) {
         // LFO
-        self.lfo_phase += table.rate / sr;
-        if self.lfo_phase >= 1.0 { self.lfo_phase -= 1.0; }
+        self.turn(table.rate, sr);
         let lfo = match table.shape {
             Sweep::Triangle => {
                 if self.lfo_phase < 0.5 { 4.0 * self.lfo_phase - 1.0 } else { 3.0 - 4.0 * self.lfo_phase }
@@ -117,6 +147,7 @@ impl BbdChorus {
         self.delay_r[self.write_pos] = saturated;
         self.write_pos = (self.write_pos + 1) % len;
         self.fresh = (self.fresh + 1).min(len);
+        self.quiet = if saturated == 0.0 { (self.quiet + 1).min(len) } else { 0 };
 
         // Read with linear interpolation
         let mut read_l = self.read_delay(&self.delay_l, delay_l_time, sr);

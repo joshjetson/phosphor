@@ -112,6 +112,16 @@ pub struct Cs80 {
     last_patch_index: usize,
 }
 
+/// Every lever a block reads, worked into what the parts play.
+struct Levers {
+    panels: [ChannelPanel; 2],
+    globals: Globals,
+    ring: RingPanel,
+    chorus: ChorusPanel,
+    /// Whether each channel can be heard at all.
+    live: [bool; 2],
+}
+
 impl Cs80 {
     #[must_use]
     pub fn new() -> Self {
@@ -149,6 +159,26 @@ impl Cs80 {
         if index != self.last_patch_index {
             self.last_patch_index = index;
             self.params = params_for_patch_keeping(self.params[P_PATCH], &self.params);
+        }
+    }
+
+    /// The levers as this block plays them, read once: played or resting,
+    /// a block reads them the same way.
+    fn levers(&self) -> Levers {
+        let sr = self.sample_rate;
+        let tick_rate = sr / self.tick_samples as f64;
+        let panels = [ChannelPanel::read(&self.params, 0, sr, tick_rate), ChannelPanel::read(&self.params, 1, sr, tick_rate)];
+        let globals = Globals::read(&self.params);
+        // A channel that cannot be heard runs only its envelopes.
+        let live = [0, 1].map(|c| !panels[c].is_silent() && globals.mix[c] > 0.0);
+        Levers { panels, globals, ring: RingPanel::read(&self.params, sr), chorus: ChorusPanel::read(&self.params), live }
+    }
+
+    /// The end of a block: the voices that have finished let the last
+    /// traces in their filters go.
+    fn settle_idle(&mut self) {
+        for voice in self.voices.iter_mut().filter(|v| v.is_idle()) {
+            voice.settle();
         }
     }
 
@@ -234,14 +264,8 @@ impl Plugin for Cs80 {
             return;
         }
         let sr = self.sample_rate;
-        let tick_rate = sr / self.tick_samples as f64;
-        let panels = [ChannelPanel::read(&self.params, 0, sr, tick_rate), ChannelPanel::read(&self.params, 1, sr, tick_rate)];
-        let globals = Globals::read(&self.params);
-        let ring = RingPanel::read(&self.params, sr);
-        let chorus = ChorusPanel::read(&self.params);
+        let Levers { panels, globals, ring, chorus, live } = self.levers();
         let gain = f64::from(self.params[P_VOLUME]) * OUTPUT_TRIM;
-        // A channel that cannot be heard runs only its envelopes.
-        let live = [0, 1].map(|c| !panels[c].is_silent() && globals.mix[c] > 0.0);
 
         let mut scratch = [0; MAX_EVENTS];
         let order = in_order(midi_events, &mut scratch);
@@ -275,9 +299,40 @@ impl Plugin for Cs80 {
                 outputs[0][i] = 0.5 * (left + right);
             }
         }
-        for voice in self.voices.iter_mut().filter(|v| v.is_idle()) {
-            voice.settle();
+        self.settle_idle();
+    }
+
+    /// Every voice finished, the chorus line empty and the output capacitor
+    /// settled. The ring modulator is silent with nothing to modulate, so
+    /// only its oscillator, the sub oscillator, the PWM oscillators and
+    /// noise, the chorus sweep and the control ticks still move, and
+    /// [`Plugin::rest`] moves them.
+    fn at_rest(&self) -> bool {
+        self.voices.iter().all(Voice::is_idle)
+            && self.coupling.is_silent()
+            && self.chorus.is_silent(&ChorusPanel::read(&self.params))
+    }
+
+    fn rest(&mut self, frames: usize) {
+        let sr = self.sample_rate;
+        let Levers { panels, globals, ring, chorus, live } = self.levers();
+        for _ in 0..frames {
+            if self.until_tick == 0 {
+                self.control(&panels, &globals);
+                self.until_tick = self.tick_samples;
+            }
+            self.until_tick -= 1;
+            // The sources are drawn whether or not a voice takes them, as
+            // `process` draws them: the noise's stream moves on.
+            for c in 0..2 {
+                if live[c] {
+                    self.sources[c].tick(&panels[c], sr);
+                }
+            }
         }
+        self.ring.idle(frames, &ring, sr);
+        self.chorus.idle(frames, &chorus, sr);
+        self.settle_idle();
     }
 
     fn parameter_count(&self) -> usize {

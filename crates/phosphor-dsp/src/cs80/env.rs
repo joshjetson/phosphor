@@ -122,6 +122,12 @@ impl Env {
         self.stage == Stage::Idle
     }
 
+    /// Whether a step would only set the level it stands at: waiting at
+    /// its start, or holding. Nothing moves until a gate moves it.
+    pub(super) fn is_still(&self) -> bool {
+        matches!(self.stage, Stage::Idle | Stage::Hold)
+    }
+
     fn begin(&mut self, stage: Stage) {
         self.from = (self.stage != Stage::Idle).then_some(self.level);
         self.stage = stage;

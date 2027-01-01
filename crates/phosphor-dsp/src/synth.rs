@@ -1899,7 +1899,11 @@ impl Lfo {
         Self { phase: 0.0, held: 0.0, noise: seed | 1 }
     }
 
-    fn tick(&mut self, shape: LfoShape, rate: f64, sr: f64) -> f64 {
+    /// The phase a sample on, and the sample-and-hold's next level at each
+    /// wrap: all of [`Lfo::tick`] but reading the shape, and all a resting
+    /// instrument runs.
+    #[inline]
+    fn turn(&mut self, shape: LfoShape, rate: f64, sr: f64) {
         self.phase += rate / sr;
         if self.phase >= 1.0 {
             self.phase -= self.phase.floor();
@@ -1908,6 +1912,10 @@ impl Lfo {
                 self.held = f64::from(self.noise as i32) / f64::from(i32::MAX);
             }
         }
+    }
+
+    fn tick(&mut self, shape: LfoShape, rate: f64, sr: f64) -> f64 {
+        self.turn(shape, rate, sr);
         let t = self.phase;
         match shape {
             LfoShape::Triangle => {
@@ -3132,6 +3140,22 @@ impl Plugin for PhosphorSynth {
 
             for ch in outputs.iter_mut() {
                 ch[i] = sample;
+            }
+        }
+    }
+
+    /// Every voice's envelope finished and the coupling settled: only the
+    /// two free-running LFOs still move, and [`Plugin::rest`] moves them.
+    fn at_rest(&self) -> bool {
+        self.voices.iter().all(|v| !v.is_sounding()) && self.coupling.is_silent()
+    }
+
+    fn rest(&mut self, frames: usize) {
+        let panel = self.panel();
+        let sr = self.sample_rate;
+        for (lfo, (shape, rate)) in self.lfo.iter_mut().zip(panel.lfo_shape.into_iter().zip(panel.lfo_rate)) {
+            for _ in 0..frames {
+                lfo.turn(shape, rate, sr);
             }
         }
     }
@@ -6329,5 +6353,42 @@ pub(crate) mod tests {
         let out = process_buffers(&mut s, &events, 200);
         assert!(rms(&out) >= 0.0115, "a triad sits at {:.5} RMS", rms(&out));
         assert!(peak(&out) <= 0.5, "a triad peaks at {:.4}", peak(&out));
+    }
+
+    /// With every note over the synth rests, and its two LFOs — one a
+    /// sample-and-hold bending the pitch, so where they stand is heard —
+    /// turn on in the silence exactly as if it had been run.
+    #[test]
+    fn resting_turns_the_lfos_as_running_would() {
+        use crate::rest_check::{frames, note, rests_alike, Step, MAX_BLOCK};
+        const SR: f64 = 48_000.0;
+        let started = || {
+            let mut s = PhosphorSynth::new();
+            s.init(SR, MAX_BLOCK);
+            s.set_parameter(P_LFO1_WAVE, knob_for(LfoShape::SampleHold as usize, LFO_SHAPE_COUNT));
+            s.set_parameter(P_LFO2_WAVE, knob_for(LfoShape::Sine as usize, LFO_SHAPE_COUNT));
+            s.set_parameter(P_MOD_BASE, knob_for(Source::Lfo1 as usize, SOURCE_COUNT));
+            s.set_parameter(P_MOD_BASE + 1, knob_for(Dest::Pitch as usize, DEST_COUNT));
+            s.set_parameter(P_MOD_BASE + 2, bipolar_knob(0.3));
+            s.set_parameter(P_MOD_BASE + 3, knob_for(Source::Lfo2 as usize, SOURCE_COUNT));
+            s.set_parameter(P_MOD_BASE + 4, knob_for(Dest::Cutoff as usize, DEST_COUNT));
+            s.set_parameter(P_MOD_BASE + 5, bipolar_knob(0.5));
+            s
+        };
+        let chord = |on: bool, at: u32| [48u8, 60, 67].iter().map(|&n| note(on, n, at)).collect::<Vec<_>>();
+        let faster = |p: &mut dyn Plugin| p.set_parameter(P_LFO1_RATE, 0.9);
+        let rested = rests_alike(
+            &mut started(),
+            &mut started(),
+            &[
+                Step::Play(frames(0.3, SR), chord(true, 5)),
+                Step::Play(frames(1.5, SR), chord(false, 0)),
+                Step::Touch(&faster),
+                Step::Play(frames(0.4, SR), vec![]),
+                Step::Play(frames(0.3, SR), chord(true, 77)),
+                Step::Play(frames(0.5, SR), chord(false, 0)),
+            ],
+        );
+        assert!(rested > frames(1.0, SR), "rested only {rested} frames");
     }
 }

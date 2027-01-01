@@ -93,6 +93,26 @@ impl Chorus {
         }
     }
 
+    /// Whether silence through it is silence and moves only the sweep:
+    /// switched off, or a line with nothing in it to hear.
+    pub(super) fn is_silent(&self, panel: &ChorusPanel) -> bool {
+        match &self.line {
+            Some(line) if panel.mode != Mode::Off => line.is_silent(&panel.table),
+            _ => true,
+        }
+    }
+
+    /// `frames` samples of silence while [`Chorus::is_silent`]: the line's
+    /// sweep turns as [`Chorus::process`] would turn it — not at all while
+    /// the switch is off.
+    pub(super) fn idle(&mut self, frames: usize, panel: &ChorusPanel, sr: f64) {
+        if let Some(line) = &mut self.line {
+            if panel.mode != Mode::Off {
+                line.idle(frames, &panel.table, sr);
+            }
+        }
+    }
+
     /// Empty the line, in constant time.
     pub(super) fn clear(&mut self) {
         if let Some(line) = &mut self.line {

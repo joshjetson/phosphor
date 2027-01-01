@@ -740,7 +740,7 @@ impl ChildHost {
         events: &[MidiEvent],
         runners_busy: bool,
     ) -> bool {
-        let quiet_for_good = !runners_busy && events.is_empty() && self.idle >= self.idle_limit;
+        let quiet_for_good = !runners_busy && events.is_empty() && self.is_over();
         if self.child.is_none() || quiet_for_good || frames == 0 {
             return false;
         }
@@ -767,6 +767,34 @@ impl ChildHost {
             self.idle = self.idle.saturating_add(frames as u64);
         }
         true
+    }
+
+    /// Whether the child has been silent long enough to be over: with
+    /// nothing playing it is not rendered at all.
+    fn is_over(&self) -> bool {
+        self.idle >= self.idle_limit
+    }
+
+    /// Whether a block with nothing for the child to play would leave it as
+    /// it is, but for what [`ChildHost::rest`] moves on: there is no child,
+    /// or it is over and would not be rendered, or it says itself that it
+    /// is at rest.
+    pub(super) fn at_rest(&self) -> bool {
+        self.child.as_ref().is_none_or(|child| self.is_over() || child.at_rest())
+    }
+
+    /// Stand in for `frames` of [`ChildHost::render`] with nothing to play,
+    /// while [`ChildHost::at_rest`] says so: a child still being rendered
+    /// rests in its own way, and counts the frames towards being over as
+    /// its silence would have.
+    pub(super) fn rest(&mut self, frames: usize) {
+        if frames == 0 || self.is_over() {
+            return;
+        }
+        if let Some(child) = self.child.as_mut() {
+            child.rest(frames);
+            self.idle = self.idle.saturating_add(frames as u64);
+        }
     }
 
     /// The block just rendered, for summing into the mix.

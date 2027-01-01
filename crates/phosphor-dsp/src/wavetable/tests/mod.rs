@@ -11,6 +11,7 @@ mod pictures;
 mod presets;
 mod realtime;
 mod render;
+mod resting;
 mod routing;
 mod sources;
 mod switching;

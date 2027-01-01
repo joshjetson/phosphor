@@ -158,6 +158,14 @@ impl Preview {
         sum
     }
 
+    /// Whether the audition is over and let go of: no voice sounding, no
+    /// lap to come and no layer still held, so a sample of it changes
+    /// nothing. A finished pass that still holds its layer lets go of it in
+    /// the next [`Preview::tick`], which is a change, so it is not yet.
+    pub(super) fn is_silent(&self) -> bool {
+        !self.looping && self.layer.is_none() && self.voices.iter().all(|v| !v.is_sounding())
+    }
+
     /// Whether the loop is due for its next lap.
     ///
     /// Two ways in, and the second one is the degenerate case rather than an

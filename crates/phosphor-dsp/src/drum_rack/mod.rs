@@ -1543,6 +1543,21 @@ impl MetalBank {
         }
     }
 
+    /// `frames` ticks with nothing gating the bank: each phase is stepped
+    /// exactly as [`MetalBank::tick`] steps it, and only the last squares,
+    /// the ones a hit struck next would read, are worked out.
+    fn idle(&mut self, frames: usize, sr: f64, freqs: &[f64; 6]) {
+        if frames == 0 {
+            return;
+        }
+        for ((phase, square), &freq) in self.phases.iter_mut().zip(self.squares.iter_mut()).zip(freqs) {
+            for _ in 0..frames {
+                advance_phase(phase, freq, sr);
+            }
+            *square = osc_square(*phase);
+        }
+    }
+
     /// All six mixed, which is what the cymbal and both hat circuits take.
     pub(crate) fn hash(&self) -> f64 {
         self.squares.iter().sum::<f64>() / 6.0
@@ -2642,6 +2657,25 @@ impl Plugin for DrumRack {
 
     fn process_with_taps(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent], taps: &mut PadTaps) {
         self.render(inputs, outputs, midi_events, Some(taps));
+    }
+
+    /// A kit of samples rests when its sampler does. A machine rests with
+    /// every voice finished: the metal bank is all that still moves, and
+    /// [`Plugin::rest`] turns it.
+    fn at_rest(&self) -> bool {
+        if self.plays_samples() {
+            return self.sampler.at_rest();
+        }
+        self.voices.iter().all(|v| !v.active)
+    }
+
+    fn rest(&mut self, frames: usize) {
+        if self.plays_samples() {
+            self.sampler.rest(frames);
+        } else {
+            let freqs = self.metal_freqs();
+            self.metal.idle(frames, self.sample_rate, freqs);
+        }
     }
 
     fn parameter_count(&self) -> usize {
@@ -4960,5 +4994,36 @@ mod tests {
             rack.process(&[], &mut outs, &[]);
         });
         assert_eq!(allocations, 0, "the drum rack reached the allocator");
+    }
+
+    /// With every drum finished the rack rests, a machine or a kit of
+    /// samples, and sounds the same to the bit for it: the metal bank turns
+    /// on in the silence, and a pad filled or emptied while it rests
+    /// changes which of the two it rests as.
+    #[test]
+    fn resting_sounds_the_same_on_a_machine_and_on_a_kit_of_samples() {
+        use crate::rest_check::{frames, rests_alike, Step, MAX_BLOCK};
+        let started = || {
+            let mut rack = DrumRack::new();
+            rack.init(SR, MAX_BLOCK);
+            rack
+        };
+        let fill = |p: &mut dyn Plugin| p.set_sampler_pad(pad_of(36), &PadConfig::for_key(36), &[sine_layer(0.3)]);
+        let empty = |p: &mut dyn Plugin| p.set_sampler_pad(pad_of(36), &PadConfig::for_key(36), &[]);
+        let rested = rests_alike(
+            &mut started(),
+            &mut started(),
+            &[
+                Step::Play(frames(0.2, SR), vec![note_on(42, 110, 13)]),
+                Step::Play(frames(1.5, SR), vec![]),
+                Step::Touch(&fill),
+                Step::Play(frames(0.2, SR), vec![]),
+                Step::Play(frames(3.0, SR), vec![note_on(36, 110, 29)]),
+                Step::Touch(&empty),
+                Step::Play(frames(0.3, SR), vec![]),
+                Step::Play(frames(0.5, SR), vec![note_on(46, 110, 201)]),
+            ],
+        );
+        assert!(rested > frames(2.0, SR), "rested only {rested} frames");
     }
 }

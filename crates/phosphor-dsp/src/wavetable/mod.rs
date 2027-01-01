@@ -275,7 +275,12 @@ impl Plugin for WavetableSynth {
         let Some((left, rest)) = outputs.split_first_mut() else { return };
         let frames = left.len();
         left.fill(0.0);
+        // The voices add into both sides, so both start from silence: an
+        // instrument writes its outputs whatever was left in them.
         let mut right = rest.first_mut();
+        if let Some(r) = right.as_deref_mut() {
+            r.fill(0.0);
+        }
         let mut mono = [0.0f32; TICK];
         let mut scratch = [0; MAX_EVENTS];
         let order = in_order(midi_events, &mut scratch);
@@ -311,6 +316,31 @@ impl Plugin for WavetableSynth {
                 *sample = soft_saturate(self.coupling.tick(1, *sample * OUTPUT_TRIM));
             }
         }
+        self.publish_modulation();
+    }
+
+    /// Every voice's amplifier envelope finished and the coupling settled.
+    /// What still moves with no note — the control ticks, a table's fade,
+    /// the instrument's own clock — [`Plugin::rest`] moves.
+    fn at_rest(&self) -> bool {
+        self.voices.iter().all(Voice::is_idle) && self.coupling.is_silent()
+    }
+
+    /// The block as `process` walks it with no note in it: a control tick
+    /// wherever one falls due, the clock on, and the screen told that
+    /// nothing sounds.
+    fn rest(&mut self, frames: usize) {
+        let mut i = 0;
+        while i < frames {
+            if self.until_tick == 0 {
+                self.control_tick(i);
+                self.until_tick = TICK;
+            }
+            let step = self.until_tick.min(frames - i);
+            self.until_tick -= step;
+            i += step;
+        }
+        self.clock += frames as u64;
         self.publish_modulation();
     }
 

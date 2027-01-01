@@ -29,6 +29,8 @@
 mod pad;
 mod phrase;
 mod preview;
+#[cfg(test)]
+mod rest_tests;
 mod voice;
 
 pub use pad::{pad_index, MAX_LAYERS, NUM_PADS, PAD_BASE_NOTE};
@@ -116,12 +118,23 @@ impl DcBlocker {
         }
         self.x1 = x;
         self.y1 = y;
+        // Fed silence, a memory under the crate's floor is let go of, sample
+        // by sample as the filters' are, so an idle sampler comes to rest.
+        if x == 0.0 && f64::from(y).abs() < crate::filter::LET_GO {
+            self.y1 = 0.0;
+        }
         y
     }
 
     fn reset(&mut self) {
         self.x1 = 0.0;
         self.y1 = 0.0;
+    }
+
+    /// Whether the memory is empty: silence in is silence out. Fed silence
+    /// it gets there by itself, let go of in [`DcBlocker::process`].
+    fn is_silent(&self) -> bool {
+        self.x1 == 0.0 && self.y1 == 0.0
     }
 }
 
@@ -629,6 +642,23 @@ impl Plugin for Sampler {
 
     fn process_with_taps(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent], taps: &mut PadTaps) {
         self.render(outputs, midi_events, Some(taps));
+    }
+
+    /// Nothing sounding and nothing to come: no voice, no audition, no
+    /// phrase running or owing a note-off, the blockers empty, and the
+    /// child — if there is one — over or at rest itself.
+    fn at_rest(&self) -> bool {
+        !self.runners.busy()
+            && self.voices.iter().all(|v| !v.is_sounding())
+            && self.preview.is_silent()
+            && self.dc_l.is_silent()
+            && self.dc_r.is_silent()
+            && self.child.at_rest()
+    }
+
+    /// The child, while it is still being rendered, rests with the sampler.
+    fn rest(&mut self, frames: usize) {
+        self.child.rest(frames);
     }
 
     fn parameter_count(&self) -> usize {

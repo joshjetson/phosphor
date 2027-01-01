@@ -1588,8 +1588,31 @@ impl Lfo {
         LfoFrame { value: self.next_value(), delay: self.next_delay() }
     }
 
-    fn next_value(&mut self) -> f64 {
+    /// `frames` samples with no voice to hear it: the phase, the
+    /// sample-and-hold's generator and the delay ramp move on exactly as
+    /// [`Lfo::tick`] moves them, without the waveform being read.
+    fn idle(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.turn();
+            self.next_delay();
+        }
+    }
+
+    /// The phase a sample on, and the sample-and-hold's next draw when the
+    /// accumulator wraps.
+    #[inline]
+    fn turn(&mut self) {
         self.phase = self.phase.wrapping_add(self.delta);
+        // A wrap of the accumulator is one step. The generator is the
+        // hardware's, so the sequence has the same character rather than
+        // merely the same statistics.
+        if self.waveform == LfoWave::SampleHold && self.phase < self.delta {
+            self.rand_state = self.rand_state.wrapping_mul(179).wrapping_add(17);
+        }
+    }
+
+    fn next_value(&mut self) -> f64 {
+        self.turn();
         let scale = 1.0 / f64::from(LFO_FULL);
         let raw = match self.waveform {
             LfoWave::Triangle => {
@@ -1614,15 +1637,7 @@ impl Lfo {
                 let turns = f64::from(self.phase) / 4_294_967_296.0;
                 return 0.5 + 0.5 * (TWO_PI * turns).sin();
             }
-            LfoWave::SampleHold => {
-                // A wrap of the accumulator is one step. The generator is the
-                // hardware's, so the sequence has the same character rather than
-                // merely the same statistics.
-                if self.phase < self.delta {
-                    self.rand_state = self.rand_state.wrapping_mul(179).wrapping_add(17);
-                }
-                (u32::from(self.rand_state ^ 0x80) + 1) << 16
-            }
+            LfoWave::SampleHold => (u32::from(self.rand_state ^ 0x80) + 1) << 16,
         };
         f64::from(raw) * scale
     }
@@ -2357,6 +2372,44 @@ impl Dx7Synth {
         };
         atten_to_gain(atten_db)
     }
+
+    /// The voice the selectors name for this block, with its LFO settings
+    /// applied: the first thing every block does, played or resting.
+    fn follow_voice(&mut self) -> usize {
+        let patch_idx = self.current_voice();
+
+        // Changing voice stops what the old voice was playing. `note_on` reads
+        // the selectors, so without this a sounding note keeps the patch it was
+        // started with for as long as its envelopes last — and TRAIN's last for
+        // ever, which is how a drone became unreachable.
+        //
+        // Detected here rather than in `set_parameter`, and on the *resolved*
+        // voice rather than on a knob, for three reasons:
+        //
+        // * A knob is a float and a voice is one of 256 steps. Only the resolved
+        //   pair can tell a move between voices from a nudge inside one.
+        // * The voice takes two parameters, which arrive as two separate
+        //   commands. Loading a session sends the whole parameter list one index
+        //   at a time, so acting on each write in turn would stop the sound on
+        //   an intermediate bank/voice pair the player never selected.
+        // * `params` is public, so a selector can be written without going
+        //   through `set_parameter` at all.
+        //
+        // Nothing here crosses a thread. Parameter changes reach an instrument
+        // through the mixer's command channel and are applied by `drain_commands`
+        // on the audio thread, in the same call that goes on to run this.
+        if patch_idx != self.loaded_voice {
+            self.loaded_voice = patch_idx;
+            self.fade_out_all_voices();
+        }
+
+        // Rate, shape, sync and delay come from the patch. Re-applying them every
+        // block is what makes a patch change take effect; it deliberately leaves
+        // the phase and the delay ramp alone so switching patch mid-note does not
+        // restart the vibrato.
+        self.lfo.configure(&self.presets[patch_idx].lfo);
+        patch_idx
+    }
 }
 
 impl Default for Dx7Synth {
@@ -2385,32 +2438,7 @@ impl Plugin for Dx7Synth {
 
         let buf_len = outputs[0].len();
         let gain = self.params[P_GAIN] * OUTPUT_TRIM;
-        let patch_idx = self.current_voice();
-
-        // Changing voice stops what the old voice was playing. `note_on` reads
-        // the selectors, so without this a sounding note keeps the patch it was
-        // started with for as long as its envelopes last — and TRAIN's last for
-        // ever, which is how a drone became unreachable.
-        //
-        // Detected here rather than in `set_parameter`, and on the *resolved*
-        // voice rather than on a knob, for three reasons:
-        //
-        // * A knob is a float and a voice is one of 256 steps. Only the resolved
-        //   pair can tell a move between voices from a nudge inside one.
-        // * The voice takes two parameters, which arrive as two separate
-        //   commands. Loading a session sends the whole parameter list one index
-        //   at a time, so acting on each write in turn would stop the sound on
-        //   an intermediate bank/voice pair the player never selected.
-        // * `params` is public, so a selector can be written without going
-        //   through `set_parameter` at all.
-        //
-        // Nothing here crosses a thread. Parameter changes reach an instrument
-        // through the mixer's command channel and are applied by `drain_commands`
-        // on the audio thread, in the same call that goes on to run this.
-        if patch_idx != self.loaded_voice {
-            self.loaded_voice = patch_idx;
-            self.fade_out_all_voices();
-        }
+        let patch_idx = self.follow_voice();
 
         // The knob trims the patch rather than replacing it, so it is folded into
         // this block's copy of the preset before any voice reads it. Doing it here
@@ -2420,12 +2448,6 @@ impl Plugin for Dx7Synth {
         preset.feedback = resolve_feedback(preset.feedback, self.params[P_FEEDBACK]);
         let brightness = self.brightness();
         let env_knobs = EnvKnobs::read(&self.params);
-
-        // Rate, shape, sync and delay come from the patch. Re-applying them every
-        // block is what makes a patch change take effect; it deliberately leaves
-        // the phase and the delay ramp alone so switching patch mid-note does not
-        // restart the vibrato.
-        self.lfo.configure(&preset.lfo);
 
         let mut scratch = [0; crate::midi::MAX_EVENTS];
         let order = crate::midi::in_order(midi_events, &mut scratch);
@@ -2481,6 +2503,17 @@ impl Plugin for Dx7Synth {
 
             for ch in outputs.iter_mut() { ch[i] = sample; }
         }
+    }
+
+    /// Every voice finished and the output capacitor settled: only the
+    /// LFO still runs, and [`Plugin::rest`] runs it.
+    fn at_rest(&self) -> bool {
+        self.voices.iter().all(|v| !v.is_sounding()) && self.coupling.is_silent()
+    }
+
+    fn rest(&mut self, frames: usize) {
+        self.follow_voice();
+        self.lfo.idle(frames);
     }
 
     fn parameter_count(&self) -> usize { PARAM_COUNT }
@@ -5718,5 +5751,47 @@ mod tests {
     #[test]
     fn every_expansion_voice_sounds_clean_q4() {
         check_expansion_quarter(3);
+    }
+
+    /// With every note over the DX7 rests, and its one LFO turns on in the
+    /// silence as if it had been run — on a voice of every LFO shape, the
+    /// sample-and-hold's generator included, and across a change of voice
+    /// made while it rests.
+    #[test]
+    fn resting_turns_the_lfo_as_running_would() {
+        use crate::rest_check::{frames, note, rests_alike, Step, MAX_BLOCK};
+        const SR: f64 = 48_000.0;
+        let shapes = [LfoWave::Triangle, LfoWave::SawDown, LfoWave::SawUp, LfoWave::Square, LfoWave::Sine, LfoWave::SampleHold];
+        for shape in shapes {
+            let voice = presets().iter().position(|p| p.lfo.waveform == shape && p.lfo.pitch_mod_depth() > 0.0)
+                .or_else(|| presets().iter().position(|p| p.lfo.waveform == shape))
+                .expect("a factory voice of every LFO shape");
+            let (bank, patch) = voice_knobs(voice);
+            let started = || {
+                let mut s = Dx7Synth::new();
+                s.init(SR, MAX_BLOCK);
+                s.set_parameter(P_BANK, bank);
+                s.set_parameter(P_PATCH, patch);
+                s
+            };
+            let (next_bank, next_patch) = voice_knobs((voice + 1) % VOICE_COUNT);
+            let other = |p: &mut dyn Plugin| {
+                p.set_parameter(P_BANK, next_bank);
+                p.set_parameter(P_PATCH, next_patch);
+            };
+            let chord = |on: bool, at: u32| [52u8, 59, 64].iter().map(|&n| note(on, n, at)).collect::<Vec<_>>();
+            let rested = rests_alike(
+                &mut started(),
+                &mut started(),
+                &[
+                    Step::Play(frames(0.3, SR), chord(true, 3)),
+                    Step::Play(frames(2.0, SR), chord(false, 0)),
+                    Step::Touch(&other),
+                    Step::Play(frames(0.3, SR), vec![]),
+                    Step::Play(frames(0.5, SR), chord(true, 101)),
+                ],
+            );
+            assert!(rested > 0, "{shape:?}: voice {voice} never rested");
+        }
     }
 }

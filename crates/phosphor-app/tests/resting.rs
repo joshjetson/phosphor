@@ -145,8 +145,20 @@ fn instrument(kind: InstrumentType, params: &[f32], what: &str, within: Option<f
     first
 }
 
-/// Instruments that must come to rest after their chord, and how soon.
-const RESTS_WITHIN: &[(InstrumentType, f64)] = &[(InstrumentType::B3, 0.5)];
+/// Instruments that must come to rest after their chord, and how soon. The
+/// long ones are sounding all that while: a drum rack kit with a drum that
+/// rings on to the rack's twelve-second cap on a voice, and a CS-80 patch
+/// with its SUSTAIN lever at the top, ten seconds of release.
+const RESTS_WITHIN: &[(InstrumentType, f64)] = &[
+    (InstrumentType::B3, 0.5),
+    (InstrumentType::DrumRack, 12.5),
+    (InstrumentType::Sampler, 0.1),
+    (InstrumentType::DX7, 1.0),
+    (InstrumentType::Rhodes, 1.0),
+    (InstrumentType::Cs80, 10.5),
+    (InstrumentType::Wavetable, 3.5),
+    (InstrumentType::Synth, 1.0),
+];
 
 #[test]
 fn every_instrument_rests_without_changing_a_sample() {
@@ -168,7 +180,8 @@ fn every_instrument_rests_without_changing_a_sample() {
                 let within = RESTS_WITHIN.iter().find(|(k, _)| *k == kind).map(|&(_, w)| w);
                 for (n, params) in programs.iter().enumerate() {
                     let what = format!("{} program {n}", kind.label());
-                    let rested = instrument(kind, params, &what, within);                    if let Some(within) = within {
+                    let rested = instrument(kind, params, &what, within);
+                    if let Some(within) = within {
                         let at = rested.unwrap_or_else(|| panic!("{what} never rested"));
                         assert!(at <= within, "{what} rested only {at:.2} s after its chord, not within {within} s");
                     }
