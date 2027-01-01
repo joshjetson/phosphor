@@ -88,11 +88,27 @@ impl Preamp {
 
     /// One sample through the expression, then the drive at `drive` times
     /// into the curve (`None`: out of the circuit).
+    /// Whether every filter in it is empty: silence in is silence out,
+    /// whatever the pedal and the drive do.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.shelf.is_silent() && self.oversampler.is_silent() && self.coupling.is_silent()
+    }
+
+    /// `frames` samples of silence: the pedal's glide goes on exactly as
+    /// [`Self::play`] moves it.
+    pub(crate) fn idle(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.treble.advance(self.glide);
+            self.bass.advance(self.glide);
+        }
+    }
+
     #[inline]
     pub(crate) fn play(&mut self, x: f64, drive: Option<f64>) -> f64 {
         let treble = self.treble.advance(self.glide);
         let bass = self.bass.advance(self.glide);
         let low = self.shelf.low(x, self.shelf_a);
+        self.shelf.let_go(x);
         let pedalled = treble * x + (bass - treble) * low;
         let Some(into) = drive else {
             // Out of the circuit, the coupling holds nothing to give back
@@ -104,6 +120,8 @@ impl Preamp {
         let curve = |v: f64| (tanh_bounded(into * v + BIAS) - tanh_bounded(BIAS)) * out;
         let (a, b) = self.oversampler.upsample(pedalled);
         let driven = self.oversampler.downsample(curve(a), curve(b));
-        self.coupling.tick(driven, self.coupling_pole)
+        let out = self.coupling.tick(driven, self.coupling_pole);
+        self.coupling.let_go(driven);
+        out
     }
 }

@@ -9,6 +9,13 @@
 
 use std::f64::consts::PI;
 
+/// Below this a memory fed silence is let go to exact zero: six hundred
+/// decibels under full scale, where nothing is heard. Left alone, a
+/// trapezoidal section fed silence can circle just above the subnormals
+/// forever — its products flush to zero while its memory does not — and
+/// an instrument or effect holding one would never be at rest.
+pub(crate) const LET_GO: f64 = 1.0e-30;
+
 /// The coefficients one corner and one Q name.
 ///
 /// Worth holding when the corner stands still: `tan` per sample is most of
@@ -118,6 +125,23 @@ impl Svf {
             self.ic2eq = 0.0;
         }
     }
+
+    /// Whether the memory is empty: silence in is silence out, and the
+    /// section stays as it is — what a resting instrument or effect asks.
+    #[must_use]
+    pub fn is_silent(&self) -> bool {
+        self.ic1eq == 0.0 && self.ic2eq == 0.0
+    }
+
+    /// After a sample of input `x`: a section fed silence whose memory has
+    /// fallen under [`LET_GO`] is emptied. Decided sample by sample, so the
+    /// moment is the same whatever the block size.
+    #[inline]
+    pub(crate) fn let_go(&mut self, x: f64) {
+        if x == 0.0 && self.ic1eq.abs() < LET_GO && self.ic2eq.abs() < LET_GO {
+            *self = Self::default();
+        }
+    }
 }
 
 /// One pole: the gentlest low-pass, and the high-pass that is its input
@@ -163,6 +187,23 @@ impl OnePole {
     /// it fall into subnormal numbers. Called now and then, not per sample.
     pub fn flush_below(&mut self, floor: f64) {
         if self.state.abs() < floor {
+            self.state = 0.0;
+        }
+    }
+
+    /// Whether the memory is empty: silence in is silence out, and the pole
+    /// stays as it is.
+    #[must_use]
+    pub fn is_silent(&self) -> bool {
+        self.state == 0.0
+    }
+
+    /// After a sample of input `x`: a pole fed silence whose memory has
+    /// fallen under [`LET_GO`] is emptied, sample by sample as
+    /// [`Svf::let_go`] is.
+    #[inline]
+    pub(crate) fn let_go(&mut self, x: f64) {
+        if x == 0.0 && self.state.abs() < LET_GO {
             self.state = 0.0;
         }
     }

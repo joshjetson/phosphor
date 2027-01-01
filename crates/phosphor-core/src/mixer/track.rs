@@ -199,10 +199,8 @@ impl AudioTrack {
             instrument.transport(&context.transport);
             // Its pads beside its mix only while a track keys off one; they
             // arrive begun (`pad_keys`).
-            match self.pad_taps.as_deref_mut().filter(|taps| !taps.is_empty()) {
-                Some(taps) => instrument.process_with_taps(&[], &mut out_slices, &self.plugin_events, taps),
-                None => instrument.process(&[], &mut out_slices, &self.plugin_events),
-            }
+            let taps = self.pad_taps.as_deref_mut().filter(|taps| !taps.is_empty());
+            crate::rest::play_instrument(instrument.as_mut(), &mut out_slices, &self.plugin_events, taps);
         }
     }
 

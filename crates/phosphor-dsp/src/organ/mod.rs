@@ -229,6 +229,14 @@ impl B3Organ {
         console
     }
 
+    /// The end of a block: every drawbar glide lands.
+    fn end_block(&mut self) {
+        self.upper.end_block();
+        self.lower.end_block();
+        self.pedal.end_block();
+        self.percussion_source.end_block();
+    }
+
     /// The console's moving parts where the panel has them, at once: a
     /// render from the top begins neither with a swell nor with the rotors
     /// spinning up.
@@ -320,10 +328,39 @@ impl Plugin for B3Organ {
                 right[i] = r;
             }
         }
-        self.upper.end_block();
-        self.lower.end_block();
-        self.pedal.end_block();
-        self.percussion_source.end_block();
+        self.end_block();
+    }
+
+    /// Every key up, and nothing left sounding anywhere in the console: the
+    /// busbars carry nothing, no contact is moving, and every filter and
+    /// line from the percussion to the Leslie's air is empty. What still
+    /// moves — the wheels, the scanner, the rotors, the percussion's
+    /// recharge, the pedal's glide — [`Plugin::rest`] moves.
+    fn at_rest(&self) -> bool {
+        self.keyboard.is_empty()
+            && [&self.upper, &self.lower, &self.percussion_source].iter().all(|b| b.is_silent())
+            && self.pedal.is_silent()
+            && self.click.is_silent()
+            && self.percussion.is_silent()
+            && self.scanner.is_silent()
+            && self.preamp.is_silent()
+            && self.leslie.is_silent()
+    }
+
+    /// The block's panel read as `process` reads it, then everything that
+    /// turns on with no key down turned as far as `frames` samples of
+    /// `process` would have turned it. The scanner turns only while a
+    /// manual plays through it, as it does in `next_sample`.
+    fn rest(&mut self, frames: usize) {
+        let console = self.follow_panel(frames);
+        self.generator.idle(frames);
+        self.percussion.idle(frames);
+        if console.vibrato_upper || console.vibrato_lower {
+            self.scanner.idle(frames);
+        }
+        self.preamp.idle(frames);
+        self.leslie.idle(frames);
+        self.end_block();
     }
 
     fn parameter_count(&self) -> usize {

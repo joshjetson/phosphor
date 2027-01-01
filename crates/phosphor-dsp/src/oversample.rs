@@ -198,6 +198,12 @@ impl<K: Halfband> Oversampler<K> {
         self.down.clear();
     }
 
+    /// Whether both histories are empty: silence in is silence out, and a
+    /// history of zeros is the same wherever its head is.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.up.iter().all(|&s| s == 0.0) && self.down.is_silent()
+    }
+
     /// One input sample in, two oversampled samples out, in time order.
     #[inline]
     pub(crate) fn upsample(&mut self, x: f64) -> (f64, f64) {
@@ -238,6 +244,11 @@ impl Fourfold {
         self.inner.clear();
     }
 
+    /// Whether both stages are empty.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.outer.is_silent() && self.inner.is_silent()
+    }
+
     /// One input sample in, four at four times the rate out, in time order.
     #[inline]
     pub(crate) fn upsample(&mut self, x: f64) -> [f64; 4] {
@@ -273,6 +284,11 @@ impl<K: Halfband> Decimator<K> {
 
     pub(crate) fn clear(&mut self) {
         *self = Self::new();
+    }
+
+    /// Whether the history is empty.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.history.iter().all(|&s| s == 0.0)
     }
 
     /// Two samples at twice the rate in, one out.

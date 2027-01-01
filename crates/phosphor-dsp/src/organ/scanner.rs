@@ -100,13 +100,32 @@ impl Scanner {
     }
 
     /// One sample through the vibrato.
+    /// One sample of the scanner's turn.
     #[inline]
-    pub(crate) fn play(&mut self, x: f32, setting: Setting) -> f32 {
-        self.line.write(f64::from(x));
+    fn turn(&mut self) {
         self.phase += self.step;
         if self.phase >= 1.0 {
             self.phase -= 1.0;
         }
+    }
+
+    /// Whether its line and filter are empty: silence in is silence out.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.line.is_silent() && self.top.is_silent()
+    }
+
+    /// `frames` samples of silence: the scanner turns on, exactly as
+    /// [`Self::play`] turns it.
+    pub(crate) fn idle(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.turn();
+        }
+    }
+
+    #[inline]
+    pub(crate) fn play(&mut self, x: f32, setting: Setting) -> f32 {
+        self.line.write(f64::from(x));
+        self.turn();
         // Up the line over half a turn, back down over the other half.
         let along = 1.0 - (2.0 * self.phase - 1.0).abs();
         let plate = along * SWEEP[setting.depth] * (TAPS - 1) as f64;
@@ -115,6 +134,7 @@ impl Scanner {
         let scanned = (1.0 - overlap) * self.line.tap_cubic(self.taps[below])
             + overlap * self.line.tap_cubic(self.taps[below + 1]);
         let wet = self.top.tick_with(scanned, self.top_coeffs).0;
+        self.top.let_go(scanned);
         let out = if setting.chorus { 0.5 * (wet + self.line.tap_cubic(START)) } else { wet };
         out as f32
     }

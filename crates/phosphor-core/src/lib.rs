@@ -26,6 +26,7 @@ pub mod realtime;
 pub mod pattern;
 pub mod project;
 pub mod record_tap;
+pub mod rest;
 pub mod safe_file;
 pub mod silent_clock;
 pub mod tempo_map;

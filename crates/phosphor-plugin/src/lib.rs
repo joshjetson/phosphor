@@ -173,6 +173,25 @@ pub trait Plugin: Send {
     /// Reset internal state (clear delay lines, reset envelopes, etc).
     fn reset(&mut self);
 
+    /// Whether the instrument is at rest: a block with no events would put
+    /// out nothing but zeros and leave every part of it as it was, but for
+    /// what [`Plugin::rest`] moves on in just the same way. The mix then
+    /// calls `rest` in place of `process`, so an instrument waiting for its
+    /// next note costs next to nothing and plays that note to the sample as
+    /// if it had run all along.
+    ///
+    /// Asked before every block without events, so it must be cheap. The
+    /// default, `false`, is always right: the instrument simply runs.
+    fn at_rest(&self) -> bool {
+        false
+    }
+
+    /// Stand in for `process` over `frames` frames of silence while
+    /// [`Plugin::at_rest`] says so: whatever keeps turning with nothing
+    /// sounding — an organ's tonewheels — moves on exactly as `process`
+    /// would have moved it. Real-time, like `process`.
+    fn rest(&mut self, _frames: usize) {}
+
     /// Where the song is, told just before each [`Plugin::process`]. A
     /// default no-op: the built-in instruments are told the tempo another
     /// way, and only a hosted plugin passes this on.

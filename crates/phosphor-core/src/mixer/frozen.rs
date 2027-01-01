@@ -27,7 +27,7 @@ impl AudioTrack {
         self.work_l[..frames].copy_from_slice(&self.buf_l[..frames]);
         self.work_r[..frames].copy_from_slice(&self.buf_r[..frames]);
         if let Some(channel) = self.channel.as_mut() {
-            channel.process(&mut self.work_l[..frames], &mut self.work_r[..frames], context);
+            crate::rest::run_effect(channel.as_mut(), &mut self.work_l[..frames], &mut self.work_r[..frames], context);
         }
     }
 }

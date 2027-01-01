@@ -147,6 +147,12 @@ impl Keyboard {
         Self { by_note: [[None; 128]; 16], down: [[0; MANUAL_KEYS + 1]; 3], held: [0; 3] }
     }
 
+    /// Whether every key of every manual is up.
+    #[must_use]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.held == [0; 3]
+    }
+
     /// How many keys of `manual` are down.
     #[must_use]
     pub(crate) fn held(&self, manual: Manual) -> usize {

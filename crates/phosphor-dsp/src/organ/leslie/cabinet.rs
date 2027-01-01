@@ -87,10 +87,17 @@ impl Tilt {
     /// One sample, the mouth at `facing` (a cosine). The coefficient moves
     /// on a straight line between its two ends: a corner that moves
     /// smoothly with the angle, for no `exp` a sample.
+    /// Whether its memory is empty.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.pole.is_silent()
+    }
+
     #[inline]
     pub(crate) fn play(&mut self, x: f64, facing: f64) -> f64 {
         let a = self.away + (self.facing - self.away) * 0.5 * (1.0 + facing);
-        self.pole.low(x, a)
+        let out = self.pole.low(x, a);
+        self.pole.let_go(x);
+        out
     }
 }
 

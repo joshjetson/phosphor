@@ -132,6 +132,13 @@ impl<const B: usize> Busses<B> {
         }
     }
 
+    /// Whether nothing reaches the busbars: no gain on any wheel and none
+    /// on its way. With every key up, drawbars moved in a rest glide from
+    /// nothing to nothing.
+    pub(crate) fn is_silent(&self) -> bool {
+        !self.gliding && self.live.iter().all(|&g| g == 0.0)
+    }
+
     /// The end of a block: a glide arrives exactly where it was going.
     pub(crate) fn end_block(&mut self) {
         if self.gliding {

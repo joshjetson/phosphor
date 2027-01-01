@@ -72,10 +72,14 @@ impl Crossover {
     #[inline]
     pub(crate) fn split(&mut self, x: f64) -> (f64, f64) {
         let c = self.coeffs;
-        let low = self.low[0].tick_with(x, c).0;
-        let low = self.low[1].tick_with(low, c).0;
-        let high = self.high[0].tick_with(x, c).2;
-        let high = self.high[1].tick_with(high, c).2;
+        let first = self.low[0].tick_with(x, c).0;
+        self.low[0].let_go(x);
+        let low = self.low[1].tick_with(first, c).0;
+        self.low[1].let_go(first);
+        let first = self.high[0].tick_with(x, c).2;
+        self.high[0].let_go(x);
+        let high = self.high[1].tick_with(first, c).2;
+        self.high[1].let_go(first);
         (low, high)
     }
 }
@@ -182,6 +186,35 @@ impl Leslie {
     }
 
     /// A delay of `metres` of air, in samples.
+    /// Whether the cabinet is empty — its crossover, its two lines of air
+    /// and its tone filters: silence in is silence out, however the rotors
+    /// turn.
+    pub(crate) fn is_silent(&self) -> bool {
+        let c = &self.crossover;
+        c.low.iter().chain(&c.high).all(Svf::is_silent)
+            && self.horn_line.is_silent()
+            && self.drum_line.is_silent()
+            && self.horn_tilt.iter().chain(&self.drum_throb).all(Tilt::is_silent)
+    }
+
+    /// `frames` samples of silence: the rotors turn and the bypass fades
+    /// on exactly as [`Self::play`] moves them.
+    pub(crate) fn idle(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.turn();
+            self.in_circuit.advance_linear(self.fade_step);
+        }
+    }
+
+    /// One sample of both rotors.
+    #[inline]
+    fn turn(&mut self) {
+        self.horn.turn(self.horn_turn.0);
+        self.drum.turn(self.drum_turn.0);
+        self.horn_turn.0 += self.horn_turn.1;
+        self.drum_turn.0 += self.drum_turn.1;
+    }
+
     #[inline]
     fn delay(&self, metres: f64) -> f64 {
         metres / SOUND * self.sample_rate
@@ -190,10 +223,7 @@ impl Leslie {
     /// One sample in, the two microphones out.
     #[inline]
     pub(crate) fn play(&mut self, x: f32) -> (f32, f32) {
-        self.horn.turn(self.horn_turn.0);
-        self.drum.turn(self.drum_turn.0);
-        self.horn_turn.0 += self.horn_turn.1;
-        self.drum_turn.0 += self.drum_turn.1;
+        self.turn();
         // The lines are written bypassed too, so a cabinet switched back in
         // plays what was just played rather than what was left in it.
         let driven = tanh_bounded(AMP_DRIVE * f64::from(x)) / AMP_DRIVE;

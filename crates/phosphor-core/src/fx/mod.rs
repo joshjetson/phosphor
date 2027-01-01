@@ -269,6 +269,27 @@ pub trait Effect: Send {
     /// Drop every tail: delay lines to silence, detectors to rest. Real-time.
     fn reset(&mut self);
 
+    /// Whether the effect is at rest: a block of silence in, with `ctx`,
+    /// would put out nothing but zeros and leave every part of it as it
+    /// was, but for what [`Effect::rest`] moves on in just the same way. A
+    /// tail still ringing, however quietly, is not at rest; one that has
+    /// decayed to nothing is. The chain then calls `rest` in place of
+    /// `process` while the input stays silent, and the first sound in is
+    /// treated exactly as if the effect had run all along.
+    ///
+    /// Asked before every block, so it must be cheap. The default, `false`,
+    /// is always right — and is what an effect that makes sound from
+    /// nothing, such as tape hiss, answers while it does.
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        false
+    }
+
+    /// Stand in for `process` over `frames` frames of silence while
+    /// [`Effect::at_rest`] says so: whatever keeps turning with nothing in
+    /// — a free-running LFO — moves on exactly as `process` would have
+    /// moved it. Real-time, like `process`.
+    fn rest(&mut self, _frames: usize, _ctx: &FxContext<'_>) {}
+
     fn parameter_count(&self) -> usize;
 
     /// What parameter `index` is, or `None` if there is no such parameter.

@@ -274,6 +274,12 @@ impl Click {
         self.moves = [[0; MANUAL_KEYS + 1]; 3];
     }
 
+    /// Whether no contact is moving and the click's filters are empty: it
+    /// plays nothing and stays so.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.active == 0 && self.cuts.iter().flatten().all(OnePole::is_silent)
+    }
+
     /// This sample's contacts: what they add to each manual's busbars and
     /// to the percussion's source. One pass over the contacts moving, none
     /// when none are.

@@ -82,6 +82,16 @@ impl Smoother {
     /// A linear ramp rather than a one-pole, for a control that has to
     /// *arrive* rather than approach: a path that is either in the signal or
     /// bypassed, where "asymptotically bypassed" is not bypassed.
+    /// Whether [`Smoother::advance`] at `a` would leave it where it is: at
+    /// its target, or so close that the step rounds to nothing — either way
+    /// it will never move again until the target does. Tried on a copy, so
+    /// the answer is exact.
+    pub(crate) fn is_still(&self, a: f64) -> bool {
+        let mut next = *self;
+        next.advance(a);
+        next.value.to_bits() == self.value.to_bits()
+    }
+
     #[inline]
     pub(crate) fn advance_linear(&mut self, step: f64) -> f64 {
         if self.value < self.target {

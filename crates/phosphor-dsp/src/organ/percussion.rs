@@ -141,8 +141,10 @@ impl Percussion {
     }
 
     /// One sample of the percussion, from its source busbar's signal.
+    /// One sample of the circuit's own clock: the recharge after the last
+    /// key up, and the struck level falling.
     #[inline]
-    pub(crate) fn play(&mut self, source: f32) -> f32 {
+    fn age(&mut self) {
         if let Some(up_for) = &mut self.up_for {
             *up_for += 1;
             if *up_for >= self.recharge {
@@ -150,8 +152,29 @@ impl Percussion {
                 self.up_for = None;
             }
         }
-        let struck = self.level * f64::from(source);
         self.level *= self.fall;
-        self.high_pass.high(struck, self.high_pass_a) as f32 * self.gain
+    }
+
+    #[inline]
+    pub(crate) fn play(&mut self, source: f32) -> f32 {
+        let struck = self.level * f64::from(source);
+        self.age();
+        let out = self.high_pass.high(struck, self.high_pass_a) as f32 * self.gain;
+        self.high_pass.let_go(struck);
+        out
+    }
+
+    /// Whether its filter is empty: with no key down nothing is struck, so
+    /// it plays nothing.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.high_pass.is_silent()
+    }
+
+    /// `frames` samples with nothing struck: the recharge and the fall go
+    /// on exactly as [`Self::play`] moves them.
+    pub(crate) fn idle(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.age();
+        }
     }
 }

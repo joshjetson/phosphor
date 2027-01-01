@@ -465,13 +465,11 @@ impl AudioTrack {
             next_event += step_events;
             instrument.transport(&context.transport.ahead(at as f64 * seconds_per_frame));
             let mut outs: [&mut [f32]; 2] = [&mut self.buf_l[at..end], &mut self.buf_r[at..end]];
-            match taps.as_deref_mut() {
-                Some(taps) => {
-                    taps.seek(at);
-                    instrument.process_with_taps(&[], &mut outs, events, taps);
-                }
-                None => instrument.process(&[], &mut outs, events),
-            }
+            let taps = taps.as_deref_mut().map(|taps| {
+                taps.seek(at);
+                taps
+            });
+            crate::rest::play_instrument(instrument.as_mut(), &mut outs, events, taps);
         }
     }
 }

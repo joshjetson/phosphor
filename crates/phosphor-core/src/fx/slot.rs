@@ -97,7 +97,7 @@ impl FxSlot {
     pub(super) fn process(&mut self, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>, dry: &mut FxScratch) {
         if self.is_settled() {
             if self.inside || !self.bypass {
-                self.effect.process(left, right, ctx);
+                crate::rest::run_effect(self.effect.as_mut(), left, right, ctx);
             }
             return;
         }

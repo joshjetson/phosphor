@@ -168,7 +168,7 @@ pub(super) fn run_strip(
     // last word on the tone before the fader and every send. A strip with
     // none takes exactly the path it always did.
     if let Some(channel) = channel.as_mut() {
-        channel.process(work_l, work_r, context);
+        crate::rest::run_effect(channel.as_mut(), work_l, work_r, context);
     }
 
     // ── Key listen ──
@@ -217,6 +217,6 @@ pub(super) fn run_bus(bus: &mut BusStrip, frames: usize, context: &FxContext<'_>
     bus.chain.process(&mut bus.buf_l[..frames], &mut bus.buf_r[..frames], context, &mut bus.fx_scratch);
     // A return's own EQ, on what its effects made: the reverb's tone.
     if let Some(channel) = bus.channel.as_mut() {
-        channel.process(&mut bus.buf_l[..frames], &mut bus.buf_r[..frames], context);
+        crate::rest::run_effect(channel.as_mut(), &mut bus.buf_l[..frames], &mut bus.buf_r[..frames], context);
     }
 }

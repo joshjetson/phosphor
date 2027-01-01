@@ -40,6 +40,21 @@ impl DcBlock {
         self.y1 = 0.0;
     }
 
+    /// Whether the memory is empty: silence in is silence out.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.x1 == 0.0 && self.y1 == 0.0
+    }
+
+    /// After a sample of input `x`: a blocker fed silence whose memory has
+    /// fallen under [`crate::filter::LET_GO`] is emptied, sample by sample
+    /// as the filters' `let_go` is.
+    #[inline]
+    pub(crate) fn let_go(&mut self, x: f64) {
+        if x == 0.0 && self.x1 == 0.0 && self.y1.abs() < crate::filter::LET_GO {
+            self.y1 = 0.0;
+        }
+    }
+
     /// Zero whichever memory has decayed below `floor`, for a blocker that
     /// runs on silence: called now and then, not per sample.
     pub(crate) fn flush_below(&mut self, floor: f64) {
@@ -101,6 +116,11 @@ impl Coupling {
         for channel in &mut self.channels {
             channel.reset();
         }
+    }
+
+    /// Whether both sides have let go.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.channels.iter().all(DcBlock::is_silent)
     }
 }
 

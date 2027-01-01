@@ -138,15 +138,30 @@ impl ToneGenerator {
         self.gear_phase = [0.0; GEARS];
     }
 
-    /// Turn the generator one sample and read every wheel.
+    /// Turn the shafts one sample. Every wheel's place is read off them.
     #[inline]
-    pub(crate) fn tick(&mut self) -> &Wheels {
+    fn turn(&mut self) {
         for (phase, step) in self.gear_phase.iter_mut().zip(&self.gear_step) {
             *phase += step;
             if *phase >= 1.0 {
                 *phase -= 1.0;
             }
         }
+    }
+
+    /// Turn the shafts `frames` samples without reading a wheel: the motor
+    /// runs while nothing is played, exactly as it runs under [`Self::tick`],
+    /// so the next key finds every wheel where it would have been.
+    pub(crate) fn idle(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.turn();
+        }
+    }
+
+    /// Turn the generator one sample and read every wheel.
+    #[inline]
+    pub(crate) fn tick(&mut self) -> &Wheels {
+        self.turn();
         for n in 1..=WHEELS {
             let turns = self.teeth[n] * self.gear_phase[self.gear[n]] + self.mounted[n];
             self.phase[n] = turns - turns.floor();
