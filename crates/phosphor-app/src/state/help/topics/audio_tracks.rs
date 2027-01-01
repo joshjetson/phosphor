@@ -73,6 +73,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("o", "cue: off \u{00b7} outs 3/4 \u{00b7} split"),
         Key("enter on sys", "Mac: the Screen Recording setting"),
         Key("tab", "the MIDI tab: where the clock goes"),
+        Key("f (MIDI tab)", "sync: internal or follow an input's clock"),
         Note("The loop brace's y / x / p carry recordings, cut at"),
         Note("the brace; pasted audio replaces, never layers."),
         Note("Recordings are placed by the measured round trip;"),

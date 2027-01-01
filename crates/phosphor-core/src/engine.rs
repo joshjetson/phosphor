@@ -442,8 +442,9 @@ impl EngineAudio {
             mixer.set_heard_in(self.heard_in);
             mixer.process(output, &self.midi_scratch, transport);
             // Advance transport after processing (so playback reads the
-            // pre-advance position), through the song's tempo map.
-            transport.advance_on(num_frames as u32, self.sample_rate, mixer.tempo_map());
+            // pre-advance position), through the song's tempo map — or at
+            // the tempo a followed MIDI clock set.
+            mixer.advance_transport(transport, num_frames);
             if let Some(overruns) = self.overruns.as_ref().filter(|_| self.timed) {
                 let budget_us =
                     (num_frames as u64 * 1_000_000) / u64::from(self.sample_rate.max(1));

@@ -200,6 +200,9 @@ pub struct Mixer {
     /// How long until the block being rendered is heard, as the device
     /// last said: see [`Mixer::set_heard_in`].
     heard_in: std::time::Duration,
+    /// Following a MIDI clock, when the player chose one. See
+    /// [`clock_follow`].
+    follow: clock_follow::Follow,
 }
 
 /// The clips a track holds room for from the start. A busy song's track
@@ -394,6 +397,27 @@ impl Mixer {
             out_state: midi_out::OutState::default(),
             out_clock: phosphor_midi::out::dll::BlockClock::default(),
             heard_in: std::time::Duration::ZERO,
+            follow: clock_follow::Follow::default(),
+        }
+    }
+
+    /// Point the clock follower's status at one the front end already
+    /// holds. Called once, before the mixer reaches the audio thread.
+    pub fn set_follow_status(&mut self, status: Arc<FollowStatus>) {
+        self.follow.set_status(status);
+    }
+
+    /// Move the transport on past the block just rendered: through the
+    /// song's tempo map — or, while following a MIDI clock, at the tempo
+    /// the master set, the map's tempos standing aside. What the engine
+    /// calls after each callback.
+    pub fn advance_transport(&mut self, transport: &Transport, frames: usize) {
+        if self.follow.on() {
+            // A roll partway through the callback plays only its rest.
+            let played = self.follow.advanced(transport, frames, self.sample_rate);
+            transport.advance(played as u32, self.sample_rate);
+        } else {
+            transport.advance_on(frames as u32, self.sample_rate, &self.tempo_map);
         }
     }
 
@@ -652,6 +676,7 @@ impl Mixer {
 mod audio_clips;
 mod bus;
 mod clip_fades;
+mod clock_follow;
 mod clock_out;
 mod layer_out;
 mod midi_out;
@@ -679,6 +704,7 @@ mod shape;
 mod sounding;
 mod stems;
 mod takes;
+mod tempo_history;
 mod test_tone;
 mod track;
 mod track_input;
@@ -688,6 +714,7 @@ mod delay_line;
 mod growth;
 pub use audio_clips::ClipRender;
 pub use compensation::{Compensation,Latencies, Replan, Retime, TrackLatency, RETIME_SECONDS};
+pub use clock_follow::{FollowState, FollowStatus};
 pub use clock_out::{song_position, TICKS_PER_CLOCK, TICKS_PER_SIXTEENTH};
 pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};
 pub use midi_out::{pan_cc, volume_cc, MidiRoute};
@@ -736,6 +763,16 @@ mod compensation_tests;
 mod retime_tests;
 #[cfg(test)]
 mod tests_follow;
+#[cfg(test)]
+mod tests_clock_follow;
+#[cfg(test)]
+mod tests_clock_follow_song;
+#[cfg(test)]
+mod tests_clock_edges;
+#[cfg(test)]
+mod tests_clock_rough;
+#[cfg(test)]
+mod tests_clock_sim;
 #[cfg(test)]
 mod tests_chordulator;
 #[cfg(test)]

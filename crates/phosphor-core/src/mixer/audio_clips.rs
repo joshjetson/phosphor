@@ -47,16 +47,20 @@ use crate::tempo_map::TempoMap;
 use crate::transport::Transport;
 
 use super::clip_fades;
+use super::tempo_history::TempoHistory;
 
 /// The fade at every edge of what a clip plays, in milliseconds.
 pub(crate) const CLIP_FADE_MS: f64 = 5.0;
 
 /// The song's clock, as audio clips read it: one tempo — the transport's
-/// own, which the player can nudge while the song plays — or the map.
+/// own, which the player can nudge while the song plays — or the map; or,
+/// while the song follows a MIDI clock, the tempos it has played at (see
+/// [`super::tempo_history`]).
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Clock<'a> {
     Steady(u32),
     Map(&'a TempoMap),
+    Followed(&'a TempoHistory),
 }
 
 impl Clock<'_> {
@@ -64,15 +68,17 @@ impl Clock<'_> {
         match self {
             Self::Steady(c) => c,
             Self::Map(map) => map.centibpm_at(tick),
+            Self::Followed(history) => history.centibpm_at(tick),
         }
     }
 
     /// Seconds from the top of the song to `tick`. One binary search on a
-    /// map; a division on one tempo.
-    fn seconds(self, tick: i64) -> f64 {
+    /// map or a followed clock's history; a division on one tempo.
+    pub(super) fn seconds(self, tick: i64) -> f64 {
         match self {
             Self::Steady(c) => tick as f64 * 6000.0 / (f64::from(c.max(1)) * Transport::PPQ as f64),
             Self::Map(map) => map.seconds_at(tick),
+            Self::Followed(history) => history.seconds_at(tick),
         }
     }
 
@@ -102,6 +108,8 @@ impl Clock<'_> {
                 let (pos, residual) = map.advance_looping(position, residual, frames, rate, looped);
                 (fold(pos, looped), residual)
             }
+            // The playhead moves on at the tempo it is playing at now.
+            Self::Followed(history) => Self::Steady(history.current()).advance(position, residual, frames, rate, looped),
             Self::Steady(c) => {
                 let unit = 6000u128 * u128::from(rate.max(1));
                 let numer = u128::from(frames) * u128::from(c) * Transport::PPQ as u128 + u128::from(residual);
@@ -153,7 +161,7 @@ impl Clock<'_> {
 }
 
 /// The transport's fold of a playhead past the loop's end back into it.
-fn fold(pos: i64, looped: Option<(i64, i64)>) -> i64 {
+pub(super) fn fold(pos: i64, looped: Option<(i64, i64)>) -> i64 {
     match looped {
         Some((start, end)) if pos >= end && end > start => start + (pos - end) % (end - start),
         _ => pos,

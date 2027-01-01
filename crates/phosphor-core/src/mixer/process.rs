@@ -26,18 +26,31 @@ impl Mixer {
     /// a few milliseconds either side of exact at the change at most, and
     /// exact again from the next block's edge, which the transport lands on
     /// to the tick.
-    fn block_tempo(&mut self, transport: &Transport, tick: i64, frames: usize) -> (f64, f64) {
+    pub(super) fn block_tempo(&mut self, transport: &Transport, tick: i64, frames: usize) -> (f64, f64) {
         let map = &*self.tempo_map;
         let fresh = std::mem::take(&mut self.tempo_map_fresh);
-        if map.is_constant() {
+        // Following a MIDI clock, the master's tempo is the song's, set on
+        // the transport by the follower: the map's tempos stand aside, and
+        // the song plays as one of a single tempo.
+        let following = self.follow.on();
+        if following || map.is_constant() {
             // A map of one tempo arriving is the song's tempo being set — or
             // the last change being taken away, after the block before this
             // one wrote the old map's tempo into the transport.
-            if fresh {
+            if fresh && !following {
                 transport.set_tempo_centi(map.base_centibpm());
             }
             let bpm = transport.tempo_bpm();
-            return (bpm, (bpm * Transport::PPQ as f64) / (60.0 * self.sample_rate as f64));
+            let tps = (bpm * Transport::PPQ as f64) / (60.0 * self.sample_rate as f64);
+            // The playhead is steered into step with a followed master;
+            // everything told a tempo — effects, MIDI effects, the clock
+            // sent on — hears the master's own, so a synced delay does not
+            // bend with each correction.
+            let told = match self.follow.base().filter(|_| following) {
+                Some(base) => f64::from(base) / 100.0,
+                None => bpm,
+            };
+            return (told, tps);
         }
         let centibpm = map.centibpm_at(tick);
         transport.set_tempo_centi(centibpm);
@@ -136,6 +149,10 @@ impl Mixer {
         let recording = transport.is_recording();
         let count_left = transport.count_in_remaining();
         let counting = count_left > 0;
+        // Ticks until a take starts on its own — the count-in's end, or a
+        // followed master's predicted downbeat: what a note struck a hair
+        // early is measured against, to be written on the take's first tick.
+        let early_window = if counting { Some(count_left) } else { self.follow.ahead() };
         let looping = transport.is_looping();
         let current_tick = transport.position_ticks();
         let (bpm, ticks_per_sample) = self.block_tempo(transport, current_tick, num_frames);
@@ -190,13 +207,27 @@ impl Mixer {
         // to the fraction of a tick, and the song's clock — its one tempo,
         // or the map — which they move through themselves, splitting at the
         // loop wrap. The map is borrowed for the block, not counted.
+        // Following a MIDI clock, the clock is the tempos the song has
+        // played at, so a clip sounding through a change plays on without
+        // a seam (see `tempo_history`).
+        let following = self.follow.on();
+        if following {
+            let history = &mut self.follow.history;
+            if playing {
+                history.block((current_tick, transport.residual()), transport.tempo_centi(), num_frames, self.sample_rate);
+            } else {
+                history.stop();
+            }
+        }
         let clock_map: &crate::tempo_map::TempoMap = &self.tempo_map;
         let audio_block = audio_clips::AudioBlock {
             frames: num_frames,
             playing,
             position: current_tick,
             residual: transport.residual(),
-            clock: if clock_map.is_constant() {
+            clock: if following {
+                audio_clips::Clock::Followed(&self.follow.history)
+            } else if clock_map.is_constant() {
                 audio_clips::Clock::Steady(transport.tempo_centi())
             } else {
                 audio_clips::Clock::Map(clock_map)
@@ -216,7 +247,11 @@ impl Mixer {
         self.playground.begin_block(&playground::Block {
             frames: num_frames,
             sample_rate: self.sample_rate,
-            centibpm: if playing || clock_map.is_constant() { transport.tempo_centi() } else { clock_map.base_centibpm() },
+            centibpm: if playing || following || clock_map.is_constant() {
+                transport.tempo_centi()
+            } else {
+                clock_map.base_centibpm()
+            },
             signature: clock_map.signature_at(0),
             song: playing.then_some(playground::SongAt {
                 position: current_tick,
@@ -260,7 +295,7 @@ impl Mixer {
         let lfo_clock = lfo::LfoClock::of(
             playing,
             (transport.position_exact(self.sample_rate), ticks_per_sample, bpm),
-            &self.tempo_map,
+            audio_block.clock,
             (num_frames, self.lfo_free_frames, self.sample_rate),
         );
         if !playing {
@@ -346,8 +381,10 @@ impl Mixer {
             // note was struck, against the click as it was heard. Out of
             // a count the list is empty: the take's start, just above, has
             // written it, and nothing else may.
-            let counting_here = counting && is_armed && is_midi_active;
-            if !counting {
+            // So does one waiting on a followed master's predicted
+            // downbeat: the take starts there as it does on the count's.
+            let counting_here = early_window.is_some() && is_armed && is_midi_active;
+            if early_window.is_none() {
                 track.early.clear();
             }
             // Which track a live message reaches is the track's book's
@@ -368,7 +405,7 @@ impl Mixer {
                             (current_tick - age_ticks - heard_late).max(track.record_buf.start_tick());
                         track.record_buf.record(played_tick, ev.status, ev.data1, ev.data2);
                     } else if counting_here {
-                        let before = count_left + age_ticks + heard_late;
+                        let before = early_window.unwrap_or(0) + age_ticks + heard_late;
                         track.early.hear(ev.status, ev.data1, ev.data2, before <= RecordBuffer::ANTICIPATION);
                     }
                 }

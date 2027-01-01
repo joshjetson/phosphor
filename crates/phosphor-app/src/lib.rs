@@ -34,6 +34,7 @@ pub mod master_meter;
 pub mod midi_file;
 pub mod midi_learn;
 pub mod midi_out;
+pub mod midi_sync;
 pub mod motion;
 pub mod note_tools;
 pub mod param_names;

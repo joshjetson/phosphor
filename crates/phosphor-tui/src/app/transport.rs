@@ -97,6 +97,11 @@ impl App {
     /// is what to add to the countdown's message, or `None` when a warning
     /// the caller gave should stay on the bar. Answers whether it counts.
     pub(crate) fn roll_from_stopped(&mut self, roll: Roll, say: Option<&str>) -> bool {
+        // Following a MIDI clock, the master starts the song: see
+        // `midi_sync`.
+        if let Some(counted) = self.roll_following(roll) {
+            return counted;
+        }
         let transport = &self.engine.transport;
         let bars = transport.count_in_bars();
         let records = roll == Roll::LoopRecord || transport.is_recording();
@@ -143,21 +148,30 @@ impl App {
             self.engine.transport.toggle_record();
         }
         crate::debug_log::system("count-in cancelled");
-        // Re-record cleared the loop range for the take that never came:
-        // it goes back, and leaves no redo behind — the count changed
-        // nothing. Only while that clear is still the newest step and the
-        // song still holds what it left.
-        let cleared = std::mem::take(&mut self.count_in_cleared)
-            && self.nav.undo_stack.done().last().is_some_and(|s| s.label == RE_RECORD_CLEAR)
-            && self.nav.newest_step_stands();
-        if cleared && self.step_back().is_some() {
-            let _ = self.nav.undo_stack.pop_redo();
+        let cleared = std::mem::take(&mut self.count_in_cleared);
+        if self.restore_re_record_clear(cleared) {
             self.flash("count-in cancelled \u{b7} nothing recorded or cleared");
         } else {
             self.flash("count-in cancelled \u{b7} nothing recorded");
         }
         self.log_transport_state();
         true
+    }
+
+    /// A take that never came — a count-in called off, R taken back before
+    /// a followed master started — after re-record cleared the loop range
+    /// for it (`cleared`): the range goes back, and leaves no redo behind.
+    /// Only while that clear is still the newest step and the song still
+    /// holds what it left. Answers whether it went back.
+    pub(crate) fn restore_re_record_clear(&mut self, cleared: bool) -> bool {
+        let cleared = cleared
+            && self.nav.undo_stack.done().last().is_some_and(|s| s.label == RE_RECORD_CLEAR)
+            && self.nav.newest_step_stands();
+        if cleared && self.step_back().is_some() {
+            let _ = self.nav.undo_stack.pop_redo();
+            return true;
+        }
+        false
     }
 
     /// The record switch — Space+r, Enter or a click on the transport's
@@ -516,8 +530,10 @@ impl App {
             // set, ends in the full loop-record start on the audio thread.
             let counted = self.roll_from_stopped(Roll::LoopRecord, (!warned).then_some(audio.as_str()));
             // A count called off puts the cleared range back: see
-            // `cancel_count_in`.
+            // `cancel_count_in`. So does R taken back before a followed
+            // master starts: see `midi_sync`.
             self.count_in_cleared = counted && cleared;
+            self.sync.cleared = cleared && self.nav.midi_sync.following();
             if !counted && !audio.is_empty() {
                 self.flash(format!("recording{audio}"));
             }

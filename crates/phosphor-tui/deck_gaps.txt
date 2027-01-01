@@ -70,6 +70,8 @@ handle_add_browser_key	Ctrl+Char('n')	moving while typing a search: the deck's N
 handle_add_browser_key	Ctrl+Char('p')	moving while typing a search: the deck's NAVIGATE moves anyway
 handle_audio_setup_keys	Char('q')	alias of Esc: BACK does the same
 handle_audio_setup_keys	Char('O')	shortcut: NAVIGATE to the output row and ENTER open the same list
+midi_setup_keys	Char('f')	which clock the song follows: how the studio is wired, a setting made once at the keyboard, not played
+midi_setup_keys	Char('F')	back to the song's own clock: the same setting as f, made at the keyboard
 device_picker_key	Char('q')	alias of Esc: BACK does the same
 external_keys	Char('q')	alias of Esc: BACK does the same
 handle_chop_keys	Char('q')	alias of Esc: BACK does the same

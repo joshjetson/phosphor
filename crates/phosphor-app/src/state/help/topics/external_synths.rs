@@ -5,7 +5,7 @@ use crate::state::help::HelpLine::{Gap, Heading, Key, Note};
 
 pub(crate) const TOPIC: HelpTopic = HelpTopic {
     title: "external synths",
-    summary: "play hardware over MIDI, and send it the clock",
+    summary: "hardware over MIDI, and the clock in and out",
     body: &[
         Note("A track can play a synth or drum machine on a MIDI"),
         Note("port: its clips, live keys, arp and chord devices and"),
@@ -41,5 +41,19 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("stays on the song's bar. Kept for this computer."),
         Note("An export or freeze never sends MIDI: record the"),
         Note("synth to audio to have it in the file."),
+        Gap,
+        Heading("follow a clock (spc+g, tab, f)"),
+        Key("f", "sync: internal, or follow an input's clock"),
+        Key("F", "straight back to internal"),
+        Key("[ / ]", "its sync delay, 0.5 ms \u{b7} { / } by 5 ms"),
+        Note("Following, the master's tempo, start, stop and song"),
+        Note("position run the song; the bar reads ext:121.4."),
+        Note("Start plays from bar 1, continue from the playhead."),
+        Note("Your stop sits the song out; play comes back in on"),
+        Note("the next bar line. R arms for the master's start."),
+        Note("A lost clock plays on at its tempo (ext: ... lost)."),
+        Note("The clock out to the master is held. Kept for this"),
+        Note("computer. Back on internal, a master at another"),
+        Note("tempo asks to give the song its tempo (y/n)."),
     ],
 };

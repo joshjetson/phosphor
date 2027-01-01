@@ -37,9 +37,13 @@ impl App {
     /// from under it.
     pub(crate) fn push_tempo_map(&mut self) {
         let map = Arc::clone(&self.nav.tempo);
-        let here = map.centibpm_at(self.engine.transport.position_ticks());
-        self.engine.transport.set_tempo_centi(here);
-        self.nav.tempo_bpm = here as f32 / 100.0;
+        // Following a MIDI clock, the transport's tempo is the master's:
+        // the song's map waits in the engine for the song's own clock.
+        if !self.nav.midi_sync.following() {
+            let here = map.centibpm_at(self.engine.transport.position_ticks());
+            self.engine.transport.set_tempo_centi(here);
+            self.nav.tempo_bpm = here as f32 / 100.0;
+        }
         if self.nav.ruler.row == RulerRow::Signature {
             self.nav.ruler.cursor = map.bar_start(map.bar_at(self.nav.ruler.cursor));
         }
@@ -55,6 +59,10 @@ impl App {
     /// playhead, by whole BPM. A song of one tempo is simply its tempo; a
     /// song with changes says which one moved.
     pub(crate) fn nudge_tempo(&mut self, delta: f64) {
+        // Following a MIDI clock, the master owns the tempo.
+        if let Some(words) = self.nav.midi_sync.tempo_refusal() {
+            return self.flash(words);
+        }
         let playhead = self.engine.transport.position_ticks();
         let (map, index) = ruler::nudge(&self.nav.tempo, playhead, (delta * 100.0).round() as i64);
         let words = (!map.is_constant()).then(|| ruler::tempo_words(&map, index));

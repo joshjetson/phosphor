@@ -14,8 +14,11 @@ curious about what came when. The full list of every change is in
 
 ## What's new
 
-**0.3.182 to 0.3.184.**
+**0.3.182 to 0.3.185.**
 
+- **0.3.185 — The Dream Synth.** Build your own patches from up to four
+  layers of any synth — or your hardware synths — split and layered across
+  the keys. [More…](live-performance.md#dream-synth--your-sounds-split-across-the-keys)
 - **0.3.184 — The library.** `Space` then capital `L` searches every sound
   in Phosphor as you type. [More…](sounds.md#the-library--search-every-sound-space-then-capital-l)
 - **0.3.183 — Presets and favourites.** `w` and `W` save and load your own

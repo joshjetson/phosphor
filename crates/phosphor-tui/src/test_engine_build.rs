@@ -309,6 +309,8 @@ pub(crate) mod tests {
             MixerCommand::SetTestTone { on } => format!("SetTestTone {on}"),
             MixerCommand::SetMidiRoute { track_id, route } => format!("SetMidiRoute t{track_id} {route:?}"),
             MixerCommand::SetClockOut { on, always } => format!("SetClockOut {on} {always}"),
+            MixerCommand::FollowClock(on) => format!("FollowClock {on}"),
+            MixerCommand::FollowDelay(us) => format!("FollowDelay {us}"),
             MixerCommand::SetMidiOut(_) => "SetMidiOut".to_string(),
             MixerCommand::MidiPanic => "MidiPanic".to_string(),
             MixerCommand::SetRecordTap { track_id, .. } => format!("SetRecordTap t{track_id}"),

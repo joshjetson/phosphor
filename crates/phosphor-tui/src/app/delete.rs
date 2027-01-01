@@ -119,6 +119,7 @@ impl App {
             ConfirmKind::QuitOverChanges | ConfirmKind::Quit => self.quit_past_changes(),
             ConfirmKind::DeleteCircle => self.delete_circle(),
             ConfirmKind::Unlink => self.unlink_circle(),
+            ConfirmKind::MasterTempo => self.take_master_tempo(),
             ConfirmKind::DeleteReturn => self.delete_return_here(),
             ConfirmKind::AimLimiter => self.start_aim(),
             ConfirmKind::AimSquashed => self.apply_pending_aim(),
@@ -195,6 +196,7 @@ impl App {
             | ConfirmKind::Quit
             | ConfirmKind::DeleteCircle
             | ConfirmKind::Unlink
+            | ConfirmKind::MasterTempo
             | ConfirmKind::DeleteReturn
             | ConfirmKind::AimLimiter
             | ConfirmKind::AimSquashed

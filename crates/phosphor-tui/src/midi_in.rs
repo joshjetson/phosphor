@@ -34,9 +34,16 @@
 //! into an interface — is heard once: the copy is dropped before anything
 //! hears it ([`phosphor_midi::echo`]), and the player is told once which
 //! port repeats which, so the doubling can be fixed at the cable.
+//!
+//! The MIDI clock — ticks, Start, Stop, Continue, the song position — goes
+//! to the engine from one port only: the one the player chose to follow
+//! ([`Follow`]), read by its callback from one atomic. Every other port's
+//! clock stays out of the engine, so two boxes sending clock never fight
+//! over the song. A clock is never taken for an echo: its ticks are alike
+//! on every port by nature.
 
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -55,6 +62,10 @@ const RESCAN: Duration = Duration::from_secs(2);
 /// The client name every connection is made under.
 const CLIENT: &str = "phosphor";
 
+/// One port's connection, carrying what moves its driver's stamps onto
+/// the app's clock.
+type Connection = midir::MidiInputConnection<phosphor_midi::clock::Stamper>;
+
 /// Everything the callbacks share.
 #[derive(Clone)]
 struct Sinks {
@@ -64,6 +75,30 @@ struct Sinks {
     learned: Arc<LearnRoute>,
     status: Arc<MidiStatus>,
     echo: Arc<Mutex<Echoes>>,
+    follow: Arc<Follow>,
+}
+
+/// Which connection's clock the engine follows: its echo number, or
+/// [`Follow::NONE`]. Set on the UI thread as ports come and go, read by
+/// every callback.
+struct Follow(AtomicU16);
+
+impl Default for Follow {
+    fn default() -> Self {
+        Self(AtomicU16::new(Self::NONE))
+    }
+}
+
+impl Follow {
+    const NONE: u16 = u16::MAX;
+
+    fn is(&self, echo: u16) -> bool {
+        echo != Self::NONE && self.0.load(Ordering::Relaxed) == echo
+    }
+
+    fn set(&self, echo: u16) {
+        self.0.store(echo, Ordering::Relaxed);
+    }
 }
 
 /// Which port a callback listens to, in the numbers the filters know it by.
@@ -80,10 +115,12 @@ impl Sinks {
     /// does with what it is handed.
     fn receive(&self, from: PortTag, data: &[u8], received: u64) {
         let Some(mut message) = phosphor_midi::MidiMessage::from_bytes(data) else { return };
+        let clock = phosphor_midi::clock_in::is_clock(message.raw[0]);
         // Another port's copy of what was just played is nobody's — but the
         // deck and a learned control are always their own: two boxes with
-        // the same faders learned must both be heard.
-        let own = from.deck || self.learned.swallows(from.learn, message.message_type);
+        // the same faders learned must both be heard. Nor is a clock an
+        // echo: a tick is a tick on any port.
+        let own = from.deck || clock || self.learned.swallows(from.learn, message.message_type);
         if !own {
             if let Ok(mut echo) = self.echo.lock() {
                 if let Heard::Echo { of } = echo.filter.hear(from.echo, data, received) {
@@ -103,13 +140,18 @@ impl Sinks {
         // A learned knob or pad is the app's to act on; the raw CC
         // or note would be a second, different effect.
         let routed = route_from_port(message, from.learn, from.deck, &self.pads, &self.learned);
-        if let Some(performance) = routed.engine {
+        // The clock reaches the engine from the port followed alone.
+        let engine = if clock { self.follow.is(from.echo).then_some(message) } else { routed.engine };
+        if let Some(performance) = engine {
             if let Ok(mut engine) = self.engine.lock() {
                 engine.push(performance);
             }
             // It may go straight out to an external synth: the MIDI out's
-            // sender, asleep while nothing plays, is woken to send it.
-            phosphor_midi::out::sender::wake();
+            // sender, asleep while nothing plays, is woken to send it. A
+            // clock goes nowhere but the follower.
+            if !clock {
+                phosphor_midi::out::sender::wake();
+            }
         }
         // The app's copy. A send that fails means nothing is
         // listening, which is not a reason to stop playing.
@@ -133,11 +175,13 @@ pub(crate) struct MidiInputs {
     /// The client the port list is read through, kept for the life of the
     /// app so the system keeps it told about devices coming and going.
     lister: Option<midir::MidiInput>,
-    open: HashMap<String, (String, midir::MidiInputConnection<()>)>,
+    open: HashMap<String, (String, Connection)>,
     /// Every port ever connected, by the number its callback tells the
     /// echo filter: a port plugged in again gets a new one.
     names: Vec<String>,
     last_scan: Instant,
+    /// The port whose clock the engine follows, by name, plugged in or not.
+    followed: Option<String>,
 }
 
 impl MidiInputs {
@@ -149,13 +193,44 @@ impl MidiInputs {
         learned: Arc<LearnRoute>,
         status: Arc<MidiStatus>,
     ) -> Self {
-        let sinks = Sinks { engine, app, pads, learned, status, echo: Arc::default() };
+        let sinks = Sinks { engine, app, pads, learned, status, echo: Arc::default(), follow: Arc::default() };
         let lister = midir::MidiInput::new(CLIENT)
             .map_err(|e| tracing::warn!("MIDI unavailable: {e}"))
             .ok();
-        let mut inputs = Self { sinks, lister, open: HashMap::new(), names: Vec::new(), last_scan: Instant::now() };
+        let mut inputs =
+            Self { sinks, lister, open: HashMap::new(), names: Vec::new(), last_scan: Instant::now(), followed: None };
         inputs.scan();
         inputs
+    }
+
+    /// Follow the clock of the port called `name`, or of none. A port not
+    /// plugged in is followed from the moment it is.
+    pub(crate) fn follow(&mut self, name: Option<&str>) {
+        self.followed = name.map(str::to_string);
+        self.point_follow();
+    }
+
+    /// The followed port's connection told to the callbacks: the newest
+    /// connection by its name, while it is open.
+    fn point_follow(&self) {
+        let echo = self
+            .followed
+            .as_deref()
+            .filter(|name| self.open.values().any(|(open, _)| open == name))
+            .and_then(|name| self.names.iter().rposition(|n| n == name))
+            .and_then(|i| u16::try_from(i).ok())
+            .unwrap_or(Follow::NONE);
+        self.sinks.follow.set(echo);
+    }
+
+    /// The inputs there are now, in order, the deck's left out: what the
+    /// clock can be followed from.
+    pub(crate) fn input_names(&self) -> Vec<String> {
+        let mut names: Vec<String> =
+            self.open.values().map(|(name, _)| name.clone()).filter(|name| !is_deck_port(name)).collect();
+        names.sort();
+        names.dedup();
+        names
     }
 
     /// When the port list is next read: a controller plugged in is said
@@ -235,10 +310,11 @@ impl MidiInputs {
             }
         }
         self.sinks.status.connected.store(self.any(), Ordering::Relaxed);
+        self.point_follow();
         changes
     }
 
-    fn connect(&mut self, id: &str, name: &str) -> Option<midir::MidiInputConnection<()>> {
+    fn connect(&mut self, id: &str, name: &str) -> Option<Connection> {
         let input = midir::MidiInput::new(CLIENT).ok()?;
         let port = input.find_port_by_id(id.to_string())?;
         let deck = is_deck_port(name);
@@ -256,8 +332,16 @@ impl MidiInputs {
         let result = input.connect(
             &port,
             "phosphor-in",
-            move |_timestamp, data, _| sinks.receive(from, data, phosphor_midi::clock::now_micros()),
-            (),
+            move |backend, data, stamper: &mut phosphor_midi::clock::Stamper| {
+                // The clock keeps the driver's own stamp, so the ticks of
+                // one packet keep their spacing; everything else is stamped
+                // as it arrives, as it always was.
+                let arrival = phosphor_midi::clock::now_micros();
+                let stamped = stamper.stamp(backend, arrival);
+                let clock = data.first().is_some_and(|&s| phosphor_midi::clock_in::is_clock(s));
+                sinks.receive(from, data, if clock { stamped } else { arrival });
+            },
+            phosphor_midi::clock::Stamper::default(),
         );
         match result {
             Ok(connection) => {
@@ -323,6 +407,7 @@ mod tests {
             learned: Arc::default(),
             status: Arc::new(MidiStatus::new()),
             echo: Arc::default(),
+            follow: Arc::default(),
         };
         (sinks, ring, tap)
     }
@@ -369,6 +454,7 @@ mod tests {
             open: HashMap::new(),
             names: vec!["Samson Carbon49 ".into(), "UMC404HD 192k".into()],
             last_scan: Instant::now(),
+            followed: None,
         };
         let words = inputs.poll().expect("the doubling was never named");
         assert_eq!(words, "UMC404HD 192k repeats Samson Carbon\u{2026} \u{00b7} copies ignored");
@@ -404,5 +490,36 @@ mod tests {
         }
         assert_eq!(tap.try_iter().count(), 12, "the deck's press was taken for an echo");
         let _ = engine_heard(&mut ring);
+    }
+
+    /// Two boxes sending clock, one followed: only its clock reaches the
+    /// engine, every tick of it, stamped — never taken for the other's
+    /// echo — and its notes and the other's as ever.
+    #[test]
+    fn only_the_followed_ports_clock_reaches_the_engine() {
+        let (sinks, mut ring, _tap) = sinks();
+        let (tr8, keystep) = (PortTag { echo: 0, learn: NO_PORT, deck: false }, PortTag { echo: 1, learn: NO_PORT, deck: false });
+        sinks.follow.set(0);
+        let mut t = 1_000_000;
+        for _ in 0..24 {
+            sinks.receive(tr8, &[0xF8], t);
+            sinks.receive(keystep, &[0xF8], t + 900);
+            t += 20_833;
+        }
+        sinks.receive(keystep, &[0xFA], t);
+        sinks.receive(tr8, &[0xF2, 4, 0], t);
+        sinks.receive(keystep, &[0x90, 60, 100], t);
+        let mut drained = Vec::new();
+        ring.drain_into(&mut drained);
+        let clock: Vec<_> = drained.iter().filter(|m| m.raw[0] >= 0xF0).collect();
+        assert_eq!(clock.len(), 25, "the followed port's ticks and song position, and nothing else");
+        assert!(clock.iter().all(|m| m.received_micros.is_some()));
+        assert_eq!(clock[24].raw, [0xF2, 4, 0]);
+        assert!(drained.iter().any(|m| m.raw == [0x90, 60, 100]), "a note was kept from the engine");
+        // Following nothing: no clock at all.
+        sinks.follow.set(Follow::NONE);
+        sinks.receive(tr8, &[0xF8], t + 30_000);
+        ring.drain_into(&mut drained);
+        assert!(drained.is_empty());
     }
 }

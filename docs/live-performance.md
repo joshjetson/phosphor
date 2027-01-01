@@ -10,6 +10,7 @@ launching and mixing loops in the playground, and the optional Phosphor Deck con
 
 - [Playing your hardware synths — MIDI out](#playing-your-hardware-synths--midi-out)
 - [MIDI clock — drum machines in time](#midi-clock--drum-machines-in-time)
+- [Following a clock — play in time with your gear](#following-a-clock--play-in-time-with-your-gear)
 - [Dream Synth — your sounds, split across the keys](#dream-synth--your-sounds-split-across-the-keys)
 - [Wingman: see another track's keys while you play](#wingman-see-another-tracks-keys-while-you-play)
 - [The playground — launch loops, mix two decks (Space+x)](#the-playground--launch-loops-mix-two-decks-spacex)
@@ -75,6 +76,53 @@ changes, and each time a loop goes round or you jump while playing it tells
 the drum machine where the song went (Stop, the position, Continue), so a
 three-bar loop or one from bar 5 keeps the machine on the right bar. These
 settings are kept for this computer, not in the song.
+
+## Following a clock — play in time with your gear
+
+Phosphor can follow another box's MIDI clock instead: a drum machine, a
+hardware sequencer or another DAW sets the tempo and starts and stops the
+song.
+
+1. Connect the master's MIDI out to your computer (USB, or an interface).
+   On the master, turn its clock out on.
+2. `Space+g`, `Tab` for the **MIDI** tab. The top line says **sync
+   internal**. Press `f` to follow your MIDI inputs one after another, and
+   stop on the master's. Capital `F` goes straight back to internal.
+3. Press play on the master. Phosphor plays from bar 1 with it — on the
+   same downbeat, when the master's clock was already running.
+
+While it follows, the tempo on the top bar reads `ext:121.4`, the
+master's tempo. `+` and `-` don't change it; go back to internal for
+that. When you do, and the master's tempo wasn't the song's, Phosphor asks
+*use the master's tempo (121.4) for the song? y/n* — say yes to keep what
+you recorded against the master in time. Start on the master plays from bar 1, Continue from where
+Phosphor's playhead is, and a song position (some masters send one when
+you pick a bar) moves the playhead there.
+
+- **Your own play and stop.** Stop sits Phosphor out while the master keeps
+  going. Play brings it back in on the next bar line, exactly where it
+  would have been. With the master stopped, play says *press play there*.
+- **Recording.** `R` arms recording, and the take starts when the master
+  starts. There is no count-in: the master decides when the bar begins.
+- **The cable comes out.** After a quarter of a second without clock the
+  tempo reads `ext:121.4 lost` in red and the song plays on at that tempo.
+  Plug it back in and it catches up with the master within a beat. Only
+  the master's Stop stops the song.
+- **Sync delay.** If Phosphor sounds a little early or late against the
+  master — its own sound path is slow, or a long cable chain — `[` and `]`
+  move Phosphor later or earlier by half a millisecond (`{` `}` by five).
+  It's kept for each input.
+- **No loops.** If Phosphor also sends its clock to the same device, that
+  clock is held while following (its row says `held · synced`), so the
+  two never chase each other. Your setting comes back when you go
+  internal.
+
+Phosphor keeps in step without you hearing it: the tempo moves by a hair
+when it needs to, and recordings on audio tracks play straight through.
+The song's own tempo changes wait until you go back to internal. The
+choice is kept for this computer, by the input's name; if that input is
+unplugged, the line shows it red, *gone*, and the song waits for its
+clock.
 
 ---
 
