@@ -1,8 +1,14 @@
+mod tools;
+
 use anyhow::Result;
 use clap::Parser;
 
 #[derive(Parser, Debug)]
-#[command(name = "phosphor", about = "A terminal & graphical DAW", version)]
+// `--version` is its own flag here rather than clap's, so it can also take
+// the number of a kept version for `--diff`.
+#[command(name = "phosphor", about = "A terminal & graphical DAW", disable_version_flag = true)]
+// One job a run: two would leave one of them silently undone.
+#[command(group(clap::ArgGroup::new("tool").args(["export", "stems", "loudness", "diff", "versions", "info"]).multiple(false)))]
 struct Cli {
     /// Launch the TUI frontend (default)
     #[arg(long, conflicts_with = "gui")]
@@ -21,7 +27,7 @@ struct Cli {
     /// Request a sample rate in Hz. Left alone, phosphor runs at whatever the
     /// device is already set to rather than changing it. If the device does
     /// not offer the rate asked for, its own is adopted and reported. With
-    /// --export, the rate the file is rendered at (8000 to 192000).
+    /// --export or --stems, the rate the files are rendered at (8000 to 192000).
     #[arg(long)]
     sample_rate: Option<u32>,
 
@@ -67,14 +73,65 @@ struct Cli {
     #[arg(long, requires = "export", value_parser = ["song", "loop"])]
     range: Option<String>,
 
+    /// Render every track, group and return of a session to a file of its
+    /// own, beside the full mix, and exit: `--stems song.phos` writes a
+    /// `song stems` folder (`01 drums.wav`, `A rvb.wav`, `Master.wav`),
+    /// all the same length from the same first frame, as the export
+    /// panel's stems. Muted strips get none; with a solo, only the soloed.
+    /// A folder already there is never replaced. Ctrl+C writes nothing.
+    #[arg(long, value_name = "SESSION", help_heading = "Song tools")]
+    stems: Option<std::path::PathBuf>,
+
+    /// With --stems: the folder to make the stems folder in (default: here).
+    #[arg(long, value_name = "DIR", requires = "stems", help_heading = "Song tools")]
+    out: Option<std::path::PathBuf>,
+
+    /// How loud a session (rendered as --export renders it, nothing
+    /// written) or a .wav / .mp3 is: integrated LUFS, short-term max, true
+    /// peak, loudness range, and what Spotify, Apple Music, YouTube, Tidal
+    /// and Amazon will do to it.
+    #[arg(long, value_name = "SONG_OR_FILE", help_heading = "Song tools")]
+    loudness: Option<std::path::PathBuf>,
+
+    /// What changed between two saves of a song, in plain words, strip by
+    /// strip: `--diff old.phos new.phos`, or `--diff song.phos --version 2`
+    /// to compare a kept version with the song as saved.
+    #[arg(long, num_args = 1..=2, value_names = ["BEFORE", "AFTER"], help_heading = "Song tools")]
+    diff: Option<Vec<std::path::PathBuf>>,
+
+    /// Print the version and exit. With --diff SONG: compare kept version
+    /// N (1 is the newest, as --versions numbers them) with the song.
+    #[arg(long, short = 'V', num_args = 0..=1, value_name = "N")]
+    version: Option<Option<usize>>,
+
+    /// List the versions Phosphor kept of a song, newest first, numbered
+    /// for --diff --version. The numbers move down one as each new version
+    /// is kept.
+    #[arg(long, value_name = "SESSION", help_heading = "Song tools")]
+    versions: Option<std::path::PathBuf>,
+
+    /// A song at a glance: length, tempo, key, sections, every strip and
+    /// what plays on it, and whether its sample files and plugins are all
+    /// on this computer.
+    #[arg(long, value_name = "SESSION", help_heading = "Song tools")]
+    info: Option<std::path::PathBuf>,
+
+    /// With --loudness, --diff, --versions or --info: print JSON for a
+    /// script instead of words.
+    #[arg(long, help_heading = "Song tools")]
+    json: bool,
+
     /// Internal: list the plugins in one CLAP or VST3 file and exit. Phosphor
     /// runs itself this way to scan, so a plugin that crashes while it is
     /// being looked at takes down only the scan of that one file.
     #[arg(long, hide = true, requires = "format")]
     scan_plugin: Option<std::path::PathBuf>,
 
-    /// Internal: with --scan-plugin, `clap` or `vst3`.
-    #[arg(long, hide = true, requires = "scan_plugin")]
+    /// With --stems: wav24, wav16, float or mp3 (default: the song's WAV
+    /// depth, else wav24).
+    // Also --scan-plugin's `clap` or `vst3`: one flag, as clap needs a
+    // name to be one argument.
+    #[arg(long, value_name = "FORMAT", help_heading = "Song tools")]
     format: Option<String>,
 }
 
@@ -96,8 +153,17 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
+    if cli.version == Some(None) && cli.diff.is_none() {
+        println!("phosphor {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
     if let Some(paths) = cli.export.as_deref() {
-        export(&paths[0], &paths[1], cli.range.as_deref() == Some("loop"), cli.sample_rate);
+        std::process::exit(tools::export(&paths[0], &paths[1], cli.range.as_deref() == Some("loop"), cli.sample_rate));
+    }
+
+    if let Some(code) = tools::run(&cli) {
+        std::process::exit(code);
     }
 
     if cli.benchmark {
@@ -144,43 +210,3 @@ fn window(_request: phosphor_core::AudioRequest, _cli: &Cli) -> Result<()> {
 #[cfg(not(feature = "gui"))]
 const NO_WINDOW: &str = "this build has no window \u{b7} run `phosphor` for the terminal version, \
 or reinstall with the window: cargo install phosphor-studio --locked --features gui";
-
-/// `--export`: render, say how it went, and exit — 130 for Ctrl+C, the
-/// shell's own number for an interrupt, after the render has taken its
-/// `.part` file with it.
-fn export(session: &std::path::Path, out: &std::path::Path, brace: bool, rate: Option<u32>) -> ! {
-    use phosphor_app::export::headless::{self, Request, Stopped};
-    use std::io::{IsTerminal, Write};
-
-    let progress = std::sync::Arc::new(phosphor_app::render::Progress::default());
-    // The first Ctrl+C asks the render to stop, which takes its `.part`
-    // with it; a second one, while the flag is already up — a load that
-    // will not finish, say — ends the process outright. The order is what
-    // makes it so: the conditional exit is checked before the flag is set.
-    #[cfg(unix)]
-    {
-        use signal_hook::{consts::SIGINT, flag};
-        let _ = flag::register_conditional_shutdown(SIGINT, 130, progress.cancel.clone());
-        let _ = flag::register(SIGINT, progress.cancel.clone());
-    }
-    // `\r` and clear-to-end so each line replaces the last; the empty line
-    // the export ends with clears it, so the summary starts clean.
-    let show = |line: &str| {
-        let mut err = std::io::stderr();
-        let _ = write!(err, "\r{line}\x1b[K");
-        let _ = err.flush();
-    };
-    let shown: Option<&(dyn Fn(&str) + Sync)> = if std::io::stderr().is_terminal() { Some(&show) } else { None };
-    let request = Request { session, out, brace, rate };
-    match headless::export(&request, &progress, |line| println!("{line}"), shown) {
-        Ok(()) => std::process::exit(0),
-        Err(Stopped::Cancelled) => {
-            eprintln!("export cancelled \u{00b7} nothing written");
-            std::process::exit(130)
-        }
-        Err(Stopped::Refused(message)) => {
-            eprintln!("{message}");
-            std::process::exit(1)
-        }
-    }
-}

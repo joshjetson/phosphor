@@ -520,6 +520,28 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
     tracks
 }
 
+/// [`song_tracks`]' rows as the screen stands them: each group's strip
+/// above the first of its tracks, as opening the song puts it. What reads
+/// the rows by their order — the stems' plan, which finds a group's
+/// tracks right under it — reads these; the render takes the song as it
+/// is, by its mixer ids.
+#[must_use]
+pub fn screen_rows(mut tracks: Vec<TrackState>) -> Vec<TrackState> {
+    let groups: Vec<usize> = tracks.iter().filter(|t| t.is_group()).filter_map(|t| t.mixer_id).collect();
+    for id in groups {
+        let (Some(at), Some(first)) = (
+            tracks.iter().position(|t| t.is_group() && t.mixer_id == Some(id)),
+            tracks.iter().position(|t| t.group == Some(id)),
+        ) else {
+            continue;
+        };
+        let strip = tracks.remove(at);
+        let first = if at < first { first - 1 } else { first };
+        tracks.insert(first, strip);
+    }
+    tracks
+}
+
 /// Where a session's own files are found from: the folder it is in — or,
 /// for a saved version in a song's `.versions` folder, the song's folder,
 /// since a version shares the song's audio and names it the way the song

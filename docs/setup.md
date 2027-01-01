@@ -229,7 +229,21 @@ Options:
     --list-devices        Print the inputs and outputs (channels, rate), and exit
     -h, --help            Print help
     -V, --version         Print version
+
+Song tools (see Command-line tools):
+    --stems <SESSION>     Every track, group and return as its own file
+    --out <DIR>           With --stems: where the stems folder goes
+    --format <FORMAT>     With --stems: wav24, wav16, float or mp3
+    --loudness <SONG_OR_FILE>
+                          LUFS, true peak, loudness range, and each service's verdict
+    --diff <BEFORE> [AFTER]
+                          What changed between two saves (or with --version N)
+    --versions <SESSION>  The versions Phosphor kept, newest first
+    --info <SESSION>      A song at a glance, missing files in red
+    --json                With the four above: JSON for a script
 ```
+
+The song tools are explained in [Command-line tools](command-line.md).
 
 `--buffer-size` and `--sample-rate` have no defaults on purpose. Left off,
 phosphor renders natively at whatever the output device is already set to. Pin

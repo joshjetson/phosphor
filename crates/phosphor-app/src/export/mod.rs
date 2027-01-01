@@ -336,7 +336,7 @@ impl Report {
 }
 
 /// One decimal, with a real minus sign.
-fn signed(value: f64) -> String {
+pub(crate) fn signed(value: f64) -> String {
     let text = format!("{value:.1}");
     text.strip_prefix('-').map_or(text.clone(), |rest| format!("\u{2212}{rest}"))
 }

@@ -11,6 +11,7 @@
 
 pub(crate) mod interpolate;
 pub(crate) mod kweight;
+mod range;
 pub(crate) mod true_peak;
 pub use true_peak::TruePeak;
 
@@ -101,6 +102,10 @@ pub struct LoudnessMeter {
     quarters: Quarters,
     /// Every block's mean energy.
     blocks: Vec<f64>,
+    /// The short-term window's mean energy at every quarter once three
+    /// seconds are in — what the loudness range and the loudest short-term
+    /// reading are read from. Ten a second, as the blocks are.
+    shorts: Vec<f64>,
     peak: f32,
 }
 
@@ -110,7 +115,7 @@ const RELATIVE_GATE_LU: f64 = -10.0;
 impl LoudnessMeter {
     #[must_use]
     pub fn new(sample_rate: u32) -> Self {
-        Self { quarters: Quarters::new(sample_rate), blocks: Vec::new(), peak: 0.0 }
+        Self { quarters: Quarters::new(sample_rate), blocks: Vec::new(), shorts: Vec::new(), peak: 0.0 }
     }
 
     /// Interleaved stereo frames, in order.
@@ -122,6 +127,9 @@ impl LoudnessMeter {
             if self.quarters.feed(frame[0], frame[1]) {
                 if let Some(block) = self.quarters.window(BLOCK_QUARTERS) {
                     self.blocks.push(block);
+                }
+                if let Some(short) = self.quarters.window(SHORT_QUARTERS) {
+                    self.shorts.push(short);
                 }
             }
         }
@@ -144,6 +152,21 @@ impl LoudnessMeter {
     #[must_use]
     pub fn short_term(&self) -> Option<f64> {
         self.ungated(SHORT_QUARTERS)
+    }
+
+    /// The loudest the short-term reading has been, in LUFS — `None`
+    /// before the first three seconds, or when all of it was silence.
+    #[must_use]
+    pub fn short_term_max(&self) -> Option<f64> {
+        let floor = 10f64.powf((ABSOLUTE_GATE_LUFS + 0.691) / 10.0);
+        self.shorts.iter().copied().filter(|&e| e > floor).reduce(f64::max).map(lufs_of)
+    }
+
+    /// The loudness range in LU, after EBU Tech 3342 — `None`
+    /// until three seconds loud enough to measure have been heard.
+    #[must_use]
+    pub fn range(&self) -> Option<f64> {
+        range::loudness_range(&self.shorts)
     }
 
     /// How many 400 ms blocks have been measured: a new one every 100 ms,
@@ -260,6 +283,34 @@ mod tests {
         assert_eq!(meter.momentary(), None);
         assert_eq!(meter.short_term(), None);
         assert!((meter.integrated().unwrap() + 23.0).abs() < 0.2);
+    }
+
+    /// EBU Tech 3342's first four cases: 1 kHz stereo sines in 20 s
+    /// stretches at the levels given read the loudness range the document
+    /// gives, within its ±1 LU. And the loudest short-term reading is the
+    /// loudest stretch's.
+    #[test]
+    fn the_loudness_range_reads_tech_3342s_cases() {
+        let rate = 48_000;
+        let cases: [(&[f32], f64, f64); 4] = [
+            (&[-20.0, -30.0], 10.0, -20.0),
+            (&[-20.0, -15.0], 5.0, -15.0),
+            (&[-40.0, -20.0], 20.0, -20.0),
+            (&[-50.0, -35.0, -20.0, -35.0, -50.0], 15.0, -20.0),
+        ];
+        for (levels, range, loudest) in cases {
+            let mut meter = LoudnessMeter::new(rate);
+            for &level in levels {
+                meter.feed(&sine(rate, 20.0, 1000.0, level));
+            }
+            let read = meter.range().expect("loud enough");
+            assert!((read - range).abs() <= 1.0, "{levels:?} read LRA {read:.2}, the document says {range}");
+            let max = meter.short_term_max().unwrap();
+            assert!((max - loudest).abs() < 0.1, "{levels:?} read a short-term max of {max:.2}");
+        }
+        let mut quiet = LoudnessMeter::new(rate);
+        quiet.feed(&vec![0.0; rate as usize * 2 * 5]);
+        assert_eq!((quiet.range(), quiet.short_term_max()), (None, None));
     }
 
     #[test]

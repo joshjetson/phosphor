@@ -189,6 +189,7 @@ Each page is one topic, in plain words, with a list of its sections at the top.
 | [Chords and scales](docs/chords-and-scales.md) | The chord track, Chordulator, Tonnetz, the song key |
 | [Mixing and effects](docs/mixing-and-effects.md) | Sends, returns and the master, the mixer, sidechain and every effect |
 | [Import and export](docs/import-export.md) | Exporting songs and stems, importing WAV and MP3, MIDI files |
+| [Command-line tools](docs/command-line.md) | Without opening Phosphor: stems, loudness against Spotify and Apple targets, what changed between two saves, kept versions, a song's summary |
 | [Playing live](docs/live-performance.md) | Hardware synths (MIDI out), MIDI clock out, following another box's clock, the Dream Synth, Wingman, the playground, the Phosphor Deck |
 | [Fingers, the practice room](docs/practice.md) | The jazz-piano technique trainer |
 | [Saving, undo and your files](docs/saving-and-undo.md) | Saved versions, undo history, where files live, damaged settings |

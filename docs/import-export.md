@@ -98,7 +98,8 @@ It replaces the file if it is there, and renders at the song's own rate —
 the one it was last played at, which the song keeps when you save — so it
 writes the same file the export panel would (a song saved by an older
 Phosphor renders at 48 kHz). An `.mp3` uses the song's saved bitrate.
-`Ctrl+C` stops it and writes nothing.
+`Ctrl+C` stops it and writes nothing. The stems, a loudness check and more
+work from the command line too: see [Command-line tools](command-line.md).
 
 ---
 
