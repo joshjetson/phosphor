@@ -17,30 +17,45 @@ use phosphor_plugin::{MidiEvent, Plugin};
 
 use crate::fx::{Effect, FxContext};
 
+/// For the tests: whether this thread is kept awake, and how many rests it
+/// has taken. A render on one thread is wholly on the calling one.
 #[cfg(feature = "test-introspection")]
-thread_local!(static KEPT_AWAKE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+thread_local!(static WATCH: std::cell::Cell<(bool, usize)> = const { std::cell::Cell::new((false, 0)) });
 
 /// Run `job` with nothing on this thread resting, everything run every
 /// block as before resting existed: what a test holds the resting mix to.
-/// A render on one thread is wholly on the calling one.
 #[cfg(feature = "test-introspection")]
 pub fn kept_awake<T>(job: impl FnOnce() -> T) -> T {
-    KEPT_AWAKE.with(|k| k.set(true));
+    WATCH.with(|w| w.set((true, w.get().1)));
     let out = job();
-    KEPT_AWAKE.with(|k| k.set(false));
+    WATCH.with(|w| w.set((false, w.get().1)));
     out
+}
+
+/// How many times anything on this thread has rested so far: proof, for a
+/// test, that a render it compares really rested.
+#[cfg(feature = "test-introspection")]
+#[must_use]
+pub fn rests_taken() -> usize {
+    WATCH.with(|w| w.get().1)
 }
 
 /// Whether resting is allowed here: always, but inside [`kept_awake`].
 fn may_rest() -> bool {
     #[cfg(feature = "test-introspection")]
     {
-        !KEPT_AWAKE.with(std::cell::Cell::get)
+        !WATCH.with(|w| w.get().0)
     }
     #[cfg(not(feature = "test-introspection"))]
     {
         true
     }
+}
+
+/// A rest taken, counted for the tests; nothing in a real build.
+fn taken() {
+    #[cfg(feature = "test-introspection")]
+    WATCH.with(|w| w.set((w.get().0, w.get().1 + 1)));
 }
 
 /// Whether both sides of a block are silent, every sample zero.
@@ -60,6 +75,7 @@ pub fn silent(left: &[f32], right: &[f32]) -> bool {
 pub fn run_effect(effect: &mut dyn Effect, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>) {
     if may_rest() && silent(left, right) && ctx.key.is_none_or(|(l, r)| silent(l, r)) && effect.at_rest(ctx) {
         effect.rest(left.len(), ctx);
+        taken();
     } else {
         effect.process(left, right, ctx);
     }
@@ -80,6 +96,7 @@ pub fn play_instrument(
             out.fill(0.0);
         }
         instrument.rest(outs[0].len());
+        taken();
         return;
     }
     match taps {

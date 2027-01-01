@@ -165,6 +165,53 @@ fn the_gain_effect_rewrites_audio_in_place() {
     }
 }
 
+/// A CLAP plugin that asks to sleep rests until something reaches it — a
+/// note, a control turned, sound in — and wakes to the very samples it
+/// would have played running all along. A VST3 plugin never rests: its
+/// standard has no word for it.
+#[test]
+fn a_clap_plugin_rests_at_its_word_and_a_vst3_never_does() {
+    use phosphor_core::rest::{play_instrument, run_effect};
+    home();
+    for f in fixtures() {
+        let clap = f.format == Format::Clap;
+        let load = || {
+            let mut synth = load_instrument(f.format, &f.path, &f.sine, Saved::default()).expect("the sine loads").engine;
+            synth.init(RATE, BLOCK);
+            synth
+        };
+        let (mut awake, mut resting) = (load(), load());
+        let script: [&[MidiEvent]; 5] = [&[], &[], &[note_on(69)], &[], &[MidiEvent { status: 0x80, ..note_on(69) }]];
+        for (n, midi) in script.into_iter().chain([&[][..]; 2]).enumerate() {
+            let heard = play(&mut awake, midi);
+            let (mut left, mut right) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
+            let asleep = midi.is_empty() && resting.at_rest();
+            play_instrument(&mut resting,&mut [&mut left, &mut right], midi, None);
+            assert_eq!(heard, left, "block {n} differs resting ({:?})", f.format);
+            assert_eq!(asleep, clap && midi.is_empty() && n != 0 && n != 3, "block {n} rested wrongly ({:?})", f.format);
+        }
+        resting.set_parameter(0, 0.7);
+        assert!(!resting.at_rest(), "a control turned wakes it ({:?})", f.format);
+
+        let mut delay = load_effect(f.format, &f.path, &f.delay, Saved::default()).expect("the delay loads").engine;
+        delay.init(RATE, BLOCK);
+        let ctx = FxContext::bare(RATE as f32);
+        let (mut left, mut right) = (vec![0.5f32; BLOCK], vec![0.5f32; BLOCK]);
+        run_effect(&mut delay,&mut left, &mut right, &ctx);
+        left.fill(0.0);
+        right.fill(0.0);
+        assert!(!delay.at_rest(&ctx), "the echo still in the line keeps it awake ({:?})", f.format);
+        run_effect(&mut delay,&mut left, &mut right, &ctx);
+        assert!(peak(&left) > 0.0, "the echo came out ({:?})", f.format);
+        left.fill(0.0);
+        right.fill(0.0);
+        run_effect(&mut delay,&mut left, &mut right, &ctx);
+        assert_eq!(delay.at_rest(&ctx), clap, "an empty line rests it ({:?})", f.format);
+        drop((awake, resting, delay));
+        live::service();
+    }
+}
+
 /// An LFO on a plugin's control: a CLAP control that takes modulation is
 /// moved by a modulation, so the plugin's own value — and what it saves —
 /// stays the player's; a VST3's value itself is moved, once a block. Either

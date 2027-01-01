@@ -34,6 +34,11 @@ test-home = []
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
+# The engine's test-only switches for this crate's own tests: resting held
+# to a mix that never rests (`phosphor_core::rest::kept_awake`).
+[dev-dependencies]
+phosphor-core = { workspace = true, features = ["test-introspection"] }
+
 # Whether a crashed run is still running, and the player's time zone, for
 # the saved versions. Already in the tree through the audio and terminal
 # crates.

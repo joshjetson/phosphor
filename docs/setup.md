@@ -249,6 +249,16 @@ It sounds exactly the same however many cores it uses. To run everything on
 one core — for comparison, or to rule it out when chasing a problem — set
 `PHOSPHOR_AUDIO_THREADS=1`.
 
+Nothing that is silent costs anything to speak of. An instrument with no
+note sounding, or an effect whose tail has died away completely, rests: it
+is not run again until a note, a knob, a lane or some sound reaches it, and
+then it plays exactly what it would have played had it kept running, to the
+sample. So a big song left stopped barely touches the computer, and a
+sparse one costs only what is sounding. A reverb or a delay rests only once
+its tail is truly gone, which can take some seconds after the last note; an
+effect that makes sound on its own, such as tape hiss, never rests. Plugins
+rest when they say they may (CLAP's sleep); VST3 plugins always run.
+
 On Linux, Phosphor asks for real-time scheduling so other programs cannot
 delay the audio. The system only grants it if you have permission: add
 yourself to the `audio` group, or give that group a real-time limit (most

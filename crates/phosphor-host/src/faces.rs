@@ -72,6 +72,19 @@ impl Hosted {
         }
     }
 
+    /// Whether the plugin may rest this block: at its own word (see
+    /// `Core::asleep`), or while it plays nothing at all, at the wrong rate.
+    fn at_rest(&self) -> bool {
+        self.wrong_rate || self.core.asleep()
+    }
+
+    /// `frames` frames rested through, for a plugin that is running.
+    fn rest(&mut self, frames: usize) {
+        if !self.wrong_rate {
+            self.core.sleep(frames);
+        }
+    }
+
     /// One block through the plugin. A block longer than the plugin was
     /// activated for — a device that hands over more than it promised, or a
     /// render's larger blocks through a plugin built for playback — is
@@ -137,6 +150,14 @@ impl Plugin for PluginInstrument {
             return;
         }
         self.hosted.run(false, (left, right), midi_events, &self.transport);
+    }
+
+    fn at_rest(&self) -> bool {
+        self.hosted.at_rest()
+    }
+
+    fn rest(&mut self, frames: usize) {
+        self.hosted.rest(frames);
     }
 
     fn parameter_count(&self) -> usize {
@@ -212,6 +233,14 @@ impl Effect for PluginEffect {
         // In place: the core copies the block into its own input port before
         // it writes the plugin's output back over it.
         self.hosted.run(true, (left, right), &[], &ctx.transport);
+    }
+
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.hosted.at_rest()
+    }
+
+    fn rest(&mut self, frames: usize, _ctx: &FxContext<'_>) {
+        self.hosted.rest(frames);
     }
 
     fn reset(&mut self) {

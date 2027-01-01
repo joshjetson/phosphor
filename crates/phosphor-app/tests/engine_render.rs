@@ -62,6 +62,20 @@ fn every_thread_count_renders_the_same_song() {
     }
 }
 
+/// Resting changes nothing: the song rendered with every instrument and
+/// effect run every block, as before resting existed, is the very song the
+/// engine renders now, one thread or several — every sample, meter and
+/// take. And something did rest, or the comparison would prove nothing.
+#[test]
+fn resting_renders_the_same_song_as_running_everything() {
+    let awake = phosphor_core::rest::kept_awake(|| render(|mixer| mixer.set_threads(1)));
+    let before = phosphor_core::rest::rests_taken();
+    let resting = render(|mixer| mixer.set_threads(1));
+    assert!(phosphor_core::rest::rests_taken() > before, "nothing rested in the busy song");
+    assert!(resting == awake, "resting changed the busy song");
+    assert!(render(|mixer| mixer.set_threads(4)) == awake, "resting on four threads changed the busy song");
+}
+
 /// Whether a block's work is shared out to the other cores is decided as
 /// the block runs, from how long its jobs are taking, so it changes from
 /// block to block — a block begun alone, help called in part-way, help from

@@ -50,6 +50,23 @@ impl Core {
         }
     }
 
+    /// Whether the plugin may rest this block, by its own word. CLAP has
+    /// one — its sleep — and is taken at it. VST3's silence flags are only
+    /// a hint about a block already made, so a VST3 plugin always runs.
+    pub fn asleep(&self) -> bool {
+        match self {
+            Self::Clap(core) => core.asleep(),
+            Self::Vst3(_) => false,
+        }
+    }
+
+    /// `frames` frames it rests through instead of running.
+    pub fn sleep(&mut self, frames: usize) {
+        if let Self::Clap(core) = self {
+            core.sleep(frames);
+        }
+    }
+
     /// One block into `io`; an effect reads it first.
     pub fn run(&mut self, effect: bool, io: (&mut [f32], &mut [f32]), midi: &[MidiEvent], transport: &TransportInfo) {
         match self {

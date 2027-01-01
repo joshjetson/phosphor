@@ -48,6 +48,10 @@ pub(crate) struct Core {
     /// The last block failed to start processing; the plugin stays silent
     /// rather than being asked again every block.
     broken: bool,
+    /// The plugin said after its last block that it needs no more until
+    /// something reaches it: CLAP's sleep, or its "unless quiet" with every
+    /// output sample of that block zero. Its own word is what lets it rest.
+    asleep: bool,
 }
 
 impl Core {
@@ -82,7 +86,20 @@ impl Core {
             steady: 0,
             max,
             broken: false,
+            asleep: false,
         }
+    }
+
+    /// Whether the plugin may rest this block: it asked to sleep, and no
+    /// control turned since would reach it.
+    pub fn asleep(&self) -> bool {
+        self.asleep && self.pending.is_empty() && self.pending_mods.is_empty()
+    }
+
+    /// `frames` frames it is not asked to process: only its steady clock
+    /// moves on, so the time it is told when it wakes is still the time.
+    pub fn sleep(&mut self, frames: usize) {
+        self.steady += frames as u64;
     }
 
     /// Turn control `index` to `plain` at the start of the next block.
@@ -144,6 +161,7 @@ impl Core {
 
         let transport = clap_transport(transport);
         let Self { processor, in_ports, out_ports, ins, outs, in_channels, out_channels, events, max, broken, steady, .. } = self;
+        let mut status = None;
         // A plugin that refused to start is not asked again every block.
         let started = match processor.as_mut().filter(|_| !*broken).map(PluginAudioProcessor::ensure_processing_started) {
             Some(Ok(started)) => Some(started),
@@ -171,10 +189,16 @@ impl Core {
                     ),
                 }
             }));
-            let _ = started.process(&inputs, &mut outputs, &events.as_input(), &mut OutputEvents::void(), Some(*steady), Some(&transport));
+            status = started.process(&inputs, &mut outputs, &events.as_input(), &mut OutputEvents::void(), Some(*steady), Some(&transport)).ok();
         }
         *steady += frames as u64;
-        self.write_outputs(out, frames);
+        let (left, right) = out;
+        self.write_outputs((&mut *left, &mut *right), frames);
+        self.asleep = match status {
+            Some(ProcessStatus::Sleep) => true,
+            Some(ProcessStatus::ContinueIfNotQuiet) => phosphor_core::rest::silent(&left[..frames], &right[..frames]),
+            _ => false,
+        };
     }
 
     fn gather_events(&mut self, midi: &[MidiEvent]) {

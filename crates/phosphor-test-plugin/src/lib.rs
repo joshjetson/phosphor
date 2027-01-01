@@ -275,6 +275,17 @@ impl Dsp {
         }
     }
 
+    /// Whether silence in would be silence out with nothing in it moving:
+    /// no note held, the gain always, the delay once its line is empty.
+    /// What its CLAP build says when it asks to sleep.
+    pub(crate) fn asleep(&self) -> bool {
+        match self.kind {
+            Kind::Sine => self.voices.iter().all(|v| !v.on),
+            Kind::Gain => true,
+            Kind::Delay => self.line.iter().all(|s| *s == [0.0; 2]),
+        }
+    }
+
     /// One frame of the plugin's output from one frame of input.
     pub(crate) fn frame(&mut self, input: [f32; 2]) -> [f32; 2] {
         match self.kind {

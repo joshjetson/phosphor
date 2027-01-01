@@ -29,7 +29,7 @@ use clap_sys::factory::plugin_factory::{clap_plugin_factory, CLAP_PLUGIN_FACTORY
 use clap_sys::host::clap_host;
 use clap_sys::id::CLAP_INVALID_ID;
 use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
-use clap_sys::process::{clap_process, clap_process_status, CLAP_PROCESS_CONTINUE};
+use clap_sys::process::{clap_process, clap_process_status, CLAP_PROCESS_CONTINUE, CLAP_PROCESS_SLEEP};
 use clap_sys::stream::{clap_istream, clap_ostream};
 use clap_sys::version::CLAP_VERSION;
 
@@ -204,7 +204,9 @@ unsafe extern "C" fn process(plugin: *const clap_plugin, process: *const clap_pr
         }
         next += 1;
     }
-    CLAP_PROCESS_CONTINUE
+    // Asked to sleep only when it truly has nothing to do, so a host that
+    // takes it at its word renders what it would have running it.
+    if me.dsp.asleep() { CLAP_PROCESS_SLEEP } else { CLAP_PROCESS_CONTINUE }
 }
 
 unsafe extern "C" fn on_main_thread(_plugin: *const clap_plugin) {}

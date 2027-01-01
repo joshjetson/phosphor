@@ -85,7 +85,8 @@ impl Layer {
                 self.left[..frames].fill(0.0);
                 self.right[..frames].fill(0.0);
                 if rest_in > 0 {
-                    plugin.process(&[], &mut [&mut self.left[..rest_in], &mut self.right[..rest_in]], &[]);
+                    let outs = &mut [&mut self.left[..rest_in], &mut self.right[..rest_in]];
+                    crate::rest::play_instrument(plugin.as_mut(), outs, &[], None);
                     played = true;
                 }
                 self.resting = true;
@@ -107,7 +108,8 @@ impl Layer {
         for ev in &mut self.events {
             ev.sample_offset -= from as u32;
         }
-        plugin.process(&[], &mut [&mut self.left[from..frames], &mut self.right[from..frames]], &self.events);
+        let outs = &mut [&mut self.left[from..frames], &mut self.right[from..frames]];
+        crate::rest::play_instrument(plugin.as_mut(), outs, &self.events, None);
         self.count_quiet(from, frames);
         true
     }
