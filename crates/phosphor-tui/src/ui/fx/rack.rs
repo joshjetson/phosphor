@@ -15,6 +15,7 @@ use super::*;
 use ratatui::widgets::{Block, Borders};
 
 use crate::ui::kit::knob::{knob, KnobSize, Ring};
+use crate::ui::kit::pictures::smooth::{panel, FRAME_MARKS};
 use crate::ui::kit::{put_char, put_str};
 
 /// One box of a face: its knobs, then its switches.
@@ -86,6 +87,12 @@ pub(super) fn draw_rack(frame: &mut Frame, area: Rect, y: u16, sections: &[Secti
         frame.render_widget(block, rect);
         let inner = Rect::new(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
         draw_box(frame.buffer_mut(), inner, section, face, look, hits);
+        // In a window, the box as a panel under its knobs. The title sits
+        // a column in from the corner, as the block draws it.
+        let title = (rect.x + 1, rect.x + 1 + section.title.chars().count() as u16 + 2);
+        crate::pixels::add_under(frame.buffer_mut(), rect, crate::pixels::Takes::Marks(FRAME_MARKS), |pen| {
+            panel(pen, rect, title, theme::dim_val());
+        });
         insides.push(inner);
         x += rect.width + gap;
     }

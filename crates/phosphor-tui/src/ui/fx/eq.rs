@@ -141,12 +141,7 @@ fn curve_lines(params: &[f32], sample_rate: f64, view: &FxView, width: usize, ro
 
     // Gridlines first, so the curve draws over them; every six decibels
     // where the curve is tall enough to space them, every twelve where not.
-    let marks: &[(f64, &str)] = if rows >= 12 {
-        &[(12.0, "+12"), (6.0, " +6"), (0.0, "  0"), (-6.0, " -6"), (-12.0, "-12")]
-    } else {
-        &[(12.0, "+12"), (0.0, "  0"), (-12.0, "-12")]
-    };
-    for &(db, label) in marks {
+    for &(db, label) in grid_marks(rows) {
         let Some(row) = db_row(db, rows) else { continue };
         let style = if db == 0.0 {
             Style::default().fg(theme::grid_major()).bg(theme::bg_val())
@@ -249,6 +244,16 @@ fn curve_lines(params: &[f32], sample_rate: f64, view: &FxView, width: usize, ro
     (lines, handles)
 }
 
+/// The gridlines and their labels: every six decibels where the curve is
+/// tall enough to space them, every twelve where not.
+fn grid_marks(rows: usize) -> &'static [(f64, &'static str)] {
+    if rows >= 12 {
+        &[(12.0, "+12"), (6.0, " +6"), (0.0, "  0"), (-6.0, " -6"), (-12.0, "-12")]
+    } else {
+        &[(12.0, "+12"), (0.0, "  0"), (-12.0, "-12")]
+    }
+}
+
 /// Where each band's number sits on the curve, column and row, if drawn.
 type Handles = [Option<(usize, usize)>; FxView::TRIM];
 
@@ -301,6 +306,9 @@ fn curve(buf: &mut Buffer, area: Rect, params: &[f32], rate: f64, view: &FxView,
     for (row, line) in lines.iter().enumerate() {
         buf.set_line(area.x, area.y + row as u16, line, area.width);
     }
+    if !lines.is_empty() {
+        curve_picture(buf, area, params, rate, view, &handles);
+    }
     if let Some(hits) = hits {
         for (band, at) in handles.iter().enumerate() {
             if let Some((x, y)) = at {
@@ -309,6 +317,46 @@ fn curve(buf: &mut Buffer, area: Rect, params: &[f32], rate: f64, view: &FxView,
             }
         }
     }
+}
+
+/// The curve's picture for a window, from the same designs, rows and
+/// columns the cells were drawn from (see `eq_pixels`).
+fn curve_picture(buf: &Buffer, area: Rect, params: &[f32], rate: f64, view: &FxView, handles: &Handles) {
+    const LABEL: u16 = 5;
+    let rows = usize::from(area.height.saturating_sub(1));
+    let plot = Rect { x: area.x + LABEL, width: area.width.saturating_sub(LABEL), height: rows as u16, ..area };
+    crate::pixels::add(buf, plot, crate::pixels::Takes::Plot, |pen| {
+        let composite = eq_from_natural_params(params, rate);
+        let solo = (view.band < FxView::TRIM).then(|| then_solo(params, view.band, rate)).flatten();
+        let up = |db: f64| (db + CURVE_DB) / (2.0 * CURVE_DB);
+        let whole = |x: f64| Some(composite.response_db(hz_at(x))).filter(|db| db.is_finite()).map(up);
+        let solo_line = |x: f64| {
+            let db = solo.as_ref()?.response_db(hz_at(x));
+            (db.is_finite() && db.abs() > SOLO_FLOOR_DB).then(|| up(db))
+        };
+        let grid: Vec<(usize, bool)> = grid_marks(rows).iter().filter_map(|&(db, _)| Some((db_row(db, rows)?, db == 0.0))).collect();
+        let cursor = (view.band < FxView::TRIM)
+            .then(|| hz_frac(f64::from(params.get(view.band * FxView::CONTROLS + 1).copied().unwrap_or(1000.0))))
+            .flatten();
+        let cells: Vec<(u16, u16, bool)> = handles
+            .iter()
+            .enumerate()
+            .filter_map(|(band, at)| at.map(|(x, y)| (area.x + x as u16, area.y + y as u16, band == view.band)))
+            .collect();
+        let solo_ref: &dyn Fn(f64) -> Option<f64> = &solo_line;
+        super::eq_pixels::picture(
+            pen,
+            &super::eq_pixels::EqPicture {
+                plot,
+                grid: &grid,
+                cursor,
+                unity: up(0.0),
+                composite: &whole,
+                solo: solo.is_some().then_some(solo_ref),
+                handles: &cells,
+            },
+        );
+    });
 }
 
 /// The EQ's curve at a tile's size: the line alone.

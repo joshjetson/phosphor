@@ -30,8 +30,10 @@ pub(crate) fn table(buf: &mut Buffer, area: Rect, table: &Wavetable, position: f
         return;
     }
     let mut dots = Dots::new(usize::from(area.width), usize::from(area.height));
-    let bright = Style::default().fg(if hot { theme::glow().accent } else { ink });
-    if area.height >= STACK_ROWS && table.frames() > 1 {
+    let lit = if hot { theme::glow().accent } else { ink };
+    let bright = Style::default().fg(lit);
+    let stacked = area.height >= STACK_ROWS && table.frames() > 1;
+    if stacked {
         stack(&mut dots, table, position, bright, Style::default().fg(blend(theme::bg_val(), ink, 35)));
     } else {
         let (w, h) = (dots.dw(), dots.dh());
@@ -39,6 +41,41 @@ pub(crate) fn table(buf: &mut Buffer, area: Rect, table: &Wavetable, position: f
         draw(&mut dots, &points, (0, 0), (w, h), bright, 2);
     }
     dots.blit(buf, area.x, area.y);
+    crate::pixels::add(buf, area, crate::pixels::Takes::Plot, |pen| smooth(pen, area, table, position, lit, ink, stacked));
+}
+
+/// The table in full resolution: the same frames in the same places, each
+/// a smooth line a point a device pixel or two, the farther ones fainter,
+/// the one playing bright over its body.
+fn smooth(pen: &mut crate::pixels::Pen, area: Rect, table: &Wavetable, position: f32, lit: Color, ink: Color, stacked: bool) {
+    use crate::pixels::Ink;
+    use super::smooth_fm::{frame, table_ground};
+    let at = super::smooth::span(area);
+    let n = (f32::from(area.width) * crate::pixels::columns_per_cell() as f32 / 2.0) as usize;
+    if !stacked {
+        table_ground(pen, area);
+        frame(pen, at, &blended_points(table, position, n.max(2)), Ink::solid(lit), 2.0, true);
+        return;
+    }
+    super::smooth::plain_ground(pen, area);
+    let layers = table.frames().min(STACK_FRAMES);
+    let (w, h) = (at[2] - at[0], at[3] - at[1]);
+    let (shift_x, shift_y) = (w / 3.0, h / 3.0);
+    let size = (w - shift_x, h - shift_y);
+    let count = (n as f32 * size.0 / w).max(2.0) as usize;
+    let box_at = |depth: f32| {
+        let t = depth / (layers - 1) as f32;
+        let (x, y) = (at[0] + t * shift_x, at[3] - size.1 - t * shift_y);
+        [x, y, x + size.0, y + size.1]
+    };
+    for layer in (0..layers).rev() {
+        let f = layer * (table.frames() - 1) / (layers - 1);
+        // Farther back, fainter: depth reads without a single word.
+        let fade = 150 - (100 * layer / layers.max(1)) as u8;
+        frame(pen, box_at(layer as f32), &frame_points(table, f, count), Ink::faded(ink, fade), 1.0, false);
+    }
+    let depth = position.clamp(0.0, 1.0) * (layers - 1) as f32;
+    frame(pen, box_at(depth), &blended_points(table, position, count), Ink::solid(lit), 2.0, true);
 }
 
 /// The stack: a third of the width and of the height given to the shift

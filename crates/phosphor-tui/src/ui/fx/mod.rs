@@ -27,6 +27,7 @@ use crate::ui::device::face::{self, Face, FaceKnob};
 mod comp;
 mod delay;
 mod eq;
+mod eq_pixels;
 mod filter;
 mod gate;
 mod limiter;

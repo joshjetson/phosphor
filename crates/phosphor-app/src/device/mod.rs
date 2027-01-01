@@ -17,6 +17,7 @@
 //! and which one a kind of device opens on is remembered on this machine,
 //! not in the song: it is how a player likes to look, not part of the music.
 
+pub mod env_picture;
 pub mod organ;
 pub mod pictures;
 pub mod sections;

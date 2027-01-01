@@ -151,7 +151,13 @@ fn picture(pen: &mut Pen, x: u16, y: u16, ring: &Ring) {
         width,
         ink: Ink::solid(colour),
     };
-    pen.shape(arc(0.0, 1.0, 1.0, thick - 1.0, theme::glow().knob_unlit));
+    let unlit = theme::glow().knob_unlit;
+    // A face inside the ring, lit a little from above: the knob reads as a
+    // thing to turn, flat enough to suit every theme.
+    let bg = theme::bg_val();
+    let (top, bottom) = (Ink::solid(theme::blend(bg, unlit, 40)), Ink::solid(theme::blend(bg, unlit, 12)));
+    pen.shape(Shape::Disc { at, inset: thick + 3.0, top, bottom });
+    pen.shape(arc(0.0, 1.0, 1.0, thick - 1.0, unlit));
     let v = ring.value.clamp(0.0, 1.0);
     let (lo, hi) = lit_span(v, ring.bipolar);
     pen.shape(arc(lo, hi, 0.5, thick, ring.lit));
@@ -165,7 +171,7 @@ fn picture(pen: &mut Pen, x: u16, y: u16, ring: &Ring) {
             pen.shape(arc(live, live, 0.0, thick + 2.0, theme::glow().accent));
         }
     }
-    pen.shape(Shape::Spoke { at, angle: angle(v), from: 0.2, to: 0.62, width: 2.0, ink: Ink::solid(ring.lit) });
+    pen.shape(Shape::Spoke { at, angle: angle(v), from: 0.2, to: 0.62, width: 2.5, ink: Ink::solid(ring.lit) });
 }
 
 #[cfg(test)]

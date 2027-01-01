@@ -128,6 +128,8 @@ impl Ctx<'_> {
             layer,
             curves: self.nav.wavetable_curves(),
             user: self.nav.wavetable_user_tables(),
+            // Read only while motion is on: off, the reading is left stale.
+            struck: self.nav.motion.level.on().then(|| self.nav.motion.sounding.struck_on(self.nav.track_cursor)).flatten(),
         }
     }
 
@@ -316,11 +318,18 @@ fn title_rule(buf: &mut Buffer, area: Rect, title: &str, lit: bool) {
     for x in area.x..area.right() {
         put_char(buf, x, area.y, '\u{2500}', if lit { accent } else { theme::border_style() });
     }
+    let mut words = 0;
     if !title.is_empty() {
         let room = usize::from(area.width).saturating_sub(4);
         let style = if lit { accent.add_modifier(Modifier::BOLD) } else { theme::muted() };
-        put_str(buf, area.x + 1, area.y, &format!(" {} ", phosphor_app::state::elide_right(title, room)), style);
+        let shown = format!(" {} ", phosphor_app::state::elide_right(title, room));
+        words = shown.chars().count() as u16;
+        put_str(buf, area.x + 1, area.y, &shown, style);
     }
+    let row = Rect { height: 1, ..area };
+    crate::pixels::add(buf, row, crate::pixels::Takes::Marks(&['\u{2500}']), |pen| {
+        crate::ui::kit::pictures::smooth::header(pen, row, area.x + 1 + words, if lit { theme::glow().accent } else { theme::border_style().fg.unwrap_or(theme::dim_val()) });
+    });
 }
 
 /// Where a section's box goes on its page: its column, and how far down it

@@ -23,6 +23,9 @@ pub struct Sounding {
     pub notes: u128,
     /// The track plays a drum machine: its notes are sounds, not pitches.
     pub drums: bool,
+    /// The newest note its clip has played, while the song plays: for an
+    /// envelope's picture to show where that voice is in it.
+    pub newest: Option<Struck>,
     /// The chord the notes make, named once for these notes.
     chord: Option<String>,
     named: u128,
@@ -39,9 +42,11 @@ impl Sounding {
         let Some(ti) = track else { return };
         let row = &nav.tracks[ti];
         let mut bits = 0u128;
+        self.newest = None;
         if snap.playing {
             if let Some(ci) = nav.clip_at(ti, snap.position_ticks) {
                 bits = crate::state::note_order::sounding_bits(nav, &row.clips[ci], snap.position_ticks);
+                self.newest = newest(nav, &row.clips[ci], snap.position_ticks);
             }
         }
         if row.is_midi_target() {
@@ -66,10 +71,40 @@ impl Sounding {
         self.chord.as_deref()
     }
 
+    /// The newest note played on row `track`, when it is the row read.
+    #[must_use]
+    pub fn struck_on(&self, track: usize) -> Option<Struck> {
+        self.newest.filter(|_| self.track == Some(track))
+    }
+
     /// The notes, lowest first.
     pub fn pitches(&self) -> impl Iterator<Item = u8> + '_ {
         (0..128u8).filter(move |&p| self.notes & 1u128 << p != 0)
     }
+}
+
+/// When a note went down and for how long it was held, in seconds before
+/// now: `held` is `None` while its key is still down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Struck {
+    pub since: f64,
+    pub held: Option<f64>,
+}
+
+/// How far back a note's release is still looked for: two bars of four.
+const RELEASE_LOOK: i64 = 8 * phosphor_core::transport::Transport::PPQ;
+
+/// The newest unmuted note of `clip` that has begun by song tick `tick`,
+/// within the release's look back: when it went down, and whether it has
+/// been let go. Seconds at the tempo there.
+fn newest(nav: &NavState, clip: &crate::state::Clip, tick: i64) -> Option<Struck> {
+    let at = clip.content_position(tick)?;
+    let seconds = 60.0 / (nav.tempo.bpm_at(tick) * phosphor_core::transport::Transport::PPQ as f64);
+    crate::state::note_order::with_order(nav, clip, |order| {
+        let n = order.sounding_in(&clip.notes, at - RELEASE_LOOK, at + 1).map(|i| &clip.notes[i]).filter(|n| !n.muted).last()?;
+        let ended = n.start_tick + n.duration_ticks <= at;
+        Some(Struck { since: (at - n.start_tick) as f64 * seconds, held: ended.then_some(n.duration_ticks as f64 * seconds) })
+    })
 }
 
 /// The row the readout reads: the cursor's, when it is an instrument;

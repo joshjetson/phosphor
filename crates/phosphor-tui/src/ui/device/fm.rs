@@ -59,6 +59,21 @@ fn envelopes(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color, hot: bool
         dots.curve(&ys, style, strength);
     }
     dots.blit(buf, area.x, area.y);
+    // In a window: the same six curves, smooth, the carriers' bodies shaded.
+    crate::pixels::add(buf, area, crate::pixels::Takes::Plot, |pen| {
+        use crate::pixels::Ink;
+        use crate::ui::kit::pictures::smooth;
+        smooth::plain_ground(pen, area);
+        let at = smooth::span(area);
+        for op in (0..6).filter(|&op| !carriers[op]).chain((0..6).filter(|&op| carriers[op])) {
+            let level = |x: f64| Some(dx7::op_env_level(params, op, gate, x * span) * 0.92);
+            if carriers[op] {
+                pen.curve(at, 2.0, Ink::solid(lit), Some(smooth::body(lit, 45)), &level);
+            } else {
+                pen.curve(at, 1.5, Ink::solid(blend(theme::bg_val(), ink, 45)), None, &level);
+            }
+        }
+    });
 }
 
 /// A DX7 picture's title words.

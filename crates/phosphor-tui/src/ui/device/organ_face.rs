@@ -144,6 +144,43 @@ pub(crate) fn bars(buf: &mut Buffer, area: Rect, params: &[f32], set: Set, selec
         let number = if silent { "\u{00d7}".to_string() } else if (position - position.round()).abs() < 0.05 { format!("{position:.0}") } else { format!("{position:.1}") };
         put_str(buf, x, area.y + 1 + rows, &number, label);
     }
+    let slots = Rect { y: area.y + 1, height: rows, width: col_w * set.bars() as u16, ..area };
+    crate::pixels::add(buf, slots, crate::pixels::Takes::Ink, |pen| {
+        drawbar_pictures(pen, slots, params, set, (col_w, bar_w), |bar| {
+            let here = selected == Some(bar) && lit;
+            if here { theme::glow().accent } else if silenced == Some(bar) { theme::dim_val() } else { bar_color(set, bar) }
+        });
+    });
+}
+
+/// The bars in full resolution, for a window: each slot a dark channel
+/// under a rail, the bar pulled down it to exactly where it stands, shaded
+/// as a rounded stick, with a wider grip at its end — the colours and
+/// places the cells were drawn from.
+fn drawbar_pictures(pen: &mut crate::pixels::Pen, slots: Rect, params: &[f32], set: Set, (col_w, bar_w): (u16, u16), colour: impl Fn(usize) -> Color) {
+    use crate::pixels::{Ink, Shape};
+    use crate::ui::kit::pictures::smooth::plain_ground;
+    plain_ground(pen, slots);
+    let bg = theme::bg_val();
+    let (top, tall) = (f32::from(slots.y), f32::from(slots.height));
+    let rail = Ink::solid(theme::lighten(bg, 22));
+    for (bar, position) in set.positions(params).into_iter().enumerate() {
+        let x = f32::from(slots.x + bar as u16 * col_w);
+        let (left, right) = (x + 0.15, x + f32::from(bar_w) - 0.15);
+        pen.shape(Shape::Box { at: [left, top, right, top + tall], inset: 0.0, round: 3.0, hollow: 0.0, ink: Ink::solid(theme::lighten(bg, 6)) });
+        let reach = top + (position as f32 / f32::from(POSITIONS)) * tall;
+        let c = colour(bar);
+        if reach > top + 0.05 {
+            let stick = [left + 0.2, top, right - 0.2, reach];
+            pen.shape(Shape::Shade { at: stick, round: 2.0, top: Ink::solid(theme::dim_color(c, 70)), bottom: Ink::solid(c) });
+        }
+        // The grip: a little wider than the stick, at its end.
+        let grip = [left, (reach - 0.55).max(top), right, reach.max(top + 0.55)];
+        pen.shape(Shape::Shade { at: grip, round: 3.0, top: Ink::solid(theme::lighten(c, 18)), bottom: Ink::solid(theme::dim_color(c, 80)) });
+        let mid = (grip[1] + grip[3]) / 2.0;
+        pen.shape(Shape::Line { at: [left + 0.3, mid, right - 0.3, mid], width: 1.0, ink: Ink::faded(bg, 120) });
+    }
+    pen.shape(Shape::Line { at: [f32::from(slots.x), top, f32::from(slots.right()), top], width: 2.0, ink: rail });
 }
 
 /// The console in words: each set's registration — the set a manual is
