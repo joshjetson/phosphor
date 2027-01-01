@@ -130,6 +130,10 @@ pub struct AudioTrack {
     /// How far the track is held back, after its inserts, to meet the
     /// latest track. See [`compensation`].
     pub(super) pdc: Option<compensation::DelayLine>,
+    /// What its instrument feeds the returns itself — a Dream layer's sends
+    /// — held back as its dry sound is, a line a return slot fed. See
+    /// [`compensation::FeedLines`].
+    pub(super) feed_pdc: compensation::FeedLines,
     /// The LFOs on the track's controls. See [`lfo`]. Boxed, with the
     /// lanes below, so a track still fits the command that installs it —
     /// as wide as a pattern block — without widening every command.
@@ -272,6 +276,7 @@ impl AudioTrack {
             midi_fx_owed: Vec::with_capacity(128),
             follower: crate::midi_fx::Follower::new(),
             pdc: None,
+            feed_pdc: Box::default(),
             lfos: Box::default(),
             env: Box::default(),
             midi_route: None,

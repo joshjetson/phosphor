@@ -114,6 +114,8 @@ Inside it:
 <app dir>/config.json                    theme preference
 <app dir>/presets/<instrument>.json      one user preset bank per instrument
 <app dir>/favourites.json                every instrument's favourites, by name
+<app dir>/favourites-more.json           starred effect sounds and Dream patches, kept apart so older Phosphors still read the list
+<app dir>/dream.json                     your Dream Synth banks and patches
 <app dir>/kits/<name>.json               your own drum kits, each with a <name>.samples/ folder of its sounds
 <app dir>/samples/                       the folder `a` lists on a sampler pad
 <app dir>/sessions/                      the one projects folder — `Space+s` saves into it, `Space+o` lists it

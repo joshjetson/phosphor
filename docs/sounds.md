@@ -54,7 +54,8 @@ Stars are kept by name — the instrument, the bank and the patch — so new
 banks never move one. If a sound goes away (a preset you deleted or renamed
 outside Phosphor), its star turns red and keeps its place until you take it
 off. Presets live in `<app dir>/presets/`, favourites in
-`<app dir>/favourites.json`; both are yours to back up.
+`<app dir>/favourites.json` (starred effect sounds and Dream patches in
+`favourites-more.json` beside it); all are yours to back up.
 
 ---
 

@@ -4,8 +4,9 @@
 //! The add browser's Favourites family and the favourites view (Space F)
 //! are two windows on this one list, so a star made in either shows in
 //! both. Each entry is a [`SoundRef`] — a name, never a place in a bank —
-//! in the order it was starred. The effects' presets are kept in
-//! `favourites-fx.json` beside it, out of older builds' way, and an entry
+//! in the order it was starred. Every kind of sound newer than Phosphor
+//! 0.3.192 — an effect's sound, a Dream patch — is kept in
+//! `favourites-more.json` beside it, out of older builds' way, and an entry
 //! either file holds that this build cannot read — a newer build's kind of
 //! sound — is kept as it was and written back untouched, never costing the
 //! rest of the list.
@@ -28,16 +29,18 @@ use crate::state::InstrumentType;
 /// What the bottom bar calls the file.
 const LABEL: &str = "favourites";
 
-/// What the bottom bar calls the effects' file.
-const FX_LABEL: &str = "effect favourites";
+/// What the bottom bar calls the other file.
+const MORE_LABEL: &str = "more favourites";
 
-/// The file the effects' favourites are kept in, beside the list's own.
+/// The file every kind of favourite newer than Phosphor 0.3.192 is kept
+/// in, beside the list's own.
 ///
-/// Apart because every Phosphor before effect presets read the list as
-/// sounds it knows, every one of them: a single effect preset in it made
-/// an older build set the whole file aside and show no favourites. In a
-/// file of their own they are never in an older build's way.
-const FX_FILE: &str = "favourites-fx.json";
+/// Apart because every Phosphor up to 0.3.192 read the list as sounds it
+/// knows, every one of them: a single newer kind in it made such a build
+/// set the whole file aside and show no favourites. In a file of their
+/// own — read an entry at a time, so a kind newer still costs only itself
+/// — they are never in an older build's way.
+const MORE_FILE: &str = "favourites-more.json";
 
 /// The file's format version.
 pub const VERSION: u32 = 1;
@@ -67,28 +70,28 @@ enum Row<'a> {
 #[derive(Clone, Copy)]
 enum File {
     Sounds,
-    Effects,
+    More,
 }
 
 impl File {
-    const BOTH: [Self; 2] = [Self::Sounds, Self::Effects];
+    const BOTH: [Self; 2] = [Self::Sounds, Self::More];
 
     fn path(self, main: &Path) -> PathBuf {
         match self {
             Self::Sounds => main.to_path_buf(),
-            Self::Effects => main.with_file_name(FX_FILE),
+            Self::More => main.with_file_name(MORE_FILE),
         }
     }
 
     fn label(self) -> &'static str {
         match self {
             Self::Sounds => LABEL,
-            Self::Effects => FX_LABEL,
+            Self::More => MORE_LABEL,
         }
     }
 
     fn holds(self, sound: &SoundRef) -> bool {
-        matches!(self, Self::Effects) == sound.effect().is_some()
+        matches!(self, Self::More) == sound.newer_than_0_3_192()
     }
 }
 
@@ -294,8 +297,8 @@ impl Favourites {
             let sounds = self.list.iter().filter(|s| file.holds(s)).map(Row::Sound);
             let kept = self.kept[at].iter().filter_map(|raw| RawValue::from_string(raw.clone()).ok()).map(Row::Kept);
             let rows: Vec<Row> = sounds.chain(kept).collect();
-            // No effects' file is made until there is something to keep in it.
-            if matches!(file, File::Effects) && rows.is_empty() && !path.exists() {
+            // No other file is made until there is something to keep in it.
+            if matches!(file, File::More) && rows.is_empty() && !path.exists() {
                 continue;
             }
             if let Err(e) = crate::player_file::save(&path, file.label(), &Stored { version: VERSION, favourites: rows }) {
@@ -477,9 +480,36 @@ mod tests {
         favs.toggle(SoundRef::effect_factory(crate::state::FxType::Delay, 0).unwrap());
         let old: OldStored = serde_json::from_slice(&std::fs::read(&path).unwrap()).expect("an older build could not read the list");
         assert_eq!(old.favourites.len(), 1);
-        assert!(dir.join("favourites-fx.json").exists());
+        assert!(dir.join("favourites-more.json").exists());
         let back = Favourites::load(Some(path));
         assert_eq!(back.len(), 3);
         assert!(back.contains(&SoundRef::effect_preset(crate::state::FxType::Reverb, "my hall")));
+    }
+
+    /// A starred Dream patch too: favourites.json stays one a Phosphor
+    /// 0.3.192 reads strictly, and the other file keeps the Dream star
+    /// beside an entry of a kind newer still, written back as it was read.
+    #[test]
+    fn a_dream_star_stays_out_of_older_builds_way() {
+        let dir = scratch("dream-apart");
+        let path = dir.join("favourites.json");
+        let mut favs = Favourites::load(Some(path.clone()));
+        favs.toggle(SoundRef::factory(InstrumentType::Juno106, 3).unwrap());
+        let patch = crate::dream::Patch::new("Keys");
+        favs.toggle(SoundRef::dream(&patch));
+        let old: OldStored = serde_json::from_slice(&std::fs::read(&path).unwrap()).expect("0.3.192 could not read the list");
+        assert_eq!(old.favourites.len(), 1);
+        let more = dir.join("favourites-more.json");
+        let alien = r#"{"kind":"hologram","weird":[1,2.50]}"#;
+        let text = std::fs::read_to_string(&more).unwrap();
+        assert!(text.contains("\"dream\""), "{text}");
+        let mut stored: Stored<Box<RawValue>> = serde_json::from_str(&text).unwrap();
+        stored.favourites.insert(0, RawValue::from_string(alien.to_string()).unwrap());
+        std::fs::write(&more, serde_json::to_string(&stored).unwrap()).unwrap();
+        let mut back = Favourites::load(Some(path));
+        assert_eq!(back.len(), 2);
+        assert!(back.contains(&SoundRef::dream(&patch)));
+        back.toggle(SoundRef::preset(InstrumentType::Cs80, "pad").unwrap());
+        assert!(std::fs::read_to_string(&more).unwrap().contains(alien), "the newer kind was lost");
     }
 }

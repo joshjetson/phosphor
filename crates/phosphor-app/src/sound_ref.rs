@@ -227,6 +227,18 @@ impl SoundRef {
         Some(Self::Preset { synth: synth_key(instrument)?, name: name.trim().to_string() })
     }
 
+    /// Whether it is a kind of sound Phosphor 0.3.192 and older cannot
+    /// read — an effect's sound, a Dream patch: kept where those builds
+    /// never look (see `crate::favourites`). Every kind added from now on
+    /// answers yes.
+    #[must_use]
+    pub fn newer_than_0_3_192(&self) -> bool {
+        match self {
+            Self::Instrument { .. } | Self::Factory { .. } | Self::Preset { .. } | Self::Kit { .. } | Self::Track { .. } => false,
+            Self::EffectFactory { .. } | Self::EffectPreset { .. } | Self::Dream { .. } => true,
+        }
+    }
+
     /// A Dream patch, by its id, named as it is now.
     #[must_use]
     pub fn dream(patch: &crate::dream::Patch) -> Self {

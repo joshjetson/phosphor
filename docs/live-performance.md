@@ -127,7 +127,9 @@ layer has (`2·A`: two effects, sending to A). Plugins, the vocoder and the
 effects that hold their sound back (pitch, limiter, gate, saturator,
 vintage sampler) stay on the track's own rack, and say so. A track whose
 layers send to a return can't be frozen or bounced in place; turn the
-sends off first, or export the song.
+sends off first, or export the song. Editing the Dream library in
+Phosphor 0.3.192 or older drops layer effects, sends and holds, so keep
+every computer that shares it up to date.
 
 **Favourites.** `*` on the patch row (or on the stage view) stars the
 patch. It shows in your favourites (`Space` then capital `F`) and the

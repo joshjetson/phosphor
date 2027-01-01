@@ -708,7 +708,10 @@ pub(super) fn render_bottom_bar(
                     .current_track()
                     .and_then(|t| t.dream_track())
                     .is_some_and(|d| d.link(&nav.dream.library) == phosphor_app::dream::snapshot::Link::Newer);
-                nav.dream.keys(newer)
+                // A terminal this narrow draws the layer table with some of
+                // its columns folded away (`ui::device::dream`): h/l brings
+                // each into view.
+                nav.dream.keys(newer, area.width < 74)
             }
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig

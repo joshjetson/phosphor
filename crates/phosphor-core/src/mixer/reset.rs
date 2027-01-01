@@ -53,6 +53,9 @@ impl Mixer {
             if let Some(line) = track.pdc.as_mut() {
                 line.silence();
             }
+            for line in track.feed_pdc.iter_mut().flatten() {
+                line.silence();
+            }
             // And the MIDI effects drop their state silently — a latched arp
             // still firing note-ons a millisecond after the panic is the
             // worst possible version of a panic that does not panic.

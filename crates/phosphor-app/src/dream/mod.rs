@@ -43,6 +43,10 @@ pub struct Patch {
     pub name: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<Layer>,
+    /// What a newer Phosphor wrote that this build does not know, kept and
+    /// written back as it was read: an edit here never strips it.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// One layer of a patch.
@@ -62,6 +66,11 @@ pub struct Layer {
     /// letter: the first is A's. Absent for a layer that sends nowhere.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<f32>,
+    /// What a newer Phosphor wrote that this build does not know, kept and
+    /// written back as it was read (Phosphor 0.3.192 and older did not, and
+    /// drop a layer's effects, sends and hold when they edit the library).
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// What a layer plays.
@@ -177,7 +186,7 @@ impl Patch {
     /// A new, empty patch under `name`, with an id of its own.
     #[must_use]
     pub fn new(name: &str) -> Self {
-        Self { id: new_id(), name: name.trim().to_string(), layers: Vec::new() }
+        Self { id: new_id(), name: name.trim().to_string(), layers: Vec::new(), extra: serde_json::Map::new() }
     }
 
     /// Whether a layer plays a hardware synth.
@@ -196,7 +205,7 @@ impl Patch {
     /// makes, so the two are never taken for one patch.
     #[must_use]
     pub fn copied(&self, name: &str) -> Self {
-        Self { id: new_id(), name: name.to_string(), layers: self.layers.clone() }
+        Self { id: new_id(), name: name.to_string(), layers: self.layers.clone(), extra: self.extra.clone() }
     }
 }
 
@@ -204,7 +213,7 @@ impl Layer {
     /// A layer playing `sound` everywhere, at its own level.
     #[must_use]
     pub fn new(source: Source) -> Self {
-        Self { source, zone: Zone::default(), mix: Mix::default(), fx: Vec::new(), sends: Vec::new() }
+        Self { source, zone: Zone::default(), mix: Mix::default(), fx: Vec::new(), sends: Vec::new(), extra: serde_json::Map::new() }
     }
 
     /// The instrument it plays, when it is one of Phosphor's own and this

@@ -606,7 +606,8 @@ impl Mixer {
             // one of the halves, while the work buffers and the crossfade
             // scratch come from the mixer itself.
             let Self {
-                tracks, returns, workers, has_groups, direct_pdc, live_input, playground, cue_l, cue_r, cue_frames, callback, stems, ..
+                tracks, returns, workers, has_groups, direct_pdc, live_input, playground, cue_l, cue_r, cue_frames, callback, stems,
+                feed_scratch, ..
             } = self;
             // Someone can be playing along only while the song is not just
             // playing back: stopped, or recording. See `mix::Pass`.
@@ -641,7 +642,7 @@ impl Mixer {
             playground.render_audio(num_frames);
             mix::mix_tracks(
                 tracks,
-                returns,
+                (returns, feed_scratch),
                 workers,
                 (&mut master_l[..num_frames], &mut master_r[..num_frames]),
                 playground,

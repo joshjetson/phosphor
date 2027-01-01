@@ -541,7 +541,8 @@ pub fn song(
     // render compensates for exactly what it plays.
     // A mix with no latency asks for no compensation, and is the same
     // commands it always was.
-    let late = late.finish();
+    let mut late = late.finish();
+    late.feeds = latency::feeds(tracks);
     if late.is_late() {
         out.push(MixerCommand::SetCompensation(Box::new(Compensation::plan(&late))));
     }

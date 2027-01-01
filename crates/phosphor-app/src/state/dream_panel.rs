@@ -148,7 +148,9 @@ impl DreamPanel {
     /// first so a narrow bar keeps them. `newer` puts `U` in front: the
     /// library has a newer version of the song's patch.
     #[must_use]
-    pub fn keys(&self, newer: bool) -> Vec<(&'static str, &'static str)> {
+    /// `cramped` when the table shows only some of its columns, the rest
+    /// brought into view by h/l.
+    pub fn keys(&self, newer: bool, cramped: bool) -> Vec<(&'static str, &'static str)> {
         if self.learn.is_some() {
             return vec![("keys", "play the answer"), ("esc", "cancel")];
         }
@@ -167,7 +169,7 @@ impl DreamPanel {
             _ => "hold",
         };
         if matches!(self.row, Row::Layer(_)) {
-            keys.extend([("hl", "column"), ("enter", enter)]);
+            keys.extend([("hl", if cramped { "more columns" } else { "column" }), ("enter", enter)]);
         }
         keys.extend_from_slice(match self.row {
             Row::Bank => &[("hl", "bank"), ("a", "new"), ("n", "name"), ("d", "delete"), ("y/p", "copy"), ("J/K", "order")][..],

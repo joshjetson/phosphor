@@ -186,6 +186,10 @@ mod tests {
         let computer = Computer::new("hold");
         let mut app = run(&computer);
         let idx = one_layer(&mut app);
+        // At the smallest size the table folds columns away, and says so.
+        app.status_message = None;
+        assert!(screen(&app, 60, 16).contains("more columns"), "{}", screen(&app, 60, 16));
+        assert!(!screen(&app, 200, 50).contains("more columns"));
         app.nav.dream.column = Column::Hold;
         press(&mut app, KeyCode::Enter);
         assert!(patch(&app, idx).layers[0].mix.hold);

@@ -61,6 +61,20 @@ fn a_library_from_before_opens_unchanged() {
     assert_eq!(written["banks"][0], old["banks"][0], "the old bank came back changed");
 }
 
+/// A field a newer Phosphor writes on a patch or a layer — unknown here —
+/// comes back from an edit here as it was written.
+#[test]
+fn a_newer_builds_fields_survive_an_edit() {
+    let json = r#"{"id":"abc","name":"Pad","future_patch":{"x":1},"layers":[{"source":{"kind":"external"},"zone":{"low":0,"high":127},"mix":{},"glide":[2,3]}]}"#;
+    let mut patch: Patch = serde_json::from_str(json).unwrap();
+    patch.name = "Warm pad".into();
+    patch.layers[0].mix.db = -3;
+    let back: serde_json::Value = serde_json::to_value(&patch).unwrap();
+    assert_eq!(back["future_patch"], serde_json::json!({"x": 1}));
+    assert_eq!(back["layers"][0]["glide"], serde_json::json!([2, 3]));
+    assert_eq!(back["name"], "Warm pad");
+}
+
 /// The new fields are written, and read back the same.
 #[test]
 fn effects_sends_and_hold_round_trip() {
@@ -94,6 +108,43 @@ fn a_layer_through_its_effects_renders_as_a_track_would() {
     assert!(alone.iter().any(|s| s.abs() > 0.01), "nothing sounded");
     let worst = dream.iter().zip(&alone).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
     assert!(worst < 1e-5, "the layer rendered {worst} away from its synth on a track");
+}
+
+/// A layer's send lines up with its dry sound to the sample when the mix
+/// holds the track back: for a pitch shifter on another track, and for a
+/// delaying insert on the Dream track itself. The track's own send, taken
+/// after its inserts and its line, is where the dry sound is; a layer's
+/// send into the same return must land on the very same samples.
+#[test]
+fn a_layer_send_keeps_time_with_the_dry_sound() {
+    let song = |layer_send: f32, track_send: f32, own_insert: Option<FxType>| {
+        let mut layer = factory_layer(InstrumentType::Juno60, 4);
+        // Into B, the delay: its echoes stand out of the dry sound.
+        fx::set_send(&mut layer, 1, layer_send);
+        let mut patch = Patch::new("sent");
+        patch.layers = vec![layer];
+        let mut dream = with_notes(dream_track(Some(patch)), 0, &[60]);
+        dream.set_send(ReturnSlot::at(1), track_send);
+        if let Some(fx) = own_insert {
+            dream.fx_chain = vec![FxInstance::new(fx, crate::fx::default_params(fx))];
+        }
+        // Another track, silent, through a pitch shifter: the whole mix is
+        // held back for it.
+        let mut shifted = with_notes(plain(InstrumentType::Juno60, 4), 1, &[]);
+        shifted.fx_chain = vec![FxInstance::new(FxType::PitchShifter, crate::fx::default_params(FxType::PitchShifter))];
+        let mut tracks = vec![dream, shifted];
+        tracks.extend(initial_tracks());
+        retell(&mut tracks);
+        render(tracks)
+    };
+    for own in [None, Some(FxType::Limiter)] {
+        let (layer, track) = (song(0.5, 0.0, own), song(0.0, 0.5, own));
+        let dry = song(0.0, 0.0, own);
+        let apart = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+        assert!(apart(&track, &dry) > 1e-3, "{own:?}: the return added nothing, so this proves nothing");
+        let worst = layer.iter().zip(&track).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(worst < 1e-6, "{own:?}: the layer's send is {worst} away from the dry sound's");
+    }
 }
 
 /// A layer's send into B is its synth's send into B from a track of its
