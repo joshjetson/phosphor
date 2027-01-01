@@ -47,7 +47,7 @@ fn refusals_say_what_and_where() {
         ("bd sn zz", "no drum called 'zz' at col 7 \u{b7} try bd sn hh oh cp rim lt"),
         ("bd(3)", "`(` needs two or three numbers at col 5 \u{b7} like bd(3,8) or bd(3,8,2)"),
         ("bd(9,8)", "9 hits won't fit in 8 steps at col 3 \u{b7} like bd(3,8) or bd(3,8,2)"),
-        ("bd(3,64)", "a rhythm has 1 to 32 steps at col 3 \u{b7} like bd(3,8) or bd(3,8,2)"),
+        ("bd(3,65)", "a rhythm has 1 to 64 steps at col 3 \u{b7} like bd(3,8) or bd(3,8,2)"),
         ("bd(3,8", "`(` is never closed at col 3 \u{b7} like bd(3,8) or bd(3,8,2)"),
         ("_ bd", "`_` holds the step before it at col 1 \u{b7} there is none here"),
         ("bd?2", "`?2` is not a chance at col 4 \u{b7} from 0 to 1, like ?0.3"),
@@ -88,6 +88,39 @@ fn runaway_patterns_are_refused_not_hung() {
     assert_eq!(refusal("[[[[~*128]*128]*128]*128]*128", &GM), "too many notes at col 1 \u{b7} slow it down with / or fewer *");
     assert!(Pattern::read("hh*128 hh*128", &GM).is_ok(), "256 a bar is a lot, not too many");
     assert!(start.elapsed().as_secs() < 5, "refused quickly");
+}
+
+/// Brackets thousands deep would run the stack out — an abort that takes
+/// the program down, not a panic. Refused at a column instead, whatever
+/// the length, and long pastes are refused before they are read.
+#[test]
+fn deep_nesting_and_long_pastes_are_refused_not_a_crash() {
+    let deep = |n: usize| format!("{}bd{}", "[".repeat(n), "]".repeat(n));
+    assert!(Pattern::read(&deep(64), &GM).is_ok(), "64 deep still reads");
+    assert_eq!(refusal(&deep(65), &GM), "too deeply nested at col 65 \u{b7} at most 64 brackets inside each other");
+    assert_eq!(refusal(&format!("{}bd", "<".repeat(80)), &GM), "too deeply nested at col 65 \u{b7} at most 64 brackets inside each other");
+    // Past the length cap too, the reader itself refuses in time.
+    let err = parse::parse(&deep(20_000), 0, &GM).unwrap_err();
+    assert_eq!(err.short(), "too deeply nested at col 65");
+    // Operators nest the tree as deep as brackets do.
+    let ops = format!("bd{}", "*1".repeat(300));
+    assert_eq!(refusal(&ops, &GM), "too deeply nested at col 515 \u{b7} fewer operators on one step");
+    let chain = format!("bd{}", "?".repeat(2000));
+    assert!(parse::parse(&chain, 0, &GM).is_err());
+    // Copies multiply: refused before millions of steps are made.
+    assert_eq!(refusal("[[[bd!128]!128]!128]", &GM), "too many steps copied at col 16 \u{b7} fewer or smaller ! copies");
+    // A paste past the cap is refused in words.
+    let long = "bd ".repeat(400);
+    assert_eq!(refusal(&long, &GM), "1200 characters is too long at col 1001 \u{b7} at most 1000");
+    assert!(Pattern::read(&"bd ".repeat(333), &GM).is_ok());
+}
+
+#[test]
+fn a_letter_straight_after_a_step_is_refused_not_read_as_a_note() {
+    assert_eq!(refusal("60*1e9", &GM), "put a space before `e` at col 5 \u{b7} steps are apart, like bd sn");
+    assert_eq!(refusal("bd(3,8)sn", &GM), "put a space before `s` at col 8 \u{b7} steps are apart, like bd sn");
+    assert_eq!(refusal("[bd sn]hh", &GM), "put a space before `h` at col 8 \u{b7} steps are apart, like bd sn");
+    assert_eq!(refusal("60c3", &Voice::Keys), "put a space before `c` at col 3 \u{b7} steps are apart, like bd sn");
 }
 
 #[test]

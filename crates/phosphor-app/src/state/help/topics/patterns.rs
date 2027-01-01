@@ -30,6 +30,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("bd@3  bd _", "three steps long; _ holds"),
         Key("bd?  bd?0.3", "sometimes dropped (the same each play)"),
         Key("bd(3,8,1)", "Euclid: 3 hits over 8 steps, turned"),
+        Key("bd(-3,8)", "the rhythm's gaps instead"),
         Key("bd, hh*4", "at the same time (in [ ] or < > too)"),
         Key("bd . hh hh", "groups without brackets"),
         Gap,

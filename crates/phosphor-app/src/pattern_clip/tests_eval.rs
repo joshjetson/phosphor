@@ -88,7 +88,8 @@ fn euclid_rhythms_match_the_known_table() {
         (5, 8, "x.xx.xx."),
         (7, 16, "x..x.x.x..x.x.x."),
         (2, 5, "x.x.."),
-        (3, 4, "x.xx"),
+        // Strudel's, not Toussaint's x.xx the step sequencer draws.
+        (3, 4, "xxx."),
         (5, 12, "x..x.x..x.x."),
         (9, 16, "x.xx.x.x.xx.x.x."),
     ] {
@@ -96,6 +97,9 @@ fn euclid_rhythms_match_the_known_table() {
     }
     // Strudel's own example: rim(3,8,1) is `- rim - - rim - - rim`.
     assert_eq!(lit("bd(3,8,1)", 8), ".x..x..x");
+    // Negative hits play the gaps, as Strudel's do.
+    assert_eq!(lit("bd(-3,8)", 8), ".xx.xx.x");
+    assert_eq!(lit("bd(7,8)", 8), "xxxxxxx.");
     assert_eq!(cycle("bd(3,8)", 0)[0], "0-1/8:36", "a hit lasts its step");
     // A group takes the value it has while each hit sounds: `struct`.
     assert_eq!(cycle("[bd sn](3,8)", 0), ["0-1/8:36", "3/8-1/2:36", "3/4-7/8:38"]);

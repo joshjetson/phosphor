@@ -25,8 +25,10 @@
 //! purpose (a print). No edit anywhere else has to know a pattern exists.
 
 mod clip;
+mod euclid;
 mod eval;
 mod parse;
+mod parse_numbers;
 mod rat;
 mod voice;
 
@@ -59,6 +61,10 @@ pub const NEW_CLIP_BARS: i64 = 4;
 /// The velocity of every note a pattern plays. Mini-notation has no
 /// velocity of its own (Strudel sets it with `.gain`); one may come later.
 pub const VELOCITY: u8 = 100;
+
+/// The longest text a pattern may be. Far past any line a player types;
+/// a longer paste is refused in words rather than read.
+pub const MAX_CHARS: usize = 1000;
 
 /// The most notes one time round may hold.
 const MAX_NOTES: usize = 4096;
@@ -111,6 +117,11 @@ impl Pattern {
     /// Read `text` for `voice`. Strudel code pasted whole — `s("bd sn")`,
     /// `note("c e g")` — reads as what is inside its quotes.
     pub fn read(text: &str, voice: &Voice) -> Result<Self, PatternError> {
+        let length = text.chars().count();
+        if length > MAX_CHARS {
+            let what = format!("{length} characters is too long");
+            return Err(PatternError::new(MAX_CHARS + 1, what, Some("at most 1000")));
+        }
         let (inner, offset) = unwrap(text)?;
         let node = parse::parse(inner, offset, voice)?;
         let period = period(&node).min(i128::from(MAX_PERIOD)) as i64;

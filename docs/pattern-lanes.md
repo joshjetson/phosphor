@@ -44,7 +44,9 @@ A pattern clip's number on the lanes is followed by its text,
 `3 "bd*2 [~ sn]`, and its notes in the piano roll are greyed: they come
 from the text. Every change is one step of `u`; `y`/`p`, `d` and linked
 copies (`D`) carry the pattern with the clip, and the song file keeps it.
-Exports, freezes and bounces play exactly what you hear.
+Exports, freezes and bounces play exactly what you hear. A song opened in
+Phosphor 0.3.193 or older plays the pattern's notes; saved again there,
+it keeps the notes but loses the pattern's text.
 
 ## The notation
 
@@ -58,7 +60,8 @@ Exports, freezes and bounces play exactly what you hear.
 | `bd!3`, `bd !` | three steps of it; a `!` alone repeats the step before |
 | `bd@3`, `bd _ _` | a step three long; `_` holds the step before |
 | `bd?`, `bd?0.3` | sometimes dropped — half the time, or 30% of the time |
-| `bd(3,8)`, `bd(3,8,2)` | a Euclidean rhythm: 3 hits over 8 steps, turned by 2 |
+| `bd(3,8)`, `bd(3,8,2)` | a Euclidean rhythm: 3 hits over 8 steps, turned by 2 (up to 64 steps) |
+| `bd(-3,8)` | the same rhythm's gaps instead |
 | `bd, hh*4` or `[c3,e3,g3]` | at the same time: layers, or a chord |
 | `bd . hh hh` | groups without brackets: `[bd] [hh hh]` |
 | `bd:1` | the kit's second kick (`sn:1`, `hh:1` the second snare, pedal hat) |
@@ -69,7 +72,14 @@ plays, and a dropped note is the same every time the song plays — a pattern
 with `?` in it varies over four bars, then repeats.
 
 Pasting from Strudel works: `s("bd*2 sn")`, `sound('…')` and `note("c e g")`
-are read as what is inside the quotes.
+are read as what is inside the quotes. Euclidean rhythms are spread
+exactly as Strudel spreads them, so `bd(3,4)` is `x x x .` — the step
+sequencer's Euclid knob follows Toussaint's paper instead and draws
+`x . x x`.
+
+Steps need a space between them: `60*1e9` is refused at the `e` rather
+than read as a second note. A pattern is at most 1,000 characters, with
+brackets at most 64 deep.
 
 ## What the words play
 

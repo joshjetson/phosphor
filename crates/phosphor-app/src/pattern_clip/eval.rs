@@ -90,7 +90,7 @@ pub fn query(node: &Node, b: Rat, e: Rat, out: &mut Vec<Hap>, budget: &mut u32) 
             out.truncate(kept);
             Ok(())
         }
-        Node::Euclid(child, hits, steps, rotation) => euclid(child, (*hits, *steps, *rotation), b, e, out, budget),
+        Node::Euclid(child, bits, steps) => euclid(child, (*bits, *steps), b, e, out, budget),
     }
 }
 
@@ -140,14 +140,12 @@ fn seq(steps: &[(Node, Rat)], b: Rat, e: Rat, out: &mut Vec<Hap>, budget: &mut u
 /// `node(hits,steps,rotation)`: the rhythm's hits, each taking the value
 /// `node` has while it sounds — Strudel's `struct`, so `[bd sn](3,8)` is
 /// bd, bd, sn.
-fn euclid(node: &Node, (hits, steps, rotation): (u32, u32, u32), b: Rat, e: Rat, out: &mut Vec<Hap>, budget: &mut u32) -> Walk {
-    let bits = crate::sequencer::euclid::rhythm(hits as usize, steps as usize);
+fn euclid(node: &Node, (bits, steps): (u64, u32), b: Rat, e: Rat, out: &mut Vec<Hap>, budget: &mut u32) -> Walk {
     let n = i128::from(steps);
     for c in b.floor()..e.ceil() {
         for j in 0..steps {
             spend(budget)?;
-            // Strudel's turn: `rim(3,8,1)` is `- rim - - rim - - rim`.
-            if bits >> ((j + steps - rotation) % steps) & 1 == 0 {
+            if bits >> j & 1 == 0 {
                 continue;
             }
             let at = |k: i128| Rat::new(i128::from(c) * n + k, n);

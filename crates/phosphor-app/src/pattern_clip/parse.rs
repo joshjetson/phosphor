@@ -20,14 +20,10 @@ use super::rat::Rat;
 use super::voice::Voice;
 use super::PatternError;
 
-/// The most steps a Euclidean rhythm spreads over — the step sequencer's
-/// own limit, whose generator this borrows.
-pub const MAX_EUCLID_STEPS: u32 = phosphor_core::pattern::MAX_STEPS as u32;
-
 /// The largest factor `*`, `/`, `!` or `@` take: far past any musical
 /// use, and small enough that the evaluator's budget is what stops a
 /// runaway nesting, not arithmetic.
-const MAX_FACTOR: i64 = 128;
+pub(super) const MAX_FACTOR: i64 = 128;
 
 /// A pattern, read.
 #[derive(Debug, Clone, PartialEq)]
@@ -43,25 +39,47 @@ pub enum Node {
     /// Each event dropped with this chance, the coin seeded by the `?`'s
     /// place among the pattern's `?`s.
     Degrade(Box<Node>, f64, u32),
-    /// Played on the hits of E(hits, steps), turned by the third number
-    /// as Strudel turns it.
-    Euclid(Box<Node>, u32, u32, u32),
+    /// Played on the steps whose bits are set, of this many steps — a
+    /// Euclidean rhythm, turned and inverted already ([`super::euclid`]).
+    Euclid(Box<Node>, u64, u32),
 }
 
-struct Parser<'a> {
-    chars: Vec<char>,
-    at: usize,
+/// How many brackets may sit inside each other. Reading and playing a
+/// pattern walk it by recursion, and a pasted `[[[[…` thousands deep would
+/// run the stack out and take the whole program down, not just refuse.
+pub const MAX_NESTING: usize = 64;
+
+/// How deep the tree may grow counting operators too (`bd*2*2*2…` nests
+/// as deep as brackets do): each bracket counts three — its sequence, its
+/// chord, its `<>` — and each operator one.
+const MAX_DEPTH: usize = 256;
+
+/// The most steps `!` and `!n` may copy in all: `[[[bd!128]!128]!128]`
+/// would otherwise be two million steps before anything plays.
+const MAX_STEPS_COPIED: usize = 20_000;
+
+/// The reader: the text, the cursor, and the limits spent so far. Its
+/// number reading is in `parse_numbers`.
+pub(super) struct Parser<'a> {
+    pub(super) chars: Vec<char>,
+    pub(super) at: usize,
     /// Added to every column: where the text sits inside what was typed,
     /// when a `s("…")` around it was taken off.
     offset: usize,
     voice: &'a Voice,
     seeds: u32,
+    /// Brackets open around the cursor.
+    brackets: usize,
+    /// How deep the tree is along the cursor's path — see [`MAX_DEPTH`].
+    depth: usize,
+    /// Steps copied by `!` so far — see [`MAX_STEPS_COPIED`].
+    copied: usize,
 }
 
 /// Read `text`, whose first character is at column `offset + 1` of what
 /// the player typed.
 pub fn parse(text: &str, offset: usize, voice: &Voice) -> Result<Node, PatternError> {
-    let mut p = Parser { chars: text.chars().collect(), at: 0, offset, voice, seeds: 0 };
+    let mut p = Parser { chars: text.chars().collect(), at: 0, offset, voice, seeds: 0, brackets: 0, depth: 0, copied: 0 };
     p.skip_space();
     if p.peek().is_none() {
         return Err(PatternError::new(offset + 1, "type a rhythm", Some("like bd*2 [~ sn] hh*4")));
@@ -74,19 +92,19 @@ pub fn parse(text: &str, offset: usize, voice: &Voice) -> Result<Node, PatternEr
 }
 
 impl Parser<'_> {
-    fn peek(&self) -> Option<char> {
+    pub(super) fn peek(&self) -> Option<char> {
         self.chars.get(self.at).copied()
     }
 
-    fn col(&self) -> usize {
+    pub(super) fn col(&self) -> usize {
         self.offset + self.at + 1
     }
 
-    fn err(&self, col: usize, what: impl Into<String>, hint: Option<&str>) -> PatternError {
+    pub(super) fn err(&self, col: usize, what: impl Into<String>, hint: Option<&str>) -> PatternError {
         PatternError::new(col, what, hint)
     }
 
-    fn skip_space(&mut self) {
+    pub(super) fn skip_space(&mut self) {
         while self.peek().is_some_and(char::is_whitespace) {
             self.at += 1;
         }
@@ -153,6 +171,7 @@ impl Parser<'_> {
                     let Some(last) = steps.last().cloned() else {
                         return Err(self.err(col, "`!` repeats the step before it", Some("there is none here")));
                     };
+                    self.copy(&last.0, 1, col)?;
                     steps.push(last);
                 }
                 _ => self.step(steps)?,
@@ -166,7 +185,7 @@ impl Parser<'_> {
         })
     }
 
-    fn digit_after(&self) -> bool {
+    pub(super) fn digit_after(&self) -> bool {
         self.chars.get(self.at + 1).is_some_and(char::is_ascii_digit)
     }
 
@@ -179,8 +198,13 @@ impl Parser<'_> {
         let mut node = self.term()?;
         let mut weight = Rat::ONE;
         let mut copies = 1;
+        let mut copies_col = 0;
+        let before = self.depth;
         while let Some(op) = self.peek() {
             let col = self.col();
+            if matches!(op, '*' | '/' | '?' | '(') {
+                self.deeper(col, 1)?;
+            }
             match op {
                 '*' | '/' => {
                     self.at += 1;
@@ -196,6 +220,7 @@ impl Parser<'_> {
                     self.at += 1;
                     let n = self.whole(col, "`!` takes how many times", 1, MAX_FACTOR)?;
                     copies = n as usize;
+                    copies_col = col;
                 }
                 '?' => {
                     self.at += 1;
@@ -216,8 +241,17 @@ impl Parser<'_> {
                     node = self.euclid(node, col)?;
                 }
                 ':' => return Err(self.err(col, "`:` picks a drum's second sound", Some("write bd:1 or sn:1 on a drum"))),
+                // A step glued to the next — `60*1e9`, `bd(3,8)sn` — is two
+                // steps written as one: said, not read as a second note.
+                c if c.is_alphanumeric() || matches!(c, '~' | '[' | '<') => {
+                    return Err(self.err(col, format!("put a space before `{c}`"), Some("steps are apart, like bd sn")));
+                }
                 _ => break,
             }
+        }
+        self.depth = before;
+        if copies > 1 {
+            self.copy(&node, copies - 1, copies_col)?;
         }
         for _ in 0..copies {
             steps.push((node.clone(), weight));
@@ -225,38 +259,23 @@ impl Parser<'_> {
         Ok(())
     }
 
-    /// `(hits,steps[,rotation])`, after its `(` at `col`.
-    fn euclid(&mut self, node: Node, col: usize) -> Result<Node, PatternError> {
-        let hint = Some("like bd(3,8) or bd(3,8,2)");
-        let mut nums = Vec::new();
-        loop {
-            self.skip_space();
-            let here = self.col();
-            if !self.peek().is_some_and(|c| c.is_ascii_digit()) {
-                let what = if self.peek() == Some('-') { "negative hits aren't read yet" } else { "`(` needs two or three numbers" };
-                return Err(self.err(if nums.is_empty() { col } else { here }, what, hint));
-            }
-            nums.push(self.whole(here, "a rhythm takes whole numbers", 0, i64::from(u32::MAX))? as u32);
-            self.skip_space();
-            match self.peek() {
-                Some(',') if nums.len() < 3 => self.at += 1,
-                Some(')') if nums.len() >= 2 => {
-                    self.at += 1;
-                    break;
-                }
-                None => return Err(self.err(col, "`(` is never closed", hint)),
-                _ => return Err(self.err(self.col(), "`(` needs two or three numbers", hint)),
-            }
+    /// Go `by` deeper into the tree at `col`, refusing past [`MAX_DEPTH`].
+    fn deeper(&mut self, col: usize, by: usize) -> Result<(), PatternError> {
+        self.depth += by;
+        if self.depth > MAX_DEPTH {
+            return Err(self.err(col, "too deeply nested", Some("fewer operators on one step")));
         }
-        let (hits, steps) = (nums[0], nums[1]);
-        if steps == 0 || steps > MAX_EUCLID_STEPS {
-            return Err(self.err(col, format!("a rhythm has 1 to {MAX_EUCLID_STEPS} steps"), hint));
+        Ok(())
+    }
+
+    /// Count `times` more copies of `node` against [`MAX_STEPS_COPIED`].
+    fn copy(&mut self, node: &Node, times: usize, col: usize) -> Result<(), PatternError> {
+        let size = node_count(node, MAX_STEPS_COPIED + 1);
+        self.copied = self.copied.saturating_add(size.saturating_mul(times));
+        if self.copied > MAX_STEPS_COPIED {
+            return Err(self.err(col, "too many steps copied", Some("fewer or smaller ! copies")));
         }
-        if hits > steps {
-            return Err(self.err(col, format!("{hits} hits won't fit in {steps} steps"), hint));
-        }
-        let rotation = nums.get(2).map_or(0, |r| r % steps);
-        Ok(Node::Euclid(Box::new(node), hits, steps, rotation))
+        Ok(())
     }
 
     /// A word, a number, a rest or a bracketed group.
@@ -274,7 +293,15 @@ impl Parser<'_> {
             }
             '[' | '<' => {
                 self.at += 1;
+                self.brackets += 1;
+                if self.brackets > MAX_NESTING {
+                    return Err(self.err(col, "too deeply nested", Some("at most 64 brackets inside each other")));
+                }
+                let before = self.depth;
+                self.deeper(col, 3)?;
                 let inner = self.stack(Some((c, col)))?;
+                self.brackets -= 1;
+                self.depth = before;
                 self.at += 1; // the closer, which `seq` stopped on
                 if c == '[' {
                     return Ok(inner);
@@ -309,58 +336,6 @@ impl Parser<'_> {
             _ => Err(self.stray(c)),
         }
     }
-
-    /// The digits (and one decimal point) at the cursor, and their column.
-    fn number_text(&mut self) -> (String, usize) {
-        let col = self.col();
-        let start = self.at;
-        let mut dot = false;
-        while let Some(c) = self.peek() {
-            if c.is_ascii_digit() || (c == '.' && !dot && self.digit_after()) {
-                dot |= c == '.';
-                self.at += 1;
-            } else {
-                break;
-            }
-        }
-        (self.chars[start..self.at].iter().collect(), col)
-    }
-
-    /// A positive factor after `op` at `col`: `2`, `1.5`, `0.25`.
-    fn factor(&mut self, col: usize, op: char) -> Result<Rat, PatternError> {
-        let hint = Some(match op {
-            '*' => "like hh*4",
-            '/' => "like bd/2",
-            _ => "like bd@3",
-        });
-        if !self.peek().is_some_and(|c| c.is_ascii_digit()) {
-            return Err(self.err(col, format!("`{op}` needs a number after it"), hint));
-        }
-        let (text, _) = self.number_text();
-        let (whole, frac) = text.split_once('.').unwrap_or((&text, ""));
-        if frac.len() > 3 || whole.len() > 4 {
-            return Err(self.err(col, format!("`{op}{text}` is too fine"), hint));
-        }
-        let den = 10i128.pow(frac.len() as u32);
-        let num = format!("{whole}{frac}").parse::<i128>().unwrap_or(0);
-        match Rat::new(num, den) {
-            Some(r) if r.is_positive() && r <= Rat::int(MAX_FACTOR) => Ok(r),
-            Some(r) if r.is_positive() => Err(self.err(col, format!("`{op}{text}` is past {MAX_FACTOR}"), hint)),
-            _ => Err(self.err(col, format!("`{op}0` would play nothing"), hint)),
-        }
-    }
-
-    /// A whole number from `lo` to `hi` at the cursor.
-    fn whole(&mut self, col: usize, what: &str, lo: i64, hi: i64) -> Result<i64, PatternError> {
-        let (text, _) = self.number_text();
-        match text.parse::<i64>() {
-            Ok(n) if (lo..=hi).contains(&n) => Ok(n),
-            _ => {
-                let range = format!("{lo} to {hi}");
-                Err(self.err(col, what.to_string(), (hi <= 999).then_some(range.as_str())))
-            }
-        }
-    }
 }
 
 fn closer(open: char) -> char {
@@ -369,6 +344,26 @@ fn closer(open: char) -> char {
 
 fn closer_hint(open: char) -> &'static str {
     if open == '[' { "add a ]" } else { "add a >" }
+}
+
+/// How many nodes `node` holds, counted no further than `limit` — what a
+/// `!` copy costs. The tree is at most [`MAX_DEPTH`] deep, so the walk's
+/// recursion is bounded.
+fn node_count(node: &Node, limit: usize) -> usize {
+    let mut count = 1;
+    let children: Vec<&Node> = match node {
+        Node::Note(_) | Node::Rest => Vec::new(),
+        Node::Seq(steps) => steps.iter().map(|(n, _)| n).collect(),
+        Node::Stack(layers) => layers.iter().collect(),
+        Node::Fast(child, _) | Node::Degrade(child, ..) | Node::Euclid(child, ..) => vec![child],
+    };
+    for child in children {
+        if count > limit {
+            break;
+        }
+        count += node_count(child, limit - count.min(limit));
+    }
+    count
 }
 
 /// `<…>`: each sequence in it slowed by its own weight, one step a cycle.
