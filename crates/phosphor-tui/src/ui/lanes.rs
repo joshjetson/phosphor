@@ -195,13 +195,20 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     // The clip playing glows just behind the playhead, a beat's trail
     // fading back from it: its notes in the accent, the ground warmed, so
     // the light travels with the music and the clip keeps its colours.
+    // In a window the trail is drawn smooth instead, on the grounds the
+    // cells had before it warmed them.
+    let mut trail = None;
     if let (Some((a, b)), Some(px)) = (lit, playhead_column(&view, snap, w)) {
         let from = usize::try_from(view.column(snap.position_ticks - super::motion::sparks::TRAIL_TICKS, w).max(0)).unwrap_or(0);
         let accent = super::motion::sparks::glow_colour();
-        for row in grid.iter_mut().take(body_rows) {
+        let mut trail_of = crate::pixels::on().then(|| super::lane_pixels::Trail::new(&view, snap, (a, b), w));
+        for (r, row) in grid.iter_mut().take(body_rows).enumerate() {
             for (c, cell) in row.iter_mut().enumerate().take(b.min(px + 1)).skip(a.max(from)) {
                 let pct = super::motion::sparks::trail_strength(c, from, px);
                 let bg = cell.1.bg.unwrap_or(theme::bg_val());
+                if let Some(t) = trail_of.as_mut() {
+                    t.grounds.push((area.x + c as u16, area.y + r as u16, bg));
+                }
                 cell.1 = cell.1.bg(theme::blend(bg, accent, pct * 3 / 10));
                 if super::kit::plot::is_braille(cell.0) {
                     let fg = cell.1.fg.unwrap_or(accent);
@@ -209,6 +216,7 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
                 }
             }
         }
+        trail = trail_of;
     }
 
     // The playhead runs down the lane but stops short of the lane's name on
@@ -234,7 +242,7 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     frame.render_widget(Paragraph::new(grid_to_lines(grid)), area);
     if crate::pixels::on() {
         let body = Rect { height: body_rows.min(h) as u16, ..area };
-        super::lane_pixels::add(frame.buffer_mut(), body, &view, track, &pictured, &faded, &nav.tempo);
+        super::lane_pixels::add(frame.buffer_mut(), body, &view, track, &pictured, &faded, &nav.tempo, trail.as_ref());
     }
 }
 
@@ -645,9 +653,7 @@ fn lane_name(ctx: &TrackCtx) -> String {
 fn draw_floor(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, track: &TrackState, name: &str, tc: Color, dim: bool, w: usize) -> usize {
     let last = grid.len() - 1;
     let line = theme::border_style();
-    for cell in &mut grid[last] {
-        *cell = ('\u{2500}', line);
-    }
+    grid[last].fill(('\u{2500}', line));
     for clip in &track.clips {
         if let Some((a, b)) = span_columns(view, clip.start_tick, clip.start_tick + clip.length_ticks, w) {
             let lip = theme::clip_tint(tc, if dim { 6 } else { 13 });

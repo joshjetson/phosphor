@@ -29,6 +29,8 @@ struct Note {
     ring: Option<Color>,
     /// Left to chance: drawn lighter, as its shaded cells are.
     maybe: bool,
+    /// Under the playhead while motion is on: lit from within.
+    sounding: bool,
 }
 
 /// The marks over the grid the roll worked out once for every row, and
@@ -37,7 +39,9 @@ pub(super) struct Marks<'a> {
     pub gridlines: &'a [(usize, char, Color)],
     pub playhead: Option<f64>,
     pub highlight: Option<(usize, usize)>,
-    pub sparks: &'a [(f32, f32, Color)],
+    pub sparks: &'a [super::motion::sparks::Flying],
+    /// Whether motion lights the playhead: while it plays, with motion on.
+    pub glow: bool,
 }
 
 impl Roll {
@@ -53,8 +57,8 @@ impl Roll {
         self.ghosts.push((row, place, colour));
     }
 
-    pub fn note(&mut self, row: usize, place: (f64, f64), style: Style, ring: Option<Color>, maybe: bool) {
-        self.notes.push(Note { row, place, style, ring, maybe });
+    pub fn note(&mut self, row: usize, place: (f64, f64), style: Style, ring: Option<Color>, maybe: bool, sounding: bool) {
+        self.notes.push(Note { row, place, style, ring, maybe, sounding });
     }
 }
 
@@ -83,6 +87,11 @@ pub(super) fn add(buf: &Buffer, grid: Rect, roll: &Roll, marks: &Marks) {
         for &(row, place, colour) in &roll.ghosts {
             pen.shape(Shape::Box { at: span(row, place), inset: 1.5, round: 2.5, hollow: 1.0, ink: Ink::solid(colour) });
         }
+        // The playhead's light, under the notes so it never blurs an edge.
+        if let Some(x) = marks.playhead.filter(|_| marks.glow) {
+            let x = left + x as f32;
+            pen.shape(Shape::Glow { at: [x, top, x, bottom], soft: 7.0, ink: Ink::faded(theme::playhead_fg(), 70) });
+        }
         for note in &roll.notes {
             draw_note(pen, span(note.row, note.place), note);
         }
@@ -90,11 +99,22 @@ pub(super) fn add(buf: &Buffer, grid: Rect, roll: &Roll, marks: &Marks) {
             let at = [left + x0 as f32, top, left + x1 as f32, bottom];
             pen.shape(Shape::Box { at, inset: 0.0, round: 1.0, hollow: 1.5, ink: Ink::faded(theme::amber_val(), 200) });
         }
-        for &(x, y, colour) in marks.sparks {
-            pen.shape(Shape::Dot { x, y, size: 2.5, ink: Ink::solid(colour) });
+        for spark in marks.sparks {
+            sparkle(pen, spark);
         }
         playhead(pen, left, (top, bottom), marks.playhead);
     });
+}
+
+/// A spark: a fading trail from where it was a moment ago, a soft light
+/// round where it is, and a bright point in it.
+fn sparkle(pen: &mut Pen, s: &super::motion::sparks::Flying) {
+    let ((hx, hy), (tx, ty)) = (s.head, s.tail);
+    if (hx - tx).abs() + (hy - ty).abs() > 0.05 {
+        pen.shape(Shape::Line { at: [tx, ty, hx, hy], width: 1.5, ink: Ink::faded(s.colour, 90) });
+    }
+    pen.shape(Shape::Glow { at: [hx, hy, hx, hy], soft: 6.0, ink: Ink::faded(s.colour, 150) });
+    pen.shape(Shape::Dot { x: hx, y: hy, size: 2.5, ink: Ink::solid(theme::lighten(s.colour, 30)) });
 }
 
 fn playhead(pen: &mut Pen, left: f32, (top, bottom): (f32, f32), at: Option<f64>) {
@@ -148,6 +168,13 @@ fn draw_note(pen: &mut Pen, at: [f32; 4], note: &Note) {
     let fill = note.style.fg.unwrap_or(theme::normal_val());
     let body = Ink::faded(fill, if note.maybe { 110 } else { 255 });
     pen.shape(Shape::Box { at, inset: 1.0, round: 2.5, hollow: 0.0, ink: body });
+    if note.sounding {
+        // Lit from within, brightest along its top, inside its own edges:
+        // where it starts and stops stays sharp.
+        let inner = [at[0] + 0.15, at[1] + 0.12, at[2] - 0.15, at[3] - 0.12];
+        let (top, bottom) = (Ink::faded(theme::lighten(fill, 60), 220), Ink::faded(fill, 0));
+        pen.shape(Shape::Shade { at: inner, round: 2.0, top, bottom });
+    }
     let (edge, width) = match note.ring {
         Some(ring) => (ring, 2.0),
         None if note.maybe => (fill, 1.0),

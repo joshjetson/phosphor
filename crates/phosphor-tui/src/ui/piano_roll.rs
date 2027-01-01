@@ -305,6 +305,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         short_ends.clear();
         for &ni in in_view.iter().filter(|&&ni| notes[ni].note == note) {
             let n = &notes[ni];
+            let sounding = sounding_at.is_some_and(|at| (n.start_tick..n.end_tick()).contains(&at));
             let note_style = if in_edit && ni == pr.edit_cursor {
                 // Edit cursor — bright highlight
                 Style::default().fg(theme::glow().cursor_note).bg(theme::amber_val()).add_modifier(Modifier::BOLD)
@@ -318,7 +319,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                 // the eye separates "quiet" from "silenced". At 30% it
                 // still reads as a mark (3:1), struck through.
                 base_note_style.fg(theme::dim_color(tc, 30)).add_modifier(Modifier::CROSSED_OUT)
-            } else if sounding_at.is_some_and(|at| (n.start_tick..n.end_tick()).contains(&at)) {
+            } else if sounding {
                 // Sounding now: in the glow, whatever its velocity.
                 base_note_style.fg(super::motion::sparks::glow_colour())
             } else {
@@ -356,7 +357,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             let body = if n.chance < phosphor_core::chance::ALWAYS && !n.muted { '\u{2591}' } else { '\u{2588}' };
             if let Some(p) = picture.as_mut() {
                 let emphasis = (note_style.bg != base_note_style.bg).then_some(note_style.bg).flatten();
-                p.note(row, place, note_style, emphasis, body != '\u{2588}');
+                p.note(row, place, note_style, emphasis, body != '\u{2588}', sounding && !n.muted);
             }
             for (j, cell) in gr.iter_mut().take(ex).skip(sx).enumerate() {
                 if j == 0 || (note_len > 2 && j == note_len - 1) {
@@ -408,7 +409,8 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     // they are drawn over the notes rather than as cells.
     if let Some(roll) = picture {
         let buf = frame.buffer_mut();
-        let at = super::roll_pixels::Marks { gridlines: &gridlines, playhead, highlight, sparks: &sparks };
+        let glow = sounding_at.is_some();
+        let at = super::roll_pixels::Marks { gridlines: &gridlines, playhead, highlight, sparks: &sparks, glow };
         super::roll_pixels::add(buf, grid, &roll, &at);
         if let Some(lane) = lane_picture {
             super::roll_pixels::lane(buf, &lane, playhead);

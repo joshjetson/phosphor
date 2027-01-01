@@ -177,6 +177,7 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, device: Device
                 layer: 0,
                 curves: nav.wavetable_curves(),
                 user: nav.wavetable_user_tables(),
+                struck: None,
             };
             pictures::draw(buf, area, sound, Picture::Filter, ink, false, None);
         }

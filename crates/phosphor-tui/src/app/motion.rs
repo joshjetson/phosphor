@@ -21,14 +21,20 @@ impl App {
         self.follow_master(snap.playing);
     }
 
-    /// Space+*: motion a step on — off, calm, full — kept for the next run.
+    /// Space+*: motion a step on — off, calm, full — kept for the next run;
+    /// in a window, as the window's own setting, the terminal's left alone.
     pub(crate) fn step_motion(&mut self) {
         let level = self.nav.motion.level.next();
         self.nav.motion.level = level;
+        let window = crate::pixels::on();
         if !cfg!(test) {
-            level.save();
+            if window {
+                level.save_window();
+            } else {
+                level.save();
+            }
         }
-        self.flash(level.message());
+        self.flash(if window { level.window_message() } else { level.message() });
     }
 
     /// Space+=: the scope up in the clip view's place, or put away. The

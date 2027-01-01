@@ -35,6 +35,10 @@ impl Ink {
 /// Corners in cells: `[x0, y0, x1, y1]`, the left and top first.
 pub type Span4 = [f32; 4];
 
+/// A curve's point that is not there: the line lifts and starts again
+/// after it. A number rather than NaN, so a saved frame keeps it.
+pub const GAP: f32 = -1.0e6;
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Shape {
     /// A box, drawn `inset` hairs in from every side, its corners rounded
@@ -58,6 +62,28 @@ pub enum Shape {
     /// [`Overlays::values`], each a column's top and bottom as fractions of
     /// the box's height from its top, the columns spread evenly across it.
     Wave { at: Span4, columns: [u32; 2], ink: Ink },
+    /// A smooth line through `points`, which index [`Overlays::values`]:
+    /// each a height as a fraction of the box from its top, the points
+    /// spread evenly across it; a [`GAP`] lifts the pen. `width` hairs
+    /// across.
+    Curve { at: Span4, points: [u32; 2], width: f32, ink: Ink },
+    /// The ground between such a line and the level `base` (a fraction of
+    /// the box from its top: 1 its bottom, the body of an envelope or a
+    /// filter; the 0 dB line, an EQ's), shaded from `top` at the box's edge
+    /// farthest from the base to `bottom` at the base.
+    Fill { at: Span4, points: [u32; 2], base: f32, top: Ink, bottom: Ink },
+    /// A soft light round the box `at` (which may be no wider than a line,
+    /// or a point), fading to nothing `soft` hairs out from it.
+    Glow { at: Span4, soft: f32, ink: Ink },
+    /// A box shaded from `top` at its top edge to `bottom` at its bottom
+    /// edge, its corners rounded by `round` hairs: a panel, a knob's face.
+    Shade { at: Span4, round: f32, top: Ink, bottom: Ink },
+    /// A box shaded from `left` at its left edge to `right` at its right:
+    /// the light trailing the playhead across a clip.
+    Sweep { at: Span4, left: Ink, right: Ink },
+    /// The largest circle the box `at` holds, `inset` hairs in from its
+    /// edge, shaded from `top` to `bottom`: a knob's face.
+    Disc { at: Span4, inset: f32, top: Ink, bottom: Ink },
 }
 
 /// A rectangle of cells.
@@ -101,6 +127,10 @@ pub struct Overlay {
     pub cells: [u32; 2],
     /// Its shapes in [`Overlays::shapes`], drawn in this order.
     pub shapes: [u32; 2],
+    /// Drawn under every picture that is not: a panel made once what is
+    /// in it has been drawn, so its cells are as they stay.
+    #[serde(default)]
+    pub under: bool,
 }
 
 /// Something drawn over the screen — a menu, a card, a question — and how
@@ -159,6 +189,12 @@ impl Overlays {
     pub fn columns(&self, range: [u32; 2]) -> impl Iterator<Item = (f32, f32)> + '_ {
         let v = &self.values;
         (range[0] as usize..range[1] as usize).step_by(2).map(move |i| (v[i], v[i + 1]))
+    }
+
+    /// A curve's heights, in order.
+    #[must_use]
+    pub fn points(&self, range: [u32; 2]) -> &[f32] {
+        &self.values[range[0] as usize..range[1] as usize]
     }
 }
 

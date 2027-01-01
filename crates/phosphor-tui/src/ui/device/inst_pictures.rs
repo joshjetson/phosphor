@@ -4,6 +4,7 @@
 //! face and the chain's thumbnails, so the three can never draw the same
 //! sound three ways.
 
+use phosphor_app::device::env_picture::EnvLayout;
 use phosphor_app::device::pictures::{Pictures, Subtractive, WavetableLayer};
 use phosphor_app::device::sections::Picture;
 use phosphor_app::state::InstrumentType;
@@ -26,6 +27,9 @@ pub(crate) struct Sound<'a> {
     pub curves: Option<&'a [phosphor_plugin::curve::Curve]>,
     /// A wavetable synth's own tables.
     pub user: Option<&'a phosphor_app::wavetable::user::UserTables>,
+    /// The newest note the track's clip played, while the song plays with
+    /// motion on: where its voice is is marked on the envelopes.
+    pub struck: Option<phosphor_app::motion::sounding::Struck>,
 }
 
 /// The four-stage envelope stage a control of an `a d s r` section is, by
@@ -54,7 +58,8 @@ fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, ki
     match kind {
         Picture::FilterEnv | Picture::AmpEnv => {
             let shape = if kind == Picture::FilterEnv { (set.filter_env)(p) } else { (set.amp_env)(p) };
-            pic::envelope(buf, area, &shape, ink, stage.filter(|_| hot), None);
+            let live = sound.struck.and_then(|s| EnvLayout::of(&shape).place(s.since, s.held));
+            pic::envelope(buf, area, &shape, ink, stage.filter(|_| hot), live);
         }
         Picture::Filter => {
             let response = |hz: f64| (set.filter_db)(p, hz, sound.sample_rate);

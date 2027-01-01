@@ -27,6 +27,13 @@ pub const SEGMENT: u32 = 3;
 /// Part of a ring: `shape` its middle, radius and width, `uv` the angles
 /// it runs clockwise between.
 pub const ARC: u32 = 4;
+/// A box shaded from `colour` at the top of `shape` to `colour2` at its
+/// bottom (left to right when `uv`'s second number is 1), its corners
+/// rounded by `uv`'s first number.
+pub const GRADIENT: u32 = 5;
+/// A soft light round the box `shape`, gone `uv`'s first number of pixels
+/// out from it.
+pub const GLOW: u32 = 6;
 
 /// One rectangle the GPU draws.
 #[repr(C)]
@@ -42,6 +49,8 @@ pub struct Quad {
     /// A shape's outline in device pixels, for the shader to cover
     /// smoothly (see the modes).
     pub shape: [f32; 4],
+    /// The second colour of a [`GRADIENT`]; nothing for the rest.
+    pub colour2: [u8; 4],
 }
 
 /// What the screen is: its cells, row by row.
@@ -61,7 +70,7 @@ fn rgba(c: Rgb) -> [u8; 4] {
 }
 
 fn solid(x: u32, y: u32, w: u32, h: u32, c: Rgb) -> Quad {
-    Quad { pos: [x as f32, y as f32], size: [w as f32, h as f32], uv: [0.0; 2], colour: rgba(c), mode: SOLID, shape: [0.0; 4] }
+    Quad { pos: [x as f32, y as f32], size: [w as f32, h as f32], uv: [0.0; 2], colour: rgba(c), mode: SOLID, shape: [0.0; 4], colour2: [0; 4] }
 }
 
 /// The style a cell's picture is drawn in.
@@ -135,6 +144,7 @@ pub fn build(screen: &Screen, claims: &[Claim], pictures: &[Quad], mut glyph: im
                         colour: rgba(fg),
                         mode: GLYPH,
                         shape: [0.0; 4],
+                        colour2: [0; 4],
                     });
                 }
             }
@@ -191,7 +201,7 @@ mod tests {
         let mut buffer = Buffer::empty(Rect::new(0, 0, 3, 1));
         buffer.set_string(0, 0, "\u{2801}7m", Look::default().fg(Color::Rgb(9, 9, 9)).bg(Color::Rgb(1, 1, 1)));
         let screen = Screen { cells: &buffer.content, cols: 3, rows: 1, cell: CELL, inner: (24, 18) };
-        let picture = Quad { pos: [0.0; 2], size: [24.0, 18.0], uv: [0.0; 2], colour: [5, 5, 5, 255], mode: BOX, shape: [0.0, 0.0, 24.0, 18.0] };
+        let picture = Quad { pos: [0.0; 2], size: [24.0, 18.0], uv: [0.0; 2], colour: [5, 5, 5, 255], mode: BOX, shape: [0.0, 0.0, 24.0, 18.0], colour2: [0; 4] };
         let claims = [Claim::Taken(Some([7, 7, 7])), Claim::Free, Claim::Over];
         let mut out = Vec::new();
         build(&screen, &claims, &[picture], atlas(), &mut out);

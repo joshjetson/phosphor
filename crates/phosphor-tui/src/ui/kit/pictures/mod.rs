@@ -13,9 +13,13 @@
 //! thumbnail are the same code.
 
 pub(crate) mod fx;
+pub(crate) mod smooth;
+pub(crate) mod smooth_fm;
+pub(crate) mod smooth_fx;
 pub(crate) mod sweeps;
 pub(crate) mod table;
 
+use phosphor_app::device::env_picture::EnvLayout;
 use phosphor_dsp::synth::EnvShape;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -23,6 +27,7 @@ use ratatui::style::{Color, Modifier, Style};
 
 use super::plot::{hz_at, hz_frac, plot, Dots};
 use super::{put_char, put_str};
+use crate::pixels::{self, Takes};
 use crate::theme::{self, blend, lighten};
 
 /// A vertical rule down `area` at column `x`, under whatever is drawn later.
@@ -68,33 +73,22 @@ fn labelled(area: Rect) -> bool {
 
 // ── Envelope ──
 
-/// The stages, for picking one out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Stage {
-    Attack,
-    Decay,
-    Sustain,
-    Release,
-}
+pub(crate) use phosphor_app::device::env_picture::Stage;
 
 /// An envelope to time scale, with a stretch of held key in the middle so
-/// the sustain has somewhere to be. `hot` is the stage under the cursor,
-/// drawn in the accent; `live` is how far through the drawing a held voice
-/// is, 0..1, marked on the curve.
+/// the sustain has somewhere to be (see [`EnvLayout`]). `hot` is the stage
+/// under the cursor, drawn in the accent; `live` is how far through the
+/// drawing a sounding voice is, 0..1, marked on the curve.
 pub(crate) fn envelope(buf: &mut Buffer, area: Rect, shape: &EnvShape, ink: Color, hot: Option<Stage>, live: Option<f64>) {
     if too_small(area, 4, 2) {
         return;
     }
     let words = labelled(area);
     let plot_area = if words { Rect { height: area.height - 1, ..area } } else { area };
-    let timed = shape.timed();
-    let sustained = (timed * 0.25).max(0.05);
-    let gate = shape.held_for() + sustained;
-    let total = gate + shape.release;
+    let layout = EnvLayout::of(shape);
     // A hold at the top of the attack is drawn inside the attack's stretch.
-    let bounds = [0.0, shape.delay + shape.attack + shape.hold, shape.held_for(), gate, total].map(|t| t / total);
-    // Headroom over the peak, so the top of the attack is not the frame.
-    let level = |x: f64| Some(shape.level(gate, x * total) * 0.92);
+    let bounds = layout.bounds;
+    let level = |x: f64| Some(layout.height(x));
     let glow = words.then(|| blend(theme::bg_val(), ink, 35));
     let ys = plot(buf, plot_area, &level, Style::default().fg(ink), glow);
     let accent = theme::glow().accent;
@@ -118,6 +112,7 @@ pub(crate) fn envelope(buf: &mut Buffer, area: Rect, shape: &EnvShape, ink: Colo
     if let Some(t) = live {
         marker(buf, plot_area, t, level(t).unwrap_or(0.0));
     }
+    pixels::add(buf, plot_area, Takes::Plot, |pen| smooth::envelope(pen, plot_area, &layout, ink, hot, live));
 }
 
 // ── Filter ──
@@ -153,14 +148,24 @@ pub(crate) fn filter(buf: &mut Buffer, area: Rect, corner_hz: f64, response: &dy
     if words {
         decade_ticks(buf, plot_area, area.bottom() - 1);
     }
+    pixels::add(buf, plot_area, Takes::Plot, |pen| {
+        let levels: &[f64] = if words { &[frac(12.0), frac(0.0), frac(-24.0)] } else { &[] };
+        let decades = decades();
+        let decades: &[f64] = if words { &decades } else { &[] };
+        let corner = hz_frac(corner_hz).filter(|_| words);
+        smooth::filter(pen, &smooth::FilterPicture { plot: plot_area, levels, decades, corner, line, hot, curve: &curve });
+    });
+}
+
+/// Where 100 Hz, 1 kHz and 10 kHz fall across a frequency axis.
+pub(crate) fn decades() -> [f64; 3] {
+    [100.0, 1_000.0, 10_000.0].map(|hz| hz_frac(hz).unwrap_or(0.0))
 }
 
 /// 100, 1k and 10k under a frequency axis.
 pub(crate) fn decade_ticks(buf: &mut Buffer, plot_area: Rect, y: u16) {
-    for (hz, label) in [(100.0, "100"), (1_000.0, "1k"), (10_000.0, "10k")] {
-        if let Some(t) = hz_frac(hz) {
-            put_str(buf, plot_area.x + (t * f64::from(plot_area.width.saturating_sub(1))) as u16, y, label, theme::dim());
-        }
+    for (t, label) in decades().into_iter().zip(["100", "1k", "10k"]) {
+        put_str(buf, plot_area.x + (t * f64::from(plot_area.width.saturating_sub(1))) as u16, y, label, theme::dim());
     }
 }
 
@@ -172,7 +177,8 @@ pub(crate) fn wave(buf: &mut Buffer, area: Rect, level: &dyn Fn(f64) -> f64, ink
     if too_small(area, 4, 2) {
         return;
     }
-    if labelled(area) {
+    let ruled = labelled(area);
+    if ruled {
         let mid = area.y + area.height / 2;
         for x in area.left()..area.right() {
             put_char(buf, x, mid, '\u{2508}', Style::default().fg(theme::grid_minor()).bg(theme::bg_val()));
@@ -184,6 +190,7 @@ pub(crate) fn wave(buf: &mut Buffer, area: Rect, level: &dyn Fn(f64) -> f64, ink
     if let Some(t) = now {
         marker(buf, area, t, height(t).unwrap_or(0.5));
     }
+    pixels::add(buf, area, Takes::Plot, |pen| smooth::wave(pen, area, ruled, &height, ink, now));
 }
 
 // ── FM ──
@@ -274,6 +281,10 @@ pub(crate) fn algorithm(
             put_char(buf, x + 1, y, '\u{21BA}', Style::default().fg(accent).bg(theme::bg_val()));
         }
     }
+    pixels::add(buf, area, Takes::Plot, |pen| {
+        let at = std::array::from_fn(at);
+        smooth_fm::algorithm(pen, &smooth_fm::Algorithm { area, at, carriers, modulates, feedback, selected, ink });
+    });
 }
 
 #[cfg(test)]

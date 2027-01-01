@@ -23,6 +23,8 @@ struct Instance {
     @location(3) colour: u32,
     @location(4) mode: u32,
     @location(5) shape: vec4<f32>,
+    // A gradient's colour at the bottom, packed as `colour` is.
+    @location(6) colour2: u32,
 };
 
 struct Fragment {
@@ -32,6 +34,7 @@ struct Fragment {
     @location(2) @interpolate(flat) mode: u32,
     @location(3) @interpolate(flat) shape: vec4<f32>,
     @location(4) @interpolate(flat) params: vec2<f32>,
+    @location(5) @interpolate(flat) colour2: vec4<f32>,
 };
 
 const TAU: f32 = 6.2831853;
@@ -48,6 +51,7 @@ fn vs(i: Instance) -> Fragment {
     out.mode = i.mode;
     out.shape = i.shape;
     out.params = i.uv;
+    out.colour2 = unpack4x8unorm(i.colour2);
     return out;
 }
 
@@ -103,8 +107,30 @@ fn fs(f: Fragment) -> @location(0) vec4<f32> {
     if (f.mode == 0u) {
         return c;
     }
-    // A shape: covered by how far inside it this pixel's middle is.
     let p = f.clip.xy;
+    if (f.mode == 5u) {
+        // Shaded from the top edge to the bottom one — or, with the second
+        // number set, the left edge to the right one — mixed as the theme's
+        // own colours are written, then made linear where the screen is.
+        var t = clamp((p.y - f.shape.y) / max(f.shape.w - f.shape.y, 1.0), 0.0, 1.0);
+        if (f.params.y > 0.5) {
+            t = clamp((p.x - f.shape.x) / max(f.shape.z - f.shape.x, 1.0), 0.0, 1.0);
+        }
+        var m = mix(f.colour, f.colour2, t);
+        if (g.linear == 1u) {
+            m = vec4<f32>(to_linear(m.rgb), m.a);
+        }
+        let d = box_distance(p, f.shape.xy, f.shape.zw, f.params.x);
+        return vec4<f32>(m.rgb, m.a * clamp(0.5 - d, 0.0, 1.0));
+    }
+    if (f.mode == 6u) {
+        // A light: full over the box, falling away smoothly past it, the
+        // fall squared so its edge is never seen.
+        let d = max(box_distance(p, f.shape.xy, f.shape.zw, 0.0), 0.0);
+        let k = 1.0 - smoothstep(0.0, max(f.params.x, 1.0), d);
+        return vec4<f32>(c.rgb, c.a * k * k);
+    }
+    // A shape: covered by how far inside it this pixel's middle is.
     var d = 0.0;
     if (f.mode == 2u) {
         d = box_distance(p, f.shape.xy, f.shape.zw, f.params.x);

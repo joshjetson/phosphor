@@ -98,7 +98,7 @@ mod tests {
         overlays.cells[0].ground = Some(Color::Rgb(1, 2, 3));
         let dot = Shape::Arc { at: [0.0, 0.0, 3.0, 1.0], from: 0.0, to: 0.0, inset: 0.0, width: 1.0, ink: Ink::solid(Color::White) };
         overlays.shapes.push(dot);
-        overlays.overlays.push(Overlay { area: Area { x: 0, y: 0, w: 3, h: 1 }, cells: [0, 3], shapes: [0, 1] });
+        overlays.overlays.push(Overlay { area: Area { x: 0, y: 0, w: 3, h: 1 }, cells: [0, 3], shapes: [0, 1], under: false });
         let mut screen = drawn.to_vec();
         screen[2] = cell("m");
         let (mut out, mut first) = (Vec::new(), Vec::new());
@@ -116,7 +116,7 @@ mod tests {
         }
         let dot = Shape::Dot { x: 1.0, y: 0.5, size: 2.0, ink: Ink::solid(Color::White) };
         overlays.shapes.push(dot);
-        overlays.overlays.push(Overlay { area: Area { x: 0, y: 0, w: 2, h: 1 }, cells: [0, 2], shapes: [0, 1] });
+        overlays.overlays.push(Overlay { area: Area { x: 0, y: 0, w: 2, h: 1 }, cells: [0, 2], shapes: [0, 1], under: false });
         (drawn, overlays)
     }
 
@@ -143,7 +143,7 @@ mod tests {
         for c in &screen {
             overlays.cells.push(Owned { print: pixels::print(c), takes: false, ground: None });
         }
-        overlays.overlays.push(Overlay { area: Area { x: 0, y: 0, w: 2, h: 1 }, cells: [2, 4], shapes: [0, 1] });
+        overlays.overlays.push(Overlay { area: Area { x: 0, y: 0, w: 2, h: 1 }, cells: [2, 4], shapes: [0, 1], under: false });
         let (mut out, mut first) = (Vec::new(), Vec::new());
         claims(&screen, 2, 1, &overlays, &mut out, &mut first);
         assert_eq!(out, vec![Claim::Taken(None); 2]);

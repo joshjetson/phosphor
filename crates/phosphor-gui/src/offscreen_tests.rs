@@ -157,7 +157,7 @@ fn a_picture_reaches_the_screen_smoothly() {
     let amber = Ink::solid(Color::Rgb(250, 180, 0));
     let (from, to) = (225f32.to_radians(), (-45f32).to_radians());
     overlays.shapes.push(Shape::Arc { at: [0.0, 0.0, 6.0, 3.0], from, to, inset: 0.0, width: 3.0, ink: amber });
-    overlays.overlays.push(Overlay { area: Area { x: 0, y: 0, w: 6, h: 3 }, cells: [0, 18], shapes: [0, 2] });
+    overlays.overlays.push(Overlay { area: Area { x: 0, y: 0, w: 6, h: 3 }, cells: [0, 18], shapes: [0, 2], under: false });
     let (px, w, _) = render(&mut painter, &buffer.content, 6, 3, &overlays, 13.0, 2.0);
     let cell = grid::CellSize::from_metrics(Fonts::bundled().metrics(grid::pixels(13.0, 2.0)));
     // Inside the box, clear of the ring that crosses it.
@@ -173,6 +173,40 @@ fn a_picture_reaches_the_screen_smoothly() {
     assert!(lit, "the arc is drawn at the top");
     let bottom = 3 * cell.h - top - 2;
     assert_eq!(pixel(&px, w, cx, bottom), [11, 29, 40], "the gap at the bottom is empty");
+}
+
+/// The gradients and lights through the real pipeline: a shade is its top
+/// colour at the top and its bottom one at the bottom, a sweep the same
+/// across, and a glow is full at its middle and gone at its softness.
+#[test]
+fn shades_and_lights_reach_the_screen() {
+    let Some(mut painter) = painter() else {
+        eprintln!("no GPU here: the gradients are not checked");
+        return;
+    };
+    let black = Color::Rgb(0, 0, 0);
+    let mut buffer = Buffer::empty(Rect::new(0, 0, 12, 2));
+    buffer.set_style(buffer.area, Style::default().bg(black));
+    let mut overlays = Overlays::new();
+    for c in &buffer.content {
+        overlays.cells.push(Owned { print: pixels::print(c), takes: true, ground: None });
+    }
+    let (red, blue) = (Ink::solid(Color::Rgb(255, 0, 0)), Ink::solid(Color::Rgb(0, 0, 255)));
+    overlays.shapes.push(Shape::Shade { at: [0.0, 0.0, 4.0, 2.0], round: 0.0, top: red, bottom: blue });
+    overlays.shapes.push(Shape::Sweep { at: [4.0, 0.0, 8.0, 2.0], left: red, right: blue });
+    overlays.shapes.push(Shape::Glow { at: [10.0, 1.0, 10.0, 1.0], soft: 6.0, ink: Ink::solid(Color::Rgb(255, 255, 255)) });
+    overlays.overlays.push(Overlay { area: Area { x: 0, y: 0, w: 12, h: 2 }, cells: [0, 24], shapes: [0, 3], under: false });
+    let (px, w, h) = render(&mut painter, &buffer.content, 12, 2, &overlays, 13.0, 2.0);
+    let cell = grid::CellSize::from_metrics(Fonts::bundled().metrics(grid::pixels(13.0, 2.0)));
+    let (top, bottom) = (pixel(&px, w, cell.w, 1), pixel(&px, w, cell.w, h - 2));
+    assert!(top[0] > 240 && top[2] < 15, "the shade's top is red: {top:?}");
+    assert!(bottom[2] > 240 && bottom[0] < 15, "its bottom is blue: {bottom:?}");
+    let (left, right) = (pixel(&px, w, 4 * cell.w + 1, cell.h), pixel(&px, w, 8 * cell.w - 2, cell.h));
+    assert!(left[0] > 240 && right[2] > 240, "the sweep runs red to blue: {left:?} {right:?}");
+    let middle = pixel(&px, w, 10 * cell.w, cell.h);
+    let far = pixel(&px, w, 10 * cell.w + 3 * cell.w / 2 + 1, cell.h);
+    assert!(middle[1] > 240, "the glow is full at its middle: {middle:?}");
+    assert_eq!(far, [0, 0, 0], "and gone past its softness");
 }
 
 /// The shader and the pipeline are what the device accepts. A mistake in
@@ -202,6 +236,23 @@ fn the_pipeline_is_valid() {
 fn draw_a_terminal_dump() {
     let (Ok(cells), Ok(out)) = (std::env::var("PHOS_GUI_CELLS"), std::env::var("PHOS_GUI_OUT")) else { return };
     let scale: f64 = std::env::var("PHOS_GUI_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(2.0);
+    let Some(mut painter) = painter() else { return };
+    // A folder of dumps draws each into the folder `out`, one picture a
+    // dump, with one device for them all.
+    if std::path::Path::new(&cells).is_dir() {
+        let mut dumps: Vec<_> = std::fs::read_dir(&cells).unwrap().flatten().map(|e| e.path()).collect();
+        dumps.retain(|p| p.extension().is_some_and(|e| e == "json"));
+        dumps.sort();
+        for dump in dumps {
+            let name = dump.file_stem().unwrap().to_string_lossy().to_string();
+            draw_dump(&mut painter, &dump.to_string_lossy(), &format!("{out}/{name}.ppm"), scale);
+        }
+        return;
+    }
+    draw_dump(&mut painter, &cells, &out, scale);
+}
+
+fn draw_dump(painter: &mut Painter, cells: &str, out: &str, scale: f64) {
     let dump: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(cells).unwrap()).unwrap();
     let (cols, rows) = (dump["cols"].as_u64().unwrap() as u16, dump["rows"].as_u64().unwrap() as u16);
     let colour = |v: &serde_json::Value| match v.as_str().unwrap_or("default") {
@@ -233,8 +284,7 @@ fn draw_a_terminal_dump() {
         })
         .collect();
     let overlays: Overlays = dump.get("overlays").map_or_else(Overlays::new, |o| serde_json::from_value(o.clone()).unwrap());
-    let Some(mut painter) = painter() else { return };
-    let (px, w, h) = render(&mut painter, &cells, cols, rows, &overlays, 13.0, scale);
+    let (px, w, h) = render(painter, &cells, cols, rows, &overlays, 13.0, scale);
     let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
     for p in px.chunks(4) {
         ppm.extend_from_slice(&p[..3]);

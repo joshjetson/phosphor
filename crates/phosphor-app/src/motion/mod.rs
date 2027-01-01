@@ -8,7 +8,8 @@
 //! off, calm or full. Off draws the screen exactly as it was before any of
 //! this — light over SSH and on a Raspberry Pi, and nothing flashing for a
 //! player who would rather not. Full is the default. The scope is a view
-//! the player opens, so it works whatever the setting.
+//! the player opens, so it works whatever the setting. A window keeps a
+//! setting of its own ([`Level::load_window`]).
 //!
 //! UI-free: the front end calls [`Motion::follow`] once before each frame
 //! and draws from what it holds.
@@ -130,7 +131,51 @@ impl Level {
         crate::config::write(KEY, self.word().into());
         crate::config::write(CHOSEN_KEY, true.into());
     }
+
+    /// The setting in a window (`phosphor --gui`), which keeps its own: a
+    /// window draws motion smoothly at little cost, so it opens on full
+    /// whatever the terminal is set to — but for an `off`, which is a
+    /// player asking for a still screen and is kept. Once Space+* is
+    /// pressed in the window, the window's own choice is kept from then
+    /// on, and the terminal's is never touched by it.
+    #[must_use]
+    pub fn load_window() -> Self {
+        let own = crate::config::read(WINDOW_KEY);
+        let terminal = crate::config::read(KEY);
+        Self::for_window(own.as_ref().and_then(|v| v.as_str()), terminal.as_ref().and_then(|v| v.as_str()))
+    }
+
+    /// The window's setting from its own word, or the terminal's when it has
+    /// none.
+    #[must_use]
+    pub fn for_window(own: Option<&str>, terminal: Option<&str>) -> Self {
+        match (own, terminal) {
+            (Some("off"), _) => Self::Off,
+            (Some("calm"), _) => Self::Calm,
+            (Some(_), _) => Self::Full,
+            (None, Some("off")) => Self::Off,
+            (None, _) => Self::Full,
+        }
+    }
+
+    /// Keep the window's setting for its next run.
+    pub fn save_window(self) {
+        crate::config::write(WINDOW_KEY, self.word().into());
+    }
+
+    /// What the bottom bar says when it is set in a window.
+    #[must_use]
+    pub fn window_message(self) -> &'static str {
+        match self {
+            Self::Off => "motion (window): off \u{b7} only the playhead moves",
+            Self::Calm => "motion (window): calm \u{b7} glow and a few sparks",
+            Self::Full => "motion (window): full \u{b7} more sparks, lane flashes",
+        }
+    }
 }
+
+/// The `config.json` key for the window's own setting.
+const WINDOW_KEY: &str = "motion_window";
 
 /// Everything motion holds between frames.
 #[derive(Debug, Default)]
@@ -224,5 +269,18 @@ mod tests {
         assert_eq!(Level::from_saved(Some("off"), false), Level::Off);
         assert_eq!(Level::from_saved(Some("off"), true), Level::Off);
         assert_eq!(Level::from_saved(Some("full"), true), Level::Full);
+    }
+
+    /// A window opens on full whatever the terminal says, but for an off,
+    /// which is kept; once the window has its own word, that is kept.
+    #[test]
+    fn a_window_opens_on_full_and_keeps_its_own_choice() {
+        assert_eq!(Level::for_window(None, None), Level::Full);
+        assert_eq!(Level::for_window(None, Some("calm")), Level::Full);
+        assert_eq!(Level::for_window(None, Some("full")), Level::Full);
+        assert_eq!(Level::for_window(None, Some("off")), Level::Off, "a still screen asked for stays still");
+        assert_eq!(Level::for_window(Some("full"), Some("off")), Level::Full, "the window's own choice wins");
+        assert_eq!(Level::for_window(Some("calm"), None), Level::Calm);
+        assert_eq!(Level::for_window(Some("off"), Some("full")), Level::Off);
     }
 }

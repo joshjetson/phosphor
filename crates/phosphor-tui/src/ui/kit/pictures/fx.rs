@@ -9,7 +9,8 @@ use ratatui::style::{Color, Style};
 
 use super::super::plot::{plot, sample, Dots};
 use super::super::put_str;
-use super::{grid, labelled, marker, rule, too_small};
+use super::{grid, labelled, marker, rule, smooth_fx, too_small};
+use crate::pixels::{self, Takes};
 use crate::theme::{self, blend, lighten};
 
 // ── Compressor ──
@@ -49,11 +50,20 @@ pub(crate) fn transfer(buf: &mut Buffer, area: Rect, params: &[f32], input_db: O
         unity.blit(buf, plot_area.x, plot_area.y);
     }
     let curve = |x: f64| Some(frac(static_output_of(params, db_at(x), keyed)));
-    plot(buf, plot_area, &curve, Style::default().fg(if hot { accent } else { ink }), words.then(|| blend(theme::bg_val(), ink, 30)));
-    if let Some(input) = input_db.filter(|db| db.is_finite() && f64::from(*db) >= COMP_LOW_DB) {
-        let x = frac(f64::from(input));
-        marker(buf, plot_area, x, frac(static_output_of(params, f64::from(input), keyed)));
+    let line = if hot { accent } else { ink };
+    plot(buf, plot_area, &curve, Style::default().fg(line), words.then(|| blend(theme::bg_val(), ink, 30)));
+    let live = input_db.filter(|db| db.is_finite() && f64::from(*db) >= COMP_LOW_DB).map(|input| {
+        (frac(f64::from(input)), frac(static_output_of(params, f64::from(input), keyed)))
+    });
+    if let Some((x, y)) = live {
+        marker(buf, plot_area, x, y);
     }
+    pixels::add(buf, plot_area, Takes::Plot, |pen| {
+        let levels = [frac(0.0), frac(-20.0), frac(-40.0)];
+        let threshold = words.then(|| frac(f64::from(threshold_db)).clamp(0.0, 1.0));
+        let levels: &[f64] = if words { &levels } else { &[] };
+        smooth_fx::transfer(pen, &smooth_fx::Transfer { plot: plot_area, levels, threshold, curve: &curve, live, line, hot });
+    });
     if words {
         put_str(buf, plot_area.x, area.bottom() - 1, "in -60", theme::dim());
         let right = "0 dB";
@@ -77,14 +87,23 @@ pub(crate) fn gr_history(buf: &mut Buffer, area: Rect, history: impl ExactSizeIt
     let len = history.len();
     let skip = len.saturating_sub(dw);
     let from = dw.saturating_sub(len);
+    // In a window, the depths again for the smooth picture; nothing kept
+    // in a terminal.
+    let mut depths = pixels::on().then(Vec::new);
     for (i, gr) in history.skip(skip).enumerate() {
         let depth = (gr.max(0.0) / span_db).min(1.0);
+        if let Some(d) = depths.as_mut() {
+            d.push(depth);
+        }
         let ink = Style::default().fg(blend(g.meter_mid, g.meter_hot, (depth * 100.0) as u16));
         for y in 0..(depth * dh as f32).round() as i32 {
             dots.set((from + i) as i32, y, ink, 1);
         }
     }
     dots.blit(buf, area.x, area.y);
+    if let Some(depths) = depths {
+        pixels::add(buf, area, Takes::Plot, |pen| smooth_fx::gain_reduction(pen, area, &depths, dw));
+    }
 }
 
 // ── Delay ──
@@ -106,6 +125,7 @@ pub(crate) fn taps(buf: &mut Buffer, area: Rect, time_s: f64, feedback: f64, pin
     let style = Style::default().fg(ink);
     let mut level = 1.0f64;
     let mut n = 1;
+    let mut bars = pixels::on().then(Vec::new);
     while f64::from(n) * time_s <= span_s {
         let db = 20.0 * level.max(1e-9).log10();
         if db < TAPS_FLOOR_DB {
@@ -113,6 +133,9 @@ pub(crate) fn taps(buf: &mut Buffer, area: Rect, time_s: f64, feedback: f64, pin
         }
         let x = (f64::from(n) * time_s / span_s * (dw - 1.0)).round() as i32;
         let reach = (1.0 - db / TAPS_FLOOR_DB).clamp(0.0, 1.0);
+        if let Some(bars) = bars.as_mut() {
+            bars.push((f64::from(n) * time_s / span_s, reach));
+        }
         if ping_pong {
             let len = (reach * f64::from(mid - 1)).round() as i32;
             for k in 0..=len {
@@ -136,6 +159,9 @@ pub(crate) fn taps(buf: &mut Buffer, area: Rect, time_s: f64, feedback: f64, pin
         dots.set(0, y, Style::default().fg(lighten(theme::bg_val(), 30)), 0);
     }
     dots.blit(buf, area.x, area.y);
+    if let Some(bars) = bars {
+        pixels::add(buf, area, Takes::Plot, |pen| smooth_fx::taps(pen, area, &bars, ping_pong, ink));
+    }
 }
 
 // ── Tape ──
@@ -162,6 +188,11 @@ pub(crate) fn hysteresis_loop(buf: &mut Buffer, area: Rect, points: &[(f64, f64)
         dots.line(at(&pair[0]), at(&pair[1]), style, 1);
     }
     dots.blit(buf, area.x, area.y);
+    pixels::add(buf, area, Takes::Plot, |pen| {
+        let place = |&(input, output): &(f64, f64)| (((input + 1.0) / 2.0) as f32, ((1.0 + (output / LOOP_REACH).clamp(-1.0, 1.0)) / 2.0) as f32);
+        let points: Vec<(f32, f32)> = points.iter().map(place).collect();
+        smooth_fx::tape_loop(pen, area, &points, ink);
+    });
 }
 
 // ── Reverb ──
@@ -194,21 +225,26 @@ pub(crate) fn decay_sketch(
     let words = labelled(area);
     let plot_area = if words { Rect { height: area.height - 1, ..area } } else { area };
     let highs = blend(theme::bg_val(), ink, 55);
-    plot(buf, plot_area, &|x| level(x * span, high_decay_s).filter(|y| *y > 0.0), Style::default().fg(highs), None);
-    plot(buf, plot_area, &|x| level(x * span, decay_s), Style::default().fg(ink), words.then(|| blend(theme::bg_val(), ink, 30)));
+    let high_level = |x: f64| level(x * span, high_decay_s).filter(|y| *y > 0.0);
+    let main_level = |x: f64| level(x * span, decay_s);
+    plot(buf, plot_area, &high_level, Style::default().fg(highs), None);
+    plot(buf, plot_area, &main_level, Style::default().fg(ink), words.then(|| blend(theme::bg_val(), ink, 30)));
     // Early reflections: ticks along the start, closer together as the room
     // gets smaller.
     let mut dots = Dots::new(usize::from(plot_area.width), usize::from(plot_area.height));
     let dw = dots.dw() as f64;
     let start = predelay_s / span * dw;
     let gap = (2.0 + size.clamp(0.0, 1.0) * 6.0).max(1.0);
-    let mut x = start;
-    for _ in 0..6 {
+    let early: [f64; 6] = std::array::from_fn(|i| start + i as f64 * gap);
+    for x in early {
         dots.set(x.round() as i32, (dots.dh() - 1) as i32, Style::default().fg(ink), 1);
         dots.set(x.round() as i32, (dots.dh() - 2) as i32, Style::default().fg(ink), 1);
-        x += gap;
     }
     dots.blit(buf, plot_area.x, plot_area.y);
+    pixels::add(buf, plot_area, Takes::Plot, |pen| {
+        let early = early.map(|x| x.round() / (dw - 1.0).max(1.0));
+        smooth_fx::decay(pen, &smooth_fx::Decay { plot: plot_area, level: &main_level, highs: &high_level, early: &early, ink });
+    });
     if words {
         put_str(buf, area.x, area.bottom() - 1, "sketch", theme::dim());
         let end = format!("{decay_s:.1} s");

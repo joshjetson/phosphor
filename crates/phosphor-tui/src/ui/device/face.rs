@@ -172,6 +172,7 @@ pub(crate) fn page_row(buf: &mut Buffer, area: Rect, pages: &[&str], page: usize
     if from > 0 {
         x = put_str(buf, x, area.y, "\u{2026}", theme::dim());
     }
+    let mut lit = None;
     for (i, name) in pages.iter().enumerate().take(to).skip(from) {
         let style = if i == page {
             Style::default().fg(theme::bg_val()).bg(theme::highlight_val()).add_modifier(Modifier::BOLD)
@@ -180,7 +181,21 @@ pub(crate) fn page_row(buf: &mut Buffer, area: Rect, pages: &[&str], page: usize
         };
         let start = x + 1;
         x = put_str(buf, start, area.y, &format!(" {name} "), style);
+        if i == page {
+            lit = Some((start, x));
+        }
         hits.add(Rect::new(start, area.y, x - start, 1).intersection(area), Target::Page(i));
+    }
+    // In a window the page under the cursor is a rounded key, a little
+    // wider than its cells so their square corners are under it.
+    if let Some((start, end)) = lit {
+        crate::pixels::add(buf, Rect { height: 1, ..area }, crate::pixels::Takes::Nothing, |pen| {
+            use crate::pixels::{Ink, Shape};
+            let at = [f32::from(start) - 0.4, f32::from(area.y) - 0.1, f32::from(end) + 0.4, f32::from(area.y) + 1.1];
+            let c = theme::highlight_val();
+            pen.shape(Shape::Glow { at, soft: 6.0, ink: Ink::faded(c, 60) });
+            pen.shape(Shape::Shade { at, round: 7.0, top: Ink::solid(theme::lighten(c, 16)), bottom: Ink::solid(c) });
+        });
     }
     if to < pages.len() {
         x = put_str(buf, x + 1, area.y, "\u{2026}", theme::dim());
