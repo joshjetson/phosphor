@@ -170,6 +170,9 @@ impl App {
                 }
             }
         }
+        // A Dream layer sends by the return's letter, and the letters after
+        // this one have moved.
+        self.retell_dreams();
         self.nav.keep_cursor_in_view();
     }
 }

@@ -29,6 +29,15 @@ impl App {
         self.step_dream_patch(idx, up);
     }
 
+    /// A learned button: the selected Dream track's layer `layer` holds, or
+    /// lets go — as Enter on its `hld` cell, one undo step.
+    pub(crate) fn hold_dream_live(&mut self, layer: usize) {
+        let Some(idx) = self.dream_here() else {
+            return self.flash("select a Dream Synth track to hold its layers");
+        };
+        self.toggle_dream_hold(idx, layer);
+    }
+
     /// A program change from the controller. Answers whether a Dream track
     /// took it — the selected one, which is the one the keyboard plays.
     pub(crate) fn dream_program_change(&mut self, program: u8) -> bool {

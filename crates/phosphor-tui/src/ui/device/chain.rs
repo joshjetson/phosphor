@@ -57,10 +57,12 @@ pub(crate) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, hits: &mut Hi
 
 /// `Pad ▸ Juno-60 eq comp`, the open device lit.
 fn line(buf: &mut Buffer, area: Rect, nav: &NavState, devices: &[DeviceRef], hits: &mut HitMap) {
-    // Whose chain: the circle's, on the playground's fx panel.
-    let track = match nav.loop_fx() {
-        Some(circle) => circle.name.as_str(),
-        None => nav.current_track().map_or("", |t| t.name.as_str()),
+    // Whose chain: the circle's, on the playground's fx panel; a Dream
+    // layer's, while it has the rack.
+    let track = match (nav.loop_fx(), nav.layer_rack()) {
+        (Some(circle), _) => circle.name.clone(),
+        (None, Some((_, layer))) => format!("layer {}", layer + 1),
+        (None, None) => nav.current_track().map_or_else(String::new, |t| t.name.clone()),
     };
     let mut x = put_str(buf, area.x, area.y, &format!("{track} \u{25B8}"), theme::muted());
     for (i, &device) in devices.iter().enumerate() {

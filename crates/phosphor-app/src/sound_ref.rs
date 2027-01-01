@@ -50,6 +50,39 @@ pub enum SoundRef {
     /// A kind of track the add browser makes: an audio track, a group, a
     /// return.
     Track { track: TrackKind },
+    /// One of the player's Dream Synth patches, by its id — which no rename
+    /// and no move to another bank changes — and the name it had when it
+    /// was last seen, shown where the library no longer has it.
+    Dream {
+        patch: String,
+        #[serde(default, skip_serializing_if = "Shown::is_empty")]
+        name: Shown,
+    },
+}
+
+/// A name kept beside an identity only to be shown: two of them are always
+/// the same as far as the identity goes, so a patch renamed is still the
+/// same favourite.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Shown(pub String);
+
+impl Shown {
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl PartialEq for Shown {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Shown {}
+
+impl std::hash::Hash for Shown {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
 }
 
 /// The track kinds a favourite can name.
@@ -91,15 +124,20 @@ pub enum Resolved {
     /// Whether the kit is still in the library is the library's to say.
     Kit(String),
     Track(TrackKind),
+    /// A Dream patch, by its id: whether the library still has it is the
+    /// library's to say.
+    Dream(String),
 }
 
 impl Resolved {
-    /// The instrument it plays, when it plays one: a kit is the Drum Rack.
+    /// The instrument it plays, when it plays one: a kit is the Drum Rack,
+    /// a Dream patch the Dream Synth.
     #[must_use]
     pub fn instrument(&self) -> Option<InstrumentType> {
         match self {
             Self::Instrument(i) | Self::Factory(i, _) | Self::Preset(i, _) => Some(*i),
             Self::Kit(_) => Some(InstrumentType::DrumRack),
+            Self::Dream(_) => Some(InstrumentType::Dream),
             Self::Track(_) => None,
         }
     }
@@ -167,12 +205,18 @@ impl SoundRef {
         Some(Self::Preset { synth: synth_key(instrument)?, name: name.trim().to_string() })
     }
 
+    /// A Dream patch, by its id, named as it is now.
+    #[must_use]
+    pub fn dream(patch: &crate::dream::Patch) -> Self {
+        Self::Dream { patch: patch.id.clone(), name: Shown(patch.name.clone()) }
+    }
+
     /// The instrument's key, where the sound has one.
     #[must_use]
     pub fn synth(&self) -> Option<&str> {
         match self {
             Self::Instrument { synth } | Self::Factory { synth, .. } | Self::Preset { synth, .. } => Some(synth),
-            Self::Kit { .. } | Self::Track { .. } => None,
+            Self::Kit { .. } | Self::Track { .. } | Self::Dream { .. } => None,
         }
     }
 
@@ -185,6 +229,7 @@ impl SoundRef {
             Self::Preset { synth, name } => Resolved::Preset(synth_of(synth)?, name.clone()),
             Self::Kit { name } => Resolved::Kit(name.clone()),
             Self::Track { track } => Resolved::Track(*track),
+            Self::Dream { patch, .. } => Resolved::Dream(patch.clone()),
             Self::Factory { synth, bank, patch, repeat } => {
                 let instrument = synth_of(synth)?;
                 Resolved::Factory(instrument, factory_index(instrument, bank, patch, *repeat)?)
@@ -200,6 +245,7 @@ impl SoundRef {
             Self::Factory { patch, .. } => patch.clone(),
             Self::Preset { name, .. } | Self::Kit { name } => name.clone(),
             Self::Track { track } => track.label().to_string(),
+            Self::Dream { name, .. } => name.0.clone(),
         }
     }
 }

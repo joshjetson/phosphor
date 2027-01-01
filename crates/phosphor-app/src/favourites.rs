@@ -157,6 +157,24 @@ impl Favourites {
         self.save();
     }
 
+    /// The names starred Dream patches go by now, where `name_of` knows
+    /// them: a patch renamed — here or in another Phosphor — keeps its star
+    /// and shows its new name. Saved only when a name moved.
+    pub fn rename_dreams(&mut self, name_of: impl Fn(&str) -> Option<String>) {
+        let mut moved = false;
+        for sound in &mut self.list {
+            let SoundRef::Dream { patch, name } = sound else { continue };
+            if let Some(now) = name_of(patch).filter(|now| *now != name.0) {
+                name.0 = now;
+                moved = true;
+            }
+        }
+        if moved {
+            // The set holds the same identities: a name is not one.
+            self.save();
+        }
+    }
+
     /// Why the last change was not saved, once.
     pub fn take_error(&mut self) -> Option<String> {
         self.unsaved.take()
@@ -242,6 +260,23 @@ mod tests {
         let favs = Favourites::load(Some(path));
         assert_eq!(favs.list(), &[gone.clone()]);
         assert_eq!(gone.resolve(), None);
+    }
+
+    /// A Dream patch is starred by its id: renamed, it is still the same
+    /// favourite, and the list takes its new name — kept across a restart.
+    #[test]
+    fn a_dream_patch_keeps_its_star_through_a_rename() {
+        let dir = scratch("dream");
+        let path = dir.join("favourites.json");
+        let mut patch = crate::dream::Patch::new("Pad");
+        let mut favs = Favourites::load(Some(path.clone()));
+        assert!(favs.toggle(SoundRef::dream(&patch)));
+        patch.name = "Warm pad".into();
+        assert!(favs.contains(&SoundRef::dream(&patch)), "the rename lost the star");
+        favs.rename_dreams(|id| (id == patch.id).then(|| patch.name.clone()));
+        let back = Favourites::load(Some(path));
+        assert_eq!(back.list()[0].name(), "Warm pad");
+        assert_eq!(back.list()[0].resolve(), Some(Resolved::Dream(patch.id.clone())));
     }
 
     /// Renaming a preset moves its star with it, in place.

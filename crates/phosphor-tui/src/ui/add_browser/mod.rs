@@ -168,6 +168,10 @@ fn enter_sentence(nav: &NavState) -> (&'static str, String) {
                     "enter",
                     format!("adds {} playing your preset {name}, landing {} \u{b7} one u undoes it", instrument.label(), lands(nav, false)),
                 ),
+                Some((name, Some(InstrumentType::Dream), None)) => (
+                    "enter",
+                    format!("adds a Dream Synth playing your patch {name}, landing {} \u{b7} one u undoes it", lands(nav, false)),
+                ),
                 _ => ("*", "takes the star off \u{b7} this sound is no longer there".to_string()),
             };
         }

@@ -87,6 +87,16 @@ pub fn db_words(gain: f32) -> String {
     }
 }
 
+/// What the status line says a send is now: `off`, or `35% (−9 dB)`.
+#[must_use]
+pub fn said(gain: f32) -> String {
+    if gain <= 0.0 {
+        "off".into()
+    } else {
+        format!("{} ({})", words(gain), db_words(gain))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

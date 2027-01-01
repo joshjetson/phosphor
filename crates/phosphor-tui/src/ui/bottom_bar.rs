@@ -457,6 +457,10 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx
                 && matches!(nav.rack_slot_at(nav.clip_view.fx_cursor), Some(RackSlot::Midi(_))) =>
                 vec![("jk","slot"),("enter","open"),("b","byp"),("d","remove"),("y/p","copy"),("a","add")],
+            // A Dream layer's rack: its effects, its sends, the way back.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel && nav.layer_rack().is_some() =>
+                vec![("jk","slot"),("enter","open"),("esc","layers"),("a","add"),("b","byp"),("[]","order"),
+                     ("d","remove"),("y/p","copy")],
             // The effect chain, and the panel behind a slot. A circle's
             // chain is the playground's, and copies nowhere.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel

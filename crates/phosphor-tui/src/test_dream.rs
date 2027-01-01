@@ -4,7 +4,7 @@
 //! computer — the thing it exists for.
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crossterm::event::KeyCode;
     use phosphor_app::dream::library::Library;
     use phosphor_app::dream::snapshot::Link;
@@ -21,16 +21,16 @@ mod tests {
     use crate::test_support::{press, press_ctrl, press_shift, screen, type_line};
 
     /// One computer: a Dream library of the test's own.
-    struct Computer {
-        dir: ScratchDir,
+    pub(crate) struct Computer {
+        pub(crate) dir: ScratchDir,
     }
 
     impl Computer {
-        fn new(tag: &str) -> Self {
+        pub(crate) fn new(tag: &str) -> Self {
             Self { dir: ScratchDir::new(&format!("phosphor-dream-ui-{tag}")) }
         }
 
-        fn run(&self) -> App {
+        pub(crate) fn run(&self) -> App {
             let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
             app.nav.dream.library = Library::load(Some(self.dir.join("dream.json")));
             app
@@ -39,7 +39,7 @@ mod tests {
 
     /// A Dream track, added as the browser adds one, its panel holding the
     /// keys.
-    fn dream_track(app: &mut App) -> usize {
+    pub(crate) fn dream_track(app: &mut App) -> usize {
         app.add_pick(Pick::instrument(InstrumentType::Dream));
         app.nav.focus_pane(Pane::ClipView);
         app.nav.clip_view.focus = ClipViewFocus::PianoRoll;
@@ -48,17 +48,17 @@ mod tests {
         app.nav.track_cursor
     }
 
-    fn flash(app: &App) -> String {
+    pub(crate) fn flash(app: &App) -> String {
         app.status_message.as_ref().map(|(m, _)| m.clone()).unwrap_or_default()
     }
 
-    fn patch(app: &App, idx: usize) -> phosphor_app::dream::Patch {
+    pub(crate) fn patch(app: &App, idx: usize) -> phosphor_app::dream::Patch {
         app.nav.tracks[idx].dream_track().unwrap().patch.clone().expect("a patch")
     }
 
     /// `a` on the bank row and on the patch row: a bank and a patch, the
     /// names offered kept with Enter.
-    fn bank_and_patch(app: &mut App) {
+    pub(crate) fn bank_and_patch(app: &mut App) {
         app.nav.dream.row = Row::Bank;
         press(app, KeyCode::Char('a'));
         press(app, KeyCode::Enter);
@@ -68,7 +68,7 @@ mod tests {
     }
 
     /// The browser asking for a layer, on `instrument`'s first sound.
-    fn add_layer(app: &mut App, instrument: InstrumentType) {
+    pub(crate) fn add_layer(app: &mut App, instrument: InstrumentType) {
         press(app, KeyCode::Char('a'));
         assert!(app.nav.instrument_modal.open, "a on a layer row opened no picker");
         app.nav.instrument_modal.set_family(Family::Synths);
@@ -78,7 +78,7 @@ mod tests {
         assert!(!app.nav.instrument_modal.open);
     }
 
-    fn play(app: &mut App, note: u8, velocity: u8) {
+    pub(crate) fn play(app: &mut App, note: u8, velocity: u8) {
         app.handle_tap_event(MidiMessageType::NoteOn { channel: 0, note, velocity }, None);
     }
 

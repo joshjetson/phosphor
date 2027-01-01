@@ -24,6 +24,9 @@ fn landing(nav: &NavState, entry: Entry) -> String {
     if let Some(circle) = nav.loop_fx() {
         return format!("on the circle {}, at its place in the chain", circle.name);
     }
+    if let Some((_, layer)) = nav.layer_rack() {
+        return format!("on layer {}, at its place in the chain", layer + 1);
+    }
     let Some(track) = nav.current_track() else { return String::new() };
     match entry {
         Entry::Fx(fx) => {

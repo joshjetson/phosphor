@@ -511,7 +511,7 @@ impl App {
     pub(super) fn reach(&mut self, pane: Pane) -> bool {
         // The clip view's place is the fx panel's while it has the keys:
         // its rack and its effect's panel are reached where they are.
-        if pane == Pane::ClipView && self.nav.loop_fx().is_some() {
+        if pane == Pane::ClipView && self.nav.chain_borrowed() {
             return true;
         }
         // A pane is on the song's screen: the playground or the mixer over

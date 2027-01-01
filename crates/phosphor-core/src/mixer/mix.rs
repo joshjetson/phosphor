@@ -155,7 +155,17 @@ fn mix_strip(
     // would render the *master* as silence rather than the one track the
     // user muted. A fader at the bottom is silent too, but for the sends
     // taken before it: those still play, and nothing else of the strip.
-    let pre_open = (0..MAX_RETURNS).any(|slot| pre_sends & (1 << slot) != 0 && track.send[slot] > 0.0);
+    // What the instrument sent on to the returns itself — a Dream layer's
+    // own sends — after its own sound and beside it: none for every other
+    // instrument, and none from a frozen track, whose instrument is not
+    // run. One look a strip. They come straight from the instrument, so
+    // they skip the strip's own inserts, and its hold-back for a latent
+    // effect elsewhere in the song: a layer's reverb is as early as the
+    // layer, a few milliseconds at most before the strip's dry sound.
+    let feeds = track.instrument.as_deref().filter(|_| track.frozen.is_none()).and_then(|i| i.send_feeds());
+    let pre_fed = feeds.map_or(0, |f| f.fed() & pre_sends);
+    let post_fed = feeds.map_or(0, |f| f.fed() & !pre_sends);
+    let pre_open = pre_fed != 0 || (0..MAX_RETURNS).any(|slot| pre_sends & (1 << slot) != 0 && track.send[slot] > 0.0);
     // A fader a lane rides is heard wherever the player left it — and so
     // is a send a lane rides — so neither counts as a silent strip.
     let ridden = track.env.moves_volume() || track.env.moves_sends();
@@ -165,7 +175,7 @@ fn mix_strip(
             track.handle.vu.publish(0.0, 0.0, vu_release);
             // The strip was silent, so a ramp after a jump starts from
             // silence, not from the gains it had before it was muted.
-            track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; MAX_RETURNS], volume: 0.0, pan: track.pan });
+            track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; MAX_RETURNS], volume: 0.0, pan: track.pan, open: 0.0 });
             return false;
         }
     };
@@ -213,6 +223,25 @@ fn mix_strip(
             }
         };
 
+        // What the instrument fed a return itself, at `(a, b)` across the
+        // piece on top of its own levels: after the fader, the fader's
+        // gain; before it, the strip's mute lane alone. Mute and solo have
+        // already silenced the strip, feeds and all, when they do.
+        let feed = |bus: &mut BusStrip, slot: usize, (a, b): (f32, f32)| {
+            let Some((feed_l, feed_r)) = feeds.and_then(|f| f.feed(slot)) else { return };
+            let (a, b) = (a * send_scale * open_from, b * send_scale * open_to);
+            if (a <= 0.0 && b <= 0.0) || bus.handle.is_none() {
+                return;
+            }
+            bus.fed = true;
+            bus.dirty = true;
+            for i in at..end.min(feed_l.len()) {
+                let level = lerp(a, b, (i - at) as f32 * per_frame);
+                bus.buf_l[i] += feed_l[i] * level;
+                bus.buf_r[i] += feed_r[i] * level;
+            }
+        };
+
         // ── Sends before the fader ──
         //
         // From the strip as its inserts left it, before the fader and the
@@ -220,6 +249,9 @@ fn mix_strip(
         if pre_sends != 0 {
             for (slot, bus) in buses.iter_mut().enumerate().filter(|(slot, _)| pre_sends & (1 << slot) != 0) {
                 send(bus, slot, work_l, work_r);
+                if pre_fed & (1 << slot) != 0 {
+                    feed(bus, slot, (from.open, to.open));
+                }
             }
         }
         // A fader at the bottom plays its pre-fader sends and nothing more.
@@ -242,6 +274,9 @@ fn mix_strip(
             // out or faded down goes quiet in the reverb too.
             for (slot, bus) in buses.iter_mut().enumerate().filter(|(slot, _)| pre_sends & (1 << slot) == 0) {
                 send(bus, slot, work_l, work_r);
+                if post_fed & (1 << slot) != 0 {
+                    feed(bus, slot, (from.volume, to.volume));
+                }
             }
         }
         from = to;

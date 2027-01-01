@@ -11,6 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use phosphor_core::dream::{self as engine, Field};
+use phosphor_core::fx::ReturnSlot;
 
 use super::library::Library;
 use super::{Layer, Patch, MAX_LAYERS};
@@ -60,26 +61,52 @@ impl DreamTrack {
         }
     }
 
-    /// The host's parameter block for the patch — see [`params`].
+    /// The host's parameter block for the patch in a song whose returns
+    /// are `returns`, by place — see [`params`].
     #[must_use]
-    pub fn params(&self) -> Vec<f32> {
-        params(self.patch.as_ref())
+    pub fn params(&self, returns: &[ReturnSlot]) -> Vec<f32> {
+        params(self.patch.as_ref(), returns)
+    }
+
+    /// Whether any layer sends to a return: what a freeze, or a bounce in
+    /// the track's place, cannot carry.
+    #[must_use]
+    pub fn sends(&self) -> bool {
+        self.patch.iter().flat_map(|p| &p.layers).any(|l| l.sends.iter().any(|&g| g > 0.0))
     }
 }
 
 /// The Dream host's whole parameter block for `patch`: each layer's zone
-/// and mix, and the defaults for the slots it does not fill. Worked out
-/// from the patch whenever it changes — the patch is the truth, the block
-/// what the engine is told.
+/// and mix, its hold, and its sends into the return slots the song's
+/// returns stand in — `returns[0]` is the one lettered A — and the
+/// defaults for what it does not fill. A send to a letter the song has no
+/// return for sends nowhere. Worked out from the patch whenever it changes
+/// — the patch is the truth, the block what the engine is told.
 #[must_use]
-pub fn params(patch: Option<&Patch>) -> Vec<f32> {
+pub fn params(patch: Option<&Patch>, returns: &[ReturnSlot]) -> Vec<f32> {
     let mut block = engine::defaults().to_vec();
     for (layer, l) in patch.iter().flat_map(|p| p.layers.iter()).take(MAX_LAYERS).enumerate() {
         for field in Field::ALL {
             block[engine::index(layer, field)] = field.encode(value(l, field));
         }
+        block[engine::hold(layer)] = if l.mix.hold { 1.0 } else { 0.0 };
+        for (place, slot) in returns.iter().enumerate() {
+            block[engine::send(layer, slot.index())] = super::fx::send(l, place);
+        }
     }
     block
+}
+
+/// Every Dream track of `tracks` told its controls again, its sends by the
+/// returns as they stand among `tracks` now: after a song opens, and after
+/// a return comes or goes and every letter after it moves.
+pub fn retell(tracks: &mut [crate::state::TrackState]) {
+    let returns = crate::state::returns::slots_of(tracks);
+    for track in tracks.iter_mut() {
+        if let Some(params) = track.dream_track().map(|d| d.params(&returns)) {
+            track.synth_params = params;
+        }
+    }
 }
 
 /// Layer `l`'s `field`, as a whole number.

@@ -56,6 +56,8 @@ pub enum Kind {
     Preset,
     /// One of the player's drum kits.
     UserKit,
+    /// One of the player's Dream Synth patches.
+    Dream,
     /// A whole instrument, a plugin among them.
     Instrument,
     /// An effect's named setting.
@@ -71,6 +73,7 @@ impl Kind {
             Self::Kit => "kit",
             Self::Preset => "preset",
             Self::UserKit => "your kit",
+            Self::Dream => "dream",
             Self::Instrument => "instrument",
             Self::Effect => "effect",
         }
@@ -79,7 +82,7 @@ impl Kind {
     /// Whether the player made it.
     #[must_use]
     pub fn is_own(self) -> bool {
-        matches!(self, Self::Preset | Self::UserKit)
+        matches!(self, Self::Preset | Self::UserKit | Self::Dream)
     }
 }
 
@@ -116,6 +119,9 @@ impl Entry {
             Target::Sound(Resolved::Preset(i, name)) => SoundRef::preset(*i, name),
             Target::Sound(Resolved::Kit(name)) => Some(SoundRef::Kit { name: name.clone() }),
             Target::Sound(Resolved::Track(track)) => Some(SoundRef::Track { track: *track }),
+            Target::Sound(Resolved::Dream(id)) => {
+                Some(SoundRef::Dream { patch: id.clone(), name: crate::sound_ref::Shown(name.clone()) })
+            }
         };
         Self { target, kind, name, owner, bank, sound, words }
     }
@@ -136,7 +142,7 @@ impl Entry {
         let drums = self.instrument() == Some(InstrumentType::DrumRack);
         match scope {
             Scope::All => true,
-            Scope::Synths => !drums && matches!(self.kind, Kind::Patch | Kind::Preset),
+            Scope::Synths => !drums && matches!(self.kind, Kind::Patch | Kind::Preset | Kind::Dream),
             Scope::Drums => drums,
             Scope::Effects => self.kind == Kind::Effect,
             Scope::Instruments => self.kind == Kind::Instrument,

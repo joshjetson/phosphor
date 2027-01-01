@@ -1338,6 +1338,10 @@ impl App {
             self.handle_edit_mode_keys(key);
             return;
         }
+        // A Dream layer's own rack, while it has the clip view.
+        if self.nav.layer_rack().is_some() && self.layer_rack_keys(key) {
+            return;
+        }
 
         // The chain list takes its own keys: `b`, `[`, `]`, `d` and `a` mean
         // nothing to a parameter strip and everything to a slot list, and

@@ -328,7 +328,7 @@ impl LibraryView {
         let named = |at: &usize| self.entry(*at).is_some_and(|e| e.sound.as_ref() == Some(sound));
         match sound.resolve()? {
             Resolved::Factory(instrument, index) => factory().place(instrument, index),
-            Resolved::Preset(..) | Resolved::Kit(_) => (built_in..self.total()).find(named),
+            Resolved::Preset(..) | Resolved::Kit(_) | Resolved::Dream(_) => (built_in..self.total()).find(named),
             _ => (0..self.total()).find(named),
         }
     }
@@ -341,7 +341,7 @@ mod tests {
 
     fn open(text: &str, favourites: &Favourites) -> LibraryView {
         let presets = [(InstrumentType::Cs80, vec!["glass pad".to_string()])];
-        let mine = own(&Own { presets: &presets, kits: &[], plugins: &[] });
+        let mine = own(&Own { presets: &presets, kits: &[], plugins: &[], dream: &[] });
         let mut view = LibraryView::default();
         view.show(mine, Some(InstrumentType::Juno106), text, favourites);
         view

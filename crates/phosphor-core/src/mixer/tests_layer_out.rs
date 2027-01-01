@@ -20,7 +20,7 @@ fn rig() -> (Mixer, Arc<Transport>, OutRx, Arc<TrackHandle>) {
     let handle = Arc::new(TrackHandle::new(0, TrackKind::Instrument));
     tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle: handle.clone() }).unwrap();
     let route = MidiRoute { port: 2, channel: 3, latency_us: 0 };
-    let patch = LayerSet::new(vec![LayerSpec { plugin: None, panel: Vec::new(), route: Some(route) }]);
+    let patch = LayerSet::new(vec![LayerSpec { route: Some(route), ..LayerSpec::default() }]);
     tx.send(MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(DreamHost::new(Some(Box::new(patch)))) }).unwrap();
     tx.send(MixerCommand::SetParameter { track_id: 0, param_index: index(0, Field::High), value: Field::High.encode(59) }).unwrap();
     tx.send(MixerCommand::CreateClip { track_id: 0, start_tick: 0, length_ticks: Transport::PPQ * 4 }).unwrap();

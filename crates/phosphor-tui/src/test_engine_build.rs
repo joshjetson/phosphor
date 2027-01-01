@@ -258,6 +258,12 @@ pub(crate) mod tests {
             MixerCommand::SetSamplerChildParam { track_id, param_index, value } => {
                 format!("SetSamplerChildParam t{track_id} {param_index}={value}")
             }
+            MixerCommand::SetPartEffectParam { track_id, part, slot, param, value } => {
+                format!("SetPartEffectParam t{track_id} {part}/{slot} {param}={value}")
+            }
+            MixerCommand::SetPartEffectBypass { track_id, part, slot, bypass } => {
+                format!("SetPartEffectBypass t{track_id} {part}/{slot} {bypass}")
+            }
             MixerCommand::SetWavetable { track_id, osc, table } => {
                 format!("SetWavetable t{track_id} osc{osc} {} {:016x}", table.name(), table.id())
             }

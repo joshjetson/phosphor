@@ -29,11 +29,12 @@ impl App {
         nav.library.show(own, current, text, &nav.instrument_modal.prefs.favourites);
     }
 
-    /// The player's sounds: every instrument's presets, the kits, and the
-    /// instrument plugins installed — looked at now, so a preset saved a
-    /// moment ago is there, each bank read again only when its file has
-    /// been written since. A bank that will not read is passed over and
-    /// left alone; the preset window says why when it is opened on it.
+    /// The player's sounds: every instrument's presets, the kits, the
+    /// Dream patches and the instrument plugins installed — looked at now,
+    /// so a preset saved a moment ago is there, each bank read again only
+    /// when its file has been written since. A bank that will not read is
+    /// passed over and left alone; the preset window says why when it is
+    /// opened on it.
     fn library_own(&mut self) -> Vec<Entry> {
         let plugins: Vec<_> = PluginBrowser::new(true)
             .rows(&self.nav.plugin_scan, &self.nav.recent_plugins)
@@ -54,7 +55,10 @@ impl App {
                 }
             }
         }
-        own(&Own { presets: &presets, kits: &self.nav.kit_library, plugins: &plugins })
+        // The Dream library as it is on the disk now: a patch made in
+        // another Phosphor is found too.
+        self.nav.dream.library.reload();
+        own(&Own { presets: &presets, kits: &self.nav.kit_library, plugins: &plugins, dream: self.nav.dream.library.banks() })
     }
 
     /// A key while the library is up. It takes every key: every letter

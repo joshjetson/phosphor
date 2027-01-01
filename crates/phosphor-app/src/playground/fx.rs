@@ -20,7 +20,7 @@ use phosphor_core::mixer::playground::{holder, Holders, LoopFx, PlayerId};
 use phosphor_core::mixer::MixerCommand;
 
 use super::PlaygroundState;
-use crate::engine_build::{builtin_effect, Commands};
+use crate::engine_build::{slot_effect, Commands};
 use crate::state::{FxInstance, FxType, Meters};
 
 /// What a plugin offered to a circle is told.
@@ -43,9 +43,9 @@ fn build(instances: &[FxInstance]) -> (FxChain, Vec<Meters>) {
     let mut chain = FxChain::new(config.sample_rate as u32);
     let mut meters = Vec::with_capacity(instances.len());
     for (slot, instance) in instances.iter().enumerate() {
-        let mut effect = builtin_effect(instance).unwrap_or_else(|| Box::new(crate::plugins::missing::MissingEffect));
+        let (mut effect, watched) = slot_effect(instance);
         effect.init(config.sample_rate, config.max_block);
-        meters.push(Meters::of(effect.as_ref()));
+        meters.push(watched);
         let _ = chain.insert(slot, effect);
         chain.set_bypass(slot, instance.bypass);
     }

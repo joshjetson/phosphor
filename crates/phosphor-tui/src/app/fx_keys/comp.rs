@@ -15,6 +15,18 @@ use crate::ui::fx::{COMP_LIST_ORDER, COMP_ROWS, COMP_ROW_KEY, COMP_ROW_KEY_LISTE
 /// What a loop's compressor's key rows say.
 pub(in crate::app) const LOOP_KEY: &str = "a loop's compressor hears the loop \u{b7} keys are a track's";
 
+/// Why the chain the panels are on takes no sidechain key, when it takes
+/// none: a loop's, or a Dream layer's, hears only itself.
+pub(in crate::app) fn no_key(nav: &crate::state::NavState) -> Option<&'static str> {
+    if nav.loop_fx().is_some() {
+        Some(LOOP_KEY)
+    } else if nav.layer_rack().is_some() {
+        Some("a layer's effects hear the layer \u{b7} keys are a track's")
+    } else {
+        None
+    }
+}
+
 impl App {
     /// One key, in the compressor's panel.
     ///
@@ -95,8 +107,8 @@ impl App {
 
         // A loop's compressor hears the loop: there is no other track's
         // key to point it at, nor one to listen to.
-        if matches!(control, COMP_ROW_KEY | COMP_ROW_KEY_LISTEN) && self.nav.loop_fx().is_some() {
-            self.flash(LOOP_KEY);
+        if let Some(why) = no_key(&self.nav).filter(|_| matches!(control, COMP_ROW_KEY | COMP_ROW_KEY_LISTEN)) {
+            self.flash(why);
             return;
         }
         if control == COMP_ROW_KEY {

@@ -91,6 +91,8 @@ mod dream_library_ops;
 mod dream_live;
 mod dream_midi;
 mod dream_ops;
+mod dream_rack;
+mod dream_stars;
 mod external_keys;
 mod mixer_keys;
 mod mixer_ops;

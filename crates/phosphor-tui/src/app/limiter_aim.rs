@@ -53,7 +53,7 @@ impl App {
     /// `A` on a limiter's panel: on the master, ask; anywhere else, say
     /// where it works.
     pub(crate) fn request_aim(&mut self) {
-        let on_master = self.nav.loop_fx().is_none() && self.nav.current_track().is_some_and(crate::state::TrackState::is_master);
+        let on_master = !self.nav.chain_borrowed() && self.nav.current_track().is_some_and(crate::state::TrackState::is_master);
         if !on_master {
             return self.flash("aim works on the master's limiter");
         }

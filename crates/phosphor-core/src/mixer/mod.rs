@@ -724,6 +724,8 @@ mod tests_midi_out;
 #[cfg(test)]
 mod tests_layer_out;
 #[cfg(test)]
+mod tests_layer_sends;
+#[cfg(test)]
 mod compensation_tests;
 #[cfg(test)]
 mod retime_tests;

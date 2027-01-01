@@ -12,6 +12,7 @@ pub mod modtap;
 pub mod pad_tap;
 pub mod routed;
 pub mod sample;
+pub mod sends;
 pub mod wavetable;
 
 /// Plugin category — determines where it appears in the UI and how it's routed.
@@ -319,6 +320,27 @@ pub trait Plugin: Send {
     fn routed_midi(&self) -> &[routed::RoutedEvent] {
         &[]
     }
+
+    /// What the last [`Plugin::process`] sent on to the song's returns
+    /// itself (see [`sends`]): a Dream patch whose layers have sends of
+    /// their own. `None` for every other instrument. Read by the mixer
+    /// right after the block, never kept.
+    fn send_feeds(&self) -> Option<&sends::SendFeeds> {
+        None
+    }
+
+    /// Add what this instrument's parts sent on this block into `feeds`,
+    /// at a gain gliding from `from` to `to`: how a Dream patch's layers
+    /// reach the host that holds it, a patch ringing out at its fade.
+    fn mix_sends(&mut self, _feeds: &mut sends::SendFeeds, _from: f32, _to: f32) {}
+
+    /// One control of an effect inside the instrument — effect `slot` of
+    /// part `part`, in the effect's own unit: a Dream layer's own insert.
+    /// Real-time: a store into an effect that already exists.
+    fn set_part_effect_param(&mut self, _part: usize, _slot: usize, _param: usize, _value: f32) {}
+
+    /// Throw the bypass of effect `slot` of part `part`.
+    fn set_part_effect_bypass(&mut self, _part: usize, _slot: usize, _bypass: bool) {}
 }
 
 /// Clamp a parameter value to the valid range.

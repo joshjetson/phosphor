@@ -16,9 +16,10 @@
 //! audio thread: a resting one first, the oldest otherwise.
 
 use phosphor_plugin::routed::RoutedEvent;
+use phosphor_plugin::sends::SendFeeds;
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo, TransportInfo};
 
-use super::fields::{self, Field, PARAMS};
+use super::fields::{self, Extra, Field, BLOCK};
 use super::routing::{Controls, Zone, NOW, SLOTS};
 use super::{EVENT_ROOM, MAX_LAYERS};
 
@@ -31,7 +32,7 @@ const REST_SECONDS: f64 = 0.5;
 
 /// The Dream Synth's instrument: see the module's notes.
 pub struct DreamHost {
-    pub(super) params: [f32; PARAMS],
+    pub(super) params: [f32; BLOCK],
     pub(super) zones: [Zone; MAX_LAYERS],
     /// Which layers each key reaches, as a bitmask.
     pub(super) keys: [u8; 128],
@@ -44,6 +45,17 @@ pub struct DreamHost {
     /// ringing out still holds anything is asked every block, and answered
     /// here without a walk.
     pub(super) held_count: [u32; SLOTS],
+    /// Per patch and layer, a bit a key: the keys whose notes sound there,
+    /// and the keys among them that are down now. A note sounding whose
+    /// key is up is one a hold has latched (see `hold`).
+    pub(super) sounding: [[u128; MAX_LAYERS]; SLOTS],
+    pub(super) down: [[u128; MAX_LAYERS]; SLOTS],
+    /// Per patch, the layers whose latched notes are to be let go at the
+    /// start of the next block, a bit a layer.
+    pub(super) unlatch: [u8; SLOTS],
+    /// What every patch sounding sent on to the returns this block (see
+    /// `set`), for the mixer.
+    feeds: SendFeeds,
     /// Each patch's events for this block.
     pub(super) events: [Vec<MidiEvent>; SLOTS],
     /// A patch ringing out plays into these, then is mixed in.
@@ -57,6 +69,9 @@ pub struct DreamHost {
     fade: [f32; SLOTS],
     fading: [bool; SLOTS],
     sample_rate: f64,
+    /// Whether the song was playing at the last block: its stop lets go of
+    /// the holds.
+    playing: bool,
     pub(super) controls: Controls,
     /// A patch arrived: tell it the controllers before the next block.
     tell_controls: bool,
@@ -83,6 +98,10 @@ impl DreamHost {
             patches,
             held: [[[0; MAX_LAYERS]; 128]; SLOTS],
             held_count: [0; SLOTS],
+            sounding: [[0; MAX_LAYERS]; SLOTS],
+            down: [[0; MAX_LAYERS]; SLOTS],
+            unlatch: [0; SLOTS],
+            feeds: SendFeeds::default(),
             events: std::array::from_fn(|_| Vec::with_capacity(EVENT_ROOM * MAX_LAYERS)),
             left: Vec::new(),
             right: Vec::new(),
@@ -91,6 +110,7 @@ impl DreamHost {
             fade: [1.0; SLOTS],
             fading: [false; SLOTS],
             sample_rate: 48_000.0,
+            playing: false,
             controls: Controls::default(),
             tell_controls: false,
             routed: Vec::with_capacity(EVENT_ROOM * MAX_LAYERS * SLOTS),
@@ -102,8 +122,8 @@ impl DreamHost {
         host
     }
 
-    /// The whole parameter block onto the current patch: its levels and
-    /// pans are the host's. [`PARAMS`] stores.
+    /// The whole parameter block onto the current patch: its levels, pans
+    /// and sends are the host's. [`BLOCK`] stores.
     fn push_params(&mut self) {
         if let Some(p) = self.patches[NOW].as_mut() {
             for (index, &value) in self.params.iter().enumerate() {
@@ -118,6 +138,9 @@ impl DreamHost {
         self.patches.swap(a, b);
         self.held.swap(a, b);
         self.held_count.swap(a, b);
+        self.sounding.swap(a, b);
+        self.down.swap(a, b);
+        self.unlatch.swap(a, b);
         self.events.swap(a, b);
         self.awake.swap(a, b);
         self.quiet.swap(a, b);
@@ -141,7 +164,8 @@ impl DreamHost {
         let (left, right) = (&mut self.left[..frames], &mut self.right[..frames]);
         patch.process(&[], &mut [&mut *left, &mut *right], &self.events[slot]);
         let fall = if self.fading[slot] { (1.0 / (self.sample_rate * FADE_SECONDS)) as f32 } else { 0.0 };
-        let mut gain = self.fade[slot];
+        let start = self.fade[slot];
+        let mut gain = start;
         let mut peak = 0.0f32;
         if let [out_l, out_r, ..] = outputs {
             for (i, (l, r)) in left.iter().zip(right.iter()).enumerate() {
@@ -151,6 +175,9 @@ impl DreamHost {
                 peak = peak.max(l.abs()).max(r.abs());
             }
         }
+        // Its sends ring out with it, at its fade: a pad's reverb tail
+        // fades with the pad.
+        patch.mix_sends(&mut self.feeds, start, gain);
         self.fade[slot] = gain;
         let resting = gain == 0.0 || (self.held_count[slot] == 0 && self.controls.pedal < 64 && peak < 1e-6);
         self.quiet[slot] = if resting { self.quiet[slot] + frames } else { 0 };
@@ -169,6 +196,7 @@ impl Plugin for DreamHost {
         self.sample_rate = sample_rate;
         self.left = vec![0.0; max_buffer_size];
         self.right = vec![0.0; max_buffer_size];
+        self.feeds.size(max_buffer_size);
         for patch in self.patches.iter_mut().flatten() {
             patch.init(sample_rate, max_buffer_size);
         }
@@ -182,11 +210,16 @@ impl Plugin for DreamHost {
         if std::mem::take(&mut self.tell_controls) {
             self.tell();
         }
+        self.release_asked();
         for ev in midi_events {
             self.route(ev);
         }
+        self.feeds.begin(outputs.first().map_or(0, |o| o.len()));
         match self.patches[NOW].as_mut() {
-            Some(patch) => patch.process(&[], outputs, &self.events[NOW]),
+            Some(patch) => {
+                patch.process(&[], outputs, &self.events[NOW]);
+                patch.mix_sends(&mut self.feeds, 1.0, 1.0);
+            }
             None => outputs.iter_mut().for_each(|o| o.fill(0.0)),
         }
         for slot in 1..SLOTS {
@@ -203,7 +236,7 @@ impl Plugin for DreamHost {
     }
 
     fn parameter_count(&self) -> usize {
-        PARAMS
+        BLOCK
     }
 
     fn parameter_info(&self, index: usize) -> Option<ParameterInfo> {
@@ -215,11 +248,24 @@ impl Plugin for DreamHost {
     }
 
     fn set_parameter(&mut self, index: usize, value: f32) {
-        let Some((layer, field)) = fields::of_index(index) else { return };
-        self.params[index] = phosphor_plugin::clamp_parameter(value);
-        self.decode(layer);
-        if matches!(field, Field::Low | Field::High | Field::Mute) {
-            self.rezone();
+        let Some(stored) = self.params.get_mut(index) else { return };
+        *stored = phosphor_plugin::clamp_parameter(value);
+        match (fields::of_index(index), fields::extra_of(index)) {
+            (Some((layer, field)), _) => {
+                self.decode(layer);
+                if matches!(field, Field::Low | Field::High | Field::Mute) {
+                    self.rezone();
+                }
+            }
+            (_, Some(Extra::Hold(layer))) => {
+                let held = self.holds(layer);
+                self.decode(layer);
+                // Hold let go: what it latched goes with it.
+                if held && !self.holds(layer) {
+                    self.unlatch[NOW] |= 1 << layer;
+                }
+            }
+            _ => {}
         }
         if let Some(patch) = self.patches[NOW].as_mut() {
             patch.set_parameter(index, self.params[index]);
@@ -236,6 +282,11 @@ impl Plugin for DreamHost {
     }
 
     fn transport(&mut self, transport: &TransportInfo) {
+        // The song stopping lets go of every hold, as all notes off does:
+        // a held chord never outlives the take it was played in.
+        if std::mem::replace(&mut self.playing, transport.playing) && !transport.playing {
+            self.unlatch = [u8::MAX; SLOTS];
+        }
         for patch in self.patches.iter_mut().flatten() {
             patch.transport(transport);
         }
@@ -265,6 +316,12 @@ impl Plugin for DreamHost {
         self.swap_slots(NOW, 1);
         self.held[NOW] = [[0; MAX_LAYERS]; 128];
         self.held_count[NOW] = 0;
+        self.sounding[NOW] = [0; MAX_LAYERS];
+        self.down[NOW] = [0; MAX_LAYERS];
+        self.unlatch[NOW] = 0;
+        // What the patch switched away from holds is let go: no key is up
+        // to end it, and the patch ringing out never hears a hold again.
+        self.unlatch[1] |= self.hold_mask();
         self.awake[1] = self.patches[1].is_some();
         self.quiet[1] = 0;
         self.fade[1] = 1.0;
@@ -282,5 +339,25 @@ impl Plugin for DreamHost {
 
     fn routed_midi(&self) -> &[RoutedEvent] {
         &self.routed
+    }
+
+    /// What the patches sounding sent on to the returns: `None` in a block
+    /// where no layer sent anything, so the mixer's look is one compare.
+    fn send_feeds(&self) -> Option<&SendFeeds> {
+        (self.feeds.fed() != 0).then_some(&self.feeds)
+    }
+
+    /// A layer's effect is the current patch's: the patches ringing out
+    /// keep the settings they were switched away with.
+    fn set_part_effect_param(&mut self, part: usize, slot: usize, param: usize, value: f32) {
+        if let Some(patch) = self.patches[NOW].as_mut() {
+            patch.set_part_effect_param(part, slot, param, value);
+        }
+    }
+
+    fn set_part_effect_bypass(&mut self, part: usize, slot: usize, bypass: bool) {
+        if let Some(patch) = self.patches[NOW].as_mut() {
+            patch.set_part_effect_bypass(part, slot, bypass);
+        }
     }
 }

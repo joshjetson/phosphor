@@ -88,6 +88,7 @@ impl App {
             Button::PreviousTrack => self.step_selected_track(-1),
             Button::NextPatch => self.step_dream_live(true),
             Button::PreviousPatch => self.step_dream_live(false),
+            Button::LayerHold(layer) => self.hold_dream_live(usize::from(layer)),
         }
     }
 

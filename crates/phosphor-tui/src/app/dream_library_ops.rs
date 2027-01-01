@@ -3,6 +3,7 @@
 //! muted, copied and reordered. Each is one step of undo (see
 //! `dream_ops`).
 
+use super::dream_ops::Tell;
 use super::*;
 use phosphor_app::dream::library::{self, Bank, Place};
 use phosphor_app::dream::snapshot::DreamTrack;
@@ -87,7 +88,7 @@ impl App {
                 false
             });
         } else {
-            self.edit_dream(idx, "name dream patch", None, false, |patch| {
+            self.edit_dream(idx, "name dream patch", None, Tell::Controls, |patch| {
                 let changed = patch.name != name;
                 patch.name.clone_from(&name);
                 changed
@@ -125,7 +126,7 @@ impl App {
         match pending {
             Pending::SaveOver => self.save_to_library(idx, true),
             Pending::Layer(layer) => {
-                self.edit_dream(idx, "delete dream layer", None, true, |patch| {
+                self.edit_dream(idx, "delete dream layer", None, Tell::Build, |patch| {
                     (layer < patch.layers.len()).then(|| patch.layers.remove(layer)).is_some()
                 });
                 self.flash("layer deleted \u{b7} u undoes");
@@ -221,7 +222,7 @@ impl App {
             }
             Row::Layer(n) => {
                 let Some(layer) = self.nav.dream.copied_layer.clone() else { return self.flash("y on a layer copies it") };
-                let pasted = self.edit_dream(idx, "paste dream layer", None, true, |patch| {
+                let pasted = self.edit_dream(idx, "paste dream layer", None, Tell::Build, |patch| {
                     if !patch.has_room() {
                         return false;
                     }
@@ -257,7 +258,7 @@ impl App {
                 self.flash(format!("now patch {} of {len}", to + 1));
             }
             Row::Layer(n) => {
-                let moved = self.edit_dream(idx, "move dream layer", None, true, |patch| {
+                let moved = self.edit_dream(idx, "move dream layer", None, Tell::Build, |patch| {
                     let Some(to) = step(n, patch.layers.len()) else { return false };
                     patch.layers.swap(n, to);
                     true
@@ -272,13 +273,33 @@ impl App {
     /// `m`: mute or sound layer `layer`.
     pub(crate) fn mute_dream_layer(&mut self, idx: usize, layer: usize) {
         let mut muted = false;
-        self.edit_dream(idx, "mute dream layer", None, false, |patch| {
+        self.edit_dream(idx, "mute dream layer", None, Tell::Controls, |patch| {
             let Some(l) = patch.layers.get_mut(layer) else { return false };
             l.mix.muted = !l.mix.muted;
             muted = l.mix.muted;
             true
         });
         self.flash(format!("layer {} {}", layer + 1, if muted { "muted \u{b7} m sounds it" } else { "sounds" }));
+    }
+
+    /// Enter on the `hld` cell, or a learned button: layer `layer` holds
+    /// its notes after the keys let go, or stops — and lets them go.
+    pub(crate) fn toggle_dream_hold(&mut self, idx: usize, layer: usize) {
+        let mut on = false;
+        let changed = self.edit_dream(idx, "dream layer hold", None, Tell::Controls, |patch| {
+            let Some(l) = patch.layers.get_mut(layer) else { return false };
+            l.mix.hold = !l.mix.hold;
+            on = l.mix.hold;
+            true
+        });
+        if !changed {
+            return self.flash("no layer there to hold");
+        }
+        self.flash(if on {
+            format!("layer {} hold on \u{b7} a chord rings till the next", layer + 1)
+        } else {
+            format!("layer {} hold off \u{b7} its notes let go", layer + 1)
+        });
     }
 }
 

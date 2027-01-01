@@ -65,6 +65,7 @@ pub fn kind_word(sound: &SoundRef) -> &'static str {
         SoundRef::Preset { .. } => "preset",
         SoundRef::Kit { .. } => "kit",
         SoundRef::Track { .. } => "track",
+        SoundRef::Dream { .. } => "dream",
     }
 }
 

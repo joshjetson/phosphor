@@ -91,6 +91,10 @@ pub(super) struct StripGains {
     /// [`super::midi_out`]).
     pub volume: f32,
     pub pan: f32,
+    /// 1 while the strip sounds, 0 while a mute lane silences it: what a
+    /// send the instrument makes itself is gated by before the fader (see
+    /// `mix`).
+    pub open: f32,
 }
 
 /// Where the song is at both ends of a block, as the LFOs read it.
@@ -398,7 +402,8 @@ impl TrackLfos {
             now.2 = [0.0; MAX_RETURNS];
         }
         let (left, right) = pan_gains(now.1);
-        StripGains { left: now.0 * left, right: now.0 * right, send: now.2, volume: now.0, pan: now.1 }
+        let open = if lanes.muted { 0.0 } else { 1.0 };
+        StripGains { left: now.0 * left, right: now.0 * right, send: now.2, volume: now.0, pan: now.1, open }
     }
 
     /// Where the last block left the strip's gains — `None` before the

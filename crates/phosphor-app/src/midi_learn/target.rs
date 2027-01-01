@@ -45,7 +45,14 @@ pub enum Button {
     /// walking a set list.
     NextPatch,
     PreviousPatch,
+    /// Layer `n` (from nought) of the selected Dream Synth holds its notes,
+    /// or lets them go: a pad held under one hand from a footswitch.
+    LayerHold(u8),
 }
+
+/// What the layers' holds are kept under, and read as.
+const HOLD_KEYS: [&str; 4] = ["dream-layer-1-hold", "dream-layer-2-hold", "dream-layer-3-hold", "dream-layer-4-hold"];
+const HOLD_LABELS: [&str; 4] = ["Dream layer 1 hold", "Dream layer 2 hold", "Dream layer 3 hold", "Dream layer 4 hold"];
 
 /// What a learned control does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,7 +114,7 @@ impl Mix {
 }
 
 impl Button {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 14] = [
         Self::PlayPause,
         Self::Stop,
         Self::Record,
@@ -118,6 +125,10 @@ impl Button {
         Self::PreviousTrack,
         Self::NextPatch,
         Self::PreviousPatch,
+        Self::LayerHold(0),
+        Self::LayerHold(1),
+        Self::LayerHold(2),
+        Self::LayerHold(3),
     ];
 
     fn key(self) -> &'static str {
@@ -132,6 +143,7 @@ impl Button {
             Self::PreviousTrack => "previous-track",
             Self::NextPatch => "next-dream-patch",
             Self::PreviousPatch => "previous-dream-patch",
+            Self::LayerHold(layer) => HOLD_KEYS[usize::from(layer).min(HOLD_KEYS.len() - 1)],
         }
     }
 
@@ -147,6 +159,7 @@ impl Button {
             Self::PreviousTrack => "previous track",
             Self::NextPatch => "next Dream patch",
             Self::PreviousPatch => "previous Dream patch",
+            Self::LayerHold(layer) => HOLD_LABELS[usize::from(layer).min(HOLD_LABELS.len() - 1)],
         }
     }
 }
@@ -154,7 +167,7 @@ impl Button {
 impl Target {
     /// Every target that is not an instrument's: the rows the list always
     /// shows, learned or not.
-    pub const FIXED: [Self; 14] = [
+    pub const FIXED: [Self; 18] = [
         Self::Button(Button::ALL[0]),
         Self::Button(Button::ALL[1]),
         Self::Button(Button::ALL[2]),
@@ -165,6 +178,10 @@ impl Target {
         Self::Button(Button::ALL[7]),
         Self::Button(Button::ALL[8]),
         Self::Button(Button::ALL[9]),
+        Self::Button(Button::ALL[10]),
+        Self::Button(Button::ALL[11]),
+        Self::Button(Button::ALL[12]),
+        Self::Button(Button::ALL[13]),
         Self::Mix(Mix::ALL[0]),
         Self::Mix(Mix::ALL[1]),
         Self::Mix(Mix::ALL[2]),

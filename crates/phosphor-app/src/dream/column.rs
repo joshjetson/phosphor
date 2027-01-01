@@ -22,10 +22,16 @@ pub enum Column {
     Vol,
     Pan,
     Ped,
+    /// Whether the layer holds its notes after the keys let go: Enter
+    /// toggles it, as it does the pedal.
+    Hold,
+    /// Its own effects and sends: Enter opens them in the track's rack.
+    Fx,
 }
 
 impl Column {
-    pub const ALL: [Self; 7] = [Self::Sound, Self::Keys, Self::Plays, Self::Vel, Self::Vol, Self::Pan, Self::Ped];
+    pub const ALL: [Self; 9] =
+        [Self::Sound, Self::Keys, Self::Plays, Self::Vel, Self::Vol, Self::Pan, Self::Ped, Self::Hold, Self::Fx];
 
     /// Its heading.
     #[must_use]
@@ -38,6 +44,8 @@ impl Column {
             Self::Vol => "vol",
             Self::Pan => "pan",
             Self::Ped => "ped",
+            Self::Hold => "hld",
+            Self::Fx => "fx",
         }
     }
 
@@ -66,7 +74,9 @@ impl Column {
             (Self::Pan, false) => (Field::Pan, 1),
             (Self::Pan, true) => (Field::Pan, 10),
             (Self::Ped, _) => (Field::Pedal, 1),
-            (Self::Sound, _) => return None,
+            // The hold is a switch of the layer's own, not a zone's, and
+            // the effects open in the rack: neither turns.
+            (Self::Sound | Self::Hold | Self::Fx, _) => return None,
         })
     }
 
@@ -106,6 +116,8 @@ impl Column {
             Self::Pan if hardware => "\u{2014}".to_string(),
             Self::Pan => crate::format::pan_label(v(Field::Pan) as f32 / 50.0),
             Self::Ped => if layer.mix.pedal { "on" } else { "off" }.to_string(),
+            Self::Hold => if layer.mix.hold { "on" } else { "\u{2014}" }.to_string(),
+            Self::Fx => super::fx::cell(layer),
         }
     }
 
@@ -133,7 +145,7 @@ impl Column {
             Self::Plays => &[("hl", "semitone"), ("H/L", "octave"), ("esc", "done")],
             Self::Vol => &[("hl", "1 dB"), ("H/L", "6 dB"), ("esc", "done")],
             Self::Pan => &[("hl", "1"), ("H/L", "10"), ("esc", "done")],
-            Self::Ped | Self::Sound => &[("esc", "done")],
+            Self::Ped | Self::Sound | Self::Hold | Self::Fx => &[("esc", "done")],
         }
     }
 

@@ -12,6 +12,7 @@ use super::*;
 use phosphor_app::dream::column::Column;
 use phosphor_app::dream::snapshot::{DreamTrack, Link};
 use phosphor_app::dream::{Layer, Patch, MAX_LAYERS};
+use phosphor_app::sound_ref::SoundRef;
 use phosphor_app::state::dream_panel::Row;
 use phosphor_app::state::elide_right;
 
@@ -128,7 +129,10 @@ fn patch_row(nav: &NavState, dream: &DreamTrack, focused: bool, w: usize) -> Lin
         Some(p) => format!("{} of {count}", p.patch + 1),
         None => "song's copy".to_string(),
     };
-    chooser("patch", patch.name.clone(), where_, here, w)
+    // A favourite wears its star, as a patch control does: one look in a
+    // set by the patch's id.
+    let star = if nav.favourites().contains(&SoundRef::dream(patch)) { "\u{2605} " } else { "" };
+    chooser("patch", patch.name.clone(), format!("{star}{where_}"), here, w)
 }
 
 /// The layer table: a heading, a row a layer, and "+ layer" while there is
@@ -205,8 +209,10 @@ fn widths(shown: &[Column], w: usize, narrow: bool) -> Vec<usize> {
         (Column::Plays, false) => 11,
         (Column::Vol, _) => 5,
         (Column::Pan, _) => 4,
-        (Column::Ped, true) => 1,
-        (Column::Ped, false) => 3,
+        (Column::Ped | Column::Hold, true) => 1,
+        (Column::Ped | Column::Hold, false) => 3,
+        // `2·AB`: how many effects, and the letters it sends to.
+        (Column::Fx, _) => 4,
     };
     let used: usize = 4 + shown.iter().map(|&c| width(c) + 1).sum::<usize>() + 1;
     let sound = w.saturating_sub(used).clamp(4, 40);
@@ -226,6 +232,7 @@ fn cell(column: Column, layer: &Layer, narrow: bool) -> String {
         Column::Plays => format!("{}{:+}", note((value(layer, Field::Low) + value(layer, Field::Shift)).clamp(0, 127)), value(layer, Field::Shift)),
         Column::Vel => format!("{}-{}", value(layer, Field::VelLow), value(layer, Field::VelHigh)),
         Column::Ped => if layer.mix.pedal { "\u{25CF}" } else { "\u{25CB}" }.to_string(),
+        Column::Hold => if layer.mix.hold { "\u{25CF}" } else { "\u{25CB}" }.to_string(),
         other => other.text(layer),
     }
 }

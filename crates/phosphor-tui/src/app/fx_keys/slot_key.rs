@@ -150,8 +150,8 @@ impl App {
     }
 
     pub(super) fn toggle_key_listen(&mut self) {
-        if self.nav.loop_fx().is_some() {
-            return self.flash(super::comp::LOOP_KEY);
+        if let Some(why) = super::comp::no_key(&self.nav) {
+            return self.flash(why);
         }
         let armed = self.key_listen_here().is_some_and(|here| self.nav.key_listen == Some(here));
         self.set_key_listen_here(!armed);

@@ -109,11 +109,7 @@ impl App {
         let Some(track) = self.nav.tracks.get_mut(index) else { return };
         let gain = track.set_send(slot, gain);
         let label = self.nav.send_label(slot);
-        let text = if gain <= 0.0 {
-            format!("{label}: off")
-        } else {
-            format!("{label}: {} ({})", sends::words(gain), sends::db_words(gain))
-        };
+        let text = format!("{label}: {}", sends::said(gain));
         self.commit_routing(index, undo_before, text);
     }
 

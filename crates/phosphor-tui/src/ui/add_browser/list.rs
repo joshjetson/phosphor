@@ -154,6 +154,7 @@ fn item_row(buf: &mut Buffer, nav: &NavState, r: Rect, item: Item, here: bool, f
             Some((name, Some(instrument), Some(_))) => {
                 (name, String::new(), format!("your preset \u{b7} {}", instrument.label()), true)
             }
+            Some((name, Some(InstrumentType::Dream), None)) => (name, String::new(), "your Dream patch".to_string(), true),
             Some((name, ..)) => (name, String::new(), "gone \u{b7} * unstars it".to_string(), false),
             None => return,
         },

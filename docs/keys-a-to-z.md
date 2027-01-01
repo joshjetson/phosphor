@@ -263,8 +263,12 @@ the bank row makes a bank, on the patch row a patch, on a layer row a layer
 from your favourites, any synth or **External synth**. `h`/`l` walk the
 layer's columns, `Enter` holds one (keys: `h`/`l` low edge, `H`/`L` high
 edge), `r` learns a zone from two keys, `[`/`]` step patches, `v` is the
-stage view. A program change from your controller picks patch N+1. Full
-section: [Dream Synth](live-performance.md#dream-synth--your-sounds-split-across-the-keys).
+stage view. A program change from your controller picks patch N+1.
+`Enter` on a layer's `hld` cell makes it hold its chord till the next;
+`Enter` on its `fx` cell opens its own effects and sends in the track's
+rack (`a` adds, `h`/`l` on a send row, `Esc` back). `*` on the patch row
+stars the patch for `Space` then capital `F`. Full section:
+[Dream Synth](live-performance.md#dream-synth--your-sounds-split-across-the-keys).
 
 **Duplicate a track** — Select the track, press `D` (capital). Instrument,
 panel, effects, mix and clips all copy to a fresh track directly below,

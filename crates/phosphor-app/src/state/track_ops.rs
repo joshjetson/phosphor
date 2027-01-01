@@ -471,6 +471,10 @@ impl NavState {
         if self.loop_fx().is_some() {
             return self.fx_chain_here().len();
         }
+        // A Dream layer's is its effects and its sends.
+        if let Some(layer) = self.rack_layer() {
+            return self.layer_rack_len(layer);
+        }
         self.current_track()
             .map(|t| t.midi_fx.len() + t.fx_chain.len() + t.lfos.len() + self.sends_rows(t))
             .unwrap_or(0)
@@ -493,6 +497,9 @@ impl NavState {
         if self.loop_fx().is_some() {
             return (cursor < self.fx_chain_here().len()).then_some(RackSlot::Audio(cursor));
         }
+        if let Some(layer) = self.rack_layer() {
+            return self.layer_rack_slot(layer, cursor);
+        }
         let track = self.current_track()?;
         let midi = track.midi_fx.len();
         let audio = midi + track.fx_chain.len();
@@ -514,6 +521,9 @@ impl NavState {
     /// cursor.
     #[must_use]
     pub fn sends_start(&self) -> usize {
+        if let Some(layer) = self.rack_layer() {
+            return layer.fx.len();
+        }
         self.current_track().map_or(0, |t| t.midi_fx.len() + t.fx_chain.len() + t.lfos.len())
     }
 

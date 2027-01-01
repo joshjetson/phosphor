@@ -180,6 +180,8 @@ mod test_favourites;
 #[cfg(test)]
 mod test_dream;
 #[cfg(test)]
+mod test_dream_layers;
+#[cfg(test)]
 mod test_library;
 #[cfg(test)]
 mod test_sequencer;

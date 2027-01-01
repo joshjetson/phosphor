@@ -316,7 +316,8 @@ fn restore_instrument(
         // The song's copy of its patch is the truth; the controls the
         // engine is told are worked out from it, and never saved apart.
         let dream = st.dream.clone().unwrap_or_default();
-        track.synth_params = dream.params();
+        // Its sends wait for the song's returns (see `retell`).
+        track.synth_params = dream.params(&[]);
         track.dream = Some(Box::new(dream));
     } else if instrument.plugin().is_some() {
         track.synth_params.clone_from(&st.synth_params);
@@ -506,6 +507,9 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
         tracks.push(group);
     }
     tracks.extend(session::returns::returns_from_session(file.buses.as_ref()));
+    // A Dream layer's sends are by the return's letter: told now, with
+    // the returns in place.
+    crate::dream::snapshot::retell(&mut tracks);
     let mut master = crate::state::initial_tracks().into_iter().find(TrackState::is_master).expect("a new song has a master");
     (master.fx_chain, master.volume, master.muted) = master_strip(file.buses.as_ref());
     tracks.push(master);

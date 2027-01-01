@@ -14,6 +14,13 @@ use phosphor_core::project::TrackKind;
 use super::undo::StateSlice;
 use super::{NavState, TrackState};
 
+/// The slots of the returns among `tracks`, by place: the first is the one
+/// lettered A.
+#[must_use]
+pub fn slots_of(tracks: &[TrackState]) -> Vec<ReturnSlot> {
+    tracks.iter().filter_map(TrackState::return_slot).collect()
+}
+
 impl NavState {
     /// Every return, in the order its rows stand: the row's index and the
     /// return's slot.

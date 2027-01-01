@@ -140,12 +140,28 @@ pub struct Own<'a> {
     pub kits: &'a [Arc<crate::kits::UserKit>],
     /// The instrument plugins installed.
     pub plugins: &'a [PluginId],
+    /// The Dream library's banks.
+    pub dream: &'a [crate::dream::library::Bank],
 }
 
-/// The player's sounds as entries: presets, kits, then the plugins.
+/// The player's sounds as entries: presets, kits, Dream patches, then the
+/// plugins.
 #[must_use]
 pub fn own(own: &Own) -> Vec<Entry> {
     let mut entries = Vec::new();
+    let dream = InstrumentType::Dream.label().into_owned();
+    for bank in own.dream {
+        for patch in &bank.patches {
+            entries.push(Entry::new(
+                Target::Sound(Resolved::Dream(patch.id.clone())),
+                Kind::Dream,
+                patch.name.clone(),
+                dream.clone(),
+                bank.name.clone(),
+                "dream synth patch mine user layers split",
+            ));
+        }
+    }
     for (instrument, names) in own.presets {
         let owner = instrument.label().into_owned();
         let drums = if *instrument == InstrumentType::DrumRack { "drums kit" } else { "synth" };

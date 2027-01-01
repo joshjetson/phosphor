@@ -51,9 +51,10 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
 fn header(buf: &mut Buffer, nav: &NavState, row: Rect, wide: bool) {
     let hint = if wide { "filter: effects, midi effects, processes" } else { "filter" };
     let x = browser::tag_and_search(buf, row, " FX ", nav.fx_menu.filter.as_deref(), hint);
-    let on = match nav.loop_fx() {
-        Some(circle) => format!("on the circle {}", circle.name),
-        None => nav.current_track().map_or_else(String::new, |t| format!("on {}", t.name)),
+    let on = match (nav.loop_fx(), nav.layer_rack()) {
+        (Some(circle), _) => format!("on the circle {}", circle.name),
+        (None, Some((_, layer))) => format!("on layer {}", layer + 1),
+        (None, None) => nav.current_track().map_or_else(String::new, |t| format!("on {}", t.name)),
     };
     browser::header_right(buf, row, x, &on);
 }

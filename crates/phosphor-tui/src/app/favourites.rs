@@ -81,6 +81,10 @@ impl App {
 
     /// Space F: every favourite, grouped by instrument.
     pub(crate) fn open_favourites(&mut self) {
+        // A starred Dream patch shows the name it has now.
+        self.nav.dream.library.reload();
+        let library = &self.nav.dream.library;
+        self.nav.instrument_modal.prefs.favourites.rename_dreams(|id| library.patch(id).map(|p| p.name.clone()));
         let present = self.favourites_presence();
         let favourites = self.nav.favourites().clone();
         self.nav.favourites_view.show(&favourites, &|sound, resolved| present.answer(sound, resolved));
@@ -110,7 +114,8 @@ impl App {
             }
         }
         let kits = self.nav.kit_library.iter().map(|k| k.name.clone()).collect();
-        Presence { banks, kits }
+        let dreams = self.nav.dream.library.banks().iter().flat_map(|b| b.patches.iter().map(|p| p.id.clone())).collect();
+        Presence { banks, kits, dreams }
     }
 
     /// A key while the view is up. It takes every key.
@@ -247,6 +252,7 @@ impl App {
                 self.add_preset_track(instrument, &preset);
                 Opened::Added
             }
+            Resolved::Dream(id) => self.open_dream_favourite(&id, &name, add),
             // A whole instrument, a kind of track, or a patch of another
             // instrument: a track of its own, as the add browser adds it.
             other => {
@@ -315,6 +321,8 @@ pub(crate) enum Opened {
 struct Presence {
     banks: HashMap<InstrumentType, Vec<String>>,
     kits: Vec<String>,
+    /// The Dream library's patches, by id.
+    dreams: std::collections::HashSet<String>,
 }
 
 impl Presence {
@@ -322,6 +330,7 @@ impl Presence {
         match resolved {
             Resolved::Preset(instrument, name) => self.banks.get(instrument).is_some_and(|b| b.iter().any(|n| n == name)),
             Resolved::Kit(name) => self.kits.iter().any(|k| k == name),
+            Resolved::Dream(id) => self.dreams.contains(id),
             Resolved::Instrument(instrument) => Pick::instrument(*instrument).is_available(),
             Resolved::Factory(..) | Resolved::Track(_) => true,
         }

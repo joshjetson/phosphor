@@ -31,11 +31,14 @@ pub(super) struct Zone {
     vel_high: u8,
     pedal: bool,
     muted: bool,
+    /// Whether the layer holds its notes after the keys let go (see
+    /// `hold`).
+    pub(super) hold: bool,
 }
 
 impl Default for Zone {
     fn default() -> Self {
-        Self { low: 0, high: 127, shift: 0, vel_low: 1, vel_high: 127, pedal: true, muted: false }
+        Self { low: 0, high: 127, shift: 0, vel_low: 1, vel_high: 127, pedal: true, muted: false, hold: false }
     }
 }
 
@@ -68,6 +71,7 @@ impl DreamHost {
             vel_high: byte(Field::VelHigh),
             pedal: v(Field::Pedal) != 0,
             muted: v(Field::Mute) != 0,
+            hold: self.params[fields::hold(layer)] >= 0.5,
         };
     }
 
@@ -85,22 +89,25 @@ impl DreamHost {
         }
     }
 
-    fn push(&mut self, patch: usize, layer: usize, ev: &MidiEvent, status: u8, data1: u8, data2: u8) {
+    pub(super) fn push(&mut self, patch: usize, layer: usize, ev: &MidiEvent, status: u8, data1: u8, data2: u8) {
         let list = &mut self.events[patch];
         if list.len() < list.capacity() {
             list.push(MidiEvent { sample_offset: ev.sample_offset, status: status | layer as u8, data1, data2 });
         }
     }
 
-    /// End key `key` wherever it was sent, in every patch sounding.
+    /// End key `key` wherever it was sent, in every patch sounding — but
+    /// on a layer of the current patch that holds, where its note stays,
+    /// latched (see `hold`).
     fn let_go(&mut self, ev: &MidiEvent, key: usize, velocity: u8) {
+        let bit = 1u128 << key;
         for patch in 0..SLOTS {
             for layer in 0..MAX_LAYERS {
-                let sent = std::mem::take(&mut self.held[patch][key][layer]);
-                if sent != 0 {
-                    self.held_count[patch] -= 1;
-                    self.push(patch, layer, ev, 0x80, sent - 1, velocity);
+                self.down[patch][layer] &= !bit;
+                if patch == NOW && self.holds(layer) {
+                    continue;
                 }
+                self.end(ev, patch, key, layer, velocity);
             }
         }
     }
@@ -116,6 +123,11 @@ impl DreamHost {
             if note > 127 {
                 continue;
             }
+            // The first key of a new chord on a held layer: the chord
+            // held before lets go, and this one takes its place.
+            if zone.hold && self.down[NOW][layer] == 0 {
+                self.release_latched(ev, NOW, layer);
+            }
             // A key pressed again before its release ends the first note,
             // so nothing is left hanging on the instrument.
             let before = std::mem::replace(&mut self.held[NOW][key][layer], note + 1);
@@ -124,6 +136,8 @@ impl DreamHost {
             } else {
                 self.held_count[NOW] += 1;
             }
+            self.sounding[NOW][layer] |= 1u128 << key;
+            self.down[NOW][layer] |= 1u128 << key;
             self.push(NOW, layer, ev, 0x90, note, velocity);
         }
     }
@@ -146,7 +160,8 @@ impl DreamHost {
             0xB0 if d1 == 64 => {
                 self.controls.pedal = d2;
                 for layer in 0..MAX_LAYERS {
-                    if self.zones[layer].pedal {
+                    // A held layer is held already: the pedal is not its.
+                    if self.zones[layer].pedal && !self.holds(layer) {
                         self.push(NOW, layer, ev, 0xB0, 64, d2);
                     }
                     // The patches ringing out only ever hear the pedal let
@@ -204,7 +219,7 @@ impl DreamHost {
             if c.bend != rest.bend {
                 self.push(NOW, layer, &at, 0xE0, c.bend.0, c.bend.1);
             }
-            if self.zones[layer].pedal && c.pedal >= 64 {
+            if self.zones[layer].pedal && !self.holds(layer) && c.pedal >= 64 {
                 self.push(NOW, layer, &at, 0xB0, 64, c.pedal);
             }
         }
@@ -213,5 +228,8 @@ impl DreamHost {
     pub(super) fn forget_held(&mut self) {
         self.held = [[[0; MAX_LAYERS]; 128]; SLOTS];
         self.held_count = [0; SLOTS];
+        self.sounding = [[0; MAX_LAYERS]; SLOTS];
+        self.down = [[0; MAX_LAYERS]; SLOTS];
+        self.unlatch = [0; SLOTS];
     }
 }

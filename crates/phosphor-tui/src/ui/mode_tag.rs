@@ -142,6 +142,9 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     {
         // The port list has the keys until a port is picked or Esc.
         ("-- MENU --", theme::amber_bright())
+    } else if nav.layer_rack().is_some() && !nav.playground_screen.open {
+        // A Dream layer's own effects and sends have the rack.
+        (if nav.clip_view.fx.locked { "-- HOLD --" } else { "-- LAYER FX --" }, theme::amber_bright())
     } else if nav.versions.open {
         ("-- VERSIONS --", theme::amber_bright())
     } else if nav.history.open {

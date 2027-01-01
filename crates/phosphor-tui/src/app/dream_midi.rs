@@ -120,7 +120,7 @@ impl App {
     /// Change layer `layer`'s hardware settings as one step of undo, the
     /// patch built again so its route and program follow.
     fn set_layer_external(&mut self, idx: usize, layer: usize, gesture: Option<UndoGesture>, change: impl FnOnce(&mut External) -> bool) -> bool {
-        self.edit_dream(idx, "dream hardware layer", gesture, true, |patch| match patch.layers.get_mut(layer).map(|l| &mut l.source) {
+        self.edit_dream(idx, "dream hardware layer", gesture, super::dream_ops::Tell::Build, |patch| match patch.layers.get_mut(layer).map(|l| &mut l.source) {
             Some(phosphor_app::dream::Source::External(ext)) => change(ext),
             _ => false,
         })

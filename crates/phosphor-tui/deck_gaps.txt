@@ -146,6 +146,10 @@ handle_playground_keys	Char('q')	the launch quantum: the deck has no playground 
 loop_fx_keys	Char('B')	a loop's whole chain bypassed: the deck has no playground screen yet
 loop_fx_keys	Char('q')	alias of Esc: BACK does the same
 loop_fx_keys	Char('~')	refused on a loop's knobs (LFOs are a track's), said in words: nothing to send
+layer_rack_keys	Char('0')	on a Dream layer's send row a digit only says h/l turns it: nothing to send
+layer_rack_keys	Char('9')	on a Dream layer's send row a digit only says h/l turns it: nothing to send
+layer_rack_keys	Char('q')	alias of Esc: BACK does the same
+layer_rack_keys	Char('~')	refused on a Dream layer's knobs (LFOs are a track's), said in words: nothing to send
 handle_practice_keys	Char('q')	alias of Esc: BACK does the same
 handle_prog_editor_keys	Char('q')	alias of Esc: BACK does the same
 handle_ruler_key	Char('=')	alias of +: the function knob's TEMPO sends +

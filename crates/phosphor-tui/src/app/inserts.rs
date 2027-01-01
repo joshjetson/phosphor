@@ -17,6 +17,10 @@ impl App {
         if self.nav.loop_fx().is_some() {
             return self.loop_fx_menu_choose();
         }
+        // A Dream layer's rack adds to the layer.
+        if self.nav.layer_rack().is_some() {
+            return self.layer_fx_menu_choose();
+        }
         let entry = self.nav.fx_menu.entry();
         match entry {
             // The plugins open their own list, in the section's column.
@@ -223,6 +227,8 @@ impl App {
     pub(crate) fn set_fx_param_here(&mut self, slot: usize, param: usize, value: f32) {
         if self.nav.loop_fx().is_some() {
             self.loop_fx_param(slot, param, value);
+        } else if self.nav.layer_rack().is_some() {
+            self.layer_fx_param(slot, param, value);
         } else {
             self.set_fx_param(self.nav.track_cursor, slot, param, value);
         }

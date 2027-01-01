@@ -36,8 +36,13 @@ impl App {
         if self.undo_while_recording() {
             return;
         }
+        self.nav.dream.note = None;
         match self.step_back() {
-            Some(label) => self.flash(format!("undo: {label}")),
+            // What a Dream step could not do as asked is said in its place.
+            Some(label) => {
+                let words = self.nav.dream.note.take().unwrap_or_else(|| format!("undo: {label}"));
+                self.flash(words);
+            }
             None => {
                 crate::debug_log::system("undo: stack empty");
                 self.flash("nothing to undo");
@@ -48,8 +53,12 @@ impl App {
     pub(crate) fn perform_redo(&mut self) {
         self.drop_held_edit();
         self.nav.clip_marks.clear();
+        self.nav.dream.note = None;
         match self.step_forward() {
-            Some(label) => self.flash(format!("redo: {label}")),
+            Some(label) => {
+                let words = self.nav.dream.note.take().unwrap_or_else(|| format!("redo: {label}"));
+                self.flash(words);
+            }
             None => self.flash("nothing to redo"),
         }
     }
@@ -244,6 +253,11 @@ impl App {
         // the track's place and never on the one it lent a circle.
         if !matches!(slice, StateSlice::Playground { .. }) {
             self.nav.drop_loop_fx();
+        }
+        // So does a Dream layer's rack, for a step that is not the Dream's;
+        // a Dream step keeps it, held to what the step leaves (below).
+        if !matches!(slice, StateSlice::Dream { .. }) {
+            self.nav.drop_layer_rack();
         }
         // An undo or a redo is no hand on a knob: whatever it puts back
         // under a lane leaves the lane playing.

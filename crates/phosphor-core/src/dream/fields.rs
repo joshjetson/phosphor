@@ -9,6 +9,7 @@
 //! read it.
 
 use super::MAX_LAYERS;
+use crate::fx::MAX_RETURNS;
 
 /// One control of a layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,9 +126,59 @@ pub fn of_index(index: usize) -> Option<(usize, Field)> {
     (index < PARAMS).then(|| (index / FIELDS, Field::ALL[index % FIELDS]))
 }
 
+// ── After the zones: each layer's hold, then its sends ──
+//
+// Kept past the first block, so every index a song or a lane named before
+// they existed still names the same control. Neither is a whole number
+// squeezed into a share: a hold is on at a half and over, and a send is
+// the linear gain the mixer's own sends take, 0 (off) to 1.
+
+/// Where layer `layer`'s hold is: its notes kept sounding after the keys
+/// let go, until the next chord or hold is let go.
+#[must_use]
+pub const fn hold(layer: usize) -> usize {
+    PARAMS + layer
+}
+
+/// Where layer `layer`'s send into return slot `slot` is.
+#[must_use]
+pub const fn send(layer: usize, slot: usize) -> usize {
+    PARAMS + MAX_LAYERS + layer * MAX_RETURNS + slot
+}
+
+/// The whole block: the zones and mixes, the holds, the sends.
+pub const BLOCK: usize = send(MAX_LAYERS, 0);
+
+/// What a control past the zones is: a layer's hold, or its send into a
+/// return slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Extra {
+    Hold(usize),
+    Send(usize, usize),
+}
+
+/// Which of the holds and sends parameter `index` is.
+#[must_use]
+pub const fn extra_of(index: usize) -> Option<Extra> {
+    if index < PARAMS || index >= BLOCK {
+        None
+    } else if index < PARAMS + MAX_LAYERS {
+        Some(Extra::Hold(index - PARAMS))
+    } else {
+        let at = index - PARAMS - MAX_LAYERS;
+        Some(Extra::Send(at / MAX_RETURNS, at % MAX_RETURNS))
+    }
+}
+
 /// What parameter `index` is, for the host and a patch alike.
 #[must_use]
 pub(crate) fn info(index: usize) -> Option<phosphor_plugin::ParameterInfo> {
+    let info = |name: String, max: f32| phosphor_plugin::ParameterInfo { name, min: 0.0, max, default: 0.0, unit: String::new() };
+    match extra_of(index) {
+        Some(Extra::Hold(layer)) => return Some(info(format!("layer {} hold", layer + 1), 1.0)),
+        Some(Extra::Send(layer, slot)) => return Some(info(format!("layer {} send {}", layer + 1, slot + 1), 1.0)),
+        None => {}
+    }
     let (_, field) = of_index(index)?;
     let (min, max) = field.range();
     Some(phosphor_plugin::ParameterInfo {
@@ -139,12 +190,13 @@ pub(crate) fn info(index: usize) -> Option<phosphor_plugin::ParameterInfo> {
     })
 }
 
-/// The host's whole parameter block at its defaults.
+/// The host's whole parameter block at its defaults: every key, no hold,
+/// no send.
 #[must_use]
-pub fn defaults() -> [f32; PARAMS] {
-    std::array::from_fn(|i| {
-        let field = Field::ALL[i % FIELDS];
-        field.encode(field.default_value())
+pub fn defaults() -> [f32; BLOCK] {
+    std::array::from_fn(|i| match of_index(i) {
+        Some((_, field)) => field.encode(field.default_value()),
+        None => 0.0,
     })
 }
 
@@ -172,6 +224,20 @@ mod tests {
         assert_eq!(of_index(index(3, Field::Mute)), Some((3, Field::Mute)));
         assert_eq!(of_index(PARAMS), None);
         assert_eq!(Field::High.decode(defaults()[index(2, Field::High)]), 127);
+    }
+
+    /// The holds and sends come after every index a song saved before
+    /// them, and each is found again from its place.
+    #[test]
+    fn the_extras_keep_the_old_indices() {
+        assert_eq!(hold(0), PARAMS, "a hold moved an old control");
+        assert_eq!(extra_of(hold(3)), Some(Extra::Hold(3)));
+        assert_eq!(extra_of(send(2, 5)), Some(Extra::Send(2, 5)));
+        assert_eq!(extra_of(send(MAX_LAYERS - 1, MAX_RETURNS - 1)), Some(Extra::Send(MAX_LAYERS - 1, MAX_RETURNS - 1)));
+        assert_eq!(BLOCK, send(MAX_LAYERS - 1, MAX_RETURNS - 1) + 1);
+        assert_eq!(extra_of(PARAMS - 1), None);
+        assert_eq!(extra_of(BLOCK), None);
+        assert!(defaults()[PARAMS..].iter().all(|&v| v == 0.0));
     }
 
     /// The spelled-out names say what the table says.

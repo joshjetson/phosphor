@@ -47,11 +47,11 @@ pub struct KeyAt {
 
 impl KeyAt {
     /// The slot whose panel is open on the track under the cursor, when a
-    /// track's — not a loop's — effect panel is open.
+    /// track's — not a loop's, not a Dream layer's — effect panel is open.
     #[must_use]
     pub fn panel(nav: &NavState) -> Option<Self> {
         let slot = nav.clip_view.fx.slot?;
-        nav.loop_fx().is_none().then_some(Self { track: nav.track_cursor, slot })
+        (!nav.chain_borrowed()).then_some(Self { track: nav.track_cursor, slot })
     }
 
     /// The key listen that hears this slot's key, as the engine names it.

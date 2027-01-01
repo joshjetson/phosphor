@@ -104,15 +104,44 @@ yours, and they are the same in every song on this computer.
   pitch when you move the zone.
 - `vel` — a velocity range: soft plays one layer, hard another.
 - `vol`, `pan`, `ped` (whether the sustain pedal holds it), and `m` mutes.
+- `hld` — `Enter` makes the layer hold: play a chord and let go, and it
+  keeps sounding while your other hand plays. The next chord you play (with
+  that layer's keys all up) replaces it; keys added while one is still down
+  join it. `Enter` again lets it go, and so do stop and a patch change.
+- `fx` — the layer's own effects and sends (see below).
 
 The keyboard under the table shows each layer's zone; the keys you hold
 light up.
 
+**A layer's own effects and sends.** `Enter` on a layer's `fx` cell opens
+its effects in the track's rack (`-- LAYER FX --`), with the same keys as a
+track's: `a` picks an effect from the browser (up to three a layer),
+`Enter` opens its panel, `b` bypasses, `[` `]` reorder, `d` removes, `y`/`p`
+copy an effect to or from any track. Under the effects is a send row for
+each return: `h`/`l` turn it 1%, `H`/`L` 10%, `d` turns it off. So the pad
+can go into the reverb while the bass stays dry. A layer's send comes after
+its own level and pan, and the track's fader and mute still apply to it.
+Sends are kept by the return's letter, so a patch sends to A and B in any
+song. `Esc` goes back to the layers; the `fx` cell then reads what the
+layer has (`2·A`: two effects, sending to A). Plugins, the vocoder and the
+effects that hold their sound back (pitch, limiter, gate, saturator,
+vintage sampler) stay on the track's own rack, and say so. A track whose
+layers send to a return can't be frozen or bounced in place; turn the
+sends off first, or export the song.
+
+**Favourites.** `*` on the patch row (or on the stage view) stars the
+patch. It shows in your favourites (`Space` then capital `F`) and the
+library (`Space` then capital `L`); `Enter` there puts it on the Dream track
+you're on, or adds a Dream track playing it. A star follows the patch when
+you rename it.
+
 **On stage.** `[` and `]` step patches from any row, and notes you are
 holding ring on through the change. A program change from your controller
 picks patch N+1 in the bank (a bank select first picks the bank). Teach a
-footswitch **next Dream patch** in the map (`Space` then small `c`). `v` is the stage
-view: the patch's name large, the next one, and every zone labelled.
+footswitch **next Dream patch** in the map (`Space` then small `c`), or
+**Dream layer 1 hold** to hold a pad from your foot. `v` is the stage view:
+the patch's name large, the next one, and every zone labelled (`HOLD` on a
+layer that holds); `1`–`4` there toggle each layer's hold.
 
 **Hardware synths.** `Enter` on a hardware layer's sound sets its port,
 channel and program — sent whenever its patch is chosen. Freeze and
@@ -122,7 +151,10 @@ bounce can't hear hardware; record it on an audio track.
 A song keeps its own copy of the patch it plays, so an old song always
 sounds as it did. Change the patch in another song and this one says
 *library has a newer version*: `U` takes it, `W` saves this song's version
-over it (it asks). Every change undoes with `u`.
+over it (it asks). Every change undoes with `u` — and an undo never loses
+a patch: if you delete a patch and its bank is then deleted (in another
+Phosphor, say), `u` brings the bank back with the patch in it and tells
+you so.
 
 ---
 

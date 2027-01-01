@@ -168,7 +168,7 @@ impl Pick {
             Resolved::Track(TrackKind::Audio) => Self::AudioTrack,
             Resolved::Track(TrackKind::Group) => Self::Group,
             Resolved::Track(TrackKind::Return) => Self::Return,
-            Resolved::Preset(..) | Resolved::Kit(_) => return None,
+            Resolved::Preset(..) | Resolved::Kit(_) | Resolved::Dream(_) => return None,
         })
     }
 }

@@ -142,6 +142,10 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // instrument that is already built — the same bill a track's own
         // parameter pays, under a different name.
         | MixerCommand::SetSamplerChildParam { .. }
+        // So is a control on a Dream layer's own effect, and its bypass a
+        // flag the slot's crossfade walks towards.
+        | MixerCommand::SetPartEffectParam { .. }
+        | MixerCommand::SetPartEffectBypass { .. }
         // A table arrives built: a pointer moved in, and the one handed
         // back goes home down the retire channel.
         | MixerCommand::SetWavetable { .. }

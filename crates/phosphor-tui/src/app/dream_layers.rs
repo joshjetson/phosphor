@@ -30,6 +30,10 @@ impl App {
         let source = match item {
             Some(Item::Favourite(at)) => match self.nav.instrument_modal.favourite_row(at) {
                 Some((_, Some(instrument), Some(name))) => self.preset_sound(instrument, &name),
+                // A Dream patch inside a Dream patch would be a loop.
+                _ if matches!(self.nav.favourites().list().get(at), Some(phosphor_app::sound_ref::SoundRef::Dream { .. })) => {
+                    return self.flash("a Dream patch can't be a layer \u{b7} pick a synth's sound");
+                }
                 _ => return self.flash("that sound is gone \u{b7} * takes the star off"),
             },
             Some(Item::Pick(Pick::Sound { instrument: InstrumentType::External, .. })) => {
@@ -42,7 +46,7 @@ impl App {
         self.nav.instrument_modal.close();
         let hardware = matches!(source, Source::External(_));
         let mut number = 0;
-        let placed = self.edit_dream(track_idx, "dream layer sound", None, true, |patch| match slot {
+        let placed = self.edit_dream(track_idx, "dream layer sound", None, super::dream_ops::Tell::Build, |patch| match slot {
             Some(at) => {
                 let Some(layer) = patch.layers.get_mut(at) else { return false };
                 layer.source = source;

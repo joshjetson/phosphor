@@ -95,9 +95,10 @@ const SIDECHAIN_WORDS: &str = "another sound turns this one down \u{2014} the cl
 #[must_use]
 pub(crate) fn comp_row_live(nav: &NavState, params: &[f32], row: usize) -> bool {
     match row {
-        // A loop's compressor hears the loop: there is no track to key it.
+        // A loop's compressor hears the loop, and a layer's the layer:
+        // there is no track to key it.
         COMP_ROW_KEY | COMP_ROW_KEY_LISTEN => {
-            nav.loop_fx().is_none()
+            !nav.chain_borrowed()
                 && nav.current_track().is_some_and(|t| t.kind == TrackKind::Instrument || t.kind == TrackKind::Audio)
         }
         _ => comp_param_uses(params, row),
@@ -111,6 +112,7 @@ pub(crate) fn comp_why_not(nav: &NavState, row: usize) -> &'static str {
         PARAM_MAKEUP_DB => "the automatic makeup has it \u{2014} turn it to take it back",
         PARAM_RELEASE_MS => "the automatic release has it \u{2014} turn it to take it back",
         _ if nav.loop_fx().is_some() => "a loop keys off itself",
+        _ if nav.layer_rack().is_some() => "a layer keys off itself",
         _ => "a bus can't be sidechained \u{2014} put it on a track",
     }
 }

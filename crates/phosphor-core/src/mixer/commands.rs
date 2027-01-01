@@ -406,6 +406,16 @@ impl Mixer {
                     instrument.set_sampler_child_param(param_index, value);
                 }
             }
+            MixerCommand::SetPartEffectParam { track_id, part, slot, param, value } => {
+                if let Some(instrument) = self.instrument_mut(track_id) {
+                    instrument.set_part_effect_param(part, slot, param, value);
+                }
+            }
+            MixerCommand::SetPartEffectBypass { track_id, part, slot, bypass } => {
+                if let Some(instrument) = self.instrument_mut(track_id) {
+                    instrument.set_part_effect_bypass(part, slot, bypass);
+                }
+            }
             MixerCommand::SetSamplerPhrases { track_id, pad, phrases } => {
                 if let Some(instrument) = self.instrument_mut(track_id) {
                     instrument.set_sampler_phrases(pad, &phrases);

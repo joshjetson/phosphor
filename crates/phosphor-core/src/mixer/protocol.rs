@@ -295,6 +295,24 @@ pub enum MixerCommand {
         param_index: usize,
         value: f32,
     },
+    /// One control of an effect inside a track's instrument: effect `slot`
+    /// of Dream layer `part`, in the control's own unit. A store into an
+    /// effect that is already there — adding, taking away or moving one
+    /// builds the patch again, off the audio thread.
+    SetPartEffectParam {
+        track_id: usize,
+        part: usize,
+        slot: usize,
+        param: usize,
+        value: f32,
+    },
+    /// Throw the bypass of an effect inside a track's instrument.
+    SetPartEffectBypass {
+        track_id: usize,
+        part: usize,
+        slot: usize,
+        bypass: bool,
+    },
     /// Give oscillator `osc` of a track's wavetable instrument the table it
     /// plays.
     ///
