@@ -19,6 +19,7 @@ pub(crate) fn nav_with_clip() -> NavState {
         loop_ticks: None,
         link: None,
         groove: None,
+        pattern: None,
     });
     nav.tracks.insert(0, track);
     nav

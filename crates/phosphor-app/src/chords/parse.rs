@@ -44,6 +44,14 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
 /// A note name at the start of `text`: its pitch class, whether it was
 /// spelled with a flat, and what follows it.
 fn read_note(text: &str) -> Option<(u8, bool, &str)> {
+    let (semitones, flats, rest) = read_spelled(text)?;
+    Some((semitones.rem_euclid(12) as u8, flats, rest))
+}
+
+/// [`read_note`] before it wraps: semitones above the octave's C, so `Cb`
+/// is -1 and `B#` is 12 — what a note name with an octave after it needs
+/// to land in the right octave.
+pub(crate) fn read_spelled(text: &str) -> Option<(i32, bool, &str)> {
     let mut chars = text.chars();
     let letter = chars.next()?.to_ascii_uppercase();
     let natural = match letter {
@@ -59,10 +67,10 @@ fn read_note(text: &str) -> Option<(u8, bool, &str)> {
     let after_letter = chars.as_str();
     let (shift, flats, rest) = match after_letter.chars().next() {
         Some('#' | '\u{266F}') => (1, false, &after_letter[after_letter.chars().next()?.len_utf8()..]),
-        Some('b' | '\u{266D}') => (11, true, &after_letter[after_letter.chars().next()?.len_utf8()..]),
+        Some('b' | '\u{266D}') => (-1, true, &after_letter[after_letter.chars().next()?.len_utf8()..]),
         _ => (0, false, after_letter),
     };
-    Some(((natural + shift) % 12, flats, rest))
+    Some((natural + shift, flats, rest))
 }
 
 /// The quality a suffix spells, by its index in [`QUALITIES`].

@@ -30,6 +30,9 @@ pub enum SpaceAction {
     Quantize,
     /// The groove card for the clip in the roll (`;` there).
     Groove,
+    /// A pattern typed for the clip at hand, or a new pattern clip (`"` on
+    /// the tracks and in the roll).
+    Pattern,
     Presets,
     /// Every favourite sound of every instrument, in one list.
     Favourites,
@@ -346,6 +349,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+e", "edit mode", "note by note in the piano roll"),
     ("spc+q", "quantize",  "snap notes to the grid: strength, swing, ends"),
     ("spc+;", "groove",    "swing the roll's clip as it plays, notes left put"),
+    ("spc+\"", "pattern",  "type a rhythm as a clip: bd*2 [~ sn] hh*4, c3 <e3 g3>"),
     ("spc+w", "presets",   "save and load sounds for this instrument"),
     ("spc+F", "favourites","every starred sound of every synth · * stars"),
     ("spc+L", "library",   "search every sound: patches, presets, kits, effects"),
@@ -378,7 +382,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 9),("SONG", 7), ("EDIT", 16), ("GO TO", 7), ("SETUP", 7)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 9),("SONG", 7), ("EDIT", 17), ("GO TO", 7), ("SETUP", 7)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).

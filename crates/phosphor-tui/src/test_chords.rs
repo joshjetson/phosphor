@@ -58,6 +58,7 @@ pub(crate) mod tests {
             loop_ticks: None,
             link: None,
             groove: None,
+            pattern: None,
         });
         app.nav.open_clip_view(ti, 0);
     }

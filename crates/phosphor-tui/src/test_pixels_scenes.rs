@@ -80,6 +80,7 @@ pub(crate) mod tests {
             loop_ticks: None,
             link: None,
             groove: None,
+            pattern: None,
         }
     }
 

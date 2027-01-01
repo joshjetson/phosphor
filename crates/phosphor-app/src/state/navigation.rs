@@ -42,6 +42,8 @@ impl NavState {
             'e' => Some(SpaceAction::EditMode),
             'q' => Some(SpaceAction::Quantize),
             ';' => Some(SpaceAction::Groove),
+            // The quote Strudel writes its patterns in.
+            '"' => Some(SpaceAction::Pattern),
             'w' => Some(SpaceAction::Presets),
             // A capital, as K and M are: f is the practice room.
             'F' => Some(SpaceAction::Favourites),

@@ -41,6 +41,7 @@ pub(crate) fn roll_app(notes: &[(u8, i64, i64)]) -> App {
         loop_ticks: None,
         link: None,
         groove: None,
+        pattern: None,
     });
     app.nav.open_clip_view(track, 0);
     app.nav.focused_pane = Pane::ClipView;

@@ -200,6 +200,9 @@ impl NavState {
                 loop_ticks: fold_into.map(|(_, period)| period),
                 link: into.filter(|&(_, span, _)| span == (union_start, union_len)).map(|(.., id)| id),
                 groove,
+                // A take on a pattern clip prints it: its notes stay, with
+                // the performance over them, and are edited by hand now.
+                pattern: None,
             });
             if let Some(clip) = track.clips.last_mut() {
                 clip.fold_in(take_notes, take_controls);

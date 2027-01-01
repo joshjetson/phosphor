@@ -49,6 +49,10 @@ pub struct Clip {
     /// Part of the clip's music, like its loop: a copy plays the same
     /// groove. `None` plays straight. See [`super::groove`].
     pub groove: Option<phosphor_core::groove::Groove>,
+    /// The pattern text the notes were made from (`"` on a clip), while
+    /// they still are — see [`crate::pattern_clip`]. `None` on a clip of
+    /// notes drawn, played or imported.
+    pub pattern: Option<crate::pattern_clip::PatternSource>,
 }
 
 impl Clip {
@@ -74,6 +78,7 @@ impl Clip {
             loop_ticks: None,
             link: None,
             groove: None,
+            pattern: None,
         }
     }
 

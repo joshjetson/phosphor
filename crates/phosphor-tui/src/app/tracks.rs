@@ -161,6 +161,12 @@ impl App {
                     self.flash("open a clip in the piano roll first");
                 }
             }
+            // From the clip view, the clip it shows; from anywhere else,
+            // what `"` on the tracks pane would open.
+            SpaceAction::Pattern => match self.nav.clip_view_target.filter(|_| self.nav.focused_pane == Pane::ClipView) {
+                Some((t, c)) => self.open_pattern_field(t, Some(c)),
+                None => self.pattern_key(),
+            },
         }
     }
     /// Move the selected track's fader one press and report where it landed.

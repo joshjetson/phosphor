@@ -120,6 +120,7 @@ mod organ_keys;
 mod pace;
 mod pace_signs;
 mod panel_clip;
+mod pattern_ops;
 mod razor;
 mod returns;
 mod routing;
@@ -425,6 +426,12 @@ pub struct App {
     /// The track "unfreeze it to edit?" is about, by mixer id: not always
     /// the cursor's, and the cursor is left where the player has it.
     pub(crate) unfreeze_asked: Option<usize>,
+    /// A pattern typed onto a clip of notes, waiting for the yes that lets
+    /// it replace them.
+    pub(crate) pattern_ask: Option<pattern_ops::PatternAsk>,
+    /// A pattern waiting for its bar line while the old one plays — see
+    /// `pattern_ops`.
+    pub(crate) pattern_landing: Option<pattern_ops::PatternLanding>,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
@@ -1027,6 +1034,8 @@ impl App {
             key_in_hand: None,
             unfreeze_replay: None,
             unfreeze_asked: None,
+            pattern_ask: None,
+            pattern_landing: None,
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),
@@ -1400,6 +1409,7 @@ impl App {
             self.poll_recorder();
             self.tick_versions(std::time::Instant::now());
             self.poll_input_clips();
+            self.poll_pattern_landing();
             self.audio_pins.release_unused();
             self.nav.sync_tracks_to_audio();
 

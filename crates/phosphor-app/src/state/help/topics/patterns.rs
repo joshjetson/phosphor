@@ -1,0 +1,48 @@
+//! Help topic: pattern clips, a rhythm typed in Strudel's mini-notation.
+
+use crate::state::help::HelpTopic;
+use crate::state::help::HelpLine::{Gap, Heading, Key, Note};
+
+pub(crate) const TOPIC: HelpTopic = HelpTopic {
+    title: "patterns",
+    summary: "type a rhythm: bd*2 [~ sn] hh*4",
+    body: &[
+        Note("Type a rhythm the way Strudel and TidalCycles"),
+        Note("write one, and it plays as a clip of notes. One"),
+        Note("cycle is one bar."),
+        Gap,
+        Key("\"", "on a clip: its pattern; on a track: a new"),
+        Note("pattern clip at the playhead (4 bars, looped)"),
+        Key("spc \"", "the same, from anywhere"),
+        Key("enter", "plays it \u{2014} while playing, from the next bar"),
+        Key("esc", "leaves the clip as it was"),
+        Key("c", "in the roll: print to notes, to edit by hand"),
+        Note("Errors show under the field as you type, with"),
+        Note("the column: `]` without `[` at col 9."),
+        Gap,
+        Heading("the notation"),
+        Key("bd sn", "steps share the bar"),
+        Key("~  -", "a rest"),
+        Key("[bd sn]", "a group in one step"),
+        Key("<bd sn>", "one a bar, in turn"),
+        Key("bd*2 bd/2", "twice as fast, half as fast"),
+        Key("bd!3  bd !", "three steps of it; ! repeats"),
+        Key("bd@3  bd _", "three steps long; _ holds"),
+        Key("bd?  bd?0.3", "sometimes dropped (the same each play)"),
+        Key("bd(3,8,1)", "Euclid: 3 hits over 8 steps, turned"),
+        Key("bd, hh*4", "at the same time (in [ ] or < > too)"),
+        Key("bd . hh hh", "groups without brackets"),
+        Gap,
+        Heading("what the words play"),
+        Note("Drums: bd sn hh oh cp rim lt mt ht cr rd (kick,"),
+        Note("snare, clap and so on) \u{2014} the kit's own sound;"),
+        Note("bd:1 sn:1 hh:1 the second kick, snare, hat."),
+        Note("Notes: c3 eb4 f#2, c alone is C3. A number is a"),
+        Note("MIDI note everywhere. s(\"...\") pasted from"),
+        Note("Strudel reads what is inside the quotes."),
+        Gap,
+        Note("The notes are greyed in the roll: they come from"),
+        Note("the text. Recording onto the clip, or changing"),
+        Note("its notes any other way, prints it. u undoes."),
+    ],
+};

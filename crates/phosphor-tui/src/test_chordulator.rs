@@ -233,6 +233,7 @@ mod tests {
             loop_ticks: None,
             link: None,
             groove: None,
+            pattern: None,
         };
         // C major in the left hand, F# and C# struck with it on the right.
         clip.notes = [48u8, 52, 55, 66, 73].iter().map(|&n| NoteSnapshot::new(n, 100, 0, bar / 2)).collect();

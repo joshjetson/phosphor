@@ -326,6 +326,7 @@ impl NavState {
                 loop_ticks: None,
                 link: None,
                 groove: None,
+                pattern: None,
             });
             // In time order and numbered so: the clips' labels are their
             // numbers, and a paste that sorted without renumbering read
@@ -428,6 +429,7 @@ mod tests {
             loop_ticks: None,
             link: None,
             groove: None,
+            pattern: None,
         }
     }
 

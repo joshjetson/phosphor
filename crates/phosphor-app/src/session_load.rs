@@ -201,7 +201,6 @@ fn restore_track(
                 has_content: !notes.is_empty() || sc.audio.is_some(),
                 start_tick: sc.start_tick,
                 length_ticks: sc.length_ticks,
-                notes,
                 hidden_notes: session::session_notes_to_snapshots(&sc.hidden, sc.length_ticks),
                 controls: sc
                     .controls
@@ -219,6 +218,15 @@ fn restore_track(
                 link: sc.link,
                 // An audio clip has no notes to swing.
                 groove: sc.groove.as_ref().filter(|_| sc.audio.is_none()).and_then(session::SessionGroove::to_groove),
+                // The notes on file are the ones the text made — it was
+                // written only while they were — so the text is stamped
+                // with them as they load.
+                pattern: sc
+                    .pattern
+                    .as_deref()
+                    .filter(|_| sc.audio.is_none())
+                    .map(|text| crate::pattern_clip::PatternSource::of(text, &notes)),
+                notes,
             }
         })
         .collect();

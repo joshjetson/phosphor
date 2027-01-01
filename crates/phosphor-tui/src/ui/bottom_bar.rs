@@ -764,6 +764,13 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.piano_roll.has_highlights() =>
                 vec![("esc","drop"),("Q","quant"),(";","groove"),("D","dup"),("t","chop"),("F","fit"),
                      ("?","more"),("hjkl","move"),("enter","stretch"),("d","del")],
+            // A pattern clip's roll reads, and its two keys are the text
+            // and the print.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.clip_tab == ClipTab::PianoRoll
+                && nav.active_clip().is_some_and(phosphor_app::state::Clip::is_pattern) =>
+                vec![("\"","pattern"),("c","print to notes"),("hl","col"),("z/Z","zoom"),("w","whole"),("()","clip"),
+                     ("tab","tabs"),("esc","back")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll => {
                 // The fold early, so the smallest terminal still shows it —
                 // a folded roll must always say how to unfold — and the

@@ -116,6 +116,7 @@ mod tests {
             loop_ticks: looped,
             link: None,
             groove: None,
+            pattern: None,
         }
     }
 

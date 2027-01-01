@@ -181,6 +181,7 @@ Each page is one topic, in plain words, with a list of its sections at the top.
 | [The drum rack and the sampler](docs/sampler-and-drums.md) | The drum kits, the sampler, keys mode, chop, your own kits |
 | [Sounds](docs/sounds.md) | Presets, favourites and the library |
 | [Editing](docs/editing.md) | Clips (loop, linked, moving, snap, the razor, the right-click menu), the piano roll, velocity, chance, note tools, Euclidean rhythms |
+| [Pattern lanes](docs/pattern-lanes.md) | Type a rhythm in Strudel's mini-notation — `bd*2 [~ sn] hh*4` — and it plays as a clip; change it while the song plays |
 | [Recording](docs/recording.md) | Count-in, keep what you played, audio tracks and inputs, fades, comping and punching in |
 | [Sample from your browser](docs/recording.md#sample-from-your-browser--record-what-the-computer-plays) | Record what the computer plays — a video, a song — onto a track, then chop it |
 | [Auto chop](docs/sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads) | Cut a clip — a recording, or chords you played — onto a sampler's keys or pads, with a clip that plays it back |

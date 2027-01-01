@@ -463,7 +463,13 @@ fn draw_clip(
         };
         let label = if look.held_copy { look.label.fg(theme::amber_bright_val()) } else { look.label };
         if b - a > number.chars().count() + 1 {
-            for (i, ch) in number.chars().enumerate() {
+            // A pattern clip opens its text with a quote after the number,
+            // as far as the clip is wide: it reads as a pattern at a glance.
+            let shown = match clip.pattern_text() {
+                Some(text) => format!("{number} \"{text}"),
+                None => number,
+            };
+            for (i, ch) in shown.chars().take(b - a - 1).enumerate() {
                 grid[0][a + 1 + i] = (ch, label);
             }
         }

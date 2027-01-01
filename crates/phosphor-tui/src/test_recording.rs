@@ -470,6 +470,7 @@ mod tests {
             loop_ticks: None,
             link: None,
             groove: None,
+            pattern: None,
         });
 
         // A new take is recorded over bars 1–5 (ticks 0 .. 4*BAR).
@@ -913,6 +914,7 @@ mod tests {
                 loop_ticks: None,
                 link: None,
                 groove: None,
+                pattern: None,
             });
         }
 

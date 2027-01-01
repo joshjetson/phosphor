@@ -127,6 +127,7 @@ impl App {
             ConfirmKind::VoiceTrack => self.accept_voice_offer(),
             ConfirmKind::BothOnDevice => self.accept_both_on_device(),
             ConfirmKind::ComputerAudio => self.agree_to_computer_audio(),
+            ConfirmKind::ReplaceWithPattern => self.pattern_yes(),
         }
     }
 
@@ -201,7 +202,8 @@ impl App {
             | ConfirmKind::DeleteTake
             | ConfirmKind::VoiceTrack
             | ConfirmKind::BothOnDevice
-            | ConfirmKind::ComputerAudio => {}
+            | ConfirmKind::ComputerAudio
+            | ConfirmKind::ReplaceWithPattern => {}
         }
     }
 

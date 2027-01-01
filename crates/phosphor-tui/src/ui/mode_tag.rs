@@ -65,6 +65,9 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     } else if nav.context_menu.is_some() {
         // The right-click menu has the keys while it is up.
         ("-- MENU --", theme::amber_bright())
+    } else if nav.input_modal.open && matches!(nav.input_modal.kind, crate::state::InputModalKind::Pattern { .. }) {
+        // Every letter types into the pattern until Enter or Esc.
+        ("-- PATTERN --", theme::amber_bright())
     } else if let Some(open) = nav.note_card.as_ref() {
         // A note tool's card has the keys, and plays what it would do.
         (open.card.tag(), theme::amber_bright())

@@ -38,6 +38,7 @@ pub(crate) fn app() -> App {
             loop_ticks: None,
             link: None,
             groove: None,
+            pattern: None,
         });
     }
     app.create_instrument_track(InstrumentType::Synth);

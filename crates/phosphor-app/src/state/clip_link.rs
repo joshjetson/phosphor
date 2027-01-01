@@ -29,6 +29,7 @@ impl Clip {
             && self.hidden_notes == other.hidden_notes
             && self.controls == other.controls
             && self.groove == other.groove
+            && self.pattern == other.pattern
     }
 
     /// Take `source`'s music, keeping this clip's place, number and link.
@@ -41,6 +42,7 @@ impl Clip {
         self.hidden_notes.clone_from(&source.hidden_notes);
         self.controls.clone_from(&source.controls);
         self.groove = source.groove;
+        self.pattern.clone_from(&source.pattern);
     }
 }
 
