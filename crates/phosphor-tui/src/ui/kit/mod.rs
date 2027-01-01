@@ -35,6 +35,7 @@ pub(crate) mod pictures;
 pub(crate) mod short;
 pub(crate) mod plot;
 pub(crate) mod sheet;
+pub(crate) mod slider_px;
 
 use ratatui::buffer::Buffer;
 use ratatui::style::Style;

@@ -453,6 +453,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState, hit
 
     lines.truncate(h);
     frame.render_widget(Paragraph::new(lines), area);
+    super::kit::slider_px::sliders(frame.buffer_mut(), area);
 }
 
 // ── Settings Panel ──

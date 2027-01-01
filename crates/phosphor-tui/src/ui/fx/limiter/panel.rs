@@ -80,6 +80,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index
 
     // The reduction now, and the last seconds of it under.
     frame.render_widget(Paragraph::new(meter_line(slot, area.width)), Rect { y, height: 1, ..area });
+    super::meter_picture(frame.buffer_mut(), area, y, slot);
     let history = Rect::new(area.x + 2, y + 1, area.width.saturating_sub(4), HISTORY_H);
     if let Some(meter) = slot.gr.as_ref() {
         HISTORY.with(|h| {

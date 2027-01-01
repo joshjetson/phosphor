@@ -54,6 +54,7 @@ mod space_menu;
 use space_menu::render_space_menu;
 pub(crate) mod fx;
 mod keyboard;
+mod keyboard_px;
 mod key_glow;
 mod note_card;
 mod note_inspector;

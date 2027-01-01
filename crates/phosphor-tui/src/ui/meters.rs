@@ -170,6 +170,40 @@ pub(crate) fn blink_on() -> bool {
     (start.elapsed().as_millis() / 500) % 2 == 0
 }
 
+/// Where [`gr_meter_spans`] put its bar, when it was drawn from column
+/// `x`: the label and its space, then the bar's left end.
+#[must_use]
+pub(crate) fn gr_bar_x(x: u16, label: &str) -> u16 {
+    let label = if label.is_empty() { 0 } else { label.chars().count() + 1 };
+    x + label as u16 + 1
+}
+
+/// The bar in full resolution, for a window, over its `width` cells from
+/// column `x` on row `y`: a slim track, the reduction filled in from the
+/// right on the same bent scale — exactly, not to the cell — and the
+/// transient a bright tick where it is. Its ends and number stay the cells'.
+pub(crate) fn gr_bar_picture(buf: &ratatui::buffer::Buffer, (x, y): (u16, u16), current_db: f32, peak_db: f32, width: u16) {
+    use crate::pixels::{self, Ink, Shape, Takes};
+    let area = Rect::new(x, y, width, 1);
+    pixels::add(buf, area, Takes::Marks(&['\u{2590}', '\u{2588}', '\u{00b7}']), |pen| {
+        let (left, right, mid) = (f32::from(x), f32::from(x + width), f32::from(y) + 0.5);
+        let len = f32::from(width);
+        pen.shape(Shape::Line { at: [left + 0.2, mid, right - 0.2, mid], width: 1.0, ink: Ink::solid(theme::dim_val()) });
+        let amber = theme::amber_val();
+        let reach = gr_fill(current_db) * len;
+        if reach > 0.0 {
+            let at = [right - reach, mid - 0.2, right, mid + 0.2];
+            pen.shape(Shape::Glow { at, soft: 4.0, ink: Ink::faded(amber, 60) });
+            pen.shape(Shape::Box { at, inset: 0.0, round: 2.0, hollow: 0.0, ink: Ink::solid(amber) });
+        }
+        let held = gr_fill(peak_db) * len;
+        if held > reach + 0.1 {
+            let at = right - held;
+            pen.shape(Shape::Line { at: [at, mid - 0.32, at, mid + 0.32], width: 2.0, ink: Ink::solid(theme::amber_bright_val()) });
+        }
+    });
+}
+
 /// How wide the compressor panel's bar is drawn.
 pub(crate) const GR_PANEL_WIDTH: usize = 24;
 

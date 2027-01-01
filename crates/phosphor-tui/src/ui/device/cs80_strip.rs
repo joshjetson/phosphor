@@ -48,7 +48,9 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, hits: &mut HitMap) {
     let start = ribbon.x + (MARGIN + label.len()) as u16;
     let width = ribbon.right().saturating_sub(start + MARGIN as u16);
     put_str(buf, start, ribbon.y, &"\u{2550}".repeat(usize::from(width)), theme::amber());
-    hits.add(Rect { x: start, width, ..ribbon }, Target::Ribbon);
+    let track = Rect { x: start, width, ..ribbon };
+    hits.add(track, Target::Ribbon);
+    ribbon_picture(buf, track);
 
     let keys = Rect { y: area.y + 1, height: KEYS.rows as u16, ..area };
     let lo = KEYS.window_lo(LOWEST, HIGHEST, usize::from(keys.width), CENTRE, CENTRE);
@@ -56,5 +58,20 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, hits: &mut HitMap) {
     for (row, line) in lines.iter().enumerate() {
         buf.set_line(keys.x, keys.y + row as u16, line, keys.width);
     }
+    crate::ui::keyboard_px::picture(buf, keys, KEYS, (lo, HIGHEST), KeyPaint::plain);
     KEYS.register(lo, HIGHEST, keys, hits, |note| Target::PianoKey(KeyRoom::Face, note));
+}
+
+/// The ribbon in a window: a slim metal strip in the ribbon's amber, lit
+/// faintly round its edge, where the terminal draws its double line.
+fn ribbon_picture(buf: &Buffer, track: Rect) {
+    use crate::pixels::{self, Ink, Shape, Takes};
+    pixels::add(buf, track, Takes::Marks(&['\u{2550}']), |pen| {
+        let amber = theme::amber_val();
+        let (x0, x1, mid) = (f32::from(track.x), f32::from(track.right()), f32::from(track.y) + 0.5);
+        let at = [x0 + 0.2, mid - 0.16, x1 - 0.2, mid + 0.16];
+        pen.shape(Shape::Glow { at, soft: 5.0, ink: Ink::faded(amber, 40) });
+        pen.shape(Shape::Shade { at, round: 3.0, top: Ink::faded(amber, 120), bottom: Ink::faded(amber, 40) });
+        pen.shape(Shape::Box { at, inset: 0.0, round: 3.0, hollow: 1.0, ink: Ink::solid(amber) });
+    });
 }

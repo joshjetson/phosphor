@@ -130,4 +130,5 @@ pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, (slot, at
         ]));
     }
     frame.render_widget(Paragraph::new(lines), area);
+    super::kit::slider_px::sliders(frame.buffer_mut(), area);
 }
