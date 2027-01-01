@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.197 — The window's synth faces come alive
+
+In the optional window (phosphor --gui), the synth and effect faces are drawn properly now: envelopes as shaded curves with handles, the stage you're on lit and a dot riding the newest note's envelope while the song plays; filters as their real response curve, a Juno's or CS-80's high-pass and low-pass as one; smooth LFO waves; the DX7's algorithm as operator keys with its feedback loop; wavetable frames stacked in depth; the compressor's curve with the live input and gain reduction; the EQ's curve; delay repeats, tape loops and reverb decays; knobs with faces, drawbars you can see pulled, and panels with a little depth. Motion is on in the window by default — sparks as soft lights, sounding notes lit from inside, the playing clip pulsing on the beat — and it keeps its own setting (Space then * in the window), separate from the terminal's. In the terminal, the envelope's moving dot now shows too while playing with motion on; nothing else there changes.
+
 ## 0.3.196 — Song tools on the command line
 
 Four tools that work on a song without opening Phosphor — handy over SSH or on a Raspberry Pi, and they never change the song. phosphor --stems song.phos writes one WAV per track and return plus the master, all starting at bar 1 and the same length; the tracks and returns add up to the mix. phosphor --loudness song.phos (or a WAV or MP3) gives integrated loudness, short-term maximum, true peak and loudness range, and says what Spotify, Apple Music, YouTube and Tidal will do to it. phosphor --diff a.phos b.phos says what changed between two saves, track by track, and --versions lists the versions Phosphor kept so you can compare against one. phosphor --info song.phos lists every track with its instrument and patch, and any sample or plugin that's missing. Each has --json for scripts.
