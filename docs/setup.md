@@ -328,7 +328,11 @@ as always. A build without the window says so and tells you how to get it.
 - The synths' and effects' pictures are drawn smooth too: envelopes and
   filter curves shaded with handles on them, the DX7's algorithm as keys,
   the organ's drawbars as real sticks, EQ and compressor curves, and the
-  boxes round the knobs as panels.
+  boxes round the knobs as panels. The CS-80's keys are little keys and its
+  ribbon a strip, the vocoder's bands slim lit bars, the pitch shifter's and
+  the time processor's marks and the limiter's meter drawn fine, the
+  parameter lists' bars slim sliders, and the DX7's tile in the chain shows
+  its carriers' envelopes.
 - **Motion** (the sparks, the glowing notes and the lit clips while a song
   plays) is on full in the window, drawn as soft light. The window keeps its
   own setting: Space+* there changes the window's and leaves the

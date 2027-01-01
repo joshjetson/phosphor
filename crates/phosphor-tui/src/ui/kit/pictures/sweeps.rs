@@ -64,6 +64,13 @@ pub(crate) fn sweeps(buf: &mut Buffer, area: Rect, lines: &[Sweep; 2], ink: Colo
             put_char(buf, column(now), y, '\u{25CF}', dot);
         }
     }
+    let rows_of = Rect { height: rows[1] - area.y + 1, ..area };
+    crate::pixels::add(buf, rows_of, crate::pixels::Takes::Marks(&['\u{2500}', '\u{25CF}']), |pen| {
+        let x = |ms: f64| f32::from(column(ms));
+        for (sweep, y) in lines.iter().zip(rows) {
+            smooth_sweep(pen, (x(sweep.lo), x(sweep.hi) + 1.0, x(sweep.at)), f32::from(y) + 0.5, ink, sweep.now.map(x));
+        }
+    });
     if labelled(area) {
         // The names, each only where it fits inside the picture whole.
         let y = area.y + 4;
@@ -71,6 +78,23 @@ pub(crate) fn sweeps(buf: &mut Buffer, area: Rect, lines: &[Sweep; 2], ink: Colo
             let x = column(ms).min(area.right().saturating_sub(label.len() as u16));
             put_str(buf, x, y, label, theme::dim());
         }
+    }
+}
+
+/// One line's sweep in full resolution, for a window, at the cells'
+/// columns (`from`, `to`, and the knob's `at`, in cells; `mid` the row's
+/// middle): a slim lit bar, the knob a key round its letter — which stays
+/// the terminal's, drawn over it — and where the line is now a light.
+fn smooth_sweep(pen: &mut crate::pixels::Pen, (from, to, at): (f32, f32, f32), mid: f32, ink: Color, now: Option<f32>) {
+    use crate::pixels::{Ink, Shape};
+    let bar = [from + 0.1, mid - 0.1, to - 0.1, mid + 0.1];
+    pen.shape(Shape::Glow { at: bar, soft: 4.0, ink: Ink::faded(ink, 50) });
+    pen.shape(Shape::Box { at: bar, inset: 0.0, round: 2.0, hollow: 0.0, ink: Ink::solid(ink) });
+    let key = [at - 0.15, mid - 0.45, at + 1.15, mid + 0.45];
+    pen.shape(Shape::Box { at: key, inset: 0.0, round: 3.0, hollow: 0.0, ink: Ink::solid(theme::bg_val()) });
+    pen.shape(Shape::Box { at: key, inset: 0.0, round: 3.0, hollow: 1.5, ink: Ink::solid(ink) });
+    if let Some(x) = now {
+        super::smooth::light(pen, x + 0.5, mid, theme::playhead_fg());
     }
 }
 

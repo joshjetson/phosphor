@@ -131,8 +131,7 @@ impl Shape {
     /// Draw the keys from `lo` to `hi` into [`Shape::rows`] lines, asking
     /// `paint` what each one looks like.
     pub fn draw(self, lo: u8, hi: u8, width: usize, paint: impl Fn(u8) -> KeyPaint) -> Vec<Line<'static>> {
-        let shown = self.whites_fitting(width).min(white_index(lo, hi) + 1);
-        let whites: Vec<u8> = (lo..=hi).filter(|n| !is_black(*n)).take(shown).collect();
+        let whites: Vec<u8> = self.whites(lo, hi, width).collect();
         // Each key asked once, not once per cell: the cells below look the
         // answer up by note.
         let mut faces = [None; 128];
@@ -162,13 +161,18 @@ impl Shape {
             .collect()
     }
 
+    /// The white keys a keyboard `width` cells wide from `lo` shows, left
+    /// to right: as many as fit, none past `hi`.
+    pub fn whites(self, lo: u8, hi: u8, width: usize) -> impl Iterator<Item = u8> {
+        let shown = self.whites_fitting(width).min(white_index(lo, hi) + 1);
+        (lo..=hi).filter(|n| !is_black(*n)).take(shown)
+    }
+
     /// Say where each key [`Shape::draw`] drew into `area` lies, as the
     /// target `of` its note: the white keys, and the black ones over their
     /// shoulders on top of them — the same arithmetic as the cells.
     pub fn register(self, lo: u8, hi: u8, area: Rect, hits: &mut HitMap, of: impl Fn(u8) -> Target) {
-        let width = usize::from(area.width);
-        let shown = self.whites_fitting(width).min(white_index(lo, hi) + 1);
-        let whites = || (lo..=hi).filter(|n| !is_black(*n)).take(shown).enumerate();
+        let whites = || self.whites(lo, hi, usize::from(area.width)).enumerate();
         let fit = |x: usize, w: usize, rows: usize| {
             let x = area.x + x as u16;
             let w = (w as u16).min(area.right().saturating_sub(x));
@@ -199,9 +203,7 @@ impl Shape {
             }
         }
         let mut k = face(white);
-        if k.rest && self.ivory {
-            k.bg = theme::key_ivory();
-        }
+        k.bg = k.white_bg(self);
         let style = Style::default().bg(k.bg);
         if self.gap && off == self.key_w - 1 {
             return ('\u{2595}', style.fg(theme::bg_val()));
@@ -314,7 +316,7 @@ fn white_at(lo: u8, index: usize) -> u8 {
 }
 
 /// Whether a black key is drawn on `white`'s right shoulder.
-fn has_black_after(white: u8, hi: u8) -> bool {
+pub(super) fn has_black_after(white: u8, hi: u8) -> bool {
     let black = white.saturating_add(1);
     black <= hi && is_black(black)
 }
@@ -368,6 +370,12 @@ impl KeyPaint {
         self.glyph = Some(glyph);
         self.glyph_fg = fg;
         self
+    }
+
+    /// The colour a white key is painted on `shape`: its own, or the
+    /// shape's ivory while nothing is on it.
+    pub fn white_bg(self, shape: Shape) -> Color {
+        if self.rest && shape.ivory { theme::key_ivory() } else { self.bg }
     }
 }
 

@@ -22,6 +22,8 @@ mod test_pixels_faces;
 #[cfg(test)]
 mod test_pixels_glow;
 #[cfg(test)]
+mod test_pixels_devices;
+#[cfg(test)]
 mod test_window;
 #[cfg(test)]
 mod test_add_browser;

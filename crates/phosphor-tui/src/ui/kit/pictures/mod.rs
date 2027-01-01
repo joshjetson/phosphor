@@ -222,6 +222,10 @@ fn algorithm_layout(carriers: [bool; 6], modulates: [[bool; 6]; 6]) -> [(usize, 
     placed
 }
 
+/// The fewest cells across and down an algorithm is drawn in: six numbers
+/// and the lines between them need four rows, and a chain tile has two.
+pub(crate) const ALGORITHM_MIN: (u16, u16) = (12, 4);
+
 /// An FM algorithm: six numbered operators, the carriers along the bottom
 /// with a line down to the output, each modulator joined to what it
 /// modulates, the feedback loop marked, and `selected` lit.
@@ -234,7 +238,7 @@ pub(crate) fn algorithm(
     selected: Option<usize>,
     ink: Color,
 ) {
-    if too_small(area, 12, 4) {
+    if too_small(area, ALGORITHM_MIN.0, ALGORITHM_MIN.1) {
         return;
     }
     let placed = algorithm_layout(carriers, modulates);
