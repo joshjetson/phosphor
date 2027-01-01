@@ -15,6 +15,7 @@ pub mod channel_eq;
 pub mod compressor;
 pub mod delay;
 pub mod eq;
+pub mod factory;
 pub mod filter;
 pub mod gate;
 pub mod limiter;

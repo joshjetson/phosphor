@@ -1,6 +1,7 @@
 //! The chain across the top of a device's page: the instrument and each
 //! effect as a tile with a small picture of what it is doing, the open one
-//! framed — or, where the pane is short, one line of their names.
+//! framed and an effect's preset in its bottom edge — or, where the pane is
+//! short, one line of their names and the open effect's preset.
 //!
 //! The tiles' pictures are each device's own picture drawn small, the same
 //! functions its panel and its face call, so a tile never shows a sound the
@@ -28,6 +29,14 @@ fn name(nav: &NavState, device: DeviceRef) -> String {
     match device {
         DeviceRef::Instrument => nav.panel().map_or_else(String::new, |v| v.instrument.label().into_owned()),
         DeviceRef::Effect(slot) => nav.fx_chain_here().get(slot).map_or_else(String::new, |fx| fx.fx_type.label().into_owned()),
+    }
+}
+
+/// The preset an effect was last loaded from, when it was.
+fn preset(nav: &NavState, device: DeviceRef) -> Option<String> {
+    match device {
+        DeviceRef::Instrument => None,
+        DeviceRef::Effect(slot) => nav.fx_chain_here().get(slot)?.preset.as_ref().map(phosphor_app::sound_ref::SoundRef::name),
     }
 }
 
@@ -83,6 +92,13 @@ fn line(buf: &mut Buffer, area: Rect, nav: &NavState, devices: &[DeviceRef], hit
         x = put_str(buf, start, area.y, &label, style);
         hits.add(Rect::new(start, area.y, x - start, 1), Target::Row(List::Devices, i));
     }
+    // The open effect's preset after them all, where there is room.
+    if let Some(name) = nav.device_open().and_then(|open| preset(nav, open)) {
+        let room = usize::from(area.right().saturating_sub(x + 3));
+        if room >= 4 {
+            put_str(buf, x + 1, area.y, &format!("\u{00b7} {}", phosphor_app::state::elide_right(&name, room)), theme::muted());
+        }
+    }
 }
 
 /// A row of tiles, each a framed name and a picture.
@@ -137,6 +153,11 @@ fn tile(buf: &mut Buffer, r: Rect, nav: &NavState, device: DeviceRef, number: us
     put_str(buf, x + 1, r.y, &phosphor_app::state::elide_right(&name(nav, device), room.saturating_sub(2)), name_style);
     if !on {
         put_str(buf, r.right() - 4, r.y, "off", theme::dim());
+    }
+    // The preset it was loaded from, in its bottom edge.
+    if let Some(name) = preset(nav, device) {
+        let room = usize::from(r.width.saturating_sub(4));
+        put_str(buf, r.x + 1, r.bottom() - 1, &phosphor_app::state::elide_right(&name, room), theme::muted());
     }
     let inner = Rect::new(r.x + 1, r.y + 1, r.width.saturating_sub(2), r.height.saturating_sub(2));
     thumb(buf, inner, nav, device);

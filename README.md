@@ -151,6 +151,9 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
+- **Effect presets.** Save a reverb, a delay or an EQ as a preset and put it
+  on any track in any song — or start from a factory one like `big hall` or
+  `slapback`. [More…](docs/mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w)
 - **0.3.185 — The Dream Synth.** Build your own patches from up to four
   layers of any synth — or your hardware synths — split and layered across
   the keys. [More…](docs/live-performance.md#dream-synth--your-sounds-split-across-the-keys)

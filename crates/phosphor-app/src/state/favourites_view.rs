@@ -65,14 +65,23 @@ pub fn kind_word(sound: &SoundRef) -> &'static str {
         SoundRef::Preset { .. } => "preset",
         SoundRef::Kit { .. } => "kit",
         SoundRef::Track { .. } => "track",
+        SoundRef::EffectFactory { .. } => "factory fx",
+        SoundRef::EffectPreset { .. } => "fx preset",
         SoundRef::Dream { .. } => "dream",
     }
 }
 
 /// Where a group sits, and what it is called: whole instruments and track
 /// kinds first, then the instruments in the add browser's order, the
-/// plugins by name, and last anything this build cannot name.
+/// plugins by name, then each effect, in the effect menu's order — and last
+/// anything this build cannot name.
 fn group_of(sound: &SoundRef, resolved: Option<&Resolved>) -> (usize, String) {
+    if let Some(key) = sound.effect() {
+        let fx = crate::state::FxType::from_key(key);
+        let at = fx.and_then(|fx| crate::state::FxType::ALL.iter().position(|&f| f == fx));
+        let name = fx.map_or_else(|| key.to_string(), |fx| fx.label().into_owned());
+        return (at.map_or(usize::MAX, |at| usize::MAX / 2 + at), name);
+    }
     let instrument = match (sound, resolved) {
         (SoundRef::Instrument { .. } | SoundRef::Track { .. }, _) => return (0, "instruments".to_string()),
         (_, Some(r)) => r.instrument(),

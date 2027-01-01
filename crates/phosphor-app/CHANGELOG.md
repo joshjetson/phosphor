@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.192 — The engine rests when it's silent
+
+Instruments and effects with nothing to play no longer do any work. A synth-heavy song sitting stopped now costs about a third of what it did — one busy test song went from a whole core to a sixth of one — and quiet stretches inside a song get cheaper too, which matters most on a Raspberry Pi. Nothing sounds different, to the bit: a note after a rest plays exactly as before, reverb and delay tails ring out fully before they rest, and things that make sound on their own (tape hiss, a delay fed past 100%, a self-oscillating filter) never rest.
+
+Fixed: a Dream patch with a Wavetable layer could build up sound on its right channel (since 0.3.185).
+
 ## 0.3.191 — The window draws in full resolution
 
 In the optional window (`phosphor --gui`), the parts that gain most from real pixels are now drawn at full resolution: waveforms on audio clips, in the takes panel, the sampler and the chop screen; notes on MIDI clips; the piano roll with rounded notes shaded by velocity, crisp grid lines, a playhead that glides, the velocity lane and the overview strip; smooth meters with exact peak marks; fader caps at their exact value; and every knob as a smooth arc. The layout, keys and clicks are exactly the same, and the terminal version is unchanged, character for character.

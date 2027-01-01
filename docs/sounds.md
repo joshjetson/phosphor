@@ -30,6 +30,9 @@ playing (it asks first), or asks for a name.
   state, so its samples and modes come back too).
 - The list is A to Z. `/` finds one as you type, `n` renames, `d` deletes
   (it asks).
+- Effects have presets too — `w` on a reverb, a delay, an EQ… with factory
+  ones to start from. See
+  [Effect presets](mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w).
 
 **Star it.** `*` on the panel stars the sound it is — the factory patch it is
 on, any patch in the big library banks, or your preset — and `*` again takes
@@ -60,7 +63,8 @@ off. Presets live in `<app dir>/presets/`, favourites in
 Looking for a sound and don't know which synth has it? Press `Space` then
 capital `L` and start typing. The library holds every sound in Phosphor:
 every synth's patches (the big library banks too), your presets, the drum
-kits (yours too), the effects' sounds and your plugins.
+kits (yours too), the effects' sounds and presets (yours too) and your
+plugins.
 
 - Type a few words — `warm pad`, `acid`, `dx7 bass`. Each word can match the
   name, the synth or the bank, so `pad` finds patches in the pad banks too.

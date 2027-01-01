@@ -4,7 +4,11 @@
 //! The add browser's Favourites family and the favourites view (Space F)
 //! are two windows on this one list, so a star made in either shows in
 //! both. Each entry is a [`SoundRef`] — a name, never a place in a bank —
-//! in the order it was starred.
+//! in the order it was starred. The effects' presets are kept in
+//! `favourites-fx.json` beside it, out of older builds' way, and an entry
+//! either file holds that this build cannot read — a newer build's kind of
+//! sound — is kept as it was and written back untouched, never costing the
+//! rest of the list.
 //!
 //! Written through [`crate::player_file`]: whole or not at all, a last good
 //! copy beside it, a file that will not read set aside rather than
@@ -13,15 +17,27 @@
 //! left where it was.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 
 use crate::sound_ref::{Resolved, SoundRef};
 use crate::state::InstrumentType;
 
 /// What the bottom bar calls the file.
 const LABEL: &str = "favourites";
+
+/// What the bottom bar calls the effects' file.
+const FX_LABEL: &str = "effect favourites";
+
+/// The file the effects' favourites are kept in, beside the list's own.
+///
+/// Apart because every Phosphor before effect presets read the list as
+/// sounds it knows, every one of them: a single effect preset in it made
+/// an older build set the whole file aside and show no favourites. In a
+/// file of their own they are never in an older build's way.
+const FX_FILE: &str = "favourites-fx.json";
 
 /// The file's format version.
 pub const VERSION: u32 = 1;
@@ -30,11 +46,65 @@ pub const VERSION: u32 = 1;
 /// player meets.
 pub const MAX_FAVOURITES: usize = 10_000;
 
-/// The file as it is written.
+/// The file as it is read — each entry left raw until it is looked at, so
+/// one this build does not know costs only itself — and as it is written.
 #[derive(Debug, Serialize, Deserialize)]
-struct Stored {
+struct Stored<T = Box<RawValue>> {
     version: u32,
-    favourites: Vec<SoundRef>,
+    favourites: Vec<T>,
+}
+
+/// An entry as it is written: a sound, or an entry this build could not
+/// read, put back exactly as it was read.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Row<'a> {
+    Sound(&'a SoundRef),
+    Kept(Box<RawValue>),
+}
+
+/// Which of the two files an entry belongs in.
+#[derive(Clone, Copy)]
+enum File {
+    Sounds,
+    Effects,
+}
+
+impl File {
+    const BOTH: [Self; 2] = [Self::Sounds, Self::Effects];
+
+    fn path(self, main: &Path) -> PathBuf {
+        match self {
+            Self::Sounds => main.to_path_buf(),
+            Self::Effects => main.with_file_name(FX_FILE),
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Sounds => LABEL,
+            Self::Effects => FX_LABEL,
+        }
+    }
+
+    fn holds(self, sound: &SoundRef) -> bool {
+        matches!(self, Self::Effects) == sound.effect().is_some()
+    }
+}
+
+/// What one file held: the sounds this build knows, and the raw text of
+/// the entries it does not — `None` when there is no file, `Err` when it
+/// is there and will not read (see [`crate::player_file::load`]).
+fn read_file(path: &Path, label: &str) -> std::io::Result<Option<(Vec<SoundRef>, Vec<String>)>> {
+    let Some(stored) = crate::player_file::load::<Stored>(path, label)? else { return Ok(None) };
+    let (mut sounds, mut kept) = (Vec::new(), Vec::new());
+    for raw in stored.favourites {
+        match serde_json::from_str::<SoundRef>(raw.get()) {
+            Ok(sound) => sounds.push(sound),
+            Err(_) => kept.push(raw.get().to_string()),
+        }
+    }
+    Ok(Some((sounds, kept)))
 }
 
 /// The list, and what a star asks of it every frame.
@@ -54,6 +124,10 @@ pub struct Favourites {
     /// The change itself stands: the star is on the screen, and the next
     /// save that works writes it.
     unsaved: Option<String>,
+    /// The entries each file held that this build cannot read — a newer
+    /// Phosphor's kinds of sound — as their raw text: not listed, and
+    /// written back exactly as they were read.
+    kept: [Vec<String>; 2],
 }
 
 impl Favourites {
@@ -67,21 +141,27 @@ impl Favourites {
     /// when there is no file yet.
     #[must_use]
     pub fn load(path: Option<PathBuf>) -> Self {
-        let stored = path.as_deref().map(|p| crate::player_file::load::<Stored>(p, LABEL));
-        let list = match stored {
-            Some(Ok(Some(stored))) => stored.favourites,
-            // A file that is there and cannot be read is left alone, and a
-            // save refuses to write over it — see `player_file::save`.
-            Some(Err(_)) => Vec::new(),
-            Some(Ok(None)) => crate::state::add_browser::prefs::legacy_favourites(),
-            None => Vec::new(),
-        };
-        // Every entry the file holds, however many: the bound only stops
-        // a star being added, and a list loaded is never written back
-        // shorter than it was read.
-        let mut favourites = Self { path, ..Self::default() };
-        for sound in list {
-            favourites.insert(sound);
+        let mut favourites = Self { path: path.clone(), ..Self::default() };
+        let Some(main) = path else { return favourites };
+        for (at, file) in File::BOTH.into_iter().enumerate() {
+            let list = match read_file(&file.path(&main), file.label()) {
+                Ok(Some((sounds, kept))) => {
+                    favourites.kept[at] = kept;
+                    sounds
+                }
+                // A file that is there and cannot be read is left alone,
+                // and a save refuses to write over it — see
+                // `player_file::save`.
+                Err(_) => Vec::new(),
+                Ok(None) if matches!(file, File::Sounds) => crate::state::add_browser::prefs::legacy_favourites(),
+                Ok(None) => Vec::new(),
+            };
+            // Every entry the file holds, however many: the bound only
+            // stops a star being added, and a list loaded is never written
+            // back shorter than it was read.
+            for sound in list {
+                favourites.insert(sound);
+            }
         }
         favourites
     }
@@ -146,8 +226,14 @@ impl Favourites {
         let (Some(old), Some(new)) = (SoundRef::preset(instrument, from), SoundRef::preset(instrument, to)) else {
             return;
         };
-        let Some(at) = self.list.iter().position(|s| *s == old) else { return };
-        self.set.remove(&old);
+        self.rename(&old, new);
+    }
+
+    /// A sound the player named was renamed — a preset of an instrument or
+    /// of an effect: its favourite follows, keeping its place in the list.
+    pub fn rename(&mut self, old: &SoundRef, new: SoundRef) {
+        let Some(at) = self.list.iter().position(|s| s == old) else { return };
+        self.set.remove(old);
         if self.set.insert(new.clone()) {
             self.list[at] = new;
         } else {
@@ -202,11 +288,20 @@ impl Favourites {
     }
 
     fn save(&mut self) {
-        let Some(path) = &self.path else { return };
-        let stored = Stored { version: VERSION, favourites: self.list.clone() };
-        if let Err(e) = crate::player_file::save(path, LABEL, &stored) {
-            tracing::warn!("favourites not saved to {}: {e}", path.display());
-            self.unsaved = Some(format!("favourites not saved: {e}"));
+        let Some(main) = self.path.clone() else { return };
+        for (at, file) in File::BOTH.into_iter().enumerate() {
+            let path = file.path(&main);
+            let sounds = self.list.iter().filter(|s| file.holds(s)).map(Row::Sound);
+            let kept = self.kept[at].iter().filter_map(|raw| RawValue::from_string(raw.clone()).ok()).map(Row::Kept);
+            let rows: Vec<Row> = sounds.chain(kept).collect();
+            // No effects' file is made until there is something to keep in it.
+            if matches!(file, File::Effects) && rows.is_empty() && !path.exists() {
+                continue;
+            }
+            if let Err(e) = crate::player_file::save(&path, file.label(), &Stored { version: VERSION, favourites: rows }) {
+                tracing::warn!("favourites not saved to {}: {e}", path.display());
+                self.unsaved = Some(format!("favourites not saved: {e}"));
+            }
         }
     }
 }
@@ -329,5 +424,62 @@ mod tests {
             .collect();
         assert_eq!(kept.len(), 1, "the damaged file was not kept");
         assert_eq!(Favourites::load(Some(path)).list().len(), 1);
+    }
+
+    /// An entry of a kind this build does not know — a newer Phosphor's —
+    /// costs only itself: the rest load, nothing is set aside, and the
+    /// entry is written back exactly as it was read.
+    #[test]
+    fn an_unknown_kind_is_kept_and_costs_only_itself() {
+        let dir = scratch("unknown");
+        let path = dir.join("favourites.json");
+        let alien = r#"{"kind":"hologram","synth":"future","weird":[1,2.50,{"z":true}]}"#;
+        let known = serde_json::to_string(&SoundRef::factory(InstrumentType::Juno60, 2).unwrap()).unwrap();
+        std::fs::write(&path, format!(r#"{{"version":1,"favourites":[{known},{alien}]}}"#)).unwrap();
+        let mut favs = Favourites::load(Some(path.clone()));
+        assert_eq!(favs.list(), &[SoundRef::factory(InstrumentType::Juno60, 2).unwrap()]);
+        assert!(std::fs::read_dir(&*dir).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains("unreadable")));
+        favs.toggle(SoundRef::preset(InstrumentType::Cs80, "pad").unwrap());
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(written.contains(alien), "the unknown entry was not written back as it was:\n{written}");
+        assert_eq!(Favourites::load(Some(path)).len(), 2);
+    }
+
+    /// The list as every Phosphor up to effect presets read it: a strict
+    /// list of the sounds it knew.
+    #[derive(Deserialize)]
+    #[serde(tag = "kind", rename_all = "snake_case")]
+    #[allow(dead_code)]
+    enum OldSoundRef {
+        Instrument { synth: String },
+        Factory { synth: String, #[serde(default)] bank: String, patch: String, #[serde(default)] repeat: usize },
+        Preset { synth: String, name: String },
+        Kit { name: String },
+        Track { track: TrackKind },
+    }
+
+    #[derive(Deserialize)]
+    #[allow(dead_code)]
+    struct OldStored {
+        version: u32,
+        favourites: Vec<OldSoundRef>,
+    }
+
+    /// A starred effect preset goes in its own file: the list an older
+    /// build reads stays one it can read, and both come back here.
+    #[test]
+    fn an_effect_preset_stays_out_of_older_builds_way() {
+        let dir = scratch("effects-apart");
+        let path = dir.join("favourites.json");
+        let mut favs = Favourites::load(Some(path.clone()));
+        favs.toggle(SoundRef::factory(InstrumentType::Juno106, 3).unwrap());
+        favs.toggle(SoundRef::effect_preset(crate::state::FxType::Reverb, "my hall"));
+        favs.toggle(SoundRef::effect_factory(crate::state::FxType::Delay, 0).unwrap());
+        let old: OldStored = serde_json::from_slice(&std::fs::read(&path).unwrap()).expect("an older build could not read the list");
+        assert_eq!(old.favourites.len(), 1);
+        assert!(dir.join("favourites-fx.json").exists());
+        let back = Favourites::load(Some(path));
+        assert_eq!(back.len(), 3);
+        assert!(back.contains(&SoundRef::effect_preset(crate::state::FxType::Reverb, "my hall")));
     }
 }

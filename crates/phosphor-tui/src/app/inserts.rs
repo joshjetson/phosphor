@@ -43,15 +43,23 @@ impl App {
             }
             Entry::Fx(_) => {}
         }
-        let before = self.nav.undo_checkpoint(
-            crate::state::undo::UndoScope::TrackFx { track_idx: self.nav.track_cursor },
-        );
+        let track_idx = self.nav.track_cursor;
+        let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx });
+        // A preset row opened under the effect: added with that preset, in
+        // the same step.
+        let preset = self.nav.fx_menu.preset().map(|(_, sound)| sound.clone());
         let outcome = self.nav.fx_menu_select();
-        let vocoder = match outcome {
-            phosphor_app::state::FxAdd::Added { slot, fx_type: crate::state::FxType::Vocoder, .. } => Some(slot),
+        let added = match outcome {
+            phosphor_app::state::FxAdd::Added { slot, fx_type, .. } => Some((slot, fx_type)),
             _ => None,
         };
+        let vocoder = added.filter(|&(_, fx)| fx == crate::state::FxType::Vocoder).map(|(slot, _)| slot);
         self.apply_fx_add(outcome);
+        if let (Some((slot, _)), Some(preset)) = (added, preset) {
+            if let Some(said) = self.lay_fx_sound(track_idx, slot, &preset) {
+                self.flash(said);
+            }
+        }
         // A refusal — chain full, effect not built — changed nothing, and
         // the commit's own no-op check knows it.
         self.nav.commit_undo(before, "add effect");

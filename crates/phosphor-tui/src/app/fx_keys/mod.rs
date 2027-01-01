@@ -163,6 +163,11 @@ impl App {
                 None => self.paste_midi_fx(),
                 _ => return false,
             },
+            // An effect's presets, as on its panel.
+            KeyCode::Char('w' | 'W' | '*') => match here {
+                Some(RackSlot::Audio(slot)) => return self.fx_sound_keys(key, slot),
+                _ => return false,
+            },
             // The whole chain, to put on another strip.
             KeyCode::Char('Y') if !on_loop => self.copy_chain(),
             KeyCode::Char('P') if !on_loop => self.paste_chain(),
@@ -425,6 +430,12 @@ impl App {
             return;
         }
         if !self.nav.clip_view.fx.locked && self.device_keys(key) {
+            return;
+        }
+        // The sound keys every device answers: `w` presets, `W` save, `*`
+        // star — on the panel and the face alike.
+        let slot = self.nav.clip_view.fx.slot;
+        if !self.nav.clip_view.fx.locked && slot.is_some_and(|slot| self.fx_sound_keys(key, slot)) {
             return;
         }
         if self.nav.face_here().is_some() {

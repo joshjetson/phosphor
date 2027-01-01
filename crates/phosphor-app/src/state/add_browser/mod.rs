@@ -181,6 +181,11 @@ impl InstrumentModal {
     fn favourite_items(&self, plugins: Plugins, wanted: Option<&str>) -> Vec<Item> {
         let mut rows: Vec<(usize, Item)> = Vec::new();
         for (at, sound) in self.prefs.favourites.list().iter().enumerate() {
+            // An effect's sound makes no track: it is listed where effects
+            // are, in the favourites view and the library.
+            if sound.effect().is_some() {
+                continue;
+            }
             let resolved = sound.resolve();
             let (item, family) = match resolved.as_ref().map(|r| (Pick::of(r), r)) {
                 Some((Some(pick), _)) => (Item::Pick(pick), pick.family()),

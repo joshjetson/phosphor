@@ -15,7 +15,7 @@ phosphor-dsp.workspace = true
 phosphor-plugin.workspace = true
 phosphor-host.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 hound.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true

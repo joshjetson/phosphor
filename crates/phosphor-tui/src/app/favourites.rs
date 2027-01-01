@@ -50,13 +50,18 @@ impl App {
         phosphor_app::factory::sound(instrument, index).is_some_and(|s| s.params != track.synth_params)
     }
 
-    /// `f` on a row of the preset window: star that preset.
+    /// `*` on a row of the preset window: star that preset — the player's,
+    /// or an effect's factory one.
     pub(crate) fn star_preset_row(&mut self) {
-        let Some(instrument) = self.nav.preset_modal.instrument else { return };
-        let Some(name) = self.nav.preset_modal.selected_name().map(str::to_string) else {
+        let modal = &self.nav.preset_modal;
+        let sound = match modal.row() {
+            crate::state::PresetRow::Preset(i) => modal.sound_of(&modal.entries[i]),
+            crate::state::PresetRow::Factory(i) => modal.effect.and_then(|(fx, _)| SoundRef::effect_factory(fx, i)),
+            _ => None,
+        };
+        let Some(sound) = sound else {
             return self.flash("* stars a preset \u{00b7} move onto one");
         };
-        let Some(sound) = SoundRef::preset(instrument, &name) else { return };
         self.toggle_star(sound);
     }
 
@@ -105,17 +110,26 @@ impl App {
     /// names, and which plugins are installed.
     fn favourites_presence(&self) -> Presence {
         let mut banks: HashMap<InstrumentType, Vec<String>> = HashMap::new();
+        let mut effect_banks: Vec<(crate::state::FxType, Vec<String>)> = Vec::new();
         if let Some(dir) = self.preset_dir.as_deref() {
+            let names = |owner: phosphor_app::preset::Owner| {
+                phosphor_app::preset::load_bank(dir, owner).map(|b| b.sorted_names()).unwrap_or_default()
+            };
             for sound in self.nav.favourites().list() {
-                let Some(Resolved::Preset(instrument, _)) = sound.resolve() else { continue };
-                banks.entry(instrument).or_insert_with(|| {
-                    phosphor_app::preset::load_bank(dir, instrument).map(|b| b.sorted_names()).unwrap_or_default()
-                });
+                match sound.resolve() {
+                    Some(Resolved::Preset(instrument, _)) => {
+                        banks.entry(instrument).or_insert_with(|| names(instrument.into()));
+                    }
+                    Some(Resolved::EffectPreset(fx, _)) if !effect_banks.iter().any(|(f, _)| *f == fx) => {
+                        effect_banks.push((fx, names(fx.into())));
+                    }
+                    _ => {}
+                }
             }
         }
         let kits = self.nav.kit_library.iter().map(|k| k.name.clone()).collect();
         let dreams = self.nav.dream.library.banks().iter().flat_map(|b| b.patches.iter().map(|p| p.id.clone())).collect();
-        Presence { banks, kits, dreams }
+        Presence { banks, effect_banks, kits, dreams }
     }
 
     /// A key while the view is up. It takes every key.
@@ -253,6 +267,9 @@ impl App {
                 Opened::Added
             }
             Resolved::Dream(id) => self.open_dream_favourite(&id, &name, add),
+            // An effect's sound goes on that effect on this track, or on
+            // a new one.
+            sound @ (Resolved::EffectFactory(..) | Resolved::EffectPreset(..)) => self.load_effect_sound(&sound, add),
             // A whole instrument, a kind of track, or a patch of another
             // instrument: a track of its own, as the add browser adds it.
             other => {
@@ -320,6 +337,8 @@ pub(crate) enum Opened {
 /// What is still there, for one build of the view.
 struct Presence {
     banks: HashMap<InstrumentType, Vec<String>>,
+    /// The effects' banks a favourite names: a few at most, so a list.
+    effect_banks: Vec<(crate::state::FxType, Vec<String>)>,
     kits: Vec<String>,
     /// The Dream library's patches, by id.
     dreams: std::collections::HashSet<String>,
@@ -329,10 +348,13 @@ impl Presence {
     fn answer(&self, _sound: &SoundRef, resolved: &Resolved) -> bool {
         match resolved {
             Resolved::Preset(instrument, name) => self.banks.get(instrument).is_some_and(|b| b.iter().any(|n| n == name)),
+            Resolved::EffectPreset(fx, name) => {
+                self.effect_banks.iter().any(|(f, bank)| f == fx && bank.iter().any(|n| n == name))
+            }
             Resolved::Kit(name) => self.kits.iter().any(|k| k == name),
             Resolved::Dream(id) => self.dreams.contains(id),
             Resolved::Instrument(instrument) => Pick::instrument(*instrument).is_available(),
-            Resolved::Factory(..) | Resolved::Track(_) => true,
+            Resolved::Factory(..) | Resolved::Track(_) | Resolved::EffectFactory(..) => true,
         }
     }
 }

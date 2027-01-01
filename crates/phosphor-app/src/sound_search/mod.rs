@@ -2,8 +2,9 @@
 //! Space then capital L.
 //!
 //! Every built-in instrument's factory and library patches, the drum kits,
-//! the effects' named settings, the player's own presets and kits, and the
-//! instruments themselves, installed plugins among them. The built-in part
+//! the effects' named settings and factory presets, the player's own
+//! presets — of instruments and of effects — and kits, and the instruments
+//! themselves, installed plugins among them. The built-in part
 //! is the same every run and is built once, the first time the library
 //! opens ([`factory`]); the player's part is looked at again each time it
 //! opens ([`own`]), so a preset saved a minute ago is in it — a bank file
@@ -29,21 +30,12 @@ mod rank;
 pub mod words;
 
 use crate::sound_ref::{Resolved, SoundRef};
-use crate::state::{FxType, InstrumentType};
+use crate::state::InstrumentType;
 
-pub use catalog::{factory, own, Factory, Own};
+pub use catalog::{factory, own, own_effects, Factory, Own};
 pub use presets::PresetNames;
 pub use rank::{score, Query, Tier};
 use words::Words;
-
-/// What an entry puts on a track.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Target {
-    /// An instrument, a patch, a preset or a kit — as a favourite names it.
-    Sound(Resolved),
-    /// Setting `index` of an effect's named settings ([`effects`]).
-    Effect { fx: FxType, index: usize },
-}
 
 /// What kind of sound an entry is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,8 +52,10 @@ pub enum Kind {
     Dream,
     /// A whole instrument, a plugin among them.
     Instrument,
-    /// An effect's named setting.
+    /// An effect's factory sound: a named setting, or a factory preset.
     Effect,
+    /// One of the player's presets of an effect.
+    EffectPreset,
 }
 
 impl Kind {
@@ -71,7 +65,7 @@ impl Kind {
         match self {
             Self::Patch => "patch",
             Self::Kit => "kit",
-            Self::Preset => "preset",
+            Self::Preset | Self::EffectPreset => "preset",
             Self::UserKit => "your kit",
             Self::Dream => "dream",
             Self::Instrument => "instrument",
@@ -82,14 +76,16 @@ impl Kind {
     /// Whether the player made it.
     #[must_use]
     pub fn is_own(self) -> bool {
-        matches!(self, Self::Preset | Self::UserKit | Self::Dream)
+        matches!(self, Self::Preset | Self::UserKit | Self::EffectPreset | Self::Dream)
     }
 }
 
 /// One sound the library lists.
 #[derive(Debug, Clone)]
 pub struct Entry {
-    pub target: Target,
+    /// What it puts on a track: a sound for an instrument, or a setting
+    /// for an effect.
+    pub target: Resolved,
     pub kind: Kind,
     /// Its name, as its instrument's panel spells it, runs of spaces closed.
     pub name: String,
@@ -99,29 +95,26 @@ pub struct Entry {
     pub bank: String,
     /// The name a favourite keeps it by, where that is cheap to know now:
     /// everything but a factory patch, whose star is asked by its place
-    /// ([`crate::favourites::Favourites::has_factory`]). `None` for an
-    /// effect's setting too, which cannot be a favourite yet.
+    /// ([`crate::favourites::Favourites::has_factory`]).
     pub sound: Option<SoundRef>,
     words: Words,
 }
 
 impl Entry {
-    fn new(target: Target, kind: Kind, name: String, owner: String, bank: String, tags: &str) -> Self {
+    fn new(target: Resolved, kind: Kind, name: String, owner: String, bank: String, tags: &str) -> Self {
         let words = Words::new(&[
             (words::Field::Name, &name),
             (words::Field::Owner, &owner),
             (words::Field::Bank, &bank),
             (words::Field::Tag, tags),
         ]);
+        // A factory patch's is worked out when it is asked for: there are
+        // four thousand of them, and a star is asked by place.
         let sound = match &target {
-            Target::Sound(Resolved::Factory(..)) | Target::Effect { .. } => None,
-            Target::Sound(Resolved::Instrument(i)) => SoundRef::instrument(*i),
-            Target::Sound(Resolved::Preset(i, name)) => SoundRef::preset(*i, name),
-            Target::Sound(Resolved::Kit(name)) => Some(SoundRef::Kit { name: name.clone() }),
-            Target::Sound(Resolved::Track(track)) => Some(SoundRef::Track { track: *track }),
-            Target::Sound(Resolved::Dream(id)) => {
-                Some(SoundRef::Dream { patch: id.clone(), name: crate::sound_ref::Shown(name.clone()) })
-            }
+            Resolved::Factory(..) => None,
+            // A Dream patch's star carries the name it is listed by.
+            Resolved::Dream(id) => Some(SoundRef::Dream { patch: id.clone(), name: crate::sound_ref::Shown(name.clone()) }),
+            other => SoundRef::of(other),
         };
         Self { target, kind, name, owner, bank, sound, words }
     }
@@ -129,10 +122,7 @@ impl Entry {
     /// The instrument it plays on, when it plays one.
     #[must_use]
     pub fn instrument(&self) -> Option<InstrumentType> {
-        match &self.target {
-            Target::Sound(resolved) => resolved.instrument(),
-            Target::Effect { .. } => None,
-        }
+        self.target.instrument()
     }
 
     /// Whether it is among what `scope` shows, `starred` saying whether it
@@ -144,7 +134,7 @@ impl Entry {
             Scope::All => true,
             Scope::Synths => !drums && matches!(self.kind, Kind::Patch | Kind::Preset | Kind::Dream),
             Scope::Drums => drums,
-            Scope::Effects => self.kind == Kind::Effect,
+            Scope::Effects => self.target.effect().is_some(),
             Scope::Instruments => self.kind == Kind::Instrument,
             Scope::Mine => self.kind.is_own(),
             Scope::Starred => starred,

@@ -1,7 +1,8 @@
-//! The preset window — Space W, or `w` on an instrument's panel: the save
-//! row, then the instrument's presets A to Z, a star on each favourite,
-//! and on a sampler the drum kits after them. `/` narrows the list as it is
-//! typed, and a line over the list says what has been typed.
+//! The preset window — Space W, or `w` on an instrument's panel or an
+//! effect's: the save row, then the player's presets A to Z, a star on each
+//! favourite, and on a sampler the drum kits after them, on an effect its
+//! factory sounds. `/` narrows the list as it is typed, and a line over the
+//! list says what has been typed.
 
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -51,8 +52,11 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     // empty bank is said beside its own save row there instead of under the
     // list, where it would read as being about the kits.
     let kit_footer = pm.kits.is_some();
+    // With rows below the player's — kits, or an effect's factory sounds —
+    // an empty bank is said beside the save row, not under the list.
+    let below = kit_footer || !pm.factory.is_empty();
     let finding = pm.filter.is_some();
-    let hint = pm.error.is_some() || (pm.shown_count() == 0 && !kit_footer);
+    let hint = pm.error.is_some() || (pm.shown_count() == 0 && !below);
     let content = pm.item_count() + usize::from(hint) + 2 + usize::from(kit_footer) + usize::from(finding);
     // Never larger than the terminal: a modal taller than the buffer it is
     // drawn into is an index past the end of the buffer.
@@ -62,9 +66,10 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let menu_area = Rect::new(mx, my, mw, mh);
 
     clear(frame, menu_area);
-    let title = match pm.instrument {
-        Some(inst) => format!(" presets \u{2014} {} ", inst.label()),
-        None => " presets ".to_string(),
+    let title = match (pm.effect, pm.instrument) {
+        (Some((fx, _)), _) => format!(" presets \u{2014} {} ", fx.label()),
+        (None, Some(inst)) => format!(" presets \u{2014} {} ", inst.label()),
+        (None, None) => " presets ".to_string(),
     };
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
@@ -99,10 +104,15 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
             (theme::normal(), "  ")
         }
     };
-    let starred = |name: &str| {
-        pm.instrument.and_then(|i| SoundRef::preset(i, name)).is_some_and(|sound| nav.favourites().contains(&sound))
-    };
+    let starred = |sound: Option<SoundRef>| sound.is_some_and(|sound| nav.favourites().contains(&sound));
     let accent = theme::glow().accent;
+    let star = |on: bool| {
+        if on {
+            Span::styled("\u{2605} ", Style::default().fg(accent))
+        } else {
+            Span::styled("\u{00b7} ", theme::dim())
+        }
+    };
 
     for row in first..pm.item_count() {
         if lines.len() - top >= list_rows { break; }
@@ -112,7 +122,7 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
         match pm.row_at(row) {
             PresetRow::Save => {
                 spans.push(Span::styled("[ save current panel ]", style));
-                if kit_footer && pm.entries.is_empty() && pm.error.is_none() {
+                if below && pm.entries.is_empty() && pm.error.is_none() {
                     spans.push(Span::styled("  no presets yet", theme::dim()));
                 }
             }
@@ -125,12 +135,18 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
                     let star = Rect { x: inner.x + 2, y: inner.y + lines.len() as u16, width: 1, height: 1 };
                     hits.add(star, Target::RowKey(List::Presets, row, '*'));
                 }
-                spans.push(if starred(name) {
-                    Span::styled("\u{2605} ", Style::default().fg(accent))
-                } else {
-                    Span::styled("\u{00b7} ", theme::dim())
-                });
+                spans.push(star(starred(pm.sound_of(name))));
                 spans.push(Span::styled(name, style));
+            }
+            PresetRow::Factory(i) => {
+                if !finding {
+                    let at = Rect { x: inner.x + 2, y: inner.y + lines.len() as u16, width: 1, height: 1 };
+                    hits.add(at, Target::RowKey(List::Presets, row, '*'));
+                }
+                let sound = pm.effect.and_then(|(fx, _)| SoundRef::effect_factory(fx, i));
+                spans.push(star(starred(sound)));
+                spans.push(Span::styled(pm.factory.get(i).map_or("", String::as_str), style));
+                spans.push(Span::styled("  factory", theme::dim()));
             }
             PresetRow::SaveKit => {
                 spans.push(Span::styled("[ save pads as a drum kit ]", style));

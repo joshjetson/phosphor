@@ -59,7 +59,10 @@ pub(super) fn enter_sentence(nav: &NavState) -> (&'static str, String) {
     let words = match entry {
         Entry::Plugins => "opens the effect plugins \u{b7} letters search them".to_string(),
         Entry::Process(_) => format!("{} \u{b7} esc on it changes nothing", landing(nav, entry)),
-        entry => format!("adds {} \u{b7} {} \u{b7} one u undoes it", entry.label(), landing(nav, entry)),
+        entry => {
+            let with = menu.preset().map_or_else(String::new, |(name, _)| format!(" with {name}"));
+            format!("adds {}{with} \u{b7} {} \u{b7} one u undoes it", entry.label(), landing(nav, entry))
+        }
     };
     ("enter", words)
 }

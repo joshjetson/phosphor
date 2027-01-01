@@ -459,7 +459,7 @@ impl App {
                     KeyCode::Down => self.nav.preset_modal.move_down(),
                     KeyCode::Up => self.nav.preset_modal.move_up(),
                     KeyCode::Enter => match self.nav.preset_modal.row() {
-                        PresetRow::Preset(_) => self.load_selected_preset(),
+                        PresetRow::Preset(_) | PresetRow::Factory(_) => self.load_selected_preset(),
                         PresetRow::Save => self.request_preset_name(),
                         _ => {}
                     },
@@ -482,7 +482,7 @@ impl App {
                 KeyCode::Char('*') => self.star_preset_row(),
                 KeyCode::Enter => match self.nav.preset_modal.row() {
                     PresetRow::Save => self.request_preset_name(),
-                    PresetRow::Preset(_) => self.load_selected_preset(),
+                    PresetRow::Preset(_) | PresetRow::Factory(_) => self.load_selected_preset(),
                     PresetRow::SaveKit => self.request_kit_name(),
                     PresetRow::Kit(_) => {
                         if let Some(name) = self.nav.preset_modal.selected_kit() {

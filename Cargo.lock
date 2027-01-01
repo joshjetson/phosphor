@@ -2237,7 +2237,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "phosphor-app"
-version = "0.3.191"
+version = "0.3.192"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -2259,7 +2259,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-core"
-version = "0.3.191"
+version = "0.3.192"
 dependencies = [
  "anyhow",
  "assert_no_alloc",
@@ -2280,7 +2280,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-dsp"
-version = "0.3.191"
+version = "0.3.192"
 dependencies = [
  "audio-stretch",
  "criterion",
@@ -2295,7 +2295,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-gui"
-version = "0.3.191"
+version = "0.3.192"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -2319,7 +2319,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-host"
-version = "0.3.191"
+version = "0.3.192"
 dependencies = [
  "clack-extensions",
  "clack-host",
@@ -2336,7 +2336,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-midi"
-version = "0.3.191"
+version = "0.3.192"
 dependencies = [
  "anyhow",
  "audio_thread_priority",
@@ -2350,14 +2350,14 @@ dependencies = [
 
 [[package]]
 name = "phosphor-plugin"
-version = "0.3.191"
+version = "0.3.192"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "phosphor-studio"
-version = "0.3.191"
+version = "0.3.192"
 dependencies = [
  "anyhow",
  "clap",
@@ -2371,7 +2371,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-test-plugin"
-version = "0.3.191"
+version = "0.3.192"
 dependencies = [
  "clap-sys",
  "vst3",
@@ -2379,7 +2379,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-tui"
-version = "0.3.191"
+version = "0.3.192"
 dependencies = [
  "anyhow",
  "crossbeam-channel",

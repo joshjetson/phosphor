@@ -24,6 +24,8 @@ mod test_add_browser;
 #[cfg(test)]
 mod test_fx_browser;
 #[cfg(test)]
+mod test_fx_presets;
+#[cfg(test)]
 mod test_harness;
 #[cfg(test)]
 mod test_player_folder;
