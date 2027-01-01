@@ -91,6 +91,8 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 
 use crate::blep::poly_blep;
 use crate::dc_block::{Coupling, DcBlock};
+use crate::delay_line::SilentRun;
+use crate::filter::let_go;
 use crate::knob::geometric;
 use crate::level::{soft_saturate, tanh_bounded};
 use crate::memo::Memo;
@@ -557,6 +559,11 @@ pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
 
 mod pictures;
 pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
+
+// ── What turns with no voice sounding ──
+
+mod rest;
+use rest::Transport;
 
 // ── Raw values into physical units ──
 
@@ -2129,6 +2136,9 @@ struct FxUnit {
     one_pole: Memo<(u64, u64), f64>,
     /// The high-pass effect's `Q`, a `powf` of its knob.
     hp_q: Memo<u64, f64>,
+    /// The silent frames each line has taken in a row.
+    delay_zeros: SilentRun,
+    short_zeros: SilentRun,
 }
 
 impl FxUnit {
@@ -2155,6 +2165,8 @@ impl FxUnit {
             hold_phase: 0.0,
             one_pole: Memo::new(),
             hp_q: Memo::new(),
+            delay_zeros: SilentRun::EMPTY,
+            short_zeros: SilentRun::EMPTY,
         }
     }
 
@@ -2196,6 +2208,8 @@ impl FxUnit {
         self.crossover = [0.0; 2];
         self.hold = [0.0; 2];
         self.hold_phase = 0.0;
+        self.delay_zeros = SilentRun::EMPTY;
+        self.short_zeros = SilentRun::EMPTY;
     }
 
     /// A transport's drift, in ±1, with no high end at all.
@@ -2279,15 +2293,12 @@ impl FxUnit {
                 if self.delay.len() < 16 {
                     return (left, right);
                 }
-                let frames = self.delay.len() / 2;
                 let back = set.time * sr;
                 let wet_l = Self::tap(&self.delay, self.write, back, 0);
                 let wet_r = Self::tap(&self.delay, self.write, back, 1);
                 // Ping-pong: each side's repeats feed the other, which is
                 // what makes a stereo delay stereo rather than two mono ones.
-                self.delay[self.write * 2] = (left + wet_r * set.misc) as f32;
-                self.delay[self.write * 2 + 1] = (right + wet_l * set.misc) as f32;
-                self.write = (self.write + 1) % frames;
+                self.put_delay((left + wet_r * set.misc) as f32, (right + wet_l * set.misc) as f32);
                 (
                     left * (1.0 - set.mix) + wet_l * set.mix,
                     right * (1.0 - set.mix) + wet_r * set.mix,
@@ -2297,24 +2308,15 @@ impl FxUnit {
                 if self.delay.len() < 16 {
                     return (left, right);
                 }
-                let frames = self.delay.len() / 2;
-                let bucket = set.kind == fx::BBD;
-                let (span, rate, loss, drive) = if bucket {
-                    (BBD_WOW, BBD_WOW_HZ, BBD_LOSS_HZ, 1.0)
-                } else if set.kind == fx::TAPE1 {
-                    (TAPE_WOW, TAPE_WOW_HZ, TAPE_LOSS_HZ, TAPE1_DRIVE)
-                } else {
-                    (TAPE_WOW, TAPE_WOW_HZ, TAPE_LOSS_HZ, TAPE2_DRIVE)
-                };
+                let Transport { span, rate, loss, drive } = Transport::of(set.kind);
                 let mono = (left + right) * 0.5;
                 let back = set.time * sr * (1.0 + self.wander(rate, sr) * span);
                 let wet = Self::tap_cubic(&self.delay, self.write, back, 0);
                 let a = self.one_pole(loss, sr);
                 self.loop_lp[0] += a * (wet - self.loop_lp[0]);
+                let_go(&mut self.loop_lp[0], wet);
                 let fed = tanh_bounded(self.loop_lp[0] * drive) / drive;
-                self.delay[self.write * 2] = (mono + fed * set.misc) as f32;
-                self.delay[self.write * 2 + 1] = 0.0;
-                self.write = (self.write + 1) % frames;
+                self.put_delay((mono + fed * set.misc) as f32, 0.0);
                 (left * (1.0 - set.mix) + wet * set.mix, right * (1.0 - set.mix) + wet * set.mix)
             }
             // ── Chorus ──
@@ -2322,8 +2324,7 @@ impl FxUnit {
                 if self.short.len() < 16 {
                     return (left, right);
                 }
-                let frames = self.short.len() / 2;
-                self.lfo_phase = (self.lfo_phase + set.time / sr).fract();
+                self.turn_sweep(set, sr);
                 // Two sweeps a quarter cycle apart, which is what makes a
                 // chorus wide rather than merely detuned.
                 let sweep_l = (TAU * self.lfo_phase).sin();
@@ -2337,14 +2338,14 @@ impl FxUnit {
                     Self::tap(&self.short, self.short_write, (CHORUS_CENTRE_S + depth * sweep_l) * sr, 0);
                 let wet_r =
                     Self::tap(&self.short, self.short_write, (CHORUS_CENTRE_S + depth * sweep_r) * sr, 1);
-                self.short[self.short_write * 2] = left as f32;
-                self.short[self.short_write * 2 + 1] = right as f32;
-                self.short_write = (self.short_write + 1) % frames;
+                self.put_short(left as f32, right as f32);
                 // The misc knob is an LPF on the wet path: "Chorus ... FBACK/
                 // MISC = LPF Cutoff".
                 let a = self.one_pole(set.misc, sr);
                 self.loop_lp[0] += a * (wet_l - self.loop_lp[0]);
                 self.loop_lp[1] += a * (wet_r - self.loop_lp[1]);
+                let_go(&mut self.loop_lp[0], wet_l);
+                let_go(&mut self.loop_lp[1], wet_r);
                 (left + self.loop_lp[0] * set.mix, right + self.loop_lp[1] * set.mix)
             }
             // ── Through-zero flanger ──
@@ -2352,8 +2353,7 @@ impl FxUnit {
                 if self.short.len() < 16 {
                     return (left, right);
                 }
-                let frames = self.short.len() / 2;
-                self.lfo_phase = (self.lfo_phase + set.time / sr).fract();
+                self.turn_sweep(set, sr);
                 let sweep = (TAU * self.lfo_phase).sin();
                 let wet_back = (FLANGER_CENTRE_S * (1.0 + sweep)).max(0.0) * sr;
                 let dry_back = FLANGER_CENTRE_S * sr;
@@ -2361,15 +2361,13 @@ impl FxUnit {
                 let wet_r = Self::tap_cubic(&self.short, self.short_write, wet_back, 1);
                 let dry_l = Self::tap(&self.short, self.short_write, dry_back, 0);
                 let dry_r = Self::tap(&self.short, self.short_write, dry_back, 1);
-                self.short[self.short_write * 2] = (left + wet_l * set.misc) as f32;
-                self.short[self.short_write * 2 + 1] = (right + wet_r * set.misc) as f32;
-                self.short_write = (self.short_write + 1) % frames;
+                self.put_short((left + wet_l * set.misc) as f32, (right + wet_r * set.misc) as f32);
                 let depth = set.mix;
                 (dry_l * (1.0 - depth * 0.5) + wet_l * depth, dry_r * (1.0 - depth * 0.5) + wet_r * depth)
             }
             // ── Six-stage phaser ──
             fx::PHASER => {
-                self.lfo_phase = (self.lfo_phase + set.time / sr).fract();
+                self.turn_sweep(set, sr);
                 let sweep = 0.5 - 0.5 * (TAU * self.lfo_phase).cos();
                 let corner = PHASER_LOW_HZ * (PHASER_HIGH_HZ / PHASER_LOW_HZ).powf(sweep);
                 let g = raw::tpt_g(corner, sr);
@@ -2382,6 +2380,7 @@ impl FxUnit {
                     }
                     self.feedback[channel] = tanh_bounded(x);
                     out[channel] = input * (1.0 - set.mix * 0.5) + x * set.mix;
+                    self.let_go_phaser(channel, input);
                 }
                 (out[0], out[1])
             }
@@ -2391,6 +2390,8 @@ impl FxUnit {
                 let q = self.hp_q.get(misc.to_bits(), || Q_MIN * (Q_MAX / Q_MIN).powf(misc));
                 let wet_l = self.hp[0].process(left, set.time, q, 1.0, false, sr);
                 let wet_r = self.hp[1].process(right, set.time, q, 1.0, false, sr);
+                self.hp[0].let_go(left);
+                self.hp[1].let_go(right);
                 (
                     left * (1.0 - set.mix) + wet_l * set.mix,
                     right * (1.0 - set.mix) + wet_r * set.mix,
@@ -2406,6 +2407,7 @@ impl FxUnit {
                 for (channel, input) in [left, right].into_iter().enumerate() {
                     let driven = tanh_bounded(input * set.time);
                     self.loop_lp[channel] += tone * (driven - self.loop_lp[channel]);
+                    let_go(&mut self.loop_lp[channel], driven);
                     // The tone knob tilts rather than cuts: at the bottom it
                     // is the low-passed signal, at the top the whole of it.
                     out[channel] = self.loop_lp[channel] * set.mix;
@@ -2414,7 +2416,7 @@ impl FxUnit {
             }
             // ── Ring modulator ──
             fx::RING => {
-                self.carrier = (self.carrier + set.time / sr).fract();
+                self.turn_carrier(set, sr);
                 let c = (TAU * self.carrier).sin();
                 (
                     left * (1.0 - set.mix) + left * c * set.mix,
@@ -2433,20 +2435,15 @@ impl FxUnit {
                 if self.short.len() < 16 {
                     return (left, right);
                 }
-                let frames = self.short.len() / 2;
-                let horn_hz = set.time;
-                let drum_hz = horn_hz * ROTARY_DRUM_RATIO;
-                self.horn = (self.horn + horn_hz / sr).fract();
-                self.drum = (self.drum + drum_hz / sr).fract();
+                self.turn_rotors(set, sr);
                 let mono = (left + right) * 0.5;
                 // The crossover: a one-pole split, so the two halves sum flat.
                 let a = self.one_pole(ROTARY_CROSSOVER_HZ, sr);
                 self.crossover[0] += a * (mono - self.crossover[0]);
+                let_go(&mut self.crossover[0], mono);
                 let low = self.crossover[0];
                 let high = mono - low;
-                self.short[self.short_write * 2] = high as f32;
-                self.short[self.short_write * 2 + 1] = low as f32;
-                self.short_write = (self.short_write + 1) % frames;
+                self.put_short(high as f32, low as f32);
                 let swing = (1.0 - set.misc).clamp(0.0, 1.0);
                 let horn_angle = TAU * self.horn;
                 let drum_angle = TAU * self.drum;
@@ -2471,19 +2468,14 @@ impl FxUnit {
                 if self.short.len() < 16 {
                     return (left, right);
                 }
-                let frames = self.short.len() / 2;
                 // A badly calibrated transport: the tape wanders...
                 let wander = self.wander(LOFI_WOW_HZ, sr) * set.mix * LOFI_WOW_S;
-                self.short[self.short_write * 2] = left as f32;
-                self.short[self.short_write * 2 + 1] = right as f32;
-                self.short_write = (self.short_write + 1) % frames;
+                self.put_short(left as f32, right as f32);
                 let back = (LOFI_WOW_S + wander).max(0.0) * sr + 2.0;
                 let wow_l = Self::tap_cubic(&self.short, self.short_write, back, 0);
                 let wow_r = Self::tap_cubic(&self.short, self.short_write, back, 1);
                 // ...and the machine samples at a rate of its own.
-                self.hold_phase += set.time / sr;
-                if self.hold_phase >= 1.0 {
-                    self.hold_phase -= self.hold_phase.floor();
+                if self.turn_hold(set, sr) {
                     self.hold = [wow_l, wow_r];
                 }
                 let drive = 1.0 + set.misc * LOFI_DRIVE_MAX;
@@ -4248,11 +4240,7 @@ impl Plugin for Teo5 {
         let buf_len = outputs[0].len();
         let sr = self.sample_rate;
         let panel = Panel::read(&self.params, sr);
-
-        let vintage = (panel.vintage + self.global[gtgt::VINTAGE]).clamp(0.0, 1.0);
-        for voice in &mut self.voices {
-            voice.begin_block(&panel, vintage);
-        }
+        let vintage = self.begin_block(&panel);
 
         let shared_base = Shared {
             lfo1: 0.0,
@@ -4272,15 +4260,13 @@ impl Plugin for Teo5 {
             global: self.global,
         };
         let dc = DcBlock::coefficient(DC_BLOCK_HZ, sr);
-        let ring_track = raw::note_hz(self.last_note) / raw::note_hz(RING_TRACK_NOTE);
-        let base_fx = fx_setting(&panel.fx_raw, 0.0, 0.0, 0.0, ring_track);
+        let (base_fx, ring_track) = self.block_fx(&panel);
 
         let mut scratch = [0; crate::midi::MAX_EVENTS];
         let order = crate::midi::in_order(midi_events, &mut scratch);
         let mut next_event = 0;
 
         let stereo = outputs.len() >= 2;
-        let routing = &panel.routing;
 
         for i in 0..buf_len {
             while next_event < order.len()
@@ -4312,72 +4298,9 @@ impl Plugin for Teo5 {
                 next_event += 1;
             }
 
-            // LFO 1, the global one. Its rate modulation is the previous
-            // sample's for the same reason LFO 2's is: it is one of the
-            // matrix's own sources.
-            let lfo1_hz = if self.global[gtgt::LFO1_FREQ] == 0.0 {
-                panel.lfo1.hz
-            } else {
-                (panel.lfo1.hz * (self.global[gtgt::LFO1_FREQ] * LFO_MOD_OCTAVES).exp2())
-                    .clamp(0.001, sr * 0.45)
-            };
-            let lfo1 = self.lfo1.tick(lfo1_hz, sr, panel.lfo1.shape, panel.lfo1.slew);
-
+            let lfo1 = self.mono_pass(&panel, sr);
             let bend_semitones =
                 self.bend * if self.bend >= 0.0 { panel.bend_up } else { panel.bend_down };
-
-            // ── The mono pass ──
-            //
-            // Eight of the sixty-five destinations belong to the instrument
-            // rather than to a voice. A poly source feeding one of them has to
-            // come from somewhere, and it comes from the voice that started
-            // most recently — the note under the player's hand.
-            let (lead_osc2, lead_lfo2, lead_env1, lead_env2, lead_spread, lead_velocity,
-                 lead_note, lead_filter, lead_random, lead_audio, lead_lfo2_amt, lead_env1_amt) = {
-                let lead = &self.voices[self.lead];
-                (
-                    lead.osc2_last,
-                    lead.lfo2_last,
-                    lead.env1.level,
-                    lead.env2.level,
-                    lead.spread,
-                    f64::from(lead.velocity) / 127.0,
-                    lead.base_note / 127.0,
-                    lead.filter_last,
-                    lead.random,
-                    lead.audio_last,
-                    lead.targets[tgt::LFO2_AMT],
-                    lead.targets[tgt::ENV1_AMT],
-                )
-            };
-            let mono = SourceSet {
-                osc2: lead_osc2,
-                noise: self.mono_noise.tick(),
-                lfo1,
-                lfo2: lead_lfo2,
-                env1: lead_env1,
-                env2: lead_env2,
-                spread: lead_spread,
-                bend: self.bend,
-                wheel: self.wheel,
-                pressure: self.pressure,
-                breath: self.breath,
-                foot: self.foot,
-                expression: self.expression,
-                velocity: lead_velocity,
-                note: lead_note,
-                filter_out: lead_filter,
-                random: lead_random,
-                audio_out: lead_audio,
-            };
-            let mut extra = [0.0f64; MAX_EXTRA];
-            extra[EXTRA_LFO1] = self.global[gtgt::LFO1_AMT];
-            extra[EXTRA_LFO2] = lead_lfo2_amt;
-            extra[EXTRA_ENV1] = lead_env1_amt;
-            run_amounts(&routing.amounts[..routing.amount_len], &mono, &mut extra);
-            self.global = [0.0; gtgt::COUNT];
-            run_routes(&routing.global[..routing.global_len], &mono, &extra, &mut self.global);
-            self.mono_sources = mono;
 
             let shared = Shared {
                 lfo1,
@@ -4405,25 +4328,15 @@ impl Plugin for Teo5 {
 
             let drive = (panel.overdrive + self.global[gtgt::OVERDRIVE]).clamp(0.0, 1.0);
             if drive > 0.0 {
-                left = self.dc_left.tick(overdrive(left, drive), dc);
-                right = self.dc_right.tick(overdrive(right, drive), dc);
+                let (l, r) = (overdrive(left, drive), overdrive(right, drive));
+                left = self.dc_left.tick(l, dc);
+                right = self.dc_right.tick(r, dc);
+                self.dc_left.let_go(l);
+                self.dc_right.let_go(r);
             }
 
             if panel.fx_on {
-                let setting = if self.global[gtgt::FX_MIX] == 0.0
-                    && self.global[gtgt::FX_TIME] == 0.0
-                    && self.global[gtgt::FX_MISC] == 0.0
-                {
-                    base_fx
-                } else {
-                    fx_setting(
-                        &panel.fx_raw,
-                        self.global[gtgt::FX_MIX],
-                        self.global[gtgt::FX_TIME],
-                        self.global[gtgt::FX_MISC],
-                        ring_track,
-                    )
-                };
+                let setting = self.fx_now(&panel, &base_fx, ring_track);
                 let (l, r) = self.fx.process(left, right, &setting, sr);
                 left = l;
                 right = r;
@@ -4434,6 +4347,18 @@ impl Plugin for Teo5 {
                 outputs[1][i] = soft_saturate(self.coupling.tick(1, right as f32 * OUTPUT_TRIM));
             }
         }
+    }
+
+    /// Every voice free and nothing left anywhere after them: a free voice
+    /// is not run, so silence in is silence out. LFO 1, the mono pass and
+    /// the effect unit's sweeps still turn, and [`Plugin::rest`] turns them
+    /// (see `teo5/rest.rs`).
+    fn at_rest(&self) -> bool {
+        self.resting()
+    }
+
+    fn rest(&mut self, frames: usize) {
+        self.rest_frames(frames);
     }
 
     fn parameter_count(&self) -> usize {

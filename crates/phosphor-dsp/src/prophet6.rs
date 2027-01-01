@@ -66,6 +66,8 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 
 use crate::blep::poly_blep;
 use crate::dc_block::{Coupling, DcBlock};
+use crate::delay_line::SilentRun;
+use crate::filter::let_go;
 use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
 use crate::noise::{mix32, Noise};
@@ -1964,6 +1966,9 @@ struct FxSlot {
     chorus: Vec<f32>,
     chorus_write: usize,
     chorus_phase: f64,
+    /// The silent frames each line has taken in a row.
+    delay_zeros: SilentRun,
+    chorus_zeros: SilentRun,
 }
 
 impl FxSlot {
@@ -1980,6 +1985,8 @@ impl FxSlot {
             chorus: Vec::new(),
             chorus_write: 0,
             chorus_phase: 0.0,
+            delay_zeros: SilentRun::EMPTY,
+            chorus_zeros: SilentRun::EMPTY,
         }
     }
 
@@ -2008,6 +2015,47 @@ impl FxSlot {
         self.wow_from = 0.0;
         self.wow_to = 0.0;
         self.wow_phase = 0.0;
+        self.delay_zeros = SilentRun::EMPTY;
+        self.chorus_zeros = SilentRun::EMPTY;
+    }
+
+    /// Whether the slot has nothing left to play, whatever it is set to:
+    /// both lines silence and the bucket-brigade loop's filter empty, so
+    /// silence in is silence out.
+    fn is_silent(&self) -> bool {
+        self.delay_zeros.covers(self.delay.len()) && self.chorus_zeros.covers(self.chorus.len() / 2) && self.loop_lp == 0.0
+    }
+
+    /// `frames` samples of silence while [`Self::is_silent`], as
+    /// [`Self::process`] runs them at `set`: the bucket-brigade clock
+    /// wanders on, the chorus sweep turns, and the write heads move on.
+    fn idle(&mut self, frames: usize, set: &FxSetting, sr: f64) {
+        match set.kind {
+            fx::BBD | fx::DDL if !self.delay.is_empty() => {
+                if set.kind == fx::BBD {
+                    for _ in 0..frames {
+                        self.wander(sr);
+                    }
+                }
+                self.write = (self.write + frames) % self.delay.len();
+            }
+            fx::CHORUS if !self.chorus.is_empty() => {
+                for _ in 0..frames {
+                    self.sweep(set, sr);
+                }
+                self.chorus_write = (self.chorus_write + frames) % (self.chorus.len() / 2);
+            }
+            _ => {}
+        }
+    }
+
+    /// One sample of the chorus sweep's turn.
+    #[inline]
+    fn sweep(&mut self, set: &FxSetting, sr: f64) {
+        self.chorus_phase += set.p1 / sr;
+        if self.chorus_phase >= 1.0 {
+            self.chorus_phase -= self.chorus_phase.floor();
+        }
     }
 
     /// The bucket-brigade clock's drift, in ±1, with no high end at all.
@@ -2105,12 +2153,15 @@ impl FxSlot {
                 let fed = if set.kind == fx::BBD {
                     let a = self.loss.get(sr.to_bits(), || raw::one_pole(BBD_LOSS_HZ, sr));
                     self.loop_lp += a * (delayed - self.loop_lp);
+                    let_go(&mut self.loop_lp, delayed);
                     tanh_approx(self.loop_lp)
                 } else {
                     delayed
                 };
-                self.delay[self.write] = (mono + fed * set.p2) as f32;
+                let written = (mono + fed * set.p2) as f32;
+                self.delay[self.write] = written;
                 self.write = (self.write + 1) % frames;
+                self.delay_zeros.push(written == 0.0);
                 // The wet signal is mono, as it is on the instrument: one
                 // delay line, added to both sides. The dry stays stereo.
                 let wet = delayed;
@@ -2124,10 +2175,7 @@ impl FxSlot {
                     return (left, right);
                 }
                 let frames = self.chorus.len() / 2;
-                self.chorus_phase += set.p1 / sr;
-                if self.chorus_phase >= 1.0 {
-                    self.chorus_phase -= self.chorus_phase.floor();
-                }
+                self.sweep(set, sr);
                 // Two sweeps a quarter cycle apart, which is what makes a
                 // chorus wide rather than merely detuned.
                 let sweep_l = (TAU * self.chorus_phase).sin();
@@ -2140,6 +2188,7 @@ impl FxSlot {
                 self.chorus[self.chorus_write * 2] = left as f32;
                 self.chorus[self.chorus_write * 2 + 1] = right as f32;
                 self.chorus_write = (self.chorus_write + 1) % frames;
+                self.chorus_zeros.push(left as f32 == 0.0 && right as f32 == 0.0);
                 (
                     left * (1.0 - set.mix) + wet_l * set.mix,
                     right * (1.0 - set.mix) + wet_r * set.mix,
@@ -3243,8 +3292,11 @@ impl Plugin for Prophet6 {
             }
 
             if panel.distortion > 0.0 {
-                left = self.dc_left.tick(distort(left, panel.distortion), dc);
-                right = self.dc_right.tick(distort(right, panel.distortion), dc);
+                let (l, r) = (distort(left, panel.distortion), distort(right, panel.distortion));
+                left = self.dc_left.tick(l, dc);
+                right = self.dc_right.tick(r, dc);
+                self.dc_left.let_go(l);
+                self.dc_right.let_go(r);
             }
 
             if panel.fx_on {
@@ -3258,6 +3310,35 @@ impl Plugin for Prophet6 {
             if stereo {
                 outputs[1][i] = soft_saturate(self.coupling.tick(1, right as f32 * OUTPUT_TRIM));
             }
+        }
+    }
+
+    /// Every voice free, and nothing left in the distortion's blockers, the
+    /// two effect slots or the output coupling: a free voice is not run —
+    /// its oscillators and slop stand still until it is given a note — so
+    /// silence in is silence out. The LFO, and the slots' sweeps and
+    /// wandering clock, [`Plugin::rest`] turns.
+    fn at_rest(&self) -> bool {
+        self.voices.iter().all(Voice::is_free)
+            && self.dc_left.is_silent()
+            && self.dc_right.is_silent()
+            && self.fx_a.is_silent()
+            && self.fx_b.is_silent()
+            && self.coupling.is_silent()
+    }
+
+    /// The block's panel read as `process` reads it, then the LFO run
+    /// `frames` samples as `process` runs it, and the effect slots moved
+    /// on as far.
+    fn rest(&mut self, frames: usize) {
+        let sr = self.sample_rate;
+        let panel = Panel::read(&self.params, sr);
+        for _ in 0..frames {
+            self.lfo.tick(panel.lfo_hz, sr, panel.lfo_shape, panel.lfo_noise);
+        }
+        if panel.fx_on {
+            self.fx_a.idle(frames, &panel.fx_a, sr);
+            self.fx_b.idle(frames, &panel.fx_b, sr);
         }
     }
 
@@ -3316,6 +3397,9 @@ impl Plugin for Prophet6 {
         self.clock = 0;
     }
 }
+
+#[cfg(test)]
+mod resting;
 
 #[cfg(test)]
 mod picture_tests {

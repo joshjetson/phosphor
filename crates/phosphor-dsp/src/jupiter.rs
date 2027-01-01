@@ -1930,6 +1930,23 @@ impl JupiterLfo {
     }
 
     fn tick(&mut self, sample_rate: f64) -> f64 {
+        self.turn(sample_rate);
+        let raw = match self.waveform {
+            0 => (self.phase * TWO_PI).sin(),           // Sine
+            1 => 1.0 - 2.0 * self.phase,               // Saw (ramp down)
+            2 => if self.phase < 0.5 { 1.0 } else { -1.0 }, // Square
+            3 => self.sh_value,                         // Sample & Hold
+            _ => 0.0,
+        };
+
+        raw * self.delay_level
+    }
+
+    /// One sample of everything in the LFO that moves, with nothing read
+    /// off it: the phase, the delay's fade, and the random wave's draw at
+    /// the top of each cycle. All a resting instrument asks of it.
+    #[inline]
+    fn turn(&mut self, sample_rate: f64) {
         let prev_phase = self.phase;
         self.phase += self.rate / sample_rate;
         let wrapped = self.phase >= 1.0;
@@ -1943,22 +1960,11 @@ impl JupiterLfo {
             self.delay_level = ((self.delay_counter - hold) / fade.max(1e-6)).clamp(0.0, 1.0);
         }
 
-        let raw = match self.waveform {
-            0 => (self.phase * TWO_PI).sin(),           // Sine
-            1 => 1.0 - 2.0 * self.phase,               // Saw (ramp down)
-            2 => if self.phase < 0.5 { 1.0 } else { -1.0 }, // Square
-            3 => {
-                // Sample & Hold: new random value each cycle
-                if wrapped || prev_phase == 0.0 {
-                    self.sh_noise_state = self.sh_noise_state.wrapping_mul(1103515245).wrapping_add(12345);
-                    self.sh_value = f64::from(self.sh_noise_state as i32) / f64::from(i32::MAX);
-                }
-                self.sh_value
-            }
-            _ => 0.0,
-        };
-
-        raw * self.delay_level
+        // Sample & Hold: a new random value each cycle.
+        if self.waveform == 3 && (wrapped || prev_phase == 0.0) {
+            self.sh_noise_state = self.sh_noise_state.wrapping_mul(1103515245).wrapping_add(12345);
+            self.sh_value = f64::from(self.sh_noise_state as i32) / f64::from(i32::MAX);
+        }
     }
 }
 
@@ -2279,6 +2285,16 @@ impl Jupiter8Synth {
         self.coupling.reset();
     }
 
+    /// The block's panel, and the LFO set to its rate, wave and delay: what
+    /// every block does first, run or rested.
+    fn follow_panel(&mut self) -> JupiterPatch {
+        let patch = self.active_patch();
+        self.lfo.rate = patch.lfo_rate;
+        self.lfo.waveform = patch.lfo_wave;
+        self.lfo.delay_time = patch.lfo_delay;
+        patch
+    }
+
     /// The panel as it stands, in the units the engine works in. Every
     /// control is live — the preset is only where the knobs started.
     fn active_patch(&self) -> JupiterPatch {
@@ -2347,11 +2363,7 @@ impl Plugin for Jupiter8Synth {
 
         let buf_len = outputs[0].len();
         let gain = self.params[P_LEVEL] * OUTPUT_TRIM;
-        let patch = self.active_patch();
-
-        self.lfo.rate = patch.lfo_rate;
-        self.lfo.waveform = patch.lfo_wave;
-        self.lfo.delay_time = patch.lfo_delay;
+        let patch = self.follow_panel();
 
         let mode = patch.voice_mode;
 
@@ -2430,6 +2442,22 @@ impl Plugin for Jupiter8Synth {
             sample = soft_saturate(sample);
 
             for ch in outputs.iter_mut() { ch[i] = sample; }
+        }
+    }
+
+    /// No voice sounding and the output coupling empty: a silent voice is
+    /// not run, so silence in is silence out. The LFO still turns, and
+    /// [`Plugin::rest`] turns it.
+    fn at_rest(&self) -> bool {
+        !self.voices.iter().any(JupiterVoice::is_sounding) && self.coupling.is_silent()
+    }
+
+    /// The block's panel read as `process` reads it, then the LFO turned
+    /// `frames` samples as `process` turns it.
+    fn rest(&mut self, frames: usize) {
+        self.follow_panel();
+        for _ in 0..frames {
+            self.lfo.turn(self.sample_rate);
         }
     }
 

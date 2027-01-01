@@ -1762,13 +1762,24 @@ impl OdysseyLfo {
     /// Returns the sine and the square, which come out of the same phase:
     /// the FM and PWM switches choose which of the two a destination gets.
     fn tick(&mut self, sr: f64) -> (f64, f64) {
+        self.turn(sr);
+        let sine = (self.phase * TWO_PI).sin();
+        let square = if self.high() { 1.0 } else { -1.0 };
+        (sine, square)
+    }
+
+    /// One sample of the LFO's turn, with nothing read off it.
+    #[inline]
+    fn turn(&mut self, sr: f64) {
         self.phase += self.rate / sr;
         if self.phase >= 1.0 {
             self.phase -= 1.0;
         }
-        let sine = (self.phase * TWO_PI).sin();
-        let square = if self.phase < 0.5 { 1.0 } else { -1.0 };
-        (sine, square)
+    }
+
+    /// Whether the square is high.
+    fn high(&self) -> bool {
+        self.phase < 0.5
     }
 }
 
@@ -2048,10 +2059,11 @@ impl OdysseyVoice {
         self.filter_4075.reset();
     }
 
-    fn is_sounding(&self, patch: &OdysseyPatch) -> bool {
+    /// Whether the voice is heard, with the VCA gain slider at `vca_gain`.
+    fn is_sounding(&self, vca_gain: f64) -> bool {
         // The VCA gain slider passes signal whether or not a key is down,
         // which is how the instrument drones. A voice with it up never stops.
-        self.ar.is_active() || self.adsr.is_active() || patch.vca_gain > 0.0
+        self.ar.is_active() || self.adsr.is_active() || vca_gain > 0.0
     }
 
     #[allow(clippy::too_many_lines)]
@@ -2076,7 +2088,7 @@ impl OdysseyVoice {
             }
         }
 
-        if !self.is_sounding(patch) {
+        if !self.is_sounding(patch.vca_gain) {
             return 0.0;
         }
 
@@ -2531,6 +2543,33 @@ impl Plugin for OdysseySynth {
             v.kill();
         }
         self.coupling.reset();
+    }
+
+    /// Every key up, the voice not sounding — neither envelope running and
+    /// the VCA gain slider down, for a voice with it up drones, noise and
+    /// all — and the output coupling empty: a voice that is not sounding is
+    /// not run, so silence in is silence out. A key still down is not
+    /// rest even when both envelopes have stopped: with the repeat switches
+    /// on, the LFO's next rising edge starts them again. The LFO still
+    /// turns, and [`Plugin::rest`] turns it.
+    fn at_rest(&self) -> bool {
+        self.voice.as_ref().is_some_and(|v| !v.gate && !v.is_sounding(f64::from(self.params[P_VCA_GAIN])))
+            && self.coupling.is_silent()
+    }
+
+    /// The LFO run `frames` samples at the panel's rate, as `process` runs
+    /// it, and the voice left holding where its square ended, which is all
+    /// a silent voice takes from it.
+    fn rest(&mut self, frames: usize) {
+        self.lfo.rate = self.active_patch().lfo_rate;
+        for _ in 0..frames {
+            self.lfo.turn(self.sample_rate);
+        }
+        if let Some(voice) = self.voice.as_mut() {
+            if frames > 0 {
+                voice.prev_lfo_high = self.lfo.high();
+            }
+        }
     }
 }
 

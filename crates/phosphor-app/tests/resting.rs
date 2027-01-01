@@ -145,10 +145,13 @@ fn instrument(kind: InstrumentType, params: &[f32], what: &str, within: Option<f
     first
 }
 
-/// Instruments that must come to rest after their chord, and how soon. The
-/// long ones are sounding all that while: a drum rack kit with a drum that
-/// rings on to the rack's twelve-second cap on a voice, and a CS-80 patch
-/// with its SUSTAIN lever at the top, ten seconds of release.
+/// Instruments that must come to rest after their chord, and how soon: the
+/// slowest of the programs played here, and a margin. The long ones are
+/// sounding all that while: a drum rack kit with a drum that rings on to
+/// the rack's twelve-second cap on a voice, a CS-80 patch with its SUSTAIN
+/// lever at the top, ten seconds of release, and the TEO-5's and the
+/// Prophet-6's delays, whose tails rest only at exact zero, some six
+/// hundred decibels down.
 const RESTS_WITHIN: &[(InstrumentType, f64)] = &[
     (InstrumentType::B3, 0.5),
     (InstrumentType::DrumRack, 12.5),
@@ -158,6 +161,13 @@ const RESTS_WITHIN: &[(InstrumentType, f64)] = &[
     (InstrumentType::Cs80, 10.5),
     (InstrumentType::Wavetable, 3.5),
     (InstrumentType::Synth, 1.0),
+    (InstrumentType::Juno60, 4.0),
+    (InstrumentType::Juno106, 5.0),
+    (InstrumentType::LittlePhatty, 3.0),
+    (InstrumentType::Prophet6, 5.0),
+    (InstrumentType::Odyssey, 1.0),
+    (InstrumentType::Jupiter8, 2.0),
+    (InstrumentType::Teo5, 7.0),
 ];
 
 #[test]

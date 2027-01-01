@@ -30,6 +30,9 @@ impl OnePole {
     }
 
     pub(super) fn reset(&mut self) { self.state = 0.0; }
+
+    /// Whether the memory is empty: silence in is silence out.
+    pub(super) fn is_silent(&self) -> bool { self.state == 0.0 }
 }
 
 /// `g` and `1 + g` for a one-pole at `hz`: the `tan` the filter needs, worked
@@ -70,5 +73,9 @@ impl BassShelf {
 
     pub(super) fn reset(&mut self) {
         self.pole.reset();
+    }
+
+    pub(super) fn is_silent(&self) -> bool {
+        self.pole.is_silent()
     }
 }
