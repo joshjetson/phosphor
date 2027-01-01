@@ -246,6 +246,14 @@ impl TimeProcessor {
     /// One sample at the lines' rate.
     #[inline]
     fn internal(&mut self, left: f64, right: f64) -> (f64, f64) {
+        let controls = self.controls();
+        self.pair.tick(left, right, &controls, &self.voicing)
+    }
+
+    /// One sample at the lines' rate of everything that moves whether or not
+    /// anything comes in: the flush count, the glides and the sweep.
+    #[inline]
+    fn controls(&mut self) -> Controls {
         // Flushed on a count of samples rather than at the end of a block,
         // so a render cut into different blocks is the same render, bit for
         // bit, even on a tail fading into nothing.
@@ -257,14 +265,37 @@ impl TimeProcessor {
         let a = self.smooth_a;
         let centre = [self.delay[0].advance(a), self.delay[1].advance(a)];
         let swept = self.sweep.tick(centre, a);
-        let controls = Controls {
+        Controls {
             input: self.input.advance(a),
             feedback: self.feedback.advance(a),
             balance: self.balance.advance(a),
             spread: self.spread.advance(a),
             delay: self.samples(swept),
-        };
-        self.pair.tick(left, right, &controls, &self.voicing)
+        }
+    }
+
+    /// Whether a block of silence would put out nothing but zeros and
+    /// leave the processor as it found it, but for what
+    /// [`TimeProcessor::rest`] moves on: the lines resting — they rest
+    /// themselves once their tail is gone, and make no hiss while they do —
+    /// and the oversamplers' histories empty of the last of it.
+    #[must_use]
+    pub fn at_rest(&self) -> bool {
+        self.pair.is_resting() && (self.rate == self.sample_rate || self.oversampler.iter().all(Oversampler::is_silent))
+    }
+
+    /// Stand in for a block of `frames` of silence at the song's position
+    /// `transport` while [`TimeProcessor::at_rest`] says so: the block's
+    /// controls settled, then the glides and the sweep moved on sample for
+    /// sample exactly as `process` moves them, the lines left resting.
+    pub fn rest(&mut self, frames: usize, transport: &TransportInfo) {
+        self.resolve(transport, frames);
+        let ticks = if self.rate > self.sample_rate { 2 } else { 1 };
+        for _ in 0..frames * ticks {
+            self.controls();
+        }
+        self.mix.settle(self.host_a, frames);
+        self.output.settle(self.host_a, frames);
     }
 }
 

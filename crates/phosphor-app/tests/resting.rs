@@ -256,20 +256,59 @@ fn effect(fx: FxType, params: &[f32], what: &str, within: Option<f64>) -> Option
 }
 
 /// Effects that must come to rest once their tail has died, and how soon
-/// at their default settings.
-const EFFECT_RESTS_WITHIN: &[(FxType, f64)] = &[];
+/// at their default settings. A reverb or a delay rests only once its tail
+/// is exact zero, some six hundred decibels down, so theirs are long.
+const EFFECT_RESTS_WITHIN: &[(FxType, f64)] =
+    &[(FxType::Reverb, 25.0), (FxType::Delay, 28.0), (FxType::TimeProcessor, 0.5)];
+
+/// Settings past the defaults that rest differently: another algorithm or
+/// mode, a clock of the song's, a modulator that turns. Each is set over
+/// the defaults and played as they are, held to every sample, and to a
+/// bound where it has one. `None` is a setting that may never rest — a
+/// loop fed back to singing, a frozen one — and is held to every sample
+/// all the same.
+#[allow(clippy::type_complexity)]
+const EFFECT_VARIANTS: &[(FxType, &str, &[(usize, f32)], Option<f64>)] = {
+    use phosphor_dsp::fx::{delay as d, reverb as r, time_processor as t};
+    &[
+        (FxType::Reverb, "room", &[(r::PARAM_ALGORITHM, 1.0), (r::PARAM_DECAY_S, 0.4)], Some(7.0)),
+        (FxType::Reverb, "hall", &[(r::PARAM_ALGORITHM, 2.0), (r::PARAM_DECAY_S, 0.4), (r::PARAM_MOD_DEPTH, 100.0)], Some(8.0)),
+        (FxType::Reverb, "spring", &[(r::PARAM_ALGORITHM, 3.0), (r::PARAM_DECAY_S, 0.4)], Some(8.0)),
+        (FxType::Reverb, "dry", &[(r::PARAM_MIX, 0.0), (r::PARAM_DECAY_S, 0.4)], Some(8.0)),
+        (FxType::Delay, "bbd", &[(d::PARAM_MODE, 1.0)], Some(27.0)),
+        (FxType::Delay, "tape, three heads", &[(d::PARAM_MODE, 2.0), (d::PARAM_HEADS, 6.0), (d::PARAM_SYNC, 0.0), (d::PARAM_TIME_MS, 60.0)], Some(17.0)),
+        (FxType::Delay, "ping-pong, free, ducked", &[(d::PARAM_ROUTING, 1.0), (d::PARAM_SYNC, 0.0), (d::PARAM_TIME_MS, 90.0), (d::PARAM_DUCK, 60.0)], Some(12.0)),
+        (FxType::Delay, "singing", &[(d::PARAM_FEEDBACK, 150.0)], None),
+        (FxType::Delay, "frozen", &[(d::PARAM_FREEZE, 1.0)], None),
+        (FxType::TimeProcessor, "synced sine", &[(t::PARAM_SYNC, 1.0), (t::PARAM_WAVE, 0.0)], Some(0.5)),
+        (FxType::TimeProcessor, "series, exponential", &[(t::PARAM_ROUTE, 1.0), (t::PARAM_WAVE, 3.0)], Some(0.5)),
+        (FxType::TimeProcessor, "singing", &[(t::PARAM_FEEDBACK, 105.0)], None),
+    ]
+};
+
+/// Play `fx` at `params` and hold it to `within`, if it has a bound.
+fn effect_rests(fx: FxType, params: &[f32], what: &str, within: Option<f64>) {
+    let rested = effect(fx, params, what, within);
+    if let Some(within) = within {
+        let at = rested.unwrap_or_else(|| panic!("{what} never rested"));
+        assert!(at <= within, "{what} rested only {at:.2} s after its input stopped, not within {within} s");
+    }
+}
 
 #[test]
 fn every_effect_rests_without_changing_a_sample() {
     std::thread::scope(|scope| {
         for &fx in FxType::ALL {
             scope.spawn(move || {
-                let what = format!("{fx:?}");
+                let defaults = phosphor_app::fx::default_params(fx);
                 let within = EFFECT_RESTS_WITHIN.iter().find(|(k, _)| *k == fx).map(|&(_, w)| w);
-                let rested = effect(fx, &phosphor_app::fx::default_params(fx), &what, within);
-                if let Some(within) = within {
-                    let at = rested.unwrap_or_else(|| panic!("{what} never rested"));
-                    assert!(at <= within, "{what} rested only {at:.2} s after its input stopped, not within {within} s");
+                effect_rests(fx, &defaults, &format!("{fx:?}"), within);
+                for &(_, name, set, within) in EFFECT_VARIANTS.iter().filter(|v| v.0 == fx) {
+                    let mut params = defaults.clone();
+                    for &(index, value) in set {
+                        params[index] = value;
+                    }
+                    effect_rests(fx, &params, &format!("{fx:?} {name}"), within);
                 }
             });
         }

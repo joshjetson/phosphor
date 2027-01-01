@@ -252,8 +252,11 @@
 
 use std::f64::consts::TAU;
 
+use crate::glide::Smoother;
 use crate::level::soft_saturate;
 use crate::memo::Memo;
+
+mod rest;
 
 // ---------------------------------------------------------------------------
 // The published constants
@@ -403,10 +406,6 @@ const ALGORITHM_FADE_SECONDS: f64 = 0.020;
 /// Time constant of the coefficient smoothers, matching the EQ's.
 const SMOOTH_SECONDS: f64 = 0.015;
 
-/// Below this, a smoother chasing zero is snapped to it — so that a mix knob
-/// turned to zero actually reaches zero and the dry null is exact.
-const SMOOTH_SNAP: f64 = 1.0e-6;
-
 /// The longest predelay the buffer is built for.
 pub const PREDELAY_MAX_SECONDS: f64 = 0.500;
 
@@ -450,6 +449,10 @@ struct Ring {
     /// The largest `back` a fractional read may ask for and still have its
     /// four taps inside the buffer.
     limit: f64,
+    /// How many zeros have been written in a row: once it reaches the
+    /// capacity the whole line is silence, known without reading it — the
+    /// delay effect's line keeps the same count.
+    zeros: usize,
 }
 
 impl Ring {
@@ -460,12 +463,14 @@ impl Ring {
             mask: capacity - 1,
             pos: 0,
             limit: (capacity - 3) as f64,
+            zeros: capacity,
         }
     }
 
     fn clear(&mut self) {
         self.buf.fill(0.0);
         self.pos = 0;
+        self.zeros = self.buf.len();
     }
 
     /// Store one sample, flushing anything that has fallen into the
@@ -473,8 +478,17 @@ impl Ring {
     #[inline]
     fn write(&mut self, x: f64) {
         let v = x as f32;
-        self.buf[self.pos] = if v.abs() < DENORMAL_FLOOR { 0.0 } else { v };
+        let stored = if v.abs() < DENORMAL_FLOOR { 0.0 } else { v };
+        self.buf[self.pos] = stored;
         self.pos = (self.pos + 1) & self.mask;
+        self.zeros = if stored == 0.0 { self.zeros.saturating_add(1) } else { 0 };
+    }
+
+    /// Whether every sample in the line is zero: every read is silence, and
+    /// a line of silence is the same whichever slot is written next, so one
+    /// that rests need not move.
+    fn is_silent(&self) -> bool {
+        self.zeros >= self.buf.len()
     }
 
     /// The sample written `back` steps ago; `back = 1` is the newest.
@@ -650,31 +664,6 @@ impl Allpass {
     }
 }
 
-/// A one-pole smoother chasing a target.
-#[derive(Clone, Copy, Default)]
-struct Smoother {
-    value: f64,
-    target: f64,
-}
-
-impl Smoother {
-    fn snap(&mut self, value: f64) {
-        self.value = value;
-        self.target = value;
-    }
-
-    #[inline]
-    fn advance(&mut self, a: f64) -> f64 {
-        self.value += a * (self.target - self.value);
-        // A control that was asked for zero has to *reach* zero, or a wet/dry
-        // at 0% is a dry path multiplied by 1e-9 rather than a dry path.
-        if self.target == 0.0 && self.value.abs() < SMOOTH_SNAP {
-            self.value = 0.0;
-        }
-        self.value
-    }
-}
-
 /// The pole of a one-pole at a corner frequency. The only correct way to move
 /// any of Table 1's filters to another sample rate.
 #[inline]
@@ -776,6 +765,16 @@ impl Algorithm {
     #[must_use]
     fn uses_plate_tank(self) -> bool {
         matches!(self, Self::Plate | Self::Spring)
+    }
+
+    /// How many input allpasses an FDN algorithm runs: all four for the
+    /// room, the first two for the hall (see the network's input).
+    fn fdn_diffusers(self) -> usize {
+        if self == Self::Room {
+            4
+        } else {
+            2
+        }
     }
 
     /// The early-reflection level this algorithm wants, as a percentage.
@@ -1196,6 +1195,9 @@ const SPRING_LOW_SECTIONS: usize = 100;
 /// Sections in the high chirp's cascade, run at `fs/4`.
 const SPRING_HIGH_SECTIONS: usize = 200;
 
+/// The high cascade runs once every this many samples.
+const SPRING_HIGH_EVERY: u32 = 4;
+
 const SPRING_LOW_A: f64 = 0.62;
 const SPRING_HIGH_A: f64 = -0.6;
 
@@ -1241,6 +1243,10 @@ impl SpringSection {
         self.line.clear();
         self.x1 = 0.0;
         self.y1 = 0.0;
+    }
+
+    fn is_silent(&self) -> bool {
+        self.x1 == 0.0 && self.y1 == 0.0 && self.line.is_silent()
     }
 }
 
@@ -1970,6 +1976,16 @@ impl Reverb {
         }
     }
 
+    /// The modulator one sample on: every algorithm turns it, sounding or
+    /// at rest.
+    #[inline]
+    fn advance_lfo(&mut self) {
+        self.lfo_phase += self.lfo_step;
+        if self.lfo_phase >= TAU {
+            self.lfo_phase -= TAU;
+        }
+    }
+
     /// Silence the tanks without touching the predelay, so that an algorithm
     /// change does not also swallow the signal that is already on its way in.
     fn reset_tanks(&mut self) {
@@ -2085,10 +2101,7 @@ impl Reverb {
 
         let excursion = self.excursion * depth;
         let (sin, cos) = self.lfo_phase.sin_cos();
-        self.lfo_phase += self.lfo_step;
-        if self.lfo_phase >= TAU {
-            self.lfo_phase -= TAU;
-        }
+        self.advance_lfo();
 
         // Left branch, then right, in that order: the figure eight is one
         // serial loop and the right branch consumes what the left branch just
@@ -2253,7 +2266,7 @@ impl Reverb {
         }
         self.spring_high_hold = flush(self.spring_high_hold);
         self.spring_phase += 1;
-        if self.spring_phase >= 4 {
+        if self.spring_phase >= SPRING_HIGH_EVERY {
             self.spring_phase = 0;
             let mut high = x;
             for section in &mut self.spring_high {
@@ -2285,8 +2298,7 @@ impl Reverb {
         // section, and more allpasses there would smear the attack. Costello:
         // *"Use fewer series allpasses at the input... Many 'hall' algorithms
         // use this trick."*
-        let taps = if self.algorithm == Algorithm::Room { 4 } else { 2 };
-        for slot in 0..taps {
+        for slot in 0..self.algorithm.fdn_diffusers() {
             let coefficient = if self.algorithm == Algorithm::Room {
                 (if slot < 2 { INPUT_DIFFUSION_1 } else { INPUT_DIFFUSION_2 } * diffusion).min(0.85)
             } else {
@@ -2297,10 +2309,7 @@ impl Reverb {
 
         let excursion = self.excursion * depth;
         let (sin, cos) = self.lfo_phase.sin_cos();
-        self.lfo_phase += self.lfo_step;
-        if self.lfo_phase >= TAU {
-            self.lfo_phase -= TAU;
-        }
+        self.advance_lfo();
         // Eight decorrelated modulators from one quadrature pair, so the LFO
         // costs one `sin_cos` a sample rather than eight.
         const OCT: f64 = std::f64::consts::FRAC_1_SQRT_2;

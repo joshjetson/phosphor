@@ -53,6 +53,13 @@ impl TimeProcessor {
     pub fn new() -> Self {
         Self { core: Core::new(DESIGN_RATE), ballistics: GrBallistics::new(), meter: Arc::new(GrMeter::new()) }
     }
+
+    /// A block's readings for the panel: the headroom lights and where the
+    /// sweep is.
+    fn publish(&mut self, frames: usize, ctx: &FxContext<'_>) {
+        self.ballistics.publish_level(&self.meter, self.core.take_headroom_db(), frames, ctx.sample_rate);
+        self.meter.publish_position(self.core.sweep_phase() as f32);
+    }
 }
 
 impl Default for TimeProcessor {
@@ -83,14 +90,24 @@ impl Effect for TimeProcessor {
     fn process(&mut self, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>) {
         let frames = left.len().min(right.len());
         self.core.process(left, right, &ctx.transport);
-        self.ballistics.publish_level(&self.meter, self.core.take_headroom_db(), frames, ctx.sample_rate);
-        self.meter.publish_position(self.core.sweep_phase() as f32);
+        self.publish(frames, ctx);
     }
 
     fn reset(&mut self) {
         self.core.reset();
         self.ballistics.reset();
         self.meter.reset();
+    }
+
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.core.at_rest()
+    }
+
+    /// The sweep goes on turning at rest, and the panel's lights read the
+    /// block as they would have had it run.
+    fn rest(&mut self, frames: usize, ctx: &FxContext<'_>) {
+        self.core.rest(frames, &ctx.transport);
+        self.publish(frames, ctx);
     }
 
     fn gr_meter(&self) -> Option<Arc<GrMeter>> {

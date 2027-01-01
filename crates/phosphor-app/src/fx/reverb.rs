@@ -105,6 +105,14 @@ impl Effect for Reverb {
         self.0.reset();
     }
 
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.0.at_rest()
+    }
+
+    fn rest(&mut self, frames: usize, _ctx: &FxContext<'_>) {
+        self.0.rest(frames);
+    }
+
     fn parameter_count(&self) -> usize {
         PARAM_COUNT
     }
