@@ -325,7 +325,7 @@ pub(crate) mod tests {
 
     /// Every face page, effect panel and motion frame, drawn in a window and
     /// saved for `phosphor-gui`'s `draw_a_terminal_dump`: 140×42 and 60×16
-    /// in the default theme, and 140×42 in three others. `PHOS_PIXELS_DUMP`
+    /// in the default theme, and 140×42 in four others. `PHOS_PIXELS_DUMP`
     /// is the folder; run by hand with `--ignored`.
     #[test]
     #[ignore]
@@ -351,7 +351,7 @@ pub(crate) mod tests {
         let only = std::env::var("PHOS_PIXELS_ONLY").ok();
         scenes.retain(|(name, _)| only.as_ref().is_none_or(|o| o.split(',').any(|o| name.contains(o))));
         let themes: &[(usize, &str)] =
-            if only.is_some() { &[(0, "")] } else { &[(0, ""), (2, "-gruvbox"), (10, "-synthwave"), (15, "-paper")] };
+            if only.is_some() { &[(0, "")] } else { &[(0, ""), (2, "-gruvbox"), (10, "-synthwave"), (14, "-scope"), (15, "-paper")] };
         for &(theme, tag) in themes {
             crate::theme::set_theme(theme);
             for (name, scene) in &scenes {
