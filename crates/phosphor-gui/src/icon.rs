@@ -16,6 +16,9 @@ use winit::window::WindowAttributes;
 
 /// The Dock's picture: 512 pixels square, enough for a magnified Dock on a
 /// Retina screen. AppKit reads the PNG itself, so nothing here decodes it.
+/// Like the Mac's `.icns`, it is the art rounded on Apple's icon grid (a
+/// clear margin round the body) so it sits level with the Dock's other
+/// icons; Windows and Linux take the square art as it is.
 #[cfg(any(target_os = "macos", test))]
 const DOCK_PNG: &[u8] = include_bytes!("../icon/phosphor-512.png");
 
