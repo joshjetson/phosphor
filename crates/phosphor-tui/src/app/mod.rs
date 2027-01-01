@@ -78,6 +78,7 @@ mod lane_keys;
 mod limiter_aim;
 mod fx_browser_keys;
 mod fx_clipboard;
+mod fx_presets;
 mod fx_keys;
 mod lfo_ops;
 mod master;

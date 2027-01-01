@@ -659,6 +659,13 @@ saves without the window. See
 [Presets and favourites](sounds.md#presets-and-favourites--your-sounds-in-every-song-w--spacef).
 For the stars, see Favourites.
 
+**Effect presets** — `w` on a built-in effect (its panel, its face, or its row
+in the rack): your presets of it, then its factory ones (`big hall`,
+`slapback`, `low cut`…). `Enter` loads one (one undo step), the top row saves,
+`W` saves without the window, `*` stars. In the effects browser, `l` on an
+effect opens its presets under it and `Enter` adds the effect with one. See
+[Effect presets](mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w).
+
 **Programs and banks (factory sounds)** — Select an instrument track,
 `Space+3`, `Tab` to `[inst]`, `k` up to the program. `h`/`l` step the
 programs of this bank and come round inside it; `H`/`L` step the bank and

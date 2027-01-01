@@ -466,7 +466,7 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>
                 vec![("jk","slot"),("enter","open"),("b","byp"),("[]","order"),
-                     ("d","remove"),("a","add"),("y/p","copy"),("Y/P","chain")],
+                     ("d","remove"),("a","add"),("w","presets"),("y/p","copy"),("Y/P","chain")],
             // The organ's drawbar pages: the bars, the dial and the Leslie
             // first, so a narrow bar keeps them.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.on_drawbars() =>
@@ -484,7 +484,7 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.face_here().is_some() =>
                 if nav.clip_view.clip_tab == ClipTab::Fx {
-                    vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
+                    vec![("jk","knob"),("hl","turn"),("w","presets"),("H/L","stride"),("[]","page"),("enter","type"),
                          ("b","byp"),("{}","device"),("v","panel"),("~","lfo"),("esc","back")]
                 } else if nav.organ_face_here() {
                     vec![("jk","control"),("hl","turn"),("w","presets"),("t","leslie"),("[]","page"),("enter","type"),
@@ -547,7 +547,7 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.open_fx_type() == Some(FxType::Compressor) =>
-                vec![("jk","knob"),("hl","adjust"),("H/L","stride"),
+                vec![("jk","knob"),("hl","adjust"),("w","presets"),("H/L","stride"),
                      ("enter","hold"),("v","face"),("~","lfo"),("b","byp"),("esc","back")],
             // The limiter: on its listen row Enter is the switch, as on the
             // compressor's key-listen row; on the master, A aims the song.
@@ -577,11 +577,11 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.open_fx_type() == Some(FxType::Eq) =>
-                vec![("jk","band"),("hl","freq"),("H/L","stride"),("enter","hold"),
+                vec![("jk","band"),("hl","freq"),("w","presets"),("H/L","stride"),("enter","hold"),
                      ("v","face"),("1-8","band"),("~","lfo"),("esc","back")],
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll =>
-                vec![("jk","knob"),("hl","adjust"),("H/L","stride"),("enter","hold"),
+                vec![("jk","knob"),("hl","adjust"),("w","presets"),("H/L","stride"),("enter","hold"),
                      ("~","lfo"),("b","byp"),("esc","back")],
 
             // The step grid, band by band. A locked knob says only what it

@@ -7,7 +7,7 @@ mod tests {
     use crossterm::event::KeyCode;
     use phosphor_app::paths::ScratchDir;
     use phosphor_app::sound_ref::{Resolved, SoundRef};
-    use phosphor_app::sound_search::{Kind, Target};
+    use phosphor_app::sound_search::Kind;
 
     use crate::app::App;
     use crate::state::*;
@@ -83,13 +83,13 @@ mod tests {
         library(&mut app, "brass");
         // Not the first patch, which the track is on already.
         cursor_onto(&mut app, |e| {
-            matches!(e.target, Target::Sound(Resolved::Factory(InstrumentType::Juno106, index)) if index > 0)
+            matches!(e.target, Resolved::Factory(InstrumentType::Juno106, index) if index > 0)
         });
         let picked = app.nav.library.selected().unwrap().clone();
         press(&mut app, KeyCode::Enter);
         assert!(app.nav.library.open, "a load in place closed the library");
         assert_eq!(instruments(&app), 1);
-        let Target::Sound(Resolved::Factory(_, index)) = picked.target else { panic!() };
+        let Resolved::Factory(_, index) = picked.target else { panic!() };
         assert_eq!(phosphor_app::factory::index_of(InstrumentType::Juno106, &app.nav.tracks[0].synth_params), Some(index));
         assert_eq!(app.nav.undo_stack.done().len(), steps + 1, "not one undo step");
         assert!(flash(&app).starts_with("loaded "), "{}", flash(&app));
@@ -162,7 +162,7 @@ mod tests {
         assert!(!app.nav.library.open, "an effect added left the library up");
 
         library(&mut app, "vibrato");
-        cursor_onto(&mut app, |e| matches!(e.target, Target::Effect { fx: FxType::TimeProcessor, .. }));
+        cursor_onto(&mut app, |e| matches!(e.target, Resolved::EffectFactory(FxType::TimeProcessor, _)));
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.nav.tracks[0].fx_chain.len(), 1, "a second time processor");
         let vibrato = phosphor_dsp::fx::time_processor::SOUNDS.iter().position(|s| s.name == "vibrato").unwrap();
@@ -259,9 +259,9 @@ mod tests {
         let before = app.nav.tracks[0].synth_params.clone();
         library(&mut app, "brass");
         cursor_onto(&mut app, |e| {
-            matches!(e.target, Target::Sound(Resolved::Factory(InstrumentType::Juno106, index)) if index > 0)
+            matches!(e.target, Resolved::Factory(InstrumentType::Juno106, index) if index > 0)
         });
-        let Some(Target::Sound(Resolved::Factory(_, index))) = app.nav.library.selected().map(|e| e.target.clone()) else {
+        let Some(Resolved::Factory(_, index)) = app.nav.library.selected().map(|e| e.target.clone()) else {
             panic!()
         };
         press(&mut app, KeyCode::Enter);

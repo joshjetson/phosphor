@@ -10,11 +10,11 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-use super::{effects, Entry, Kind, Target};
+use super::{effects, Entry, Kind};
 use crate::plugins::PluginId;
 use crate::sound_ref::Resolved;
 use crate::state::add_browser::catalog::{kit_name, patch_name, patches, synth_group, synths, tidy};
-use crate::state::InstrumentType;
+use crate::state::{FxType, InstrumentType};
 
 /// The words some banks are filed under, spelled out where the bank's own
 /// name is cut short or is not the word a player would type: the DX7's
@@ -68,7 +68,7 @@ fn build_factory() -> Factory {
     let mut places = HashMap::new();
     let instrument_entry = |instrument: InstrumentType, tags: &str| {
         Entry::new(
-            Target::Sound(Resolved::Instrument(instrument)),
+            Resolved::Instrument(instrument),
             Kind::Instrument,
             instrument.label().into_owned(),
             String::new(),
@@ -91,7 +91,7 @@ fn build_factory() -> Factory {
                 let Some(patch) = patch_name(instrument, index) else { continue };
                 places.insert((instrument, index), entries.len());
                 entries.push(Entry::new(
-                    Target::Sound(Resolved::Factory(instrument, index)),
+                    Resolved::Factory(instrument, index),
                     Kind::Patch,
                     tidy(patch),
                     owner.clone(),
@@ -106,7 +106,7 @@ fn build_factory() -> Factory {
     for slot in patches(rack) {
         places.insert((rack, slot), entries.len());
         entries.push(Entry::new(
-            Target::Sound(Resolved::Factory(rack, slot)),
+            Resolved::Factory(rack, slot),
             Kind::Kit,
             kit_name(slot).to_string(),
             rack.label().into_owned(),
@@ -115,12 +115,12 @@ fn build_factory() -> Factory {
         ));
     }
     entries.push(instrument_entry(InstrumentType::Sampler, "instrument samples pads chop"));
-    for effect in effects::EFFECTS {
+    for effect in effects::all() {
         let owner = effect.fx.label().into_owned();
         for index in 0..effect.count {
             let (name, note) = (effect.name)(index);
             entries.push(Entry::new(
-                Target::Effect { fx: effect.fx, index },
+                Resolved::EffectFactory(effect.fx, index),
                 Kind::Effect,
                 name.to_string(),
                 owner.clone(),
@@ -151,7 +151,7 @@ pub fn own(own: &Own) -> Vec<Entry> {
         let drums = if *instrument == InstrumentType::DrumRack { "drums kit" } else { "synth" };
         for name in names {
             entries.push(Entry::new(
-                Target::Sound(Resolved::Preset(*instrument, name.clone())),
+                Resolved::Preset(*instrument, name.clone()),
                 Kind::Preset,
                 name.clone(),
                 owner.clone(),
@@ -163,7 +163,7 @@ pub fn own(own: &Own) -> Vec<Entry> {
     let rack = InstrumentType::DrumRack.label().into_owned();
     for kit in own.kits {
         entries.push(Entry::new(
-            Target::Sound(Resolved::Kit(kit.name.clone())),
+            Resolved::Kit(kit.name.clone()),
             Kind::UserKit,
             kit.name.clone(),
             rack.clone(),
@@ -174,13 +174,34 @@ pub fn own(own: &Own) -> Vec<Entry> {
     for &id in own.plugins {
         let instrument = InstrumentType::Plugin(id);
         entries.push(Entry::new(
-            Target::Sound(Resolved::Instrument(instrument)),
+            Resolved::Instrument(instrument),
             Kind::Instrument,
             instrument.label().into_owned(),
             "plugin".to_string(),
             String::new(),
             "instrument plugin",
         ));
+    }
+    entries
+}
+
+/// The player's presets of the built-in effects as entries, each effect's
+/// names as the caller read them.
+#[must_use]
+pub fn own_effects(presets: &[(FxType, Vec<String>)]) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    for (fx, names) in presets {
+        let owner = fx.label().into_owned();
+        for name in names {
+            entries.push(Entry::new(
+                Resolved::EffectPreset(*fx, name.clone()),
+                Kind::EffectPreset,
+                name.clone(),
+                owner.clone(),
+                "yours".to_string(),
+                "preset mine user effect fx",
+            ));
+        }
     }
     entries
 }
@@ -199,12 +220,12 @@ mod tests {
         for instrument in synths() {
             for index in 0..patch_count(instrument) {
                 let at = factory.place(instrument, index).unwrap_or_else(|| panic!("{instrument:?} {index}"));
-                assert_eq!(factory.entries[at].target, Target::Sound(Resolved::Factory(instrument, index)));
+                assert_eq!(factory.entries[at].target, Resolved::Factory(instrument, index));
             }
         }
         let kits = factory.entries.iter().filter(|e| e.kind == Kind::Kit).count();
         assert_eq!(kits, patches(InstrumentType::DrumRack).count());
-        let settings: usize = effects::EFFECTS.iter().map(|e| e.count).sum();
+        let settings: usize = effects::all().map(|e| e.count).sum();
         assert_eq!(factory.entries.iter().filter(|e| e.kind == Kind::Effect).count(), settings);
         let patches_total: usize = synths().map(patch_count).sum();
         assert!(patches_total > 4000,"{patches_total} patches: a bank went missing");

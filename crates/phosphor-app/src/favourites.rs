@@ -146,8 +146,14 @@ impl Favourites {
         let (Some(old), Some(new)) = (SoundRef::preset(instrument, from), SoundRef::preset(instrument, to)) else {
             return;
         };
-        let Some(at) = self.list.iter().position(|s| *s == old) else { return };
-        self.set.remove(&old);
+        self.rename(&old, new);
+    }
+
+    /// A sound the player named was renamed — a preset of an instrument or
+    /// of an effect: its favourite follows, keeping its place in the list.
+    pub fn rename(&mut self, old: &SoundRef, new: SoundRef) {
+        let Some(at) = self.list.iter().position(|s| s == old) else { return };
+        self.set.remove(old);
         if self.set.insert(new.clone()) {
             self.list[at] = new;
         } else {

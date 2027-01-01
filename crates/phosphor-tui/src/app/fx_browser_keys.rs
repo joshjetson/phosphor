@@ -1,7 +1,8 @@
 //! App methods: the effects browser's keys (`-- FX --`, and `-- FX ·
 //! FILTER --` while `/` has a search going) — the add browser's grammar.
 //!
-//! Browsing: j/k move, h/l walk the columns (sections · list), Enter adds,
+//! Browsing: j/k move, h/l walk the columns (sections · list) — and `l` on
+//! an effect opens its presets under it, `h` folds them — Enter adds,
 //! `1`–`4` add a recent, `*` stars, `/` searches, Esc closes. Searching:
 //! every letter types, so the arrows and Ctrl+J/K move, Enter adds, Esc
 //! clears the text and a second Esc closes. On the Plugins section, l or
@@ -9,7 +10,7 @@
 
 use super::*;
 use crossterm::event::KeyEvent;
-use phosphor_app::state::fx_browser::{Entry, Section};
+use phosphor_app::state::fx_browser::{rows_of, Entry, Section};
 
 impl App {
     /// A key while the browser is up. It takes every key: it is a sheet
@@ -24,7 +25,11 @@ impl App {
             KeyCode::Up => menu.step(-1),
             KeyCode::Char('j' | 'n') if ctrl => menu.step(1),
             KeyCode::Char('k' | 'p') if ctrl => menu.step(-1),
-            KeyCode::Left => menu.left(),
+            KeyCode::Left => {
+                if !menu.fold() {
+                    menu.left();
+                }
+            }
             KeyCode::Right | KeyCode::Tab => self.fx_browser_right(),
             KeyCode::Enter => self.fx_browser_enter(),
             KeyCode::Backspace if searching => {
@@ -36,7 +41,11 @@ impl App {
             KeyCode::Char(ch) if searching => menu.type_letter(ch),
             KeyCode::Char('j') => menu.step(1),
             KeyCode::Char('k') => menu.step(-1),
-            KeyCode::Char('h') => menu.left(),
+            KeyCode::Char('h') => {
+                if !menu.fold() {
+                    menu.left();
+                }
+            }
             KeyCode::Char('l') => self.fx_browser_right(),
             KeyCode::Char('/') => menu.start_filter(),
             KeyCode::Char('*') => self.fx_browser_favourite(),
@@ -56,8 +65,17 @@ impl App {
     }
 
     /// l, →, Tab: into the list — or, on the Plugins section, into the
-    /// plugins' own list.
+    /// plugins' own list; on an effect in the list, its presets opened
+    /// under it (a track's chain only: a circle's takes none).
     fn fx_browser_right(&mut self) {
+        if let Some(fx) = self.nav.fx_menu.can_unfold().filter(|_| self.nav.loop_fx().is_none()) {
+            let own = match self.preset_dir.as_deref() {
+                Some(dir) => self.nav.library.preset_names.names(dir, fx).map(<[String]>::to_vec).unwrap_or_default(),
+                None => Vec::new(),
+            };
+            self.nav.fx_menu.unfold(fx, rows_of(fx, own));
+            return;
+        }
         let menu = &mut self.nav.fx_menu;
         menu.right();
         if menu.section == Section::Plugins {
@@ -85,6 +103,11 @@ impl App {
     /// `*`: star or unstar — a preference of the player's, so not an undo
     /// step.
     fn fx_browser_favourite(&mut self) {
+        // A preset open under its effect is a sound: its star is the one
+        // every list of sounds shares.
+        if let Some(sound) = self.nav.fx_menu.preset().and_then(|(_, sound)| phosphor_app::sound_ref::SoundRef::of(sound)) {
+            return self.toggle_star(sound);
+        }
         let entry = self.nav.fx_menu.entry();
         let name = entry.label();
         match self.nav.fx_menu.toggle_favourite() {
