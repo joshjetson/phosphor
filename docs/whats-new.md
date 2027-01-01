@@ -14,6 +14,14 @@ curious about what came when. The full list of every change is in
 
 ## What's new
 
+**0.3.182 to 0.3.184.**
+
+- **0.3.184 — The library.** `Space` then capital `L` searches every sound
+  in Phosphor as you type. [More…](sounds.md#the-library--search-every-sound-space-then-capital-l)
+- **0.3.183 — Presets and favourites.** `w` and `W` save and load your own
+  sounds for every song; `*` stars one. [More…](sounds.md#presets-and-favourites--your-sounds-in-every-song-w--spacef)
+- **0.3.182 — Swing, groove and note tools.** [More…](editing.md#note-tools--quantize-swing-groove-legato-strum-q--)
+
 **0.3.114 to 0.3.118.** Get the newest with
 `cargo install phosphor-studio --locked`.
 
