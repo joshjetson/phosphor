@@ -150,6 +150,12 @@ impl Pair {
         self.resting = true;
     }
 
+    /// Whether the lines are resting: every memory empty, and silence in
+    /// leaves them so.
+    pub(super) fn is_resting(&self) -> bool {
+        self.resting
+    }
+
     /// The route to take, faded to: out, switched at silence, back in.
     pub(super) fn set_route(&mut self, route: Route) {
         self.pending = route;

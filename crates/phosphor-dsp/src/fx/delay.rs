@@ -87,8 +87,11 @@
 use std::f64::consts::{PI, TAU};
 
 use crate::delay_line::Line;
+use crate::glide::Smoother;
 use crate::level::{finite_or_silent, tanh_bounded};
 use crate::noise::mix32;
+
+mod rest;
 
 // ---------------------------------------------------------------------------
 // The shape of the thing
@@ -124,10 +127,6 @@ const DC_BLOCK_HZ: f64 = 12.0;
 
 /// Time constant of the control smoothers, matching the reverb's and the EQ's.
 const SMOOTH_SECONDS: f64 = 0.015;
-
-/// Below this, a smoother chasing zero is snapped to it — so a mix knob turned
-/// to zero actually reaches zero and the dry null is exact rather than nearly.
-const SMOOTH_SNAP: f64 = 1.0e-6;
 
 /// How long a `Fade` time change takes to cross over.
 const FADE_SECONDS: f64 = 0.020;
@@ -694,6 +693,21 @@ pub fn is_synced(params: &[f32]) -> bool {
     at(params, PARAM_SYNC) >= 0.5
 }
 
+/// Whether the loop is frozen.
+fn is_frozen(params: &[f32]) -> bool {
+    at(params, PARAM_FREEZE) >= 0.5
+}
+
+/// Which of the three heads read on `mode`: the tape's chosen set, or the
+/// first alone.
+fn heads_reading(mode: Mode, params: &[f32]) -> [bool; 3] {
+    if mode == Mode::Tape {
+        head_set(heads_of(params))
+    } else {
+        [true, false, false]
+    }
+}
+
 fn at(params: &[f32], index: usize) -> f32 {
     params.get(index).copied().unwrap_or(0.0)
 }
@@ -841,31 +855,6 @@ fn exp2_fast(x: f32) -> f32 {
                         + f * (0.001_333_4 + f * (0.000_154_0 + f * 0.000_015_3))))));
     let scale = f32::from_bits(((whole as i32 + 127) as u32) << 23);
     scale * poly
-}
-
-/// A one-pole smoother chasing a target.
-#[derive(Clone, Copy, Default)]
-struct Smoother {
-    value: f64,
-    target: f64,
-}
-
-impl Smoother {
-    fn snap(&mut self, value: f64) {
-        self.value = value;
-        self.target = value;
-    }
-
-    #[inline]
-    fn advance(&mut self, a: f64) -> f64 {
-        self.value += a * (self.target - self.value);
-        // A control that was asked for zero has to *reach* zero, or a wet/dry
-        // at 0% is a dry path multiplied by 1e-9 rather than a dry path.
-        if self.target == 0.0 && self.value.abs() < SMOOTH_SNAP {
-            self.value = 0.0;
-        }
-        self.value
-    }
 }
 
 /// One-pole DC blocker, its corner set from the sample rate so it is the same
@@ -1399,12 +1388,12 @@ impl Delay {
         self.mode = mode_of(&params);
         self.routing = routing_of(&params);
         self.resolved_time_mode = time_mode_of(&params).resolve(self.mode);
-        self.frozen = params[PARAM_FREEZE] >= 0.5;
+        self.frozen = is_frozen(&params);
         self.drive = self.mode.drive();
         self.inv_drive = 1.0 / self.drive;
 
         let heads_index = heads_of(&params);
-        self.heads = if self.mode == Mode::Tape { head_set(heads_index) } else { [true, false, false] };
+        self.heads = heads_reading(self.mode, &params);
         let enabled = self.heads.iter().filter(|on| **on).count().max(1);
         // Power-preserving rather than amplitude-preserving: three heads read
         // three different pieces of tape, which are uncorrelated by the time
@@ -1587,10 +1576,7 @@ impl Delay {
                 0.0,
             ),
             Mode::Tape => {
-                let fs = self.sample_rate;
-                self.wow_phase = wrap_phase(self.wow_phase + TAPE_WOW.1 / fs);
-                self.flutter_phase = wrap_phase(self.flutter_phase + TAPE_FLUTTER.1 / fs);
-                self.scrape_phase = wrap_phase(self.scrape_phase + TAPE_SCRAPE.1 / fs);
+                self.turn_tape();
                 let multiplier = 1.0 + TAPE_WOW.0 * (TAU * self.wow_phase).sin();
                 let additive = self.flutter_samples
                     * (1.0 - (TAU * self.flutter_phase).cos())
@@ -1598,6 +1584,16 @@ impl Delay {
                 (multiplier, additive)
             }
         }
+    }
+
+    /// The tape's wow, flutter and scrape one sample on: they turn whether
+    /// or not there is anything on the tape.
+    #[inline]
+    fn turn_tape(&mut self) {
+        let fs = self.sample_rate;
+        self.wow_phase = wrap_phase(self.wow_phase + TAPE_WOW.1 / fs);
+        self.flutter_phase = wrap_phase(self.flutter_phase + TAPE_FLUTTER.1 / fs);
+        self.scrape_phase = wrap_phase(self.scrape_phase + TAPE_SCRAPE.1 / fs);
     }
 
     /// One channel's heads, filtered: the wet the output takes and the tap the
@@ -1643,6 +1639,13 @@ impl Delay {
                 // line has no noise floor for it to fix.
                 let env = &mut self.compander[channel];
                 *env += (y.abs() - *env) * self.compand_a;
+                // Fed silence, the follower lets go under `LET_GO` as the
+                // filters do: its fall would otherwise stall just above the
+                // subnormals, and the delay never rest. Nothing is heard of
+                // it — an envelope that small is lost beside the floor.
+                if y == 0.0 && *env < crate::filter::LET_GO {
+                    *env = 0.0;
+                }
                 let gain =
                     (1.0 / (*env + BBD_COMPAND_FLOOR)).clamp(BBD_COMPAND_MIN, BBD_COMPAND_MAX);
                 let x = (y * gain).clamp(-1.5, 1.5);

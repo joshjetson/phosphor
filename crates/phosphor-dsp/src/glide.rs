@@ -79,9 +79,6 @@ impl Smoother {
         self.value
     }
 
-    /// A linear ramp rather than a one-pole, for a control that has to
-    /// *arrive* rather than approach: a path that is either in the signal or
-    /// bypassed, where "asymptotically bypassed" is not bypassed.
     /// Whether [`Smoother::advance`] at `a` would leave it where it is: at
     /// its target, or so close that the step rounds to nothing — either way
     /// it will never move again until the target does. Tried on a copy, so
@@ -92,6 +89,23 @@ impl Smoother {
         next.value.to_bits() == self.value.to_bits()
     }
 
+    /// [`Smoother::advance`] at `a`, `frames` times over, for an effect at
+    /// rest whose glides still move. Stops at the first step that changes
+    /// nothing: the step depends on the value and the target alone, so
+    /// every one after it would change nothing too, and the value ends
+    /// exactly where `frames` steps would have left it.
+    pub(crate) fn settle(&mut self, a: f64, frames: usize) {
+        for _ in 0..frames {
+            let before = self.value.to_bits();
+            if self.advance(a).to_bits() == before {
+                return;
+            }
+        }
+    }
+
+    /// A linear ramp rather than a one-pole, for a control that has to
+    /// *arrive* rather than approach: a path that is either in the signal or
+    /// bypassed, where "asymptotically bypassed" is not bypassed.
     #[inline]
     pub(crate) fn advance_linear(&mut self, step: f64) -> f64 {
         if self.value < self.target {

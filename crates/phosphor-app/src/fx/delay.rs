@@ -121,6 +121,14 @@ impl Effect for Delay {
         self.0.reset();
     }
 
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.0.at_rest()
+    }
+
+    fn rest(&mut self, frames: usize, ctx: &FxContext<'_>) {
+        self.0.rest(frames, f64::from(ctx.tempo_bpm));
+    }
+
     fn parameter_count(&self) -> usize {
         PARAM_COUNT
     }
