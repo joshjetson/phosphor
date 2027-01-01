@@ -75,7 +75,11 @@ fn instrument(a: &TrackState, b: &TrackState, sa: Option<&SessionTrack>, sb: Opt
         let extra = if more > 0 { format!(", +{more} more") } else { String::new() };
         changes.push(Change::new("instrument", format!("patch: {} turned{extra}", turned.join(", "))));
     }
-    if a.plugin != b.plugin {
+    // A plugin's state with its panel unmoved is a re-save, said as one;
+    // with controls turned, the line above says what.
+    if a.plugin != b.plugin && a.synth_params == b.synth_params {
+        changes.push(Change::new("instrument", super::chain::RESAVED));
+    } else if a.plugin != b.plugin && turned.is_empty() {
         changes.push(Change::new("instrument", "plugin settings changed"));
     }
     // What the file keeps beside the panel, compared as it is saved.

@@ -16,6 +16,7 @@
 
 mod chain;
 mod clips;
+mod order;
 mod song;
 mod track;
 
@@ -26,8 +27,8 @@ use serde::Serialize;
 use crate::export::headless::Opened;
 use crate::state::{NavState, TrackState};
 
-/// One change, with the area it is in — `tempo`, `instrument`, `effect`,
-/// `mixer`, `send`, `clip`, `automation` — for a script to sort by.
+/// One change, with the area it is in — `tempo`, `order`, `instrument`,
+/// `effect`, `mixer`, `send`, `clip`, `automation` — for a script to sort by.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Change {
     pub area: &'static str,
@@ -151,9 +152,12 @@ fn strip_name(side: &Side<'_>, row: usize) -> String {
 pub fn between(before: &Opened, after: &Opened) -> Diff {
     let (a, b) = (Side::of(before), Side::of(after));
     let (pairs, removed, added) = pair(a.tracks(), b.tracks());
+    let moves = order::moved(a.tracks(), b.tracks(), &pairs);
     let mut strips = Vec::new();
     for (row, at) in pairs {
-        let changes = track::compare(&a, row, &b, at);
+        let mut changes: Vec<Change> =
+            moves.iter().filter(|(to, _)| *to == at).map(|(_, words)| Change::new("order", words.clone())).collect();
+        changes.extend(track::compare(&a, row, &b, at));
         let (old, new) = (strip_name(&a, row), strip_name(&b, at));
         let renamed_from = (old != new).then_some(old);
         if !changes.is_empty() || renamed_from.is_some() {
@@ -189,14 +193,31 @@ fn kind_rank(kind: &str) -> u8 {
     }
 }
 
+/// `--diff`'s exit code when it could not compare — a song that would not
+/// read, or arguments that make no sense — as diff(1) has it.
+pub const TROUBLE: i32 = 2;
+
 impl Diff {
+    /// Whether the two songs play the same: nothing to say.
+    #[must_use]
+    pub fn is_same(&self) -> bool {
+        self.song.is_empty() && self.strips.is_empty()
+    }
+
+    /// `--diff`'s exit code, as diff(1) has it: 0 the same, 1 different
+    /// ([`TROUBLE`] is the third).
+    #[must_use]
+    pub fn exit_code(&self) -> i32 {
+        i32::from(!self.is_same())
+    }
+
     /// The one line that ends the listing: how many strips changed, were
     /// added and removed — or that nothing did.
     #[must_use]
     pub fn summary(&self) -> String {
         let of = |status| self.strips.iter().filter(|s| s.status == status).count();
         let (changed, added, removed) = (of(Status::Changed), of(Status::Added), of(Status::Removed));
-        if self.song.is_empty() && self.strips.is_empty() {
+        if self.is_same() {
             return "no differences \u{00b7} the two songs play the same".into();
         }
         let mut parts = Vec::new();

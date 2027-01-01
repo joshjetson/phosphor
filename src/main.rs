@@ -95,7 +95,8 @@ struct Cli {
 
     /// What changed between two saves of a song, in plain words, strip by
     /// strip: `--diff old.phos new.phos`, or `--diff song.phos --version 2`
-    /// to compare a kept version with the song as saved.
+    /// to compare a kept version with the song as saved. Exits as diff
+    /// does: 0 the same, 1 different, 2 a song that would not read.
     #[arg(long, num_args = 1..=2, value_names = ["BEFORE", "AFTER"], help_heading = "Song tools")]
     diff: Option<Vec<std::path::PathBuf>>,
 

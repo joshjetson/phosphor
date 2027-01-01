@@ -76,9 +76,9 @@ pub fn export(session: &Path, out: &Path, brace: bool, rate: Option<u32>) -> i32
     ended(headless::export(&request, &progress, |line| println!("{line}"), shown()), "export")
 }
 
-/// Colour on stdout: a terminal, and no `NO_COLOR` asking otherwise.
+/// Colour on stdout, where it is taken (see [`Paint::for_terminal`]).
 fn paint() -> Paint {
-    Paint { colour: std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none() }
+    Paint::for_terminal(std::io::stdout().is_terminal(), |key| std::env::var_os(key))
 }
 
 fn print(lines: &[String]) {
@@ -187,25 +187,28 @@ fn loudness(path: &Path, json: bool) -> i32 {
     }
 }
 
-/// `--diff a b`, or `--diff song --version N`.
+/// `--diff a b`, or `--diff song --version N`, with diff(1)'s exit codes:
+/// 0 the same, 1 different, 2 trouble — a song that would not read, or
+/// arguments that make no sense.
 fn diff(paths: &[std::path::PathBuf], version: Option<usize>, json: bool) -> i32 {
+    use song_tools::diff::TROUBLE;
     let (before, after) = match (paths, version) {
         ([a, b], None) => (a.clone(), b.clone()),
         ([song], Some(n)) => match song_tools::versions::pick(song, n) {
             Ok(kept) => (kept, song.clone()),
             Err(message) => {
                 eprintln!("{message}");
-                return FAILED;
+                return TROUBLE;
             }
         },
         _ => {
             eprintln!("--diff takes two songs, or one song and --version N \u{00b7} see phosphor --help");
-            return USAGE;
+            return TROUBLE;
         }
     };
     let (a, b) = match (open(&before), open(&after)) {
         (Ok(a), Ok(b)) => (a, b),
-        (Err(code), _) | (_, Err(code)) => return code,
+        _ => return TROUBLE,
     };
     let diff = song_tools::diff::between(&a, &b);
     if json {
@@ -213,5 +216,5 @@ fn diff(paths: &[std::path::PathBuf], version: Option<usize>, json: bool) -> i32
     } else {
         print(&diff.lines());
     }
-    OK
+    diff.exit_code()
 }

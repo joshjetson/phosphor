@@ -104,5 +104,10 @@ fn a_missing_or_damaged_file_is_a_sentence() {
     let junk = dir.join("junk.wav");
     std::fs::write(&junk, b"not a wav at all").unwrap();
     assert!(of_file(&junk).unwrap_err().contains("junk.wav"));
+    // A surround file is refused, not measured on its front pair.
+    let surround = dir.join("surround.wav");
+    sine_wav(&surround, 1.0, -20.0, 6);
+    let refused = of_file(&surround).unwrap_err();
+    assert!(refused.ends_with("has 6 channels \u{00b7} --loudness measures mono and stereo files; measure a stereo mix of it"), "{refused}");
     assert!(is_audio_file(Path::new("a.WAV")) && is_audio_file(Path::new("b.mp3")) && !is_audio_file(Path::new("c.phos")));
 }

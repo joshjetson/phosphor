@@ -49,10 +49,46 @@ fn an_audio_clip_read_twice_is_the_same_clip() {
     };
     let same = diff(&dir, recording(&wav), recording(&wav));
     assert!(same.strips.is_empty(), "{same:?}");
+    // The same sound under another name: a recording moved into the song's
+    // folder, not an edit.
+    let moved = dir.join("moved.wav");
+    std::fs::copy(&wav, &moved).unwrap();
+    let d = diff(&dir, recording(&wav), recording(&moved));
+    assert_eq!(of(&d, "vox"), ["clip at bar 1: file moved (same audio)"]);
     let other = dir.join("other.wav");
-    std::fs::copy(&wav, &other).unwrap();
+    crate::song_tools::testkit::sine_wav(&other, 1.0, -6.0, 2);
     let edited = diff(&dir, recording(&wav), recording(&other));
     assert_eq!(of(&edited, "vox"), ["clip at bar 1: audio edited"]);
+}
+
+/// A track dragged from the bottom to the top is the one that moved —
+/// not every track it passed — and a track added above moves none.
+#[test]
+fn a_track_that_changed_places_is_said_once() {
+    let dir = ScratchDir::new("phosphor-diff-order");
+    let mut before = song();
+    before.insert(2, synth("keys", &[60], 1));
+    let mut after = before.clone();
+    let keys = after.remove(2);
+    after.insert(0, keys);
+    let d = diff(&dir, before.clone(), after);
+    assert_eq!(d.strips.len(), 1, "{d:?}");
+    assert_eq!(of(&d, "keys"), ["moved from 3rd to 1st"]);
+    let mut added = before.clone();
+    added.insert(0, synth("pad", &[48], 1));
+    let d = diff(&dir, before, added);
+    assert!(d.strips.iter().all(|s| s.changes.iter().all(|c| c.area != "order")), "{d:?}");
+}
+
+/// `--diff` exits as diff(1) does: 0 the same, 1 different.
+#[test]
+fn the_exit_code_says_whether_they_differ() {
+    let dir = ScratchDir::new("phosphor-diff-exit");
+    assert_eq!(diff(&dir, song(), song()).exit_code(), 0);
+    let mut louder = song();
+    louder[0].volume = 1.0;
+    assert_eq!(diff(&dir, song(), louder).exit_code(), 1);
+    assert_eq!(TROUBLE, 2);
 }
 
 /// A track added, one removed, one renamed, one given another

@@ -24,14 +24,40 @@ pub(super) fn holds(clip: &Clip) -> String {
     if clip.audio.is_some() { "audio".into() } else { count(clip.notes.len(), "note") }
 }
 
-/// Whether two audio clips are the same as the song saves them. Not by
-/// `==`, which knows a take by its buffer — and two songs read apart never
-/// share one — but by the takes' files and every setting.
-fn same_audio(a: &Clip, b: &Clip) -> bool {
-    let saved = |c: &Clip| {
-        c.audio.as_ref().map(crate::audio_track::session::SessionAudio::from_clip).and_then(|s| serde_json::to_value(s).ok())
+/// How two clips' audio compares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Audio {
+    Same,
+    /// Every setting the same, and every take the same sound, read from a
+    /// file of another name: a recording moved into the song's folder.
+    Moved,
+    Edited,
+}
+
+/// How the audio of `a` and `b` compares. Not by `==`, which knows a take
+/// by its buffer — and two songs read apart never share one — but as the
+/// song saves them, and then by the sound itself.
+fn audio(a: &Clip, b: &Clip) -> Audio {
+    let saved = |c: &Clip, paths: bool| {
+        c.audio.as_ref().map(crate::audio_track::session::SessionAudio::from_clip).and_then(|mut s| {
+            if !paths {
+                s.takes.iter_mut().for_each(|t| t.path.clear());
+            }
+            serde_json::to_value(s).ok()
+        })
     };
-    saved(a) == saved(b)
+    if saved(a, true) == saved(b, true) {
+        return Audio::Same;
+    }
+    let sounds = |c: &Clip| c.audio.as_ref().map(|x| x.takes.iter().map(|t| t.pcm.clone()).collect::<Vec<_>>()).unwrap_or_default();
+    let (x, y) = (sounds(a), sounds(b));
+    // Compared sample by sample: an offline tool, once per clip pair.
+    let same_sound = x.len() == y.len()
+        && x.iter().zip(&y).all(|pair| match pair {
+            (Some(p), Some(q)) => p.channels == q.channels && p.sample_rate == q.sample_rate && p.data == q.data,
+            _ => false,
+        });
+    if same_sound && saved(a, false) == saved(b, false) { Audio::Moved } else { Audio::Edited }
 }
 
 /// Whether two clips hold the same music, wherever they start.
@@ -39,7 +65,7 @@ fn same_music(a: &Clip, b: &Clip) -> bool {
     a.length_ticks == b.length_ticks
         && a.notes == b.notes
         && a.controls == b.controls
-        && same_audio(a, b)
+        && audio(a, b) != Audio::Edited
         && a.loop_ticks == b.loop_ticks
         && a.groove == b.groove
 }
@@ -58,8 +84,10 @@ fn edited(map: &TempoMap, a: &Clip, b: &Clip) -> Option<String> {
         let moved = a.notes.iter().zip(&b.notes).filter(|(x, y)| x != y).count();
         what.push(format!("{} of {} changed", count(moved, "note"), a.notes.len()));
     }
-    if !same_audio(a, b) {
-        what.push("audio edited".into());
+    match audio(a, b) {
+        Audio::Same => {}
+        Audio::Moved => what.push("file moved (same audio)".into()),
+        Audio::Edited => what.push("audio edited".into()),
     }
     if a.controls != b.controls {
         what.push("recorded controllers changed".into());

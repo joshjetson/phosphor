@@ -36,6 +36,15 @@ pub struct Paint {
 }
 
 impl Paint {
+    /// Colour on a terminal — `tty` — unless the environment (`var`) says
+    /// otherwise: `NO_COLOR` set, or a `TERM` of `dumb`, which takes no
+    /// escape codes at all.
+    #[must_use]
+    pub fn for_terminal(tty: bool, var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Self {
+        let dumb = var("TERM").is_some_and(|term| term == "dumb");
+        Self { colour: tty && var("NO_COLOR").is_none() && !dumb }
+    }
+
     /// `text` in red, where colour is taken: what is missing.
     #[must_use]
     pub fn red(self, text: &str) -> String {
@@ -122,5 +131,18 @@ mod tests {
         assert_eq!(count(1, "clip"), "1 clip");
         assert_eq!(Paint { colour: false }.red("x"), "x");
         assert_eq!(Paint { colour: true }.red("x"), "\x1b[31mx\x1b[0m");
+    }
+
+    /// Colour on a terminal, but not under `NO_COLOR`, nor on a dumb one,
+    /// nor into a pipe.
+    #[test]
+    fn colour_is_only_where_the_terminal_takes_it() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| pairs.iter().find(|(k, _)| *k == key).map(|(_, v)| std::ffi::OsString::from(v))
+        };
+        assert!(Paint::for_terminal(true, env(&[("TERM", "xterm-256color")])).colour);
+        assert!(!Paint::for_terminal(true, env(&[("TERM", "dumb")])).colour);
+        assert!(!Paint::for_terminal(true, env(&[("NO_COLOR", "1")])).colour);
+        assert!(!Paint::for_terminal(false, env(&[])).colour);
     }
 }

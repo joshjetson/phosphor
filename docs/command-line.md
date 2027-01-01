@@ -95,7 +95,10 @@ down everywhere. A club master has no target. It's just compared with the
 usual −9 to −6 LUFS.
 
 A mono file is measured as one channel, so it reads 3 dB quieter than the
-same sound in both sides of a stereo file, just as it sounds.
+same sound in both sides of a stereo file, just as it sounds. A file with
+more than two channels, such as a 5.1 mix, is refused rather than measured
+on its front pair, which would give a wrong number. Measure a stereo mix
+of it instead.
 
 ## Diff — what changed between two saves
 
@@ -129,15 +132,22 @@ signature, key, chords, sections, length, loop brace and sample rate. Then
 each strip that changed, in mixer order (tracks, groups, returns, the
 master), listing:
 
+- **its place**, when it moved: `moved from 3rd to 1st`. Only the track
+  you moved is listed, not every track it passed, and adding a track above
+  the others moves none of them.
 - **the instrument and its patch.** A different instrument, a different
   patch, or the controls turned on the same patch. Also sampler pads, drum
   kit sounds, a Dream patch, a step pattern, the channel EQ, MIDI effects
-  and LFOs.
+  and LFOs. A plugin saves its own state afresh each time the song is
+  saved, so when none of its controls moved, the diff says `plugin state
+  re-saved (no control moved)` instead of calling it a change.
 - **effects** added (`+`), removed (`−`), moved, bypassed, or with
   controls turned, shown in their own units (`cmp thresh −18 → −24 dB`).
 - **the mixer:** volume, pan, mute, solo, the group it's in, and each send.
 - **clips** added, removed or moved, and in the ones that stayed, their
-  length and their notes counted (`clip at bar 5: 12 → 16 notes`).
+  length and their notes counted (`clip at bar 5: 12 → 16 notes`). A
+  recording that only moved into the song's samples folder, with the same
+  sound, says `file moved (same audio)` instead of `audio edited`.
 - **automation lanes** added, removed or redrawn.
 
 A strip with nothing changed isn't shown. A track with the same name in
@@ -196,7 +206,9 @@ plugins (1, all found)
 ```
 
 It lists every sample file, wavetable and plugin the song uses and
-whether it's on this computer. Anything missing is shown in red. A frozen
+whether it's on this computer. Anything missing is shown in red (no colour
+when the output isn't a terminal, when `NO_COLOR` is set, or when `TERM`
+is `dumb`). A frozen
 track whose audio is missing still plays, live, and the list says so. If a
 solo is on, it says who is heard, since that decides which stems get
 written.
@@ -213,6 +225,11 @@ they never mix with the JSON.
 | 1 | The song or file wouldn't do: not there, damaged, empty. The message says why and what to do. |
 | 2 | The options don't make sense together, such as `--json` on its own or two tools at once |
 | 130 | Stopped with `Ctrl+C`, with nothing written |
+
+`--diff` exits the way `diff` does, so a script can ask "did anything
+change?": **0** the songs are the same, **1** they differ, **2** it couldn't
+compare them (a song that won't read, a missing version, or options that
+don't make sense).
 
 A song that won't read is never changed. The message points you to its
 kept versions.

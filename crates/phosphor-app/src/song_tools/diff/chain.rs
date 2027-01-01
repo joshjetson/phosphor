@@ -9,6 +9,9 @@ use super::Change;
 /// How many turned controls one effect's line names before `+n more`.
 const NAMED: usize = 4;
 
+/// What a plugin's state that differs with every control where it was is.
+pub(super) const RESAVED: &str = "plugin state re-saved (no control moved)";
+
 /// A control's value as the panel shows it: whole when it is, else to two
 /// places, with a real minus sign.
 pub(super) fn number(value: f32) -> String {
@@ -63,10 +66,16 @@ fn turned(track: &TrackState, slot: usize, a: &FxInstance, b: &FxInstance) -> Op
         let unit = if unit.is_empty() { String::new() } else { format!(" {unit}") };
         named.push(format!("{name} {} \u{2192} {}{unit}", number(*x), number(*y)));
     }
-    // A plugin's own state, or a panel of another length: no control to
-    // name, but not the same settings.
-    if named.is_empty() && more == 0 && (a.params.len() != b.params.len() || a.plugin != b.plugin) {
-        return Some(format!("{} settings changed", b.fx_type.label()));
+    // A panel of another length: no control to name, but not the same
+    // settings. A plugin's saved state alone: a plugin writes its state
+    // afresh at every save, so with no control moved that is all it says.
+    if named.is_empty() && more == 0 {
+        if a.params.len() != b.params.len() {
+            return Some(format!("{} settings changed", b.fx_type.label()));
+        }
+        if a.plugin != b.plugin {
+            return Some(format!("{} {}", b.fx_type.label(), RESAVED));
+        }
     }
     if more > 0 {
         named.push(format!("+{more} more"));
@@ -114,6 +123,26 @@ pub(super) fn compare(track: &TrackState, a: &[FxInstance], b: &[FxInstance]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A plugin's state that differs with every control where it was is
+    /// said as the re-save it is, not as a change of sound.
+    #[test]
+    fn a_plugin_state_alone_is_a_resave() {
+        use crate::plugins::PluginSlot;
+        use crate::state::FxType;
+        let slot = |byte: u8| PluginSlot { state: std::sync::Arc::from(vec![byte]), controller: std::sync::Arc::from(Vec::new()), live: None };
+        let mut a = FxInstance::new(FxType::Delay, crate::fx::default_params(FxType::Delay));
+        a.plugin = Some(slot(1));
+        let mut b = a.clone();
+        b.plugin = Some(slot(2));
+        let track = crate::song_tools::testkit::synth("t", &[60], 1);
+        let said: Vec<String> = compare(&track, &[a.clone()], &[b.clone()]).into_iter().map(|c| c.text).collect();
+        assert_eq!(said, [format!("delay {RESAVED}")]);
+        b.params[0] += 10.0;
+        let said: Vec<String> = compare(&track, &[a], &[b]).into_iter().map(|c| c.text).collect();
+        assert_eq!(said.len(), 1);
+        assert!(!said[0].contains("re-saved"), "{said:?}");
+    }
 
     #[test]
     fn values_read_as_the_panel_shows_them() {

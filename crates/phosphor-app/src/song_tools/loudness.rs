@@ -11,7 +11,9 @@
 //!
 //! A mono file is measured as one channel, as BS.1770 sums the channels a
 //! file has: the same sound in both sides of a stereo file reads 3 LU
-//! louder, as it is when it plays through two speakers.
+//! louder, as it is when it plays through two speakers. A file of more
+//! than two channels is refused in words rather than measured on two of
+//! them.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -139,8 +141,21 @@ pub fn of_song(
     }
 }
 
-/// A WAV or an MP3 at `path`, measured as it is.
+/// A WAV or an MP3 at `path`, measured as it is. A WAV of more than two
+/// channels is refused: the reader keeps two, and a surround mix measured
+/// on its front pair alone would be a wrong number given as a right one.
 pub fn of_file(path: &Path) -> Result<Reading, String> {
+    if !crate::audio_file::is_mp3(path) {
+        if let Ok(shape) = crate::sampler::wav::wav_shape(path) {
+            if shape.channels > 2 {
+                return Err(format!(
+                    "{} has {} channels \u{00b7} --loudness measures mono and stereo files; measure a stereo mix of it",
+                    path.display(),
+                    shape.channels
+                ));
+            }
+        }
+    }
     let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let len = file.metadata().ok().map(|m| m.len());
     let decoded = crate::audio_file::read_sound(std::io::BufReader::new(file), path, crate::audio_track::MAX_FRAMES, len)?;
