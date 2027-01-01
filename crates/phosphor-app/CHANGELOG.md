@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.194 — Follow a drum machine's clock
+
+Phosphor can now play in time with your gear. On the MIDI tab of Space+G, f picks the input that sends clock — a drum machine, a hardware sequencer or another program — and Phosphor follows its tempo, start, stop, continue and song position; the top bar reads ext:121.4. Its tempo settles in a second or two and stays within about a millisecond of the master for as long as you play, through jittery USB and Bluetooth timing. Your own stop sits Phosphor out while the master keeps running, and play brings it back in on the next bar; R arms recording for the master's start. If the cable comes out, the bar says lost and Phosphor keeps playing at that tempo until it's back. [ and ] set a small delay to match your cable, F goes back to Phosphor's own tempo, and when you do, Phosphor offers to keep the master's tempo for the song.
+
+Fixed: an audio clip no longer jumps when the tempo changes while following a clock.
+
 ## 0.3.193 — Effect presets, and Dream layers with their own effects
 
 Save any built-in effect's settings as a preset and use it on any track in any song, the way synth presets work: w on the effect opens its presets, W saves, * stars. Every effect comes with factory presets to start from — big hall, plate and spring reverbs, slapback, dotted-eighth and dub delays, low cut and vocal presence EQs, reel-to-reel and cassette tape, mono and wide utilities, and more. In the effects browser, w on an effect shows its presets so "reverb · big hall" goes on in one step, and the library and favourites list them too.

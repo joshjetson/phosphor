@@ -151,6 +151,9 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
+- **0.3.194 — Follow a drum machine's clock.** Phosphor plays in time with
+  your gear: tempo, start, stop and song position from any MIDI input.
+  [More…](docs/live-performance.md#following-a-clock--play-in-time-with-your-gear)
 - **0.3.193 — Effect presets.** Save a reverb, a delay or an EQ as a preset
   and put it on any track in any song — or start from a factory one like
   `big hall` or `slapback`. Dream Synth layers get their own effects, sends
@@ -159,9 +162,6 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
   the hits it hears. [More…](docs/sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads)
 - **0.3.186 — Sample from your browser.** Record what the computer plays
   straight onto a track. [More…](docs/recording.md#sample-from-your-browser--record-what-the-computer-plays)
-- **0.3.185 — The Dream Synth.** Build your own patches from up to four
-  layers of any synth — or your hardware synths — split and layered across
-  the keys. [More…](docs/live-performance.md#dream-synth--your-sounds-split-across-the-keys)
 
 Every release is in the [CHANGELOG](CHANGELOG.md); older highlights are in
 [Earlier highlights](docs/whats-new.md).
