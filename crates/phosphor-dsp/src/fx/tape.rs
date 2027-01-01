@@ -691,6 +691,17 @@ impl Shelf {
         self.x1 = 0.0;
         self.y1 = 0.0;
     }
+
+    /// Whether the two hold the same memory, to the bit.
+    fn same(&self, other: &Self) -> bool {
+        same_bits(&[self.x1, self.y1], &[other.x1, other.y1])
+    }
+}
+
+/// Whether two memories are the same to the bit: `-0.0` is not `0.0` here,
+/// since the one that rests must go on exactly as the one that ran.
+fn same_bits(a: &[f64], b: &[f64]) -> bool {
+    a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
 /// A one-pole low-pass, and the exact inverse of one.
@@ -810,8 +821,16 @@ impl Peaking {
             return x;
         }
         let y = self.b[0] * x + self.z1;
-        self.z1 = flush(self.b[1] * x - self.a[0] * y + self.z2);
-        self.z2 = flush(self.b[2] * x - self.a[1] * y);
+        self.z1 = self.b[1] * x - self.a[0] * y + self.z2;
+        self.z2 = self.b[2] * x - self.a[1] * y;
+        // Both memories let go together, never one alone: flushing each on
+        // its own is a dead band that keeps kicking the other, and a bump
+        // this low and this resonant then circles near 1e-28 for seconds
+        // after the music stops rather than dying away.
+        if self.z1.abs() < DENORMAL_FLOOR && self.z2.abs() < DENORMAL_FLOOR {
+            self.z1 = 0.0;
+            self.z2 = 0.0;
+        }
         y
     }
 
@@ -845,6 +864,10 @@ impl DcBlock {
     fn clear(&mut self) {
         self.x1 = 0.0;
         self.y1 = 0.0;
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        same_bits(&[self.x1, self.y1], &[other.x1, other.y1])
     }
 }
 
@@ -903,24 +926,36 @@ struct Line {
     mask: usize,
     pos: usize,
     limit: f64,
+    /// How many zeros have been written in a row, as the shared line
+    /// counts them: once it reaches the capacity the line is silence.
+    zeros: usize,
 }
 
 impl Line {
     fn new(len: usize) -> Self {
         let capacity = len.max(16).next_power_of_two();
-        Self { buf: vec![0.0; capacity], mask: capacity - 1, pos: 0, limit: (capacity - 4) as f64 }
+        Self { buf: vec![0.0; capacity], mask: capacity - 1, pos: 0, limit: (capacity - 4) as f64, zeros: capacity }
     }
 
     fn clear(&mut self) {
         self.buf.fill(0.0);
         self.pos = 0;
+        self.zeros = self.buf.len();
     }
 
     #[inline]
     fn write(&mut self, x: f64) {
         let v = x as f32;
-        self.buf[self.pos] = if f64::from(v).abs() < DENORMAL_FLOOR { 0.0 } else { v };
+        let stored = if f64::from(v).abs() < DENORMAL_FLOOR { 0.0 } else { v };
+        self.buf[self.pos] = stored;
         self.pos = (self.pos + 1) & self.mask;
+        self.zeros = if stored == 0.0 { self.zeros.saturating_add(1) } else { 0 };
+    }
+
+    /// Whether every sample in the line is zero: every read is silence
+    /// wherever the head is, and whichever slot is written next.
+    fn is_silent(&self) -> bool {
+        self.zeros >= self.buf.len()
     }
 
     /// A fractional read, four-point third-order Lagrange.
@@ -1124,15 +1159,22 @@ impl Hysteresis {
         self.h = 0.0;
         self.h_dot = 0.0;
     }
+
+    fn same(&self, other: &Self) -> bool {
+        same_bits(&[self.m, self.h, self.h_dot], &[other.m, other.h, other.h_dot])
+    }
 }
 
 // ---------------------------------------------------------------------------
 // One channel of tape
 // ---------------------------------------------------------------------------
 
-/// Everything that is per-channel: the medium, the filters around it and the
-/// line the transport wobbles.
-struct Channel {
+/// One channel's record chain, medium and reproduce chain: everything from
+/// the input to the DC blocker, which a silent tape can be left holding —
+/// the medium's remanence, and the level it puts through the filters after
+/// it — without a sample of it reaching the output.
+#[derive(Clone)]
+struct Recorder {
     pre_shelf: Shelf,
     post_shelf: Shelf,
     pre_lp: Emphasis,
@@ -1140,15 +1182,10 @@ struct Channel {
     os: Oversampler,
     hysteresis: Hysteresis,
     dc: DcBlock,
-    line: Line,
-    bump: Peaking,
-    loss: Tpt,
-    azimuth: Tpt,
-    hiss: Pink,
 }
 
-impl Channel {
-    fn new(seed: u32) -> Self {
+impl Recorder {
+    fn new() -> Self {
         Self {
             pre_shelf: Shelf::default(),
             post_shelf: Shelf::default(),
@@ -1157,11 +1194,6 @@ impl Channel {
             os: Oversampler::new(),
             hysteresis: Hysteresis::default(),
             dc: DcBlock::default(),
-            line: Line::new(16),
-            bump: Peaking::new(),
-            loss: Tpt::default(),
-            azimuth: Tpt::default(),
-            hiss: Pink::new(seed),
         }
     }
 
@@ -1173,6 +1205,86 @@ impl Channel {
         self.os.clear();
         self.hysteresis.clear();
         self.dc.clear();
+    }
+
+    /// One sample recorded, magnetised at twice the rate and played back.
+    #[inline]
+    fn play(&mut self, x: f64, step: f64, medium: &Medium, makeup: f64) -> f64 {
+        // ── The record chain ──
+        let recorded = self.pre_lp.low_pass(self.pre_shelf.tick(x));
+
+        // ── The medium, at twice the rate ──
+        let (first, second) = self.os.upsample(recorded);
+        let m1 = self.hysteresis.step(first, step, medium);
+        let m2 = self.hysteresis.step(second, step, medium);
+        let played = self.os.downsample(m1, m2) * makeup;
+
+        // ── The reproduce chain ──
+        let y = self.post_shelf.tick(self.post_lp.undo(played));
+        self.dc.tick(y)
+    }
+
+    /// Whether a sample of silence would put out exact zero and leave the
+    /// chain as it is, tried on a copy — so whatever the medium was left
+    /// holding, the answer is the arithmetic's own. The remanence stays in
+    /// the medium after a burst and the DC blocker takes it off, so a
+    /// silent tape is seldom an empty one: it is one that has frozen, and a
+    /// frozen chain stays frozen for as long as the silence and its
+    /// controls do. The oversampler counts as unchanged when its input side
+    /// is empty and its output side holds one level throughout, which is
+    /// the same history wherever its head is.
+    fn is_frozen(&self, step: f64, medium: &Medium, makeup: f64) -> bool {
+        let Some(level) = self.os.held_level() else { return false };
+        let mut next = self.clone();
+        let y = next.play(0.0, step, medium, makeup);
+        y == 0.0
+            && next.os.held_level() == Some(level)
+            && next.pre_shelf.same(&self.pre_shelf)
+            && next.post_shelf.same(&self.post_shelf)
+            && next.pre_lp.z.to_bits() == self.pre_lp.z.to_bits()
+            && next.post_lp.z.to_bits() == self.post_lp.z.to_bits()
+            && next.hysteresis.same(&self.hysteresis)
+            && next.dc.same(&self.dc)
+    }
+}
+
+/// Everything that is per-channel: the medium and the filters around it,
+/// the line the transport wobbles and the head.
+struct Channel {
+    recorder: Recorder,
+    line: Line,
+    bump: Peaking,
+    loss: Tpt,
+    azimuth: Tpt,
+    hiss: Pink,
+}
+
+impl Channel {
+    fn new(seed: u32) -> Self {
+        Self {
+            recorder: Recorder::new(),
+            line: Line::new(16),
+            bump: Peaking::new(),
+            loss: Tpt::default(),
+            azimuth: Tpt::default(),
+            hiss: Pink::new(seed),
+        }
+    }
+
+    /// Whether a sample of silence would change nothing in the channel and
+    /// put out nothing, with the hiss off: the recorder frozen, the line
+    /// silent and the head's filters empty.
+    fn is_frozen(&self, step: f64, medium: &Medium, makeup: f64) -> bool {
+        self.line.is_silent()
+            && self.bump.z1 == 0.0
+            && self.bump.z2 == 0.0
+            && self.loss.z == 0.0
+            && self.azimuth.z == 0.0
+            && self.recorder.is_frozen(step, medium, makeup)
+    }
+
+    fn clear(&mut self) {
+        self.recorder.clear();
         self.line.clear();
         self.bump.clear();
         self.loss.clear();
@@ -1293,11 +1405,12 @@ impl Tape {
         let frames = (2.0 * deepest * fs).ceil() as usize + 8;
         for channel in &mut self.channel {
             channel.line = Line::new(frames);
-            channel.pre_shelf = Shelf::design(EMPHASIS_HZ, EMPHASIS_DB, fs);
-            channel.post_shelf = channel.pre_shelf.inverse();
-            channel.pre_lp = Emphasis::design(EMPHASIS_LP_HZ, fs);
-            channel.post_lp = Emphasis::design(EMPHASIS_LP_HZ, fs);
-            channel.dc = DcBlock::design(DC_BLOCK_HZ, fs);
+            let recorder = &mut channel.recorder;
+            recorder.pre_shelf = Shelf::design(EMPHASIS_HZ, EMPHASIS_DB, fs);
+            recorder.post_shelf = recorder.pre_shelf.inverse();
+            recorder.pre_lp = Emphasis::design(EMPHASIS_LP_HZ, fs);
+            recorder.post_lp = Emphasis::design(EMPHASIS_LP_HZ, fs);
+            recorder.dc = DcBlock::design(DC_BLOCK_HZ, fs);
         }
 
         self.resolve();
@@ -1361,11 +1474,8 @@ impl Tape {
     /// Everything that is settled once per block.
     fn resolve(&mut self) {
         let params = self.params;
-        self.medium = Medium::cook(
-            params[PARAM_DRIVE],
-            params[PARAM_SAT],
-            params[PARAM_BIAS],
-        );
+        let makeup;
+        (self.medium, makeup) = cooked(&params);
         let speed = speed_of(&params);
         let factor = speed.factor();
         let fs = self.sample_rate;
@@ -1400,7 +1510,7 @@ impl Tape {
             channel.azimuth = keep_state(channel.azimuth, Tpt::design(corner, fs));
         }
 
-        self.makeup.target = 10f64.powf(self.makeup_db() / 20.0);
+        self.makeup.target = makeup;
         self.hiss.target = hiss_amplitude(params[PARAM_HISS]);
         self.mix.target = f64::from(params[PARAM_MIX]) / 100.0;
         self.engage.target = f64::from(u8::from(self.moving));
@@ -1429,12 +1539,7 @@ impl Tape {
     /// difference matters.
     #[inline]
     pub fn process_sample(&mut self, left: f32, right: f32) -> (f32, f32) {
-        let a = self.smooth_a;
-        let makeup = self.makeup.advance(a);
-        let hiss = self.hiss.advance(a);
-        let mix = self.mix.advance(a);
-        let engage = self.engage.advance_linear(self.engage_step);
-
+        let (makeup, hiss, mix, engage) = self.glide();
         let offset = self.wobble(engage);
         let wet_l = self.run(0, f64::from(left), makeup, hiss, offset, engage);
         let wet_r = self.run(1, f64::from(right), makeup, hiss, offset, engage);
@@ -1464,22 +1569,72 @@ impl Tape {
     /// that was asked for.
     #[inline]
     fn wobble(&mut self, engage: f64) -> f64 {
-        if engage <= 0.0 {
-            // Held at the top of the cycle, so that turning the transport
-            // back on starts from zero excursion rather than from wherever
-            // the phase happened to have got to.
-            self.wow_phase = 0.0;
-            self.flutter_phase = 0.0;
-            self.scrape_phase = 0.0;
+        if !self.turn(engage) {
             return TAP_FLOOR;
         }
-        self.wow_phase = wrap_phase(self.wow_phase + self.wow_step);
-        self.flutter_phase = wrap_phase(self.flutter_phase + self.flutter_step);
-        self.scrape_phase = wrap_phase(self.scrape_phase + self.scrape_step);
         let wow = self.wow_samples * (1.0 - (TAU * self.wow_phase).cos());
         let flutter = self.flutter_samples * (1.0 - (TAU * self.flutter_phase).cos());
         let scrape = self.scrape_samples * (1.0 - (TAU * self.scrape_phase).cos());
         TAP_FLOOR + wow + flutter + scrape
+    }
+
+    /// One sample of the transport's turn: each wobble's phase on, or held
+    /// at the top of its cycle while the line is out of the path, so that
+    /// turning the transport back on starts from zero excursion rather than
+    /// from wherever the phase happened to have got to. Answers whether the
+    /// line is in the path.
+    #[inline]
+    fn turn(&mut self, engage: f64) -> bool {
+        if engage <= 0.0 {
+            self.wow_phase = 0.0;
+            self.flutter_phase = 0.0;
+            self.scrape_phase = 0.0;
+            return false;
+        }
+        self.wow_phase = wrap_phase(self.wow_phase + self.wow_step);
+        self.flutter_phase = wrap_phase(self.flutter_phase + self.flutter_step);
+        self.scrape_phase = wrap_phase(self.scrape_phase + self.scrape_step);
+        true
+    }
+
+    /// One sample of every smoothed gain: the makeup, the hiss, the mix and
+    /// how far the line is engaged.
+    #[inline]
+    fn glide(&mut self) -> (f64, f64, f64, f64) {
+        let a = self.smooth_a;
+        let makeup = self.makeup.advance(a);
+        let hiss = self.hiss.advance(a);
+        let mix = self.mix.advance(a);
+        let engage = self.engage.advance_linear(self.engage_step);
+        (makeup, hiss, mix, engage)
+    }
+
+    /// Whether a block of silence would put out zeros and change nothing
+    /// but the transport's turn and the glides: the hiss off and staying
+    /// off, the makeup still at the gain the controls now ask for, and both
+    /// channels frozen under it — tried at the medium the controls ask for,
+    /// so a knob turned in the silence is answered as the next block would
+    /// play it.
+    #[must_use]
+    pub fn at_rest(&self) -> bool {
+        if self.hiss.value != 0.0 || hiss_amplitude(self.params[PARAM_HISS]) != 0.0 {
+            return false;
+        }
+        let (medium, target) = cooked(&self.params);
+        let makeup = Smoother { value: self.makeup.value, target };
+        makeup.is_still(self.smooth_a) && self.channel.iter().all(|c| c.is_frozen(self.step, &medium, makeup.value))
+    }
+
+    /// Stand in for [`Self::process`] over `frames` frames of silence while
+    /// [`Self::at_rest`] says so: the block's controls resolved, and the
+    /// glides and the transport's turn moved sample by sample as the frames
+    /// would have moved them.
+    pub fn rest(&mut self, frames: usize) {
+        self.resolve();
+        for _ in 0..frames {
+            let (.., engage) = self.glide();
+            self.turn(engage);
+        }
     }
 
     /// One channel, end to end.
@@ -1496,19 +1651,7 @@ impl Tape {
         let step = self.step;
         let medium = self.medium;
         let channel = &mut self.channel[index];
-
-        // ── The record chain ──
-        let recorded = channel.pre_lp.low_pass(channel.pre_shelf.tick(x));
-
-        // ── The medium, at twice the rate ──
-        let (first, second) = channel.os.upsample(recorded);
-        let m1 = channel.hysteresis.step(first, step, &medium);
-        let m2 = channel.hysteresis.step(second, step, &medium);
-        let played = channel.os.downsample(m1, m2) * makeup;
-
-        // ── The reproduce chain ──
-        let mut y = channel.post_shelf.tick(channel.post_lp.undo(played));
-        y = channel.dc.tick(y);
+        let mut y = channel.recorder.play(x, step, &medium, makeup);
 
         // ── The transport ──
         channel.line.write(y);
@@ -1524,6 +1667,14 @@ impl Tape {
         }
         y
     }
+}
+
+/// The medium the controls ask for, and the gain its output is made up by:
+/// what a block resolves, and what a resting tape is tried at.
+fn cooked(params: &[f32; PARAM_COUNT]) -> (Medium, f64) {
+    let medium = Medium::cook(params[PARAM_DRIVE], params[PARAM_SAT], params[PARAM_BIAS]);
+    let makeup = 10f64.powf(output_db(params, &medium) / 20.0);
+    (medium, makeup)
 }
 
 /// A filter redesigned without dropping what it was in the middle of.

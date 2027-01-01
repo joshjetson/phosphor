@@ -307,6 +307,10 @@ impl SixPole {
     fn flush(&mut self) {
         self.sections.iter_mut().for_each(|s| s.flush_below(DENORMAL_FLOOR));
     }
+
+    fn is_silent(&self) -> bool {
+        self.sections.iter().all(Svf::is_silent)
+    }
 }
 
 /// A 6-pole's coefficients for a corner at a rate.
@@ -345,6 +349,10 @@ impl Clip {
         self.x1 = x;
         self.g1 = g;
         x - excess
+    }
+
+    fn is_silent(&self) -> bool {
+        self.x1 == 0.0 && self.g1 == 0.0
     }
 }
 
@@ -408,6 +416,20 @@ impl Channel {
         self.dry_pass = SixPole::default();
         self.dry_line.clear();
         self.last = 0.0;
+    }
+
+    /// Whether every filter, converter and line in the channel is empty,
+    /// wet and dry: silence in is silence out.
+    fn is_silent(&self) -> bool {
+        self.low_cut.is_silent()
+            && self.os.is_silent()
+            && self.clip.is_silent()
+            && [&self.pre, &self.post, &self.knob, &self.dry_pass].iter().all(|s| s.is_silent())
+            && self.converter.is_silent()
+            && self.shelf.is_silent()
+            && self.dry_os.is_silent()
+            && self.dry_line.is_silent()
+            && self.last == 0.0
     }
 
     fn flush(&mut self) {
@@ -674,6 +696,34 @@ impl VintageSampler {
     /// input bit for bit.
     #[inline]
     pub fn process_sample(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let (input, output, mono, mix) = self.controls(left, right);
+
+        // Mono is the left machine fed the sum, and the right one crossfaded
+        // onto it: one converter, one hiss, heard on both sides.
+        let (l, r) = (f64::from(left), f64::from(right));
+        let mid = 0.5 * (l + r);
+        let wet_l = self.run(0, (mid - l).mul_add(mono, l) * input) * output;
+        let wet_r = self.run(1, r * input) * output;
+        let wet_r = (wet_l - wet_r).mul_add(mono, wet_r);
+
+        // The dry side takes the wet path's timing at every mix, zero
+        // included, so a partial mix lines up instead of combing and
+        // bringing the mix up from zero does not jump.
+        let left = self.run_dry(0, left);
+        let right = self.run_dry(1, right);
+        if mix == 0.0 {
+            return (left, right);
+        }
+        let dry = 1.0 - mix as f32;
+        ((wet_l as f32).mul_add(mix as f32, left * dry), (wet_r as f32).mul_add(mix as f32, right * dry))
+    }
+
+    /// One frame of everything that moves whether or not anything is heard
+    /// — the flush count, every glide, the hiss's gate and the designs that
+    /// follow them — for a frame of `left` and `right`: the input, output,
+    /// mono and mix gains it plays at.
+    #[inline]
+    fn controls(&mut self, left: f32, right: f32) -> (f64, f64, f64, f64) {
         // Flushed on a count of samples rather than at the end of a block,
         // so a render cut into different blocks is the same render, bit for
         // bit, even on a tail fading into nothing.
@@ -695,25 +745,37 @@ impl VintageSampler {
         let output = self.output.advance(a);
         let mono = self.mono.advance_linear(self.mono_step);
         let mix = self.mix.advance(a);
+        (input, output, mono, mix)
+    }
 
-        // Mono is the left machine fed the sum, and the right one crossfaded
-        // onto it: one converter, one hiss, heard on both sides.
-        let (l, r) = (f64::from(left), f64::from(right));
-        let mid = 0.5 * (l + r);
-        let wet_l = self.run(0, (mid - l).mul_add(mono, l) * input) * output;
-        let wet_r = self.run(1, r * input) * output;
-        let wet_r = (wet_l - wet_r).mul_add(mono, wet_r);
+    /// Whether a block of silence would put out zeros and change nothing
+    /// but what [`Self::rest`] moves: no hiss to come — its gate shut for
+    /// good, or the knob off and its glide at nothing — and every filter,
+    /// converter and line empty, the bypass's held input too. The clocks
+    /// and the glides may still be moving.
+    #[must_use]
+    pub fn at_rest(&self) -> bool {
+        let hiss_asleep = self.hiss_gate.value == 0.0 && self.hiss_quiet_for >= self.hiss_hold;
+        let hiss_off = self.hiss.value == 0.0 && hiss_dbfs(self.params[PARAM_HISS_DBFS]).is_none();
+        (hiss_asleep || hiss_off) && self.bypass.is_silent() && self.channel.iter().all(Channel::is_silent)
+    }
 
-        // The dry side takes the wet path's timing at every mix, zero
-        // included, so a partial mix lines up instead of combing and
-        // bringing the mix up from zero does not jump.
-        let left = self.run_dry(0, left);
-        let right = self.run_dry(1, right);
-        if mix == 0.0 {
-            return (left, right);
+    /// Stand in for [`Self::process`] over `frames` frames of silence while
+    /// [`Self::at_rest`] says so: the block's targets read, and frame by
+    /// frame every glide, the hiss's gate and both converters' clocks moved
+    /// exactly as the frames would have moved them, and the bypass's switch.
+    pub fn rest(&mut self, frames: usize) {
+        self.resolve();
+        for _ in 0..frames {
+            self.controls(0.0, 0.0);
+            let step = self.design.clock_step;
+            for channel in &mut self.channel {
+                // Twice: the converter runs at twice the rate.
+                channel.converter.idle(step);
+                channel.converter.idle(step);
+            }
         }
-        let dry = 1.0 - mix as f32;
-        ((wet_l as f32).mul_add(mix as f32, left * dry), (wet_r as f32).mul_add(mix as f32, right * dry))
+        self.bypass.idle(frames);
     }
 
     /// The hiss rests a second after both inputs fall silent and wakes with

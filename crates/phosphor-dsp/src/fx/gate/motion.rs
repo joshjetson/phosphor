@@ -54,6 +54,11 @@ impl Motion {
         self.gain = gain;
     }
 
+    /// Where the gain is.
+    pub(super) fn gain(&self) -> f64 {
+        self.gain
+    }
+
     /// One sample towards `target` (one or the floor), the key `arrived`
     /// or not. A floor turned up past the gain lifts it at the rise's own
     /// pace, so the range is a knob a lane can move.

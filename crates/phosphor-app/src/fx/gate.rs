@@ -41,6 +41,20 @@ impl Gate {
     pub fn new() -> Self {
         Self { core: Core::new(DESIGN_RATE), ballistics: GrBallistics::new(), meter: Arc::new(GrMeter::new()) }
     }
+
+    /// Whether the panel asks to hear the key: the low two bits, as the
+    /// limiter's listening reads them, with the panel's watch bit above.
+    fn listen(&mut self) {
+        self.core.set_listening(self.meter.monitor() & 3 == LISTEN);
+    }
+
+    /// The block's reading out through the meter, run or rested alike.
+    fn publish(&mut self, frames: usize, ctx: &FxContext<'_>) {
+        let reading = self.core.reading();
+        self.ballistics.publish(&self.meter, reading.least_gain, frames, ctx.sample_rate);
+        self.meter.publish_input(reading.level_db);
+        self.meter.publish_position(f32::from(u8::from(reading.open)));
+    }
 }
 
 impl Default for Gate {
@@ -63,14 +77,20 @@ impl Effect for Gate {
 
     fn process(&mut self, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>) {
         let frames = left.len().min(right.len());
-        // The low two bits, as the limiter's listening reads them: the
-        // panel's watch bit rides above.
-        self.core.set_listening(self.meter.monitor() & 3 == LISTEN);
+        self.listen();
         self.core.process(left, right, ctx.key);
-        let reading = self.core.reading();
-        self.ballistics.publish(&self.meter, reading.least_gain, frames, ctx.sample_rate);
-        self.meter.publish_input(reading.level_db);
-        self.meter.publish_position(f32::from(u8::from(reading.open)));
+        self.publish(frames, ctx);
+    }
+
+    /// Shut, hearing nothing, and landed where it rests.
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.core.at_rest()
+    }
+
+    fn rest(&mut self, frames: usize, ctx: &FxContext<'_>) {
+        self.listen();
+        self.core.rest(frames);
+        self.publish(frames, ctx);
     }
 
     fn reset(&mut self) {

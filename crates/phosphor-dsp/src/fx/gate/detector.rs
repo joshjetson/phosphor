@@ -139,6 +139,14 @@ impl Detector {
         self.open
     }
 
+    /// Whether it hears nothing and will go on hearing nothing while
+    /// silence comes: shut, its filters empty and its window holding only
+    /// silence. A window of silence is the same window whatever it has
+    /// counted to, since the first sound pushes every silence out of it.
+    pub(super) fn is_quiet(&self) -> bool {
+        !self.open && self.window.min() == 0.0 && self.high.iter().chain(&self.low).all(Svf::is_silent)
+    }
+
     /// Zero whichever filter memory has decayed past hearing.
     pub(super) fn flush(&mut self) {
         for svf in self.high.iter_mut().chain(&mut self.low) {

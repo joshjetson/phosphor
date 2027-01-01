@@ -156,6 +156,17 @@ impl Utility {
     /// Rewrite one block in place. A stage resting at its identity does
     /// not touch the samples.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+        self.begin();
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let [a, b] = self.tick([f64::from(*l), f64::from(*r)]);
+            *l = a as f32;
+            *r = b as f32;
+        }
+    }
+
+    /// The start of a block: the filters out of the path emptied, and the
+    /// targets read.
+    fn begin(&mut self) {
         // A filter at rest out of the path starts again from silence when
         // it comes back, never from what it held when it left.
         if self.dc.rests_at(false) {
@@ -165,10 +176,52 @@ impl Utility {
             self.side.clear();
         }
         self.resolve();
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            let [a, b] = self.tick([f64::from(*l), f64::from(*r)]);
-            *l = a as f32;
-            *r = b as f32;
+    }
+
+    /// Whether a block of silence would put out zeros and leave every
+    /// filter empty: the DC filters and the side's high-pass hold nothing,
+    /// and no channel is inverted or about to be — an inverted zero is a
+    /// negative zero, a sign a resting utility would not write.
+    #[must_use]
+    pub fn at_rest(&self) -> bool {
+        self.blockers.iter().all(DcBlock::is_silent)
+            && self.side.is_silent()
+            && self.invert.iter().all(|i| i.rests_at(false))
+            && ![PARAM_INVERT_LEFT, PARAM_INVERT_RIGHT].iter().any(|&p| is_on(&self.params, p))
+    }
+
+    /// Stand in for [`Self::process`] over `frames` frames of silence while
+    /// [`Self::at_rest`] says so. With every knob and switch landed nothing
+    /// moves but the flush count; while one is still on its way, the frames
+    /// are run on silence as they would have been, which moves it and
+    /// leaves the empty filters empty.
+    pub fn rest(&mut self, frames: usize) {
+        self.begin();
+        let ramps = [&self.gain_db, &self.pan, &self.width, &self.bass_hz];
+        let landed = ramps.iter().all(|r| r.settled())
+            && self.law.landed()
+            && self.channels.landed()
+            && self.invert.iter().all(Cross::landed)
+            && self.dc.landed()
+            && self.mono.landed();
+        for _ in 0..frames {
+            if landed {
+                self.count_flush();
+            } else {
+                self.tick([0.0; 2]);
+            }
+        }
+    }
+
+    /// One sample nearer the next flush of what the filters hold, and the
+    /// flush when it comes.
+    #[inline]
+    fn count_flush(&mut self) {
+        self.until_flush -= 1;
+        if self.until_flush == 0 {
+            self.until_flush = FLUSH_EVERY;
+            self.blockers.iter_mut().for_each(|b| b.flush_below(1.0e-20));
+            self.side.flush();
         }
     }
 
@@ -177,12 +230,7 @@ impl Utility {
     fn tick(&mut self, frame: [f64; 2]) -> [f64; 2] {
         let mut x = frame;
         let step = self.cross_step;
-        self.until_flush -= 1;
-        if self.until_flush == 0 {
-            self.until_flush = FLUSH_EVERY;
-            self.blockers.iter_mut().for_each(|b| b.flush_below(1.0e-20));
-            self.side.flush();
-        }
+        self.count_flush();
 
         if !self.dc.rests_at(false) {
             let across = self.dc.tick(step);

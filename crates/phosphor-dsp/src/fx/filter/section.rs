@@ -100,6 +100,10 @@ pub(super) struct ResonantSvf {
 }
 
 impl ResonantSvf {
+    fn is_silent(&self) -> bool {
+        self.s1 == 0.0 && self.s2 == 0.0
+    }
+
     /// The linear section's band-pass and high-pass at damping `k`, from
     /// the state the sample starts with.
     #[inline]
@@ -184,6 +188,13 @@ impl Core {
 
     pub(super) fn clear(&mut self) {
         *self = Self::new();
+    }
+
+    /// Whether every memory is empty: silence in is silence out, whatever
+    /// the type and however far up the resonance is, since even a ring
+    /// past the knee needs something to grow from.
+    pub(super) fn is_silent(&self) -> bool {
+        self.first.is_silent() && self.second.is_silent() && self.ladder.is_silent()
     }
 
     /// One sample at the oversampled rate.

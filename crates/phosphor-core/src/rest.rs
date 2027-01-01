@@ -17,8 +17,8 @@ use phosphor_plugin::{MidiEvent, Plugin};
 
 use crate::fx::{Effect, FxContext};
 
-/// For the tests: whether this thread is kept awake, and how many rests it
-/// has taken. A render on one thread is wholly on the calling one.
+// For the tests: whether this thread is kept awake, and how many rests it
+// has taken. A render on one thread is wholly on the calling one.
 #[cfg(feature = "test-introspection")]
 thread_local!(static WATCH: std::cell::Cell<(bool, usize)> = const { std::cell::Cell::new((false, 0)) });
 

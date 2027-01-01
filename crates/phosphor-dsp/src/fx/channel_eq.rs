@@ -173,6 +173,30 @@ impl ChannelEq {
             return;
         }
         self.eq.process(left, right);
+        self.settle();
+    }
+
+    /// Whether a block of silence would come out as silence and change
+    /// nothing but the glides: asleep, or every filter empty.
+    #[must_use]
+    pub fn is_silent(&self) -> bool {
+        self.asleep || self.eq.is_silent()
+    }
+
+    /// Stand in for [`Self::process`] over `frames` frames of silence while
+    /// [`Self::is_silent`] says so: the glides moved on as the frames would
+    /// have moved them, and asleep once they settle flat, as `process`
+    /// falls asleep.
+    pub fn rest(&mut self, frames: usize) {
+        if self.asleep {
+            return;
+        }
+        self.eq.rest(frames);
+        self.settle();
+    }
+
+    /// Fall asleep once flat settings have settled into a wire.
+    fn settle(&mut self) {
         if self.settings.is_flat() && self.eq.is_identity() {
             self.asleep = true;
         }

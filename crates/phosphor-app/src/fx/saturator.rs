@@ -35,6 +35,12 @@ impl Saturator {
     pub fn new() -> Self {
         Self { core: Core::new(DESIGN_RATE), ballistics: GrBallistics::new(), meter: Arc::new(GrMeter::new()) }
     }
+
+    /// The block's heat out through the meter, a block run or rested alike,
+    /// so its release keeps time.
+    fn publish(&mut self, frames: usize, ctx: &FxContext<'_>) {
+        self.ballistics.publish_level(&self.meter, self.core.take_heat_db(), frames, ctx.sample_rate);
+    }
 }
 
 impl Default for Saturator {
@@ -63,7 +69,17 @@ impl Effect for Saturator {
     fn process(&mut self, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>) {
         let frames = left.len().min(right.len());
         self.core.process(left, right);
-        self.ballistics.publish_level(&self.meter, self.core.take_heat_db(), frames, ctx.sample_rate);
+        self.publish(frames, ctx);
+    }
+
+    /// Every halfband and filter empty, the curve sitting still at its bias.
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.core.at_rest()
+    }
+
+    fn rest(&mut self, frames: usize, ctx: &FxContext<'_>) {
+        self.core.rest(frames);
+        self.publish(frames, ctx);
     }
 
     fn reset(&mut self) {

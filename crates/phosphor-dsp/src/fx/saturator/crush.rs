@@ -55,17 +55,40 @@ impl Crush {
     pub(super) fn tick(&mut self, x: f64, step: f64, steps: Option<f64>, clock: f64, kernel: &Kernel) -> f64 {
         let word = steps.map_or(x, |s| quantize_steps(x, s));
         let unclocked = self.held.tick(word, DELAY, kernel);
+        if !self.engage(clock) {
+            return unclocked;
+        }
+        let clocked = self.clocked.tick(x, step, steps, kernel);
+        (clocked - unclocked).mul_add(clock, unclocked)
+    }
+
+    /// Whether the clock is in at `clock`; a clock gone out is cleared when
+    /// it stops, so it comes back from silence rather than from a stale
+    /// history.
+    #[inline]
+    fn engage(&mut self, clock: f64) -> bool {
         if clock <= 0.0 {
-            // Cleared when it stops, so it comes back from silence rather
-            // than from a stale history.
             if self.running {
                 self.clocked.clear();
                 self.running = false;
             }
-            return unclocked;
+            return false;
         }
         self.running = true;
-        let clocked = self.clocked.tick(x, step, steps, kernel);
-        (clocked - unclocked).mul_add(clock, unclocked)
+        true
+    }
+
+    /// Whether both ways hold nothing: silence in is silence out.
+    pub(super) fn is_silent(&self) -> bool {
+        self.held.is_silent() && self.clocked.is_silent()
+    }
+
+    /// One sample of silence while [`Self::is_silent`]: the clock, if it is
+    /// in, turns as [`Self::tick`] turns it.
+    #[inline]
+    pub(super) fn idle(&mut self, step: f64, clock: f64) {
+        if self.engage(clock) {
+            self.clocked.idle(step);
+        }
     }
 }

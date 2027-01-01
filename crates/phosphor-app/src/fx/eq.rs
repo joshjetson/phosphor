@@ -104,6 +104,15 @@ impl Effect for Eq {
         self.0.process(left, right);
     }
 
+    /// Every band off or empty, none crossfading.
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.0.is_silent()
+    }
+
+    fn rest(&mut self, frames: usize, _ctx: &FxContext<'_>) {
+        self.0.rest(frames);
+    }
+
     fn reset(&mut self) {
         self.0.reset();
     }

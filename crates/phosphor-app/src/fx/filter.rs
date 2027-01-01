@@ -57,6 +57,14 @@ impl Filter {
     pub fn new() -> Self {
         Self { core: Core::new(DESIGN_RATE), meter: Arc::new(GrMeter::new()) }
     }
+
+    /// The block's corner and follower level, for the panel: the same
+    /// stores whether the block ran or rested.
+    fn publish(&self) {
+        let reading = self.core.reading();
+        self.meter.publish_position(cutoff_position(reading.cutoff_hz));
+        self.meter.publish_input((reading.envelope as f32 - 1.0) * ENVELOPE_DB);
+    }
 }
 
 impl Default for Filter {
@@ -82,9 +90,18 @@ impl Effect for Filter {
 
     fn process(&mut self, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>) {
         self.core.process(left, right, &ctx.transport, ctx.key);
-        let reading = self.core.reading();
-        self.meter.publish_position(cutoff_position(reading.cutoff_hz));
-        self.meter.publish_input((reading.envelope as f32 - 1.0) * ENVELOPE_DB);
+        self.publish();
+    }
+
+    /// Every filter and halfband empty: the LFO and the follower may still
+    /// be moving the corner, and `rest` moves them.
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.core.is_silent()
+    }
+
+    fn rest(&mut self, frames: usize, ctx: &FxContext<'_>) {
+        self.core.rest(frames, &ctx.transport);
+        self.publish();
     }
 
     fn reset(&mut self) {

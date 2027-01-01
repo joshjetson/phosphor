@@ -174,10 +174,7 @@ impl Gate {
     /// Rewrite one block in place; `key` is the slot's sidechain, which
     /// the detector hears in place of the track when there is one.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32], key: Option<(&[f32], &[f32])>) {
-        let wanted = latency(&self.params, self.sample_rate);
-        if wanted != self.ahead.len() {
-            self.ahead.set_len(wanted);
-        }
+        self.follow_lookahead();
         let ms = self.sample_rate / 1000.0;
         let p = self.params.map(f64::from);
         let floor = self.floor();
@@ -206,15 +203,61 @@ impl Gate {
             let out = if self.listening { heard.map(|v| v as f32) } else { gated(held, gain, engaged) };
             left[n] = out[0];
             right[n] = out[1];
-            self.until_flush -= 1;
-            if self.until_flush == 0 {
-                self.until_flush = FLUSH_EVERY;
-                self.detector.flush();
-            }
+            self.count_flush();
         }
+        self.read(least, level);
+    }
+
+    /// The lookahead the controls ask for, started from silence when it
+    /// changes.
+    fn follow_lookahead(&mut self) {
+        let wanted = latency(&self.params, self.sample_rate);
+        if wanted != self.ahead.len() {
+            self.ahead.set_len(wanted);
+        }
+    }
+
+    /// One sample nearer the next flush of the key filter, and the flush
+    /// when it comes.
+    #[inline]
+    fn count_flush(&mut self) {
+        self.until_flush -= 1;
+        if self.until_flush == 0 {
+            self.until_flush = FLUSH_EVERY;
+            self.detector.flush();
+        }
+    }
+
+    /// The block's reading, from the least gain it came down to and the
+    /// level at its end.
+    fn read(&mut self, least: f64, level: f64) {
         self.reading = Reading { least_gain: least as f32, level_db: (20.0 * level.max(1.0e-7).log10()) as f32, open: self.detector.is_open() };
     }
 
+    /// Whether a block of silence would put out zeros and change nothing
+    /// but the bypass's switch and the flush count: the detector shut and
+    /// hearing nothing, the gain landed where a shut gate (or an open
+    /// ducker) rests at the controls as they are, and the lookahead
+    /// holding only silence. Not while the panel listens to the key, which
+    /// is only ever the speakers and not worth the care.
+    #[must_use]
+    pub fn at_rest(&self) -> bool {
+        !self.listening && self.detector.is_quiet() && self.motion.gain() == self.rest_gain() && self.ahead.is_silent()
+    }
+
+    /// Stand in for [`Self::process`] over `frames` frames of silence while
+    /// [`Self::at_rest`] says so: the lookahead follows its control, the
+    /// bypass's switch and the flush count move on as the frames would
+    /// have moved them, and the reading is the one they would have left.
+    pub fn rest(&mut self, frames: usize) {
+        self.follow_lookahead();
+        for _ in 0..frames {
+            self.engaged.advance_linear(self.bypass_step);
+            self.count_flush();
+        }
+        let least = if frames > 0 { self.motion.gain().min(1.0) } else { 1.0 };
+        self.read(least, 0.0);
+    }
 }
 
 /// One held frame through the gain, crossing over to the held frame itself

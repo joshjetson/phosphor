@@ -77,6 +77,17 @@ const TILT_HZ: f64 = 1_000.0;
 /// period on top, which is the sound of a sample-and-hold, not a delay.
 pub const LATENCY: usize = 11;
 
+/// One frame's glides, before the curve is worked from them.
+struct Moves {
+    drive: f64,
+    bias: f64,
+    low: f64,
+    high: f64,
+    bits: f64,
+    rate: f64,
+    clock: f64,
+}
+
 /// The stereo saturator.
 pub struct Saturator {
     sample_rate: f64,
@@ -265,11 +276,7 @@ impl Saturator {
     /// Rewrite one block in place.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
         self.resolve();
-        let dry_wanted = self.mix.target < 1.0 || self.mix.value < 1.0;
-        if self.dry_running && !dry_wanted {
-            self.channels.iter_mut().for_each(Channel::clear_dry);
-        }
-        self.dry_running = dry_wanted;
+        self.follow_mix();
         // A bad sample is silence at the door; anything that still goes
         // wrong inside is found at the block's end and the saturator starts
         // again from silence, rather than every sample after it being lost.
@@ -286,21 +293,92 @@ impl Saturator {
         }
     }
 
+    /// Start or stop the dry side for this block's mix: it runs while a mix
+    /// under 100 % asks for it, and is cleared when it stops.
+    fn follow_mix(&mut self) {
+        let dry_wanted = self.mix.target < 1.0 || self.mix.value < 1.0;
+        if self.dry_running && !dry_wanted {
+            self.channels.iter_mut().for_each(Channel::clear_dry);
+        }
+        self.dry_running = dry_wanted;
+    }
+
+    /// Whether a block of silence would put out zeros and change nothing
+    /// but what [`Self::rest`] moves: every channel empty with its curve
+    /// sitting still at the bias the controls ask for — a bias on the move
+    /// would push its offset through to the blocker — and the bypass's
+    /// held input silent. The music's matching and the glides may still
+    /// be moving.
+    #[must_use]
+    pub fn at_rest(&self) -> bool {
+        let (.., target) = shaping(&self.params);
+        let bias = Smoother { value: self.bias.value, target };
+        bias.is_still(self.host_a) && self.bypass.is_silent() && self.channels.iter().all(|c| c.is_silent(bias.value))
+    }
+
+    /// Stand in for [`Self::process`] over `frames` frames of silence while
+    /// [`Self::at_rest`] says so: the block's targets read, and frame by
+    /// frame every glide, the crossover, the crush's clocks and the
+    /// matching moved exactly as the frames would have moved them.
+    pub fn rest(&mut self, frames: usize) {
+        self.resolve();
+        self.follow_mix();
+        for _ in 0..frames {
+            let m = self.moves();
+            self.gains();
+            self.matching.tick(0.0, 0.0);
+            let step = self.crush_step(m.rate);
+            for channel in &mut self.channels {
+                channel.idle(step, m.clock);
+            }
+        }
+        self.bypass.idle(frames);
+    }
+
     /// Bypassed, the saturator passes its input held back by [`LATENCY`],
     /// crossing over in the mixer's own fade, so the mix never moves.
     pub fn set_bypassed(&mut self, bypassed: bool) {
         self.bypass.set_bypassed(bypassed);
     }
 
-    /// The numbers this frame runs on, every glide moved on a sample.
+    /// Every glide the curve and the crush run on moved on a sample, and
+    /// the crossover with them: what a frame of sound and a frame of rest
+    /// both move.
     #[inline]
-    fn frame(&mut self) -> Frame {
+    fn moves(&mut self) -> Moves {
         let a = self.host_a;
         let (drive, bias) = (self.drive.advance(a), self.bias.advance(a));
         let (low, high) = (self.tilt_low.advance(a), self.tilt_high.advance(a));
         let bits = self.bits.advance(a);
         let rate = self.rate.advance(a);
         self.across = (self.across + self.cross_step).min(1.0);
+        let clock = self.clock.advance_linear(self.clock_step);
+        Moves { drive, bias, low, high, bits, rate, clock }
+    }
+
+    /// The crush clock's advance a sample at the rate it runs at, for a
+    /// clock of `rate` hertz.
+    #[inline]
+    fn crush_step(&self, rate: f64) -> f64 {
+        (rate / (OVERSAMPLE * self.sample_rate)).min(1.0)
+    }
+
+    /// The gains after the curve moved on a sample: the makeup, how much
+    /// of the matching is on, the mix and the output.
+    #[inline]
+    fn gains(&mut self) -> (f64, f64, f64, f64) {
+        let a = self.host_a;
+        let makeup = self.makeup.advance(a);
+        let auto = self.auto.advance(a);
+        let mix = self.mix.advance_linear(self.linear_step);
+        let output = self.output.advance(a);
+        (makeup, auto, mix, output)
+    }
+
+    /// The numbers this frame runs on, every glide moved on a sample.
+    #[inline]
+    fn frame(&mut self) -> Frame {
+        let Moves { drive, bias, low, high, bits, rate, clock } = self.moves();
         let (mode, previous, across) = (self.mode, self.previous, self.across);
         let rest = if across < 1.0 { (mode.curve(bias) - previous.curve(bias)).mul_add(across, previous.curve(bias)) } else { mode.curve(bias) };
         Frame {
@@ -310,11 +388,11 @@ impl Saturator {
             previous,
             across,
             rest,
-            step: (rate / (OVERSAMPLE * self.sample_rate)).min(1.0),
+            step: self.crush_step(rate),
             // A word this long is no word: the crush is out of the way, and
             // comes in smoothly as the bits come down.
             steps: (bits < f64::from(BITS_OFF) - 1.0e-3).then(|| (bits - 1.0).exp2()),
-            clock: self.clock.advance_linear(self.clock_step),
+            clock,
             kernel: self.kernel,
             dc_pole: self.dc_pole,
             tilt_gain: self.tilt_gain,
@@ -329,11 +407,7 @@ impl Saturator {
         let input = frame.map(f64::from);
         let f = self.frame();
         self.heat = self.heat.max(f.drive * input[0].abs().max(input[1].abs()));
-        let a = self.host_a;
-        let makeup = self.makeup.advance(a);
-        let auto = self.auto.advance(a);
-        let mix = self.mix.advance_linear(self.linear_step);
-        let output = self.output.advance(a);
+        let (makeup, auto, mix, output) = self.gains();
         let [left, right] = &mut self.channels;
         let wet = [left.wet(input[0], &f) * makeup, right.wet(input[1], &f) * makeup];
         let power = |x: [f64; 2]| x[0] * x[0] + x[1] * x[1];
