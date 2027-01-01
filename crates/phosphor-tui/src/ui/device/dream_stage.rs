@@ -35,6 +35,9 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream
     // name.
     let spaced: String = name.to_uppercase().chars().flat_map(|c| [c, ' ']).collect();
     let big = if spaced.chars().count() + 6 <= w { spaced } else { name.to_uppercase() };
+    // A favourite wears its star beside its name, as on the panel.
+    let starred = patch.is_some_and(|p| nav.favourites().contains(&phosphor_app::sound_ref::SoundRef::dream(p)));
+    let big = if starred { format!("\u{2605} {big}") } else { big };
     let rule = "\u{2500}".repeat(w.saturating_sub(4));
     let tall = h >= 12;
     if tall {

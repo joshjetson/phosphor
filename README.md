@@ -151,14 +151,17 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
+- **0.3.193 — Effect presets.** Save a reverb, a delay or an EQ as a preset
+  and put it on any track in any song — or start from a factory one like
+  `big hall` or `slapback`. Dream Synth layers get their own effects, sends
+  and hold. [More…](docs/mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w)
+- **0.3.188 — Auto chop.** `C` on any clip cuts it onto a sampler's keys by
+  the hits it hears. [More…](docs/sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads)
+- **0.3.186 — Sample from your browser.** Record what the computer plays
+  straight onto a track. [More…](docs/recording.md#sample-from-your-browser--record-what-the-computer-plays)
 - **0.3.185 — The Dream Synth.** Build your own patches from up to four
   layers of any synth — or your hardware synths — split and layered across
   the keys. [More…](docs/live-performance.md#dream-synth--your-sounds-split-across-the-keys)
-- **0.3.184 — The library.** `Space` then capital `L` searches every sound
-  in Phosphor as you type. [More…](docs/sounds.md#the-library--search-every-sound-space-then-capital-l)
-- **0.3.183 — Presets and favourites.** `w` and `W` save and load your own
-  sounds for every song; `*` stars one. [More…](docs/sounds.md#presets-and-favourites--your-sounds-in-every-song-w--spacef)
-- **0.3.182 — Swing, groove and note tools.** [More…](docs/editing.md#note-tools--quantize-swing-groove-legato-strum-q--)
 
 Every release is in the [CHANGELOG](CHANGELOG.md); older highlights are in
 [Earlier highlights](docs/whats-new.md).

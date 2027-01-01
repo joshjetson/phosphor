@@ -181,6 +181,11 @@ impl InstrumentModal {
     fn favourite_items(&self, plugins: Plugins, wanted: Option<&str>) -> Vec<Item> {
         let mut rows: Vec<(usize, Item)> = Vec::new();
         for (at, sound) in self.prefs.favourites.list().iter().enumerate() {
+            // An effect's sound makes no track: it is listed where effects
+            // are, in the favourites view and the library.
+            if sound.effect().is_some() {
+                continue;
+            }
             let resolved = sound.resolve();
             let (item, family) = match resolved.as_ref().map(|r| (Pick::of(r), r)) {
                 Some((Some(pick), _)) => (Item::Pick(pick), pick.family()),
@@ -205,12 +210,14 @@ impl InstrumentModal {
 
     /// A favourite row of the list's own ([`Item::Favourite`]): its name,
     /// the instrument it plays when this build knows it, and the preset it
-    /// is when it is one. A sound gone is a name with neither.
+    /// is when it is one — a Dream patch is the Dream Synth with no preset.
+    /// A sound gone is a name with neither.
     #[must_use]
     pub fn favourite_row(&self, at: usize) -> Option<(String, Option<InstrumentType>, Option<String>)> {
         let sound = self.prefs.favourites.list().get(at)?;
         Some(match sound.resolve() {
             Some(crate::sound_ref::Resolved::Preset(instrument, name)) => (sound.name(), Some(instrument), Some(name)),
+            Some(crate::sound_ref::Resolved::Dream(_)) => (sound.name(), Some(InstrumentType::Dream), None),
             _ => (sound.name(), None, None),
         })
     }

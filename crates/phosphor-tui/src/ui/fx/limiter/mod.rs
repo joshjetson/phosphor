@@ -28,7 +28,7 @@ fn at(params: &[f32], control: usize) -> f32 {
 /// Whether the open chain is the master's: where the loudness readings and
 /// the warnings about the safety limiter belong.
 fn on_master(nav: &NavState) -> bool {
-    nav.loop_fx().is_none() && nav.current_track().is_some_and(phosphor_app::state::TrackState::is_master)
+    !nav.chain_borrowed() && nav.current_track().is_some_and(phosphor_app::state::TrackState::is_master)
 }
 
 /// The panel's rows: the controls, then the listen switch, which is not a

@@ -212,6 +212,17 @@ pub fn builtin_effect(instance: &FxInstance) -> Option<Box<dyn phosphor_core::fx
     Some(effect)
 }
 
+/// A slot of a chain that plays beside a strip's — a circle's, a Dream
+/// layer's — as its effect, not yet started, and the meters that effect
+/// publishes to. A slot this build cannot make passes the sound through,
+/// so the slots stay numbered as the mirror numbers them.
+#[must_use]
+pub fn slot_effect(instance: &FxInstance) -> (Box<dyn phosphor_core::fx::Effect>, crate::state::Meters) {
+    let effect = builtin_effect(instance).unwrap_or_else(|| Box::new(crate::plugins::missing::MissingEffect));
+    let meters = crate::state::Meters::of(effect.as_ref());
+    (effect, meters)
+}
+
 /// One MIDI effect, with its progression and its bypass switch.
 pub fn midi_fx_slot(track_id: usize, slot: usize, instance: &MidiFxInstance, out: &mut Commands) {
     let Some(mut fx) = phosphor_core::midi_fx::build_midi_fx(instance.fx_type.key()) else {
@@ -439,7 +450,7 @@ pub fn body(track: &TrackState, map: &TempoMap, out: &mut Commands) -> ChainBuil
     // A Dream track's patch, into the host its head built empty. No ports
     // here: the front end hands a hardware layer its port once it is open.
     if let Some(dream) = track.dream_track() {
-        out.push(crate::dream::build::command(track_id, dream, &crate::dream::build::no_routes));
+        out.push(crate::dream::build::command(track_id, dream, &crate::dream::build::no_routes).0);
     }
     // Last, once every control an LFO or a lane can be on exists.
     crate::lfo::commands(track, out);
@@ -530,7 +541,8 @@ pub fn song(
     // render compensates for exactly what it plays.
     // A mix with no latency asks for no compensation, and is the same
     // commands it always was.
-    let late = late.finish();
+    let mut late = late.finish();
+    late.feeds = latency::feeds(tracks);
     if late.is_late() {
         out.push(MixerCommand::SetCompensation(Box::new(Compensation::plan(&late))));
     }

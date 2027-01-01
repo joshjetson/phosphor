@@ -172,7 +172,28 @@ pub fn of_mirror(tracks: &[TrackState], map: &TempoMap, chords: &ChordMap, rate:
         let hardware = track.external_out().map_or(0, |e| e.hold_back(rate));
         gather.strip(track, path(instrument, &track.fx_chain, keys, rate) + hardware);
     }
-    gather.finish()
+    let mut late = gather.finish();
+    late.feeds = feeds(tracks);
+    late
+}
+
+/// The tracks whose instrument feeds the returns itself — a Dream patch
+/// whose layers send — and the return slots each feeds, as the engine's
+/// controls say: each is held back as its dry sound is.
+#[must_use]
+pub fn feeds(tracks: &[TrackState]) -> Vec<(usize, u8)> {
+    use phosphor_core::dream::{send, MAX_LAYERS};
+    use phosphor_core::fx::MAX_RETURNS;
+    tracks
+        .iter()
+        .filter(|t| t.dream_track().is_some())
+        .filter_map(|t| {
+            let sent = |slot| (0..MAX_LAYERS).any(|layer| t.synth_params.get(send(layer, slot)).is_some_and(|&g| g > 0.0));
+            let fed = (0..MAX_RETURNS).filter(|&slot| sent(slot)).fold(0u8, |mask, slot| mask | 1 << slot);
+            let id = t.mixer_id?;
+            (fed != 0).then_some((id, fed))
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -5,6 +5,14 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.193 — Effect presets, and Dream layers with their own effects
+
+Save any built-in effect's settings as a preset and use it on any track in any song, the way synth presets work: w on the effect opens its presets, W saves, * stars. Every effect comes with factory presets to start from — big hall, plate and spring reverbs, slapback, dotted-eighth and dub delays, low cut and vocal presence EQs, reel-to-reel and cassette tape, mono and wide utilities, and more. In the effects browser, w on an effect shows its presets so "reverb · big hall" goes on in one step, and the library and favourites list them too.
+
+Dream Synth layers now have their own effects (up to three) and sends to the song's returns, so one hand can be wet while the other stays dry; their sends stay in time with the dry sound even when the song holds tracks back for a pitch shifter. A layer can hold its notes, so a pad keeps sounding while the other hand plays — Enter on hld, 1–4 on the stage view, or a MIDI button you learn. Dream patches can be starred. And undoing the delete of a patch whose bank was removed elsewhere now brings the bank back with it.
+
+Your favourites stay readable by older versions of Phosphor: the newer kinds of favourite live in their own file beside the old one.
+
 ## 0.3.192 — The engine rests when it's silent
 
 Instruments and effects with nothing to play no longer do any work. A synth-heavy song sitting stopped now costs about a third of what it did — one busy test song went from a whole core to a sixth of one — and quiet stretches inside a song get cheaper too, which matters most on a Raspberry Pi. Nothing sounds different, to the bit: a note after a rest plays exactly as before, reverb and delay tails ring out fully before they rest, and things that make sound on their own (tape hiss, a delay fed past 100%, a self-oscillating filter) never rest.

@@ -14,6 +14,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier};
 use ratatui::Frame;
 
+use phosphor_app::sound_ref::{Resolved, SoundRef};
 use phosphor_app::state::fx_browser::{Entry, FxColumn, Section};
 use phosphor_app::state::NavState;
 
@@ -51,9 +52,10 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
 fn header(buf: &mut Buffer, nav: &NavState, row: Rect, wide: bool) {
     let hint = if wide { "filter: effects, midi effects, processes" } else { "filter" };
     let x = browser::tag_and_search(buf, row, " FX ", nav.fx_menu.filter.as_deref(), hint);
-    let on = match nav.loop_fx() {
-        Some(circle) => format!("on the circle {}", circle.name),
-        None => nav.current_track().map_or_else(String::new, |t| format!("on {}", t.name)),
+    let on = match (nav.loop_fx(), nav.layer_rack()) {
+        (Some(circle), _) => format!("on the circle {}", circle.name),
+        (None, Some((_, layer))) => format!("on layer {}", layer + 1),
+        (None, None) => nav.current_track().map_or_else(String::new, |t| format!("on {}", t.name)),
     };
     browser::header_right(buf, row, x, &on);
 }
@@ -169,8 +171,17 @@ fn list(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, hits: &mut Hit
     let height = usize::from(body.height);
     let first = (cursor.unwrap_or(0) + 1).saturating_sub(height);
     let wanted = menu.filter.as_deref().unwrap_or_default().to_lowercase();
-    for (i, &entry) in items.iter().enumerate().skip(first).take(height) {
+    // Each entry, and an open effect's presets under it.
+    let open = menu.unfolded.as_ref();
+    let rows = menu.rows();
+    for (i, &(entry, preset)) in rows.iter().enumerate().skip(first).take(height) {
         let r = Rect::new(body.x, body.y + (i - first) as u16, body.width, 1);
+        if let (Some(p), Some(open)) = (preset, open) {
+            preset_row(buf, r, nav, &open.rows[p], cursor == Some(i), &wanted);
+            hits.add(r, Target::Row(List::FxMenu, i));
+            hits.add(Rect::new(r.x + 1, r.y, 1, 1).intersection(r), Target::RowKey(List::FxMenu, i, '*'));
+            continue;
+        }
         let refused = nav.fx_entry_refusal(entry);
         let words = match (&refused, entry) {
             (Some(why), _) => why.clone(),
@@ -199,5 +210,26 @@ fn list(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, hits: &mut Hit
             hits.add(Rect::new(r.x + 1, r.y, 1, 1).intersection(r), Target::RowKey(List::FxMenu, i, '*'));
         }
     }
-    browser::more_below(buf, body, items.len().saturating_sub(first + height));
+    browser::more_below(buf, body, rows.len().saturating_sub(first + height));
+}
+
+/// One preset open under its effect: indented, its star, and whose it is.
+fn preset_row(buf: &mut Buffer, r: Rect, nav: &NavState, (name, sound): &(String, Resolved), here: bool, wanted: &str) {
+    let own = matches!(sound, Resolved::EffectPreset(..));
+    let star = SoundRef::of(sound).is_some_and(|s| nav.favourites().contains(&s));
+    let row = ItemRow {
+        name,
+        count: "",
+        words: if own { "yours" } else { "factory preset" },
+        here,
+        focused: nav.fx_menu.column == FxColumn::List,
+        star,
+        indent: 2,
+        colour: sound.effect().map_or(theme::normal_val(), |fx| {
+            section_colour(phosphor_app::state::fx_browser::catalog::section_of(Entry::Fx(fx)))
+        }),
+        tone: Tone::Live,
+        wanted,
+    };
+    browser::item_row(buf, r, &row);
 }

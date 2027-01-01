@@ -24,6 +24,8 @@ mod test_add_browser;
 #[cfg(test)]
 mod test_fx_browser;
 #[cfg(test)]
+mod test_fx_presets;
+#[cfg(test)]
 mod test_harness;
 #[cfg(test)]
 mod test_player_folder;
@@ -181,6 +183,8 @@ mod test_presets;
 mod test_favourites;
 #[cfg(test)]
 mod test_dream;
+#[cfg(test)]
+mod test_dream_layers;
 #[cfg(test)]
 mod test_library;
 #[cfg(test)]

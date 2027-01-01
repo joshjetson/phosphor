@@ -82,6 +82,13 @@ impl App {
             Some(Item::Rescan | Item::Skipped(_)) => return self.start_plugin_scan(true),
             Some(Item::UserKit(index)) => return self.add_user_kit_track(index),
             Some(Item::Favourite(at)) => {
+                // A starred Dream patch: a Dream track playing it.
+                let sound = self.nav.favourites().list().get(at).cloned();
+                if let Some(phosphor_app::sound_ref::SoundRef::Dream { patch, name }) = sound {
+                    self.nav.instrument_modal.close();
+                    self.open_dream_favourite(&patch, &name.0, true);
+                    return;
+                }
                 return match self.nav.instrument_modal.favourite_row(at) {
                     Some((_, Some(instrument), Some(name))) => {
                         self.nav.instrument_modal.close();

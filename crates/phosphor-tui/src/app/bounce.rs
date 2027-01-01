@@ -62,6 +62,8 @@ impl App {
             Some("stop recording first (spc+r) \u{00b7} then bounce".to_string())
         } else if track.plays_hardware() {
             Some(super::freeze::EXTERNAL_OFFLINE.to_string())
+        } else if in_place && track.dream_track().is_some_and(phosphor_app::dream::snapshot::DreamTrack::sends) {
+            Some(super::freeze::LAYER_SENDS.to_string())
         } else if self.session_path.is_none() {
             Some(phosphor_app::freeze::save_first("bounced"))
         } else {

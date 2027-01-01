@@ -8,6 +8,9 @@ use crate::state::NavState;
 /// What a MIDI effect offered to a circle is told.
 pub const MIDI_REFUSED: &str = "midi effects play a track's notes \u{b7} not a loop";
 
+/// What a MIDI effect offered to a Dream layer is told.
+pub const LAYER_MIDI_REFUSED: &str = "midi effects play the track's notes \u{b7} put them on the track's rack";
+
 /// What a process offered to a circle is told.
 pub const PROCESS_REFUSED: &str = "auto chop works on clips \u{b7} not on a loop";
 
@@ -23,6 +26,15 @@ impl NavState {
                 Entry::Midi(_) => Some(MIDI_REFUSED.into()),
                 Entry::Process(_) => Some(PROCESS_REFUSED.into()),
                 Entry::Plugins => Some(crate::playground::fx::PLUGINS_REFUSED.into()),
+            };
+        }
+        // A Dream layer takes its own short chain of built-in effects.
+        if let Some(layer) = self.rack_layer() {
+            return match entry {
+                Entry::Fx(fx) => crate::dream::fx::refused(layer, fx),
+                Entry::Midi(_) => Some(LAYER_MIDI_REFUSED.into()),
+                Entry::Process(_) => Some(PROCESS_REFUSED.into()),
+                Entry::Plugins => Some(crate::dream::fx::plugins_refused(layer)),
             };
         }
         let track = self.current_track()?;

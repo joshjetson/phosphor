@@ -120,6 +120,9 @@ pub struct Mixer {
     /// The dry copy a bypass crossfade in the master's chain needs. Tracks
     /// and buses carry their own, so that their chains share nothing.
     fx_scratch: FxScratch,
+    /// Where a strip's own feeds into the returns are held back, one strip
+    /// at a time (see `feeds`).
+    feed_scratch: feeds::FeedScratch,
     /// The slot whose sidechain key is being monitored in place of its
     /// track's own output, if any.
     ///
@@ -368,6 +371,7 @@ impl Mixer {
             master_chain: FxChain::new(sample_rate),
             master_handle: None,
             fx_scratch: FxScratch::new(max_buffer_size),
+            feed_scratch: feeds::FeedScratch::new(max_buffer_size),
             key_listen: None,
             was_playing: false,
             discard_recording: false,
@@ -680,6 +684,7 @@ mod command_cost;
 mod commands;
 mod count_in;
 mod envelopes;
+mod feeds;
 mod frozen;
 mod groups;
 mod input_block;
@@ -750,6 +755,8 @@ mod tests_fades;
 mod tests_midi_out;
 #[cfg(test)]
 mod tests_layer_out;
+#[cfg(test)]
+mod tests_layer_sends;
 #[cfg(test)]
 mod compensation_tests;
 #[cfg(test)]

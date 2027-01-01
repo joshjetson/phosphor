@@ -7,7 +7,7 @@
 //! click off it puts it away with nothing changed. The list is
 //! [`phosphor_app::sidechain::choices`], the one `h`/`l` steps through.
 
-use super::fx_keys::comp::LOOP_KEY;
+use super::fx_keys::comp::no_key;
 use super::*;
 use crate::ui::fx::{COMP_ROW_KEY, VOC_ROW_KEY};
 use crate::ui::hit::{Control, Target};
@@ -28,8 +28,8 @@ impl App {
             self.nav.side_picker = Some(picker);
             return;
         }
-        if self.nav.loop_fx().is_some() {
-            return self.flash(LOOP_KEY);
+        if let Some(why) = no_key(&self.nav) {
+            return self.flash(why);
         }
         if !self.strip_takes_key() {
             return;
@@ -140,7 +140,7 @@ impl App {
             Some(crate::state::FxType::Gate) => crate::ui::fx::GATE_ROW_KEY,
             _ => return false,
         };
-        target == Target::Control(Control::Fx(row)) && self.nav.loop_fx().is_none()
+        target == Target::Control(Control::Fx(row)) && !self.nav.chain_borrowed()
     }
 
     /// A press on the source row let go where it was pressed: the picker,

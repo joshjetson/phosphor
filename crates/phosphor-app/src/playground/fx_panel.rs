@@ -185,11 +185,15 @@ impl NavState {
     }
 
     /// The chain the effect layer is on: the fx panel's circle's while it
-    /// has the keys, else the cursor track's.
+    /// has the keys, a Dream layer's while it has the rack (see
+    /// `crate::dream::rack`), else the cursor track's.
     #[must_use]
     pub fn fx_chain_here(&self) -> &[FxInstance] {
         if self.playground_screen.fx.circle.is_some() {
             return self.loop_fx().map_or(&[], |s| s.fx.as_slice());
+        }
+        if let Some(chain) = self.rack_layer_fx() {
+            return chain;
         }
         self.current_track().map_or(&[], |t| t.fx_chain.as_slice())
     }

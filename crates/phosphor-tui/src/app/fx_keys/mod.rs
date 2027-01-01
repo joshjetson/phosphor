@@ -78,8 +78,9 @@ impl App {
         // in the signal — then the audio inserts. `rack_slot_at` says which
         // half a position names.
         use crate::state::RackSlot;
-        // A circle's rack is its chain alone: no MIDI slots lead it.
-        let on_loop = self.nav.loop_fx().is_some();
+        // A circle's rack is its chain alone, and a Dream layer's its chain
+        // and its sends: no MIDI slots lead either.
+        let on_loop = self.nav.chain_borrowed();
         let midi_len = if on_loop { 0 } else { self.nav.current_track().map_or(0, |t| t.midi_fx.len()) };
         let audio_len = self.nav.fx_chain_here().len();
         let len = self.nav.rack_len();
@@ -160,6 +161,11 @@ impl App {
                 Some(RackSlot::Audio(slot)) if !on_loop => self.paste_fx(Some(slot)),
                 None if !on_loop && self.nav.rack_copied.effect.is_some() => self.paste_fx(None),
                 None => self.paste_midi_fx(),
+                _ => return false,
+            },
+            // An effect's presets, as on its panel.
+            KeyCode::Char('w' | 'W' | '*') => match here {
+                Some(RackSlot::Audio(slot)) => return self.fx_sound_keys(key, slot),
                 _ => return false,
             },
             // The whole chain, to put on another strip.
@@ -269,7 +275,7 @@ impl App {
         // goes back to its own page.
         if self.nav.strip_view() {
             self.nav.clip_view.clip_tab = ClipTab::Strip;
-        } else if self.nav.loop_fx().is_none() {
+        } else if !self.nav.chain_borrowed() {
             self.nav.clip_view.clip_tab = ClipTab::InstConfig;
         }
         self.nav.clip_view.focus = ClipViewFocus::FxPanel;
@@ -280,6 +286,8 @@ impl App {
         let (bypass, label) = (!instance.bypass, instance.fx_type.label());
         if self.nav.loop_fx().is_some() {
             self.loop_fx_bypass(slot, bypass);
+        } else if self.nav.layer_rack().is_some() {
+            self.layer_fx_bypass(slot, bypass);
         } else {
             self.set_fx_bypass(self.nav.track_cursor, slot, bypass);
         }
@@ -297,7 +305,13 @@ impl App {
             return;
         }
         let label = chain[from].fx_type.label();
-        let moved = if self.nav.loop_fx().is_some() { self.loop_fx_move(from, to) } else { self.move_track_fx(from, to) };
+        let moved = if self.nav.loop_fx().is_some() {
+            self.loop_fx_move(from, to)
+        } else if self.nav.layer_rack().is_some() {
+            self.layer_fx_move(from, to)
+        } else {
+            self.move_track_fx(from, to)
+        };
         if !moved {
             return;
         }
@@ -327,7 +341,7 @@ impl App {
     /// How many MIDI slots lead the rack the panels are on: none on a
     /// circle's.
     fn midi_rack_len(&self) -> usize {
-        if self.nav.loop_fx().is_some() {
+        if self.nav.chain_borrowed() {
             return 0;
         }
         self.nav.current_track().map_or(0, |t| t.midi_fx.len())
@@ -370,7 +384,13 @@ impl App {
     }
 
     fn remove_audio_fx_at(&mut self, index: usize, slot: usize) {
-        let removed = if self.nav.loop_fx().is_some() { self.loop_fx_remove(slot) } else { self.remove_track_fx(index, slot) };
+        let removed = if self.nav.loop_fx().is_some() {
+            self.loop_fx_remove(slot)
+        } else if self.nav.layer_rack().is_some() {
+            self.layer_fx_remove(slot)
+        } else {
+            self.remove_track_fx(index, slot)
+        };
         let Some(label) = removed else { return };
         let len = self.nav.fx_chain_here().len();
         let midi_len = self.midi_rack_len();
@@ -410,6 +430,12 @@ impl App {
             return;
         }
         if !self.nav.clip_view.fx.locked && self.device_keys(key) {
+            return;
+        }
+        // The sound keys every device answers: `w` presets, `W` save, `*`
+        // star — on the panel and the face alike.
+        let slot = self.nav.clip_view.fx.slot;
+        if !self.nav.clip_view.fx.locked && slot.is_some_and(|slot| self.fx_sound_keys(key, slot)) {
             return;
         }
         if self.nav.face_here().is_some() {

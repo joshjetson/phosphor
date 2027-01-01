@@ -49,7 +49,9 @@ pub(in crate::ui) fn lines(lines: &mut Vec<Line<'static>>, nav: &NavState, layer
         let mine = |c: usize| cell_keys(c).any(|k| (lo..=hi).contains(&k));
         // The label, from the zone's first cell on, as far as the zone goes.
         let first = (0..cells).find(|&c| mine(c));
-        let label: Vec<char> = if labelled { format!(" {} ", layer.label()).chars().collect() } else { Vec::new() };
+        // A layer that holds says so first, read from across the stage.
+        let hold = if layer.mix.hold { "HOLD \u{b7} " } else { "" };
+        let label: Vec<char> = if labelled { format!(" {hold}{} ", layer.label()).chars().collect() } else { Vec::new() };
         for c in 0..cells {
             let mine = mine(c);
             let style = match (mine, layer.mix.muted, lit(c)) {

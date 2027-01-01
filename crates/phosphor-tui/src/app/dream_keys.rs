@@ -6,6 +6,9 @@
 //! any row. `a` adds, `n` names, `d` deletes (asks), `y`/`p` copy and
 //! paste, `J`/`K` reorder, `r` learns from the keyboard, `m` mutes, `U`
 //! takes the library's newer version and `W` saves the song's over it.
+//! Enter toggles a layer's pedal and hold, and opens its effects in the
+//! track's rack; `*` stars the patch, on the panel and on the stage, where
+//! 1–4 toggle each layer's hold.
 
 use crossterm::event::{KeyCode, KeyEvent};
 
@@ -30,6 +33,9 @@ impl App {
                 KeyCode::Char('l') | KeyCode::Right | KeyCode::Char(']') => self.step_dream_patch(idx, true),
                 KeyCode::Char('k') | KeyCode::Up => self.step_dream_bank(idx, false),
                 KeyCode::Char('j') | KeyCode::Down => self.step_dream_bank(idx, true),
+                KeyCode::Char('*') => self.star_dream_patch(idx),
+                // 1–4: that layer's hold, with the eyes on the stage.
+                KeyCode::Char(c @ '1'..='4') => self.toggle_dream_hold(idx, usize::from(c as u8 - b'1')),
                 _ => return false,
             }
             return true;
@@ -89,7 +95,7 @@ impl App {
             KeyCode::Char('d') => self.ask_dream_delete(idx),
             KeyCode::Char('y') => self.copy_dream_item(idx),
             KeyCode::Char('p') => self.paste_dream_item(idx),
-            KeyCode::Char('*') if row == Row::Patch => self.flash("Dream patches live in your banks \u{b7} no star needed"),
+            KeyCode::Char('*') if row == Row::Patch => self.star_dream_patch(idx),
             KeyCode::Enter => self.dream_enter(idx, layers),
             KeyCode::Char('m') => match self.nav.dream.layer(layers) {
                 Some(layer) => self.mute_dream_layer(idx, layer),
@@ -119,6 +125,8 @@ impl App {
                 }
                 Column::Sound => self.open_layer_picker(idx, Some(layer)),
                 Column::Ped => self.press_dream_cell(idx, layer, true, false),
+                Column::Hold => self.toggle_dream_hold(idx, layer),
+                Column::Fx => self.open_layer_rack(idx, layer),
                 column => {
                     self.nav.dream.held = true;
                     self.flash(column.held_hint());
@@ -152,7 +160,7 @@ impl App {
         };
         use phosphor_core::dream::Field;
         let set = |app: &mut Self, layer: usize, pairs: Vec<(Field, i32)>, label: &'static str| {
-            app.edit_dream(idx, label, None, false, |patch| {
+            app.edit_dream(idx, label, None, super::dream_ops::Tell::Controls, |patch| {
                 let Some(l) = patch.layers.get_mut(layer) else { return false };
                 let before = l.clone();
                 for (field, value) in pairs {

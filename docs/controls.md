@@ -120,6 +120,12 @@ Every key on every screen, grouped by where you are: the Space menu, the pickers
 | `d` on a drum kit | Delete the kit (`y`/`n`) |
 | `Esc` | Close the browser |
 
+On a built-in effect (`w` on its panel, its face, or its row in the rack) the
+same window lists your presets of that effect, then its factory presets
+marked `factory`: `Enter` loads one onto the effect, `n` and `d` work on
+yours only, and `W` on the effect saves without the window. See
+[Effect presets](mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w).
+
 Every instrument has its own bank, including the drum rack — the 35 controls behind
 a kit are exactly what a factory table cannot hold. A preset is the whole parameter
 block as it stands, including the factory patch it was dialled in from, so loading

@@ -7,6 +7,7 @@
 //! cores. A song with no group takes exactly the one loop it always did.
 
 use super::*;
+use feeds::FeedScratch;
 
 /// What one block's mix needs to know besides the strips.
 pub(super) struct Pass<'a> {
@@ -37,7 +38,7 @@ pub(super) struct Pass<'a> {
 /// stems (see [`stems`]).
 pub(super) fn mix_tracks(
     tracks: &mut [AudioTrack],
-    buses: &mut [BusStrip; MAX_RETURNS],
+    (buses, scratch): (&mut [BusStrip; MAX_RETURNS], &mut FeedScratch),
     workers: &Workers,
     (master_l, master_r): (&mut [f32], &mut [f32]),
     playground: &mut playground::Playground,
@@ -58,7 +59,7 @@ pub(super) fn mix_tracks(
         // master, its sends scaled as the player says. Three comparisons a
         // track.
         if let Some((sum, sends)) = playground.track_sum(tracks[index].id, frames) {
-            mix_strip(&mut tracks[index], (volume, sends, None), sum, buses, pass);
+            mix_strip(&mut tracks[index], (volume, sends, None), sum, (buses, scratch), pass);
             continue;
         }
         match tracks[index].group_at {
@@ -68,11 +69,11 @@ pub(super) fn mix_tracks(
                 // the group's own sum is.
                 let gate = group.env.has_mute_lane().then_some(&*group.env);
                 let sum = (&mut group.buf_l[..frames], &mut group.buf_r[..frames]);
-                mix_strip(track, (volume, 1.0, gate), sum, buses, pass);
+                mix_strip(track, (volume, 1.0, gate), sum, (buses, scratch), pass);
             }
             None => {
                 let sum = (&mut *master_l, &mut *master_r);
-                let played = mix_strip(&mut tracks[index], (volume, 1.0, None), sum, buses, pass);
+                let played = mix_strip(&mut tracks[index], (volume, 1.0, None), sum, (buses, scratch), pass);
                 tap(stems.as_deref_mut(), index, &tracks[index], played, frames);
             }
         }
@@ -94,7 +95,7 @@ pub(super) fn mix_tracks(
                 continue;
             }
             let volume = groups::strip_volume(tracks, index, pass.any_solo);
-            let played = mix_strip(&mut tracks[index], (volume, 1.0, None), (&mut *master_l, &mut *master_r), buses, pass);
+            let played = mix_strip(&mut tracks[index], (volume, 1.0, None), (&mut *master_l, &mut *master_r), (buses, scratch), pass);
             tap(stems.as_deref_mut(), index, &tracks[index], played, frames);
         }
     }
@@ -129,7 +130,7 @@ fn mix_strip(
     track: &mut AudioTrack,
     (volume, send_scale, gate): (Option<f32>, f32, Option<&envelopes::TrackEnvelopes>),
     sum: (&mut [f32], &mut [f32]),
-    buses: &mut [BusStrip; MAX_RETURNS],
+    (buses, scratch): (&mut [BusStrip; MAX_RETURNS], &mut FeedScratch),
     pass: &Pass,
 ) -> bool {
     let Pass { frames, live_input, vu_release, pre_sends, .. } = *pass;
@@ -155,7 +156,19 @@ fn mix_strip(
     // would render the *master* as silence rather than the one track the
     // user muted. A fader at the bottom is silent too, but for the sends
     // taken before it: those still play, and nothing else of the strip.
-    let pre_open = (0..MAX_RETURNS).any(|slot| pre_sends & (1 << slot) != 0 && track.send[slot] > 0.0);
+    // What the instrument sent on to the returns itself — a Dream layer's
+    // own sends — after its own sound and beside it: none for every other
+    // instrument, and none from a frozen track, whose instrument is not
+    // run. One look a strip. Each is held back as the dry sound is, by the
+    // track's inserts and its line together (see `compensation`), its line
+    // run every block, fed or not, so what it holds still comes out.
+    let raw = track.instrument.as_deref().filter(|_| track.frozen.is_none()).and_then(|i| i.send_feeds());
+    let monitored = live_input && compensation::is_monitored(&track.handle, track.kind);
+    let feeds = feeds::held_back(raw, &mut track.feed_pdc, scratch, frames, monitored);
+    let fed = (0..MAX_RETURNS).filter(|&s| feeds[s].is_some()).fold(0u8, |m, s| m | 1 << s);
+    let pre_fed = fed & pre_sends;
+    let post_fed = fed & !pre_sends;
+    let pre_open = pre_fed != 0 || (0..MAX_RETURNS).any(|slot| pre_sends & (1 << slot) != 0 && track.send[slot] > 0.0);
     // A fader a lane rides is heard wherever the player left it — and so
     // is a send a lane rides — so neither counts as a silent strip.
     let ridden = track.env.moves_volume() || track.env.moves_sends();
@@ -165,7 +178,7 @@ fn mix_strip(
             track.handle.vu.publish(0.0, 0.0, vu_release);
             // The strip was silent, so a ramp after a jump starts from
             // silence, not from the gains it had before it was muted.
-            track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; MAX_RETURNS], volume: 0.0, pan: track.pan });
+            track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; MAX_RETURNS], volume: 0.0, pan: track.pan, open: 0.0 });
             return false;
         }
     };
@@ -213,6 +226,25 @@ fn mix_strip(
             }
         };
 
+        // What the instrument fed a return itself, at `(a, b)` across the
+        // piece on top of its own levels: after the fader, the fader's
+        // gain; before it, the strip's mute lane alone. Mute and solo have
+        // already silenced the strip, feeds and all, when they do.
+        let feed = |bus: &mut BusStrip, slot: usize, (a, b): (f32, f32)| {
+            let Some((feed_l, feed_r)) = feeds[slot] else { return };
+            let (a, b) = (a * send_scale * open_from, b * send_scale * open_to);
+            if (a <= 0.0 && b <= 0.0) || bus.handle.is_none() {
+                return;
+            }
+            bus.fed = true;
+            bus.dirty = true;
+            for i in at..end.min(feed_l.len()) {
+                let level = lerp(a, b, (i - at) as f32 * per_frame);
+                bus.buf_l[i] += feed_l[i] * level;
+                bus.buf_r[i] += feed_r[i] * level;
+            }
+        };
+
         // ── Sends before the fader ──
         //
         // From the strip as its inserts left it, before the fader and the
@@ -220,6 +252,9 @@ fn mix_strip(
         if pre_sends != 0 {
             for (slot, bus) in buses.iter_mut().enumerate().filter(|(slot, _)| pre_sends & (1 << slot) != 0) {
                 send(bus, slot, work_l, work_r);
+                if pre_fed & (1 << slot) != 0 {
+                    feed(bus, slot, (from.open, to.open));
+                }
             }
         }
         // A fader at the bottom plays its pre-fader sends and nothing more.
@@ -242,6 +277,9 @@ fn mix_strip(
             // out or faded down goes quiet in the reverb too.
             for (slot, bus) in buses.iter_mut().enumerate().filter(|(slot, _)| pre_sends & (1 << slot) == 0) {
                 send(bus, slot, work_l, work_r);
+                if post_fed & (1 << slot) != 0 {
+                    feed(bus, slot, (from.volume, to.volume));
+                }
             }
         }
         from = to;

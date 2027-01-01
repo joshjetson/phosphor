@@ -1,5 +1,6 @@
 //! The name a sound goes by when something outside the song keeps it: a
-//! favourite now, a search result and a Dream Synth bank entry later.
+//! favourite now, a search result and a Dream Synth bank entry later — and
+//! an effect's slot, which keeps the preset it was loaded from.
 //!
 //! Never a place in a list. A factory patch is kept as its instrument, the
 //! bank it is in and its own name — `juno106 / A1 / Brass` — because banks
@@ -19,7 +20,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::state::InstrumentType;
+use crate::state::{FxType, InstrumentType};
 
 /// What a stored instrument name begins with when it is a plugin.
 const PLUGIN_PREFIX: &str = "plugin:";
@@ -50,6 +51,45 @@ pub enum SoundRef {
     /// A kind of track the add browser makes: an audio track, a group, a
     /// return.
     Track { track: TrackKind },
+    /// One of a built-in effect's factory sounds — a named setting on its
+    /// first row, or a factory preset — by its name, the effect by its
+    /// session key ([`FxType::key`]).
+    EffectFactory { effect: String, name: String },
+    /// One of the player's own presets of a built-in effect.
+    EffectPreset { effect: String, name: String },
+    /// One of the player's Dream Synth patches, by its id — which no rename
+    /// and no move to another bank changes — and the name it had when it
+    /// was last seen, shown where the library no longer has it.
+    Dream {
+        patch: String,
+        #[serde(default, skip_serializing_if = "Shown::is_empty")]
+        name: Shown,
+    },
+}
+
+/// A name kept beside an identity only to be shown: two of them are always
+/// the same as far as the identity goes, so a patch renamed is still the
+/// same favourite.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Shown(pub String);
+
+impl Shown {
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl PartialEq for Shown {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Shown {}
+
+impl std::hash::Hash for Shown {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
 }
 
 /// The track kinds a favourite can name.
@@ -91,16 +131,36 @@ pub enum Resolved {
     /// Whether the kit is still in the library is the library's to say.
     Kit(String),
     Track(TrackKind),
+    /// The effect, and the sound's place among its factory sounds
+    /// ([`crate::sound_search::effects::of`]).
+    EffectFactory(FxType, usize),
+    /// Whether the preset is still in the effect's bank is the bank
+    /// file's to say.
+    EffectPreset(FxType, String),
+    /// A Dream patch, by its id: whether the library still has it is the
+    /// library's to say.
+    Dream(String),
 }
 
 impl Resolved {
-    /// The instrument it plays, when it plays one: a kit is the Drum Rack.
+    /// The instrument it plays, when it plays one: a kit is the Drum Rack,
+    /// a Dream patch the Dream Synth.
     #[must_use]
     pub fn instrument(&self) -> Option<InstrumentType> {
         match self {
             Self::Instrument(i) | Self::Factory(i, _) | Self::Preset(i, _) => Some(*i),
             Self::Kit(_) => Some(InstrumentType::DrumRack),
-            Self::Track(_) => None,
+            Self::Dream(_) => Some(InstrumentType::Dream),
+            Self::Track(_) | Self::EffectFactory(..) | Self::EffectPreset(..) => None,
+        }
+    }
+
+    /// The effect it is a sound of, when it is one.
+    #[must_use]
+    pub fn effect(&self) -> Option<FxType> {
+        match self {
+            Self::EffectFactory(fx, _) | Self::EffectPreset(fx, _) => Some(*fx),
+            _ => None,
         }
     }
 }
@@ -167,12 +227,72 @@ impl SoundRef {
         Some(Self::Preset { synth: synth_key(instrument)?, name: name.trim().to_string() })
     }
 
+    /// Whether it is a kind of sound Phosphor 0.3.192 and older cannot
+    /// read — an effect's sound, a Dream patch: kept where those builds
+    /// never look (see `crate::favourites`). Every kind added from now on
+    /// answers yes.
+    #[must_use]
+    pub fn newer_than_0_3_192(&self) -> bool {
+        match self {
+            Self::Instrument { .. } | Self::Factory { .. } | Self::Preset { .. } | Self::Kit { .. } | Self::Track { .. } => false,
+            Self::EffectFactory { .. } | Self::EffectPreset { .. } | Self::Dream { .. } => true,
+        }
+    }
+
+    /// A Dream patch, by its id, named as it is now.
+    #[must_use]
+    pub fn dream(patch: &crate::dream::Patch) -> Self {
+        Self::Dream { patch: patch.id.clone(), name: Shown(patch.name.clone()) }
+    }
+
+    /// The name a favourite keeps `resolved` by — `None` for an instrument
+    /// this run cannot name, or a factory sound past its bank's end.
+    #[must_use]
+    pub fn of(resolved: &Resolved) -> Option<Self> {
+        match resolved {
+            Resolved::Instrument(i) => Self::instrument(*i),
+            Resolved::Factory(i, index) => Self::factory(*i, *index),
+            Resolved::Preset(i, name) => Self::preset(*i, name),
+            Resolved::Kit(name) => Some(Self::Kit { name: name.clone() }),
+            Resolved::Track(track) => Some(Self::Track { track: *track }),
+            Resolved::EffectFactory(fx, index) => Self::effect_factory(*fx, *index),
+            Resolved::EffectPreset(fx, name) => Some(Self::effect_preset(*fx, name)),
+            // Named for the list when it is found: a library entry knows
+            // the patch's name (see `sound_search`).
+            Resolved::Dream(id) => Some(Self::Dream { patch: id.clone(), name: Shown::default() }),
+        }
+    }
+
+    /// Factory sound `index` of built-in effect `fx`, or `None` past the
+    /// end of its sounds.
+    #[must_use]
+    pub fn effect_factory(fx: FxType, index: usize) -> Option<Self> {
+        let sounds = crate::sound_search::effects::of(fx)?;
+        let name = (index < sounds.count).then(|| (sounds.name)(index).0)?;
+        Some(Self::EffectFactory { effect: fx.key().into_owned(), name: name.to_string() })
+    }
+
+    /// One of the player's presets of built-in effect `fx`.
+    #[must_use]
+    pub fn effect_preset(fx: FxType, name: &str) -> Self {
+        Self::EffectPreset { effect: fx.key().into_owned(), name: name.trim().to_string() }
+    }
+
     /// The instrument's key, where the sound has one.
     #[must_use]
     pub fn synth(&self) -> Option<&str> {
         match self {
             Self::Instrument { synth } | Self::Factory { synth, .. } | Self::Preset { synth, .. } => Some(synth),
-            Self::Kit { .. } | Self::Track { .. } => None,
+            Self::Kit { .. } | Self::Track { .. } | Self::EffectFactory { .. } | Self::EffectPreset { .. } | Self::Dream { .. } => None,
+        }
+    }
+
+    /// The effect's key, where the sound is an effect's.
+    #[must_use]
+    pub fn effect(&self) -> Option<&str> {
+        match self {
+            Self::EffectFactory { effect, .. } | Self::EffectPreset { effect, .. } => Some(effect),
+            _ => None,
         }
     }
 
@@ -185,10 +305,16 @@ impl SoundRef {
             Self::Preset { synth, name } => Resolved::Preset(synth_of(synth)?, name.clone()),
             Self::Kit { name } => Resolved::Kit(name.clone()),
             Self::Track { track } => Resolved::Track(*track),
+            Self::Dream { patch, .. } => Resolved::Dream(patch.clone()),
             Self::Factory { synth, bank, patch, repeat } => {
                 let instrument = synth_of(synth)?;
                 Resolved::Factory(instrument, factory_index(instrument, bank, patch, *repeat)?)
             }
+            Self::EffectFactory { effect, name } => {
+                let fx = FxType::from_key(effect)?;
+                Resolved::EffectFactory(fx, crate::sound_search::effects::of(fx)?.find(name)?)
+            }
+            Self::EffectPreset { effect, name } => Resolved::EffectPreset(FxType::from_key(effect)?, name.clone()),
         })
     }
 
@@ -198,8 +324,12 @@ impl SoundRef {
         match self {
             Self::Instrument { synth } => synth_of(synth).map_or_else(|| synth.clone(), |i| i.label().into_owned()),
             Self::Factory { patch, .. } => patch.clone(),
-            Self::Preset { name, .. } | Self::Kit { name } => name.clone(),
+            Self::Preset { name, .. }
+            | Self::Kit { name }
+            | Self::EffectFactory { name, .. }
+            | Self::EffectPreset { name, .. } => name.clone(),
             Self::Track { track } => track.label().to_string(),
+            Self::Dream { name, .. } => name.0.clone(),
         }
     }
 }
@@ -287,6 +417,28 @@ mod tests {
             let back: SoundRef = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
             assert_eq!(back, r);
         }
+    }
+
+    /// Every effect's factory sound is named and found again by its name,
+    /// and the player's effect preset keeps its effect and name.
+    #[test]
+    fn effect_sounds_round_trip_by_name() {
+        let mut seen = 0;
+        for effect in crate::sound_search::effects::all() {
+            for index in 0..effect.count {
+                let found = SoundRef::effect_factory(effect.fx, index).unwrap();
+                assert_eq!(found.resolve(), Some(Resolved::EffectFactory(effect.fx, index)), "{found:?}");
+                seen += 1;
+            }
+            assert_eq!(SoundRef::effect_factory(effect.fx, effect.count), None);
+        }
+        assert!(seen > 60, "{seen} effect sounds: a table went missing");
+        let own = SoundRef::effect_preset(FxType::Reverb, " my hall ");
+        assert_eq!(serde_json::to_string(&own).unwrap(), r#"{"kind":"effect_preset","effect":"reverb","name":"my hall"}"#);
+        assert_eq!(own.resolve(), Some(Resolved::EffectPreset(FxType::Reverb, "my hall".into())));
+        assert_eq!(SoundRef::of(&Resolved::EffectPreset(FxType::Reverb, "my hall".into())), Some(own));
+        let gone = SoundRef::EffectFactory { effect: "reverb".into(), name: "no such room".into() };
+        assert_eq!(gone.resolve(), None);
     }
 
     /// An instrument this build does not know resolves to nothing.

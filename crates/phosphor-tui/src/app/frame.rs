@@ -40,6 +40,9 @@ impl App {
         // smoothly with no tick of its own. Held aside for the draw, which
         // borrows the rest of the app.
         let edit_id = self.nav.undo_stack.edit_id();
+        // A Dream layer's rack whose layer has gone — the cursor on another
+        // track, the layer deleted — gives the clip view back.
+        self.nav.follow_layer_rack();
         self.refresh_copy_ghost();
         self.refresh_razor_hover();
         let mut flash = std::mem::take(&mut self.value_flash);

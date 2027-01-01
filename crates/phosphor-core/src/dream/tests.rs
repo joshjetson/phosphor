@@ -9,15 +9,23 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 use super::*;
 
 /// Every (status, note, velocity) a probe was handed, by layer.
-type Log = Arc<Mutex<Vec<(usize, u8, u8, u8)>>>;
+pub(super) type Log = Arc<Mutex<Vec<(usize, u8, u8, u8)>>>;
 
 /// An instrument that writes down its events and plays a constant while a
 /// note is down, so a test can hear which layer sounds.
-struct Probe {
+pub(super) struct Probe {
     layer: usize,
     log: Log,
     down: usize,
     level: f32,
+}
+
+impl Probe {
+    /// Layer `layer`'s probe, writing into `log`, at `level` while a note
+    /// is down.
+    pub(super) fn new(layer: usize, log: Log, level: f32) -> Self {
+        Self { layer, log, down: 0, level }
+    }
 }
 
 impl Plugin for Probe {
@@ -52,14 +60,13 @@ impl Plugin for Probe {
     fn reset(&mut self) {}
 }
 
-const BLOCK: usize = 64;
+pub(super) const BLOCK: usize = 64;
 
-fn patch(log: &Log, layers: usize, levels: &[f32]) -> Box<dyn Plugin> {
+pub(super) fn patch(log: &Log, layers: usize, levels: &[f32]) -> Box<dyn Plugin> {
     let specs = (0..layers)
         .map(|layer| LayerSpec {
             plugin: Some(Box::new(Probe { layer, log: log.clone(), down: 0, level: levels.get(layer).copied().unwrap_or(0.25) })),
-            panel: Vec::new(),
-            route: None,
+            ..LayerSpec::default()
         })
         .collect();
     let mut set = LayerSet::new(specs);
@@ -67,28 +74,28 @@ fn patch(log: &Log, layers: usize, levels: &[f32]) -> Box<dyn Plugin> {
     Box::new(set)
 }
 
-fn host(log: &Log, layers: usize) -> DreamHost {
+pub(super) fn host(log: &Log, layers: usize) -> DreamHost {
     let mut host = DreamHost::new(Some(patch(log, layers, &[])));
     host.init(48_000.0, BLOCK);
     host
 }
 
-fn set(host: &mut DreamHost, layer: usize, field: Field, value: i32) {
+pub(super) fn set(host: &mut DreamHost, layer: usize, field: Field, value: i32) {
     host.set_parameter(index(layer, field), field.encode(value));
 }
 
-fn note(status: u8, key: u8, velocity: u8) -> MidiEvent {
+pub(super) fn note(status: u8, key: u8, velocity: u8) -> MidiEvent {
     MidiEvent { sample_offset: 0, status, data1: key, data2: velocity }
 }
 
 /// One block with `events`, answering the left channel's first sample.
-fn play(host: &mut DreamHost, events: &[MidiEvent]) -> f32 {
+pub(super) fn play(host: &mut DreamHost, events: &[MidiEvent]) -> f32 {
     let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
     host.process(&[], &mut [&mut l, &mut r], events);
     l[BLOCK - 1]
 }
 
-fn notes(log: &Log) -> Vec<(usize, u8, u8, u8)> {
+pub(super) fn notes(log: &Log) -> Vec<(usize, u8, u8, u8)> {
     std::mem::take(&mut *log.lock().unwrap()).into_iter().filter(|e| e.1 & 0xF0 == 0x90 || e.1 & 0xF0 == 0x80).collect()
 }
 
@@ -257,7 +264,7 @@ fn a_layer_level_scales_its_sound() {
 #[test]
 fn a_hardware_layer_lists_its_notes_with_its_route() {
     let route = MidiRoute { port: 2, channel: 5, latency_us: 0 };
-    let mut set = LayerSet::new(vec![LayerSpec { plugin: None, panel: Vec::new(), route: Some(route) }]);
+    let mut set = LayerSet::new(vec![LayerSpec { route: Some(route), ..LayerSpec::default() }]);
     set.init(48_000.0, BLOCK);
     let mut h = DreamHost::new(Some(Box::new(set)));
     h.init(48_000.0, BLOCK);
@@ -274,8 +281,8 @@ fn a_hardware_layer_lists_its_notes_with_its_route() {
 fn playing_and_switching_never_allocate() {
     let real = |rate| -> Box<dyn Plugin> {
         let specs = vec![
-            LayerSpec { plugin: Some(Box::new(phosphor_dsp::juno::Juno60Synth::new())), panel: Vec::new(), route: None },
-            LayerSpec { plugin: Some(Box::new(phosphor_dsp::dx7::Dx7Synth::new())), panel: Vec::new(), route: None },
+            LayerSpec { plugin: Some(Box::new(phosphor_dsp::juno::Juno60Synth::new())), ..LayerSpec::default() },
+            LayerSpec { plugin: Some(Box::new(phosphor_dsp::dx7::Dx7Synth::new())), ..LayerSpec::default() },
         ];
         let mut set = LayerSet::new(specs);
         set.init(rate, BLOCK);
@@ -363,7 +370,7 @@ impl Plugin for Late {
 /// at `block` frames a block, the note struck after `lead` frames of
 /// silence long enough for the layer to rest first.
 fn render_late(block: usize, lead: usize) -> Vec<f32> {
-    let mut set = LayerSet::new(vec![LayerSpec { plugin: Some(Box::new(Late { delay: 72_000, since: None })), panel: Vec::new(), route: None }]);
+    let mut set = LayerSet::new(vec![LayerSpec { plugin: Some(Box::new(Late { delay: 72_000, since: None })), ..LayerSpec::default() }]);
     set.init(48_000.0, block);
     let mut h = DreamHost::new(Some(Box::new(set)));
     h.init(48_000.0, block);
@@ -404,7 +411,7 @@ fn a_held_note_that_starts_late_is_heard_at_any_block_size() {
 #[test]
 fn a_wavetable_layer_plays_what_the_wavetable_plays_on_a_track() {
     use phosphor_dsp::wavetable::WavetableSynth;
-    let mut set = LayerSet::new(vec![LayerSpec { plugin: Some(Box::new(WavetableSynth::new())), panel: Vec::new(), route: None }]);
+    let mut set = LayerSet::new(vec![LayerSpec { plugin: Some(Box::new(WavetableSynth::new())), ..LayerSpec::default() }]);
     set.init(48_000.0, BLOCK);
     let mut alone = WavetableSynth::new();
     alone.init(48_000.0, BLOCK);

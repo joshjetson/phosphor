@@ -19,6 +19,10 @@ use crate::state::undo::UndoScope;
 /// synth's, made in the room, and a render has no synth to play.
 pub(crate) const EXTERNAL_OFFLINE: &str = "an external synth can't render offline \u{b7} record it to audio";
 
+/// What a Dream track whose layers send to a return says to a freeze, or
+/// to a bounce in its place: one sound cannot carry a layer's own sends.
+pub(crate) const LAYER_SENDS: &str = "layer sends can't go in one audio track \u{b7} send 0% first";
+
 pub(crate) fn record_refusal(name: &str) -> String {
     format!("unfreeze '{name}' to record on it")
 }
@@ -47,6 +51,9 @@ pub(crate) struct Sound {
     rack: Vec<crate::state::MidiFxInstance>,
     sampler: Option<phosphor_app::sampler::SamplerState>,
     follow: phosphor_core::midi_fx::Follow,
+    /// A Dream track's patch: its layers' sounds and effects are not in
+    /// its controls.
+    dream: Option<phosphor_app::dream::snapshot::DreamTrack>,
 }
 
 impl Sound {
@@ -58,6 +65,7 @@ impl Sound {
             rack: track.midi_fx.clone(),
             sampler: track.sampler.as_deref().cloned(),
             follow: track.follow,
+            dream: track.dream_track().cloned(),
         }
     }
 }
@@ -75,6 +83,11 @@ impl App {
         }
         if track.plays_hardware() {
             return self.flash(EXTERNAL_OFFLINE);
+        }
+        // A frozen track is one sound: its layers' own sends into the
+        // returns would be lost from the song.
+        if track.dream_track().is_some_and(phosphor_app::dream::snapshot::DreamTrack::sends) {
+            return self.flash(LAYER_SENDS);
         }
         if self.freeze_job.is_some() {
             return self.flash("a freeze is already running \u{00b7} esc on its row cancels it");

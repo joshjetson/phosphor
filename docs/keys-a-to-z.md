@@ -263,8 +263,12 @@ the bank row makes a bank, on the patch row a patch, on a layer row a layer
 from your favourites, any synth or **External synth**. `h`/`l` walk the
 layer's columns, `Enter` holds one (keys: `h`/`l` low edge, `H`/`L` high
 edge), `r` learns a zone from two keys, `[`/`]` step patches, `v` is the
-stage view. A program change from your controller picks patch N+1. Full
-section: [Dream Synth](live-performance.md#dream-synth--your-sounds-split-across-the-keys).
+stage view. A program change from your controller picks patch N+1.
+`Enter` on a layer's `hld` cell makes it hold its chord till the next;
+`Enter` on its `fx` cell opens its own effects and sends in the track's
+rack (`a` adds, `h`/`l` on a send row, `Esc` back). `*` on the patch row
+stars the patch for `Space` then capital `F`. Full section:
+[Dream Synth](live-performance.md#dream-synth--your-sounds-split-across-the-keys).
 
 **Duplicate a track** — Select the track, press `D` (capital). Instrument,
 panel, effects, mix and clips all copy to a fresh track directly below,
@@ -664,6 +668,14 @@ renames, `*` stars, `d` deletes (confirmed), `Esc` closes. `W` on the panel
 saves without the window. See
 [Presets and favourites](sounds.md#presets-and-favourites--your-sounds-in-every-song-w--spacef).
 For the stars, see Favourites.
+
+**Effect presets** — `w` on a built-in effect (its panel, its face, or its row
+in the rack): your presets of it, then its factory ones (`big hall`,
+`slapback`, `low cut`…). `Enter` loads one (one undo step), the top row saves,
+`W` saves without the window, `*` stars. In the effects browser, `w` on an
+effect opens its presets under it (`w` again folds them) and `Enter` adds
+the effect with one. See
+[Effect presets](mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w).
 
 **Programs and banks (factory sounds)** — Select an instrument track,
 `Space+3`, `Tab` to `[inst]`, `k` up to the program. `h`/`l` step the

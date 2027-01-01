@@ -21,13 +21,20 @@
 //! audio thread. Two patches at most ever sound.
 
 mod fields;
+mod hold;
 mod host;
 mod layers;
 mod routing;
+mod set;
 
-pub use fields::{defaults, index, of_index, Field, FIELDS, NAMES, PARAMS};
+pub use fields::{defaults, extra_of, hold, index, of_index, send, Extra, Field, BLOCK, FIELDS, NAMES, PARAMS};
 pub use host::DreamHost;
-pub use layers::{LayerSet, LayerSpec};
+pub use layers::LayerSpec;
+pub use set::LayerSet;
+
+// A layer's sends reach the returns through the plugin crate's feeds,
+// which must have a slot for every return.
+const _: () = assert!(phosphor_plugin::sends::SEND_SLOTS == crate::fx::MAX_RETURNS);
 
 /// Most layers in one patch: four fits a small screen and a Raspberry Pi,
 /// and covers a split with a layer on each side and two stacked.
@@ -40,3 +47,5 @@ pub(crate) const EVENT_ROOM: usize = 512;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_hold;

@@ -193,8 +193,9 @@ impl crate::state::NavState {
     /// notes rather than sound and keep to their own list.
     #[must_use]
     pub fn devices(&self) -> Vec<DeviceRef> {
-        // A circle's chain has no instrument at its head.
-        let instrument = (self.panel().is_some() && self.loop_fx().is_none()).then_some(DeviceRef::Instrument);
+        // A circle's chain, and a Dream layer's, have no instrument at
+        // their head.
+        let instrument = (self.panel().is_some() && !self.chain_borrowed()).then_some(DeviceRef::Instrument);
         let effects = self.fx_chain_here().len();
         instrument.into_iter().chain((0..effects).map(DeviceRef::Effect)).collect()
     }

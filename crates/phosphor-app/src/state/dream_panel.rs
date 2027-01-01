@@ -72,6 +72,13 @@ pub struct DreamPanel {
     /// The performance view (`v`): the patch's name large, the ones either
     /// side of it, and the keyboard with every zone labelled.
     pub stage: bool,
+    /// The layer whose own effects and sends have the track's rack, while
+    /// they do (see [`crate::dream::rack`]).
+    pub rack: Option<crate::dream::rack::LayerRack>,
+    /// What an undo or a redo of a Dream step has to say in place of the
+    /// step's name — a bank made again, a patch changed elsewhere — until
+    /// the status bar says it.
+    pub note: Option<String>,
 }
 
 impl DreamPanel {
@@ -141,21 +148,33 @@ impl DreamPanel {
     /// first so a narrow bar keeps them. `newer` puts `U` in front: the
     /// library has a newer version of the song's patch.
     #[must_use]
-    pub fn keys(&self, newer: bool) -> Vec<(&'static str, &'static str)> {
+    /// `cramped` when the table shows only some of its columns, the rest
+    /// brought into view by h/l.
+    pub fn keys(&self, newer: bool, cramped: bool) -> Vec<(&'static str, &'static str)> {
         if self.learn.is_some() {
             return vec![("keys", "play the answer"), ("esc", "cancel")];
         }
         if self.stage {
-            return vec![("hl", "patch"), ("[]", "patch"), ("jk", "bank"), ("v", "panel"), ("esc", "back")];
+            return vec![("hl", "patch"), ("jk", "bank"), ("1-4", "hold"), ("*", "star"), ("v", "panel"), ("esc", "back")];
         }
         if self.held {
             return self.column.held_keys().to_vec();
         }
         let mut keys = if newer { vec![("U", "take library's"), ("W", "save over")] } else { Vec::new() };
+        // What Enter does on the cell under the cursor.
+        let enter = match self.column {
+            Column::Sound => "sound",
+            Column::Ped | Column::Hold => "toggle",
+            Column::Fx => "effects",
+            _ => "hold",
+        };
+        if matches!(self.row, Row::Layer(_)) {
+            keys.extend([("hl", if cramped { "more columns" } else { "column" }), ("enter", enter)]);
+        }
         keys.extend_from_slice(match self.row {
             Row::Bank => &[("hl", "bank"), ("a", "new"), ("n", "name"), ("d", "delete"), ("y/p", "copy"), ("J/K", "order")][..],
-            Row::Patch => &[("hl", "patch"), ("a", "new"), ("n", "name"), ("d", "delete"), ("y/p", "copy"), ("J/K", "order")][..],
-            Row::Layer(_) => &[("hl", "column"), ("enter", "hold"), ("a", "layer"), ("r", "learn"), ("m", "mute"), ("d", "delete"), ("y/p", "copy")][..],
+            Row::Patch => &[("hl", "patch"), ("*", "star"), ("a", "new"), ("n", "name"), ("d", "delete"), ("y/p", "copy"), ("J/K", "order")][..],
+            Row::Layer(_) => &[("a", "layer"), ("r", "learn"), ("m", "mute"), ("d", "delete"), ("y/p", "copy")][..],
         });
         keys.extend([("[]", "patch"), ("v", "stage"), ("jk", "row"), ("esc", "back")]);
         keys

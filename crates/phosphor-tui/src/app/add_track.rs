@@ -50,6 +50,12 @@ impl App {
         self.add_instrument_track(instrument, NewSound::Preset(name));
     }
 
+    /// A favourite Dream patch, the track not a Dream Synth: a new Dream
+    /// track after this one, playing it — one undo step, as any add is.
+    pub(crate) fn add_dream_track(&mut self, at: phosphor_app::dream::library::Place) {
+        self.add_instrument_track(InstrumentType::Dream, NewSound::Dream(at));
+    }
+
     /// [`App::create_audio_track`], as the player's own act from Space A:
     /// the input opens if it is not open yet, a computer's own mic and
     /// speakers start with monitoring off and say why, and the new track
@@ -133,9 +139,14 @@ impl App {
             return;
         }
         let idx = self.land(landing);
-        // A Dream Synth starts on the first patch of the player's banks.
+        // A Dream Synth starts on the patch asked for, or the first of the
+        // player's banks.
         if instrument == InstrumentType::Dream {
-            self.dream_track_added(idx);
+            let at = match &sound {
+                NewSound::Dream(at) => Some(*at),
+                _ => None,
+            };
+            self.dream_track_added(idx, at);
         }
         let preset_name = match sound {
             NewSound::Preset(name) => Some(name),
@@ -155,6 +166,7 @@ impl App {
                     track.kit = Some(kit);
                 }
             }
+            NewSound::Dream(_) => {}
             NewSound::First | NewSound::Patch(_) => {
                 // An instrument row adds on the first patch, the one the
                 // card names, rather than on whatever the panel's defaults
@@ -211,6 +223,8 @@ pub(crate) enum NewSound<'a> {
     Kit(Arc<phosphor_app::kits::UserKit>),
     /// One of the player's own presets, by name.
     Preset(&'a str),
+    /// One of the player's Dream patches, where it is in the library.
+    Dream(phosphor_app::dream::library::Place),
 }
 
 /// What can be heard of a new audio track: why its monitoring is off, if

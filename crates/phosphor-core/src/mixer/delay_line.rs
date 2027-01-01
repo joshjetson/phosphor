@@ -135,8 +135,9 @@ impl DelayLine {
         self.next = old.asked.min(room);
     }
 
-    /// Take over from `old` whole, in one go: every frame it keeps.
-    #[cfg(test)]
+    /// Take over from `old` whole, in one go: every frame it keeps — what a
+    /// layer's feed line bigger than the one it replaces does, the few of
+    /// them not worth a slice at a time (see `compensation::apply`).
     pub(super) fn take_over(&mut self, old: &Self) {
         let from = old.written.saturating_sub(old.left.len().min(self.left.len()) as u64);
         self.copy_past(old, from, old.written);

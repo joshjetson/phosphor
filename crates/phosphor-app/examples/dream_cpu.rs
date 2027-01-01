@@ -35,9 +35,9 @@ fn layer(instrument: InstrumentType, low: i32, high: i32) -> Layer {
 fn dream(layers: Vec<Layer>) -> Box<dyn Plugin> {
     let mut patch = Patch::new("bench");
     patch.layers = layers;
-    let mut host = phosphor_core::dream::DreamHost::new(Some(phosphor_app::dream::build::patch(&patch, &phosphor_app::dream::build::no_routes)));
+    let mut host = phosphor_core::dream::DreamHost::new(Some(phosphor_app::dream::build::patch(&patch, &phosphor_app::dream::build::no_routes).0));
     host.init(RATE, BLOCK);
-    for (i, v) in snapshot::params(Some(&patch)).into_iter().enumerate() {
+    for (i, v) in snapshot::params(Some(&patch), &[]).into_iter().enumerate() {
         host.set_parameter(i, v);
     }
     Box::new(host)

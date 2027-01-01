@@ -62,13 +62,13 @@ fn a_copied_sound_plays_its_panel_back() {
 /// the defaults.
 #[test]
 fn the_host_block_follows_the_patch() {
-    let block = params(Some(&split()));
+    let block = params(Some(&split()), &[]);
     let read = |layer, field: Field| field.decode(block[phosphor_core::dream::index(layer, field)]);
     assert_eq!(read(0, Field::High), 47);
     assert_eq!(read(1, Field::Low), 48);
     assert_eq!(read(1, Field::Shift), 12);
     assert_eq!(read(2, Field::High), 127);
-    assert_eq!(params(None), phosphor_core::dream::defaults().to_vec());
+    assert_eq!(params(None, &[]), phosphor_core::dream::defaults().to_vec());
     assert_eq!(block.len(), crate::preset::defaults(InstrumentType::Dream).len());
 }
 
@@ -104,11 +104,11 @@ fn a_songs_copy_knows_where_it_stands() {
     assert_eq!(DreamTrack::default().link(&lib), Link::Empty);
 }
 
-fn dream_track(patch: Option<Patch>) -> TrackState {
+pub(super) fn dream_track(patch: Option<Patch>) -> TrackState {
     let mut t = TrackState::new("dream", 0, false, TrackKind::Instrument, Vec::new());
     t.instrument_type = Some(InstrumentType::Dream);
     t.dream = Some(Box::new(DreamTrack { bank: "Live set".into(), patch }));
-    t.synth_params = t.dream_track().unwrap().params();
+    t.synth_params = t.dream_track().unwrap().params(&[]);
     t
 }
 
@@ -126,7 +126,7 @@ fn a_song_keeps_its_copy_of_the_patch() {
     let restored = crate::session_load::restore(&back, std::path::Path::new("."));
     let track = restored.tracks.iter().find(|t| t.instrument_type == Some(InstrumentType::Dream)).unwrap();
     assert_eq!(track.dream_track().unwrap().patch.as_ref(), Some(&patch));
-    assert_eq!(track.synth_params, params(Some(&patch)));
+    assert_eq!(track.synth_params, params(Some(&patch), &[]));
 }
 
 /// A song with no Dream track — every song before it existed — saves,
@@ -147,7 +147,7 @@ fn an_old_song_saves_back_byte_for_byte() {
 const RATE: u32 = 48_000;
 const BAR: i64 = 4 * phosphor_core::transport::Transport::PPQ;
 
-fn render(tracks: Vec<TrackState>) -> Vec<f32> {
+pub(super) fn render(tracks: Vec<TrackState>) -> Vec<f32> {
     let song = Song { tracks, tempo: Arc::new(TempoMap::constant(12_000)), chords: Arc::default() };
     let mut out = Vec::new();
     crate::render::render(&song, Span { start: 0, end: BAR, tail: false }, RATE, 1, &Progress::default(), |block| {
@@ -158,13 +158,13 @@ fn render(tracks: Vec<TrackState>) -> Vec<f32> {
     out
 }
 
-fn with_notes(mut track: TrackState, id: usize, notes: &[u8]) -> TrackState {
+pub(super) fn with_notes(mut track: TrackState, id: usize, notes: &[u8]) -> TrackState {
     track.mixer_id = Some(id);
     track.clips = vec![Clip::of_notes(0, BAR, notes.iter().map(|&n| NoteSnapshot::new(n, 100, 0, BAR / 2)).collect())];
     track
 }
 
-fn plain(instrument: InstrumentType, index: usize) -> TrackState {
+pub(super) fn plain(instrument: InstrumentType, index: usize) -> TrackState {
     let mut t = TrackState::new("plain", 0, false, TrackKind::Instrument, Vec::new());
     t.instrument_type = Some(instrument);
     t.synth_params = crate::factory::sound(instrument, index).unwrap().params;

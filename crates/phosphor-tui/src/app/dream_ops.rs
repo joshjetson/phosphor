@@ -14,6 +14,18 @@ use phosphor_app::dream::snapshot::{DreamTrack, Link};
 use phosphor_app::dream::Patch;
 use phosphor_app::state::undo::{StateSlice, UndoGesture, UndoScope};
 
+/// What the engine is told of a change to a Dream patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tell {
+    /// The patch built again: a layer's sound or an effect came or went.
+    Build,
+    /// The controls told again: a zone, a level, a hold or a send moved.
+    Controls,
+    /// Nothing: the caller tells the one thing that moved itself — a knob
+    /// of a layer's effect.
+    Nothing,
+}
+
 impl App {
     /// The track under the cursor, when it is a Dream Synth.
     pub(crate) fn dream_here(&self) -> Option<usize> {
@@ -63,38 +75,56 @@ impl App {
     /// an undo all take. Built here, off the audio thread; held notes ring
     /// on in the patch before (see `phosphor_core::dream`).
     pub(crate) fn install_dream(&mut self, idx: usize) {
+        let returns = phosphor_app::state::returns::slots_of(&self.nav.tracks);
         let Some(track) = self.nav.tracks.get_mut(idx) else { return };
         let Some(dream) = track.dream.as_deref() else { return };
-        track.synth_params = dream.params();
+        track.synth_params = dream.params(&returns);
         let (Some(track_id), dream) = (track.mixer_id, dream.clone()) else { return };
         let routes = self.dream_routes();
         let built = phosphor_app::dream::hardware::routes(dream.patch.as_ref(), &*routes);
-        self.send_built(|out| out.push(phosphor_app::dream::build::command(track_id, &dream, &*routes)));
+        let (command, meters) = phosphor_app::dream::build::command(track_id, &dream, &*routes);
+        self.send_built(|out| out.push(command));
         drop(routes);
+        // The layers' compressors draw the gain reduction of the ones that
+        // play.
+        if let Some(copy) = self.nav.tracks.get_mut(idx).and_then(|t| t.dream.as_deref_mut()) {
+            phosphor_app::dream::build::watch(copy, meters);
+        }
         self.push_params_to_audio(idx);
         self.dream_built(idx, built);
     }
 
-    /// The controls worked out again and told to the host: a zone or a
-    /// level moved, nothing built, nothing cut.
-    fn retell_dream(&mut self, idx: usize) {
+    /// The controls worked out again and told to the host: a zone, a level,
+    /// a hold or a send moved, nothing built, nothing cut.
+    pub(crate) fn retell_dream(&mut self, idx: usize) {
+        let returns = phosphor_app::state::returns::slots_of(&self.nav.tracks);
         let Some(track) = self.nav.tracks.get_mut(idx) else { return };
-        let Some(params) = track.dream.as_deref().map(DreamTrack::params) else { return };
+        let Some(params) = track.dream.as_deref().map(|d| d.params(&returns)) else { return };
         track.synth_params = params;
         self.push_params_to_audio(idx);
+    }
+
+    /// Every Dream track told its controls again: a return came or went,
+    /// and the letters its layers send by moved with it.
+    pub(crate) fn retell_dreams(&mut self) {
+        for idx in 0..self.nav.tracks.len() {
+            if self.nav.tracks[idx].dream_track().is_some() {
+                self.retell_dream(idx);
+            }
+        }
     }
 
     /// Change track `idx`'s patch with `change`, as one step of undo — one
     /// that a run of presses on the same cell folds into, when `gesture`
     /// names it. Written to the library too while the two are in step.
-    /// `rebuild` when a layer's sound came or went; otherwise only the
-    /// controls are told. Answers whether anything changed.
+    /// `tell` says what the engine is told of it. Answers whether anything
+    /// changed.
     pub(crate) fn edit_dream(
         &mut self,
         idx: usize,
         label: &'static str,
         gesture: Option<UndoGesture>,
-        rebuild: bool,
+        tell: Tell,
         change: impl FnOnce(&mut Patch) -> bool,
     ) -> bool {
         let before = self.dream_checkpoint(idx);
@@ -109,10 +139,10 @@ impl App {
         if in_step {
             self.nav.dream.library.edit(|banks| library::replace(banks, &patch));
         }
-        if rebuild {
-            self.install_dream(idx);
-        } else {
-            self.retell_dream(idx);
+        match tell {
+            Tell::Build => self.install_dream(idx),
+            Tell::Controls => self.retell_dream(idx),
+            Tell::Nothing => {}
         }
         match gesture {
             Some(gesture) => self.nav.commit_undo_coalesced(before, label, gesture),
@@ -222,20 +252,27 @@ impl App {
     /// now (`was` is the step's other side; see `phosphor_app::dream::undo`).
     /// What another Phosphor changed since is kept, and said.
     pub(crate) fn restore_dream(&mut self, idx: usize, dream: Option<Box<DreamTrack>>, banks: &[Bank], was: Option<&[Bank]>) {
-        let kept = match was {
+        let report = match was {
             Some(was) if was != banks => {
                 self.nav.dream.library.edit(|file| phosphor_app::dream::undo::revert(file, banks, was))
             }
-            _ => Vec::new(),
+            _ => phosphor_app::dream::undo::Reverted::default(),
         };
         if let Some(track) = self.nav.tracks.get_mut(idx) {
             track.dream = dream;
         }
         self.install_dream(idx);
+        // The bank row follows the song's patch to wherever it now is — a
+        // bank made again for it included.
+        if let Some(at) = self.dream_place(idx) {
+            self.nav.dream.bank = at.bank;
+        }
         self.nav.dream.clamp(self.dream_layers(idx));
-        if let Some(name) = kept.first() {
-            let name = phosphor_app::state::elide_right(name, 20);
-            self.flash(format!("'{name}' changed in another Phosphor \u{b7} kept"));
+        // A layer's rack open through the step holds to what it left.
+        self.nav.follow_layer_rack();
+        // Said by the undo in place of the step's name.
+        if let Some(words) = report.words() {
+            self.nav.dream.note = Some(words);
         }
         self.say_dream_error();
     }
@@ -283,14 +320,17 @@ impl App {
         self.flash(phosphor_app::state::elide_right(&format!("{} saved in the library", patch.name), 60));
     }
 
-    /// A Dream track just made: on the first patch of the bank the panel
-    /// stands on, when the library has one. Part of the add's own step.
-    pub(crate) fn dream_track_added(&mut self, idx: usize) {
+    /// A Dream track just made: on the patch at `at`, or the first of the
+    /// bank the panel stands on, when the library has one. Part of the
+    /// add's own step.
+    pub(crate) fn dream_track_added(&mut self, idx: usize, at: Option<Place>) {
         self.nav.dream.library.reload();
         let bank = self.nav.dream.bank.min(self.nav.dream.library.banks().len().saturating_sub(1));
-        let first = self.library_patch(Place { bank, patch: 0 });
+        let at = at.unwrap_or(Place { bank, patch: 0 });
+        let first = self.library_patch(at);
         if let (Some(track), Some((name, patch))) = (self.nav.tracks.get_mut(idx), first) {
             track.dream = Some(Box::new(DreamTrack::on(&name, patch)));
+            self.nav.dream.bank = at.bank;
         }
         self.nav.dream.row = phosphor_app::state::dream_panel::Row::Patch;
         self.install_dream(idx);
@@ -308,7 +348,7 @@ impl App {
     pub(crate) fn press_dream_cell(&mut self, idx: usize, layer: usize, up: bool, big: bool) {
         let column = self.nav.dream.column;
         let mut moved = None;
-        let changed = self.edit_dream(idx, "dream layer", Some(UndoGesture::Dream { track_idx: idx, layer, field: column as u8 }), false, |patch| {
+        let changed = self.edit_dream(idx, "dream layer", Some(UndoGesture::Dream { track_idx: idx, layer, field: column as u8 }), Tell::Controls, |patch| {
             moved = patch.layers.get_mut(layer).and_then(|l| column.press(l, up, big));
             moved.is_some()
         });

@@ -76,7 +76,7 @@ pub(crate) fn filter_row_name(row: usize) -> &'static str {
 /// the key row where a track can be named.
 pub(crate) fn filter_row_live(nav: &NavState, params: &[f32], row: usize) -> bool {
     match row {
-        FILTER_ROW_KEY => nav.loop_fx().is_none() && nav.current_track().is_some_and(phosphor_app::sidechain::keys),
+        FILTER_ROW_KEY => !nav.chain_borrowed() && nav.current_track().is_some_and(phosphor_app::sidechain::keys),
         _ => uses(params, row),
     }
 }
@@ -87,6 +87,7 @@ pub(crate) fn filter_why_not(nav: &NavState, row: usize) -> &'static str {
         PARAM_RATE => "rate rests while the lfo follows the tempo \u{2014} sync off to free it",
         PARAM_DIVISION => "div is the synced rate \u{2014} sync on to use it",
         _ if nav.loop_fx().is_some() => "a loop has no other track to key it",
+        _ if nav.layer_rack().is_some() => "a layer has no other track to key it",
         _ => "a bus can't be keyed \u{2014} put it on a track",
     }
 }

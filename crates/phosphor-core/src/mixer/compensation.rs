@@ -37,6 +37,15 @@
 
 pub use super::delay_line::{DelayLine, RETIME_SECONDS};
 
+/// A track's lines for what its instrument feeds the returns itself, a
+/// line a return slot.
+///
+/// Such a feed leaves the instrument beside the strip's dry sound, so it is
+/// held back by all the strip's dry sound is: the track's inserts' delay
+/// and its line's, the two together the latest track's delay — the same
+/// frame the dry sound reaches the fader. Boxed so a track stays narrow.
+pub type FeedLines = Box<[Option<DelayLine>; crate::fx::MAX_RETURNS]>;
+
 /// One plan: the line each track, each bus and the tracks' direct sum is
 /// held back by — `None` where nothing is.
 pub struct Compensation {
@@ -48,6 +57,10 @@ pub struct Compensation {
     pub(super) direct: Option<DelayLine>,
     /// Each return's line, by its slot.
     pub(super) buses: [Option<DelayLine>; crate::fx::MAX_RETURNS],
+    /// The lines a track's instrument's own feeds into the returns are held
+    /// back by — a Dream layer's sends — by the mixer's track id, a line a
+    /// return slot fed (see [`FeedLines`]).
+    pub(super) feeds: Vec<(usize, FeedLines)>,
     /// How late everything is heard, in frames: the latest track, the latest
     /// bus and the master's own inserts. What the screen reports.
     pub total: usize,
@@ -69,6 +82,9 @@ pub struct Retime {
     tracks: Vec<(usize, usize)>,
     direct: usize,
     buses: [Option<usize>; crate::fx::MAX_RETURNS],
+    /// Every track's feed lines' delay, by the mixer's track id: the
+    /// latest track's.
+    feeds: Vec<(usize, usize)>,
     /// As a plan's.
     pub total: usize,
     pub wait: usize,
@@ -130,6 +146,24 @@ pub(super) fn apply(mixer: &mut super::Mixer, plan: &mut Compensation) -> bool {
     for (bus, line) in mixer.returns.iter_mut().zip(&mut plan.buses) {
         grows |= take(&mut bus.pdc, line, step, wait);
     }
+    // A feed line bigger than the one it replaces takes over its past
+    // whole, at once: a few of them, where the strips' are many.
+    for (id, lines) in &mut plan.feeds {
+        let Some(track) = mixer.tracks.iter_mut().find(|t| t.id == *id) else { continue };
+        for (slot, new) in track.feed_pdc.iter_mut().zip(lines.iter_mut()) {
+            if let (Some(old), Some(line)) = (slot.as_ref(), new.as_mut()) {
+                if line.room() > old.room() {
+                    line.take_over(old);
+                }
+            }
+            // `take` moves a line that keeps enough past on to its new
+            // delay; one that does not gives way to the new one, which now
+            // holds its past.
+            if take(slot, new, step, wait) {
+                std::mem::swap(slot, new);
+            }
+        }
+    }
     mixer.pdc_total = plan.total;
     grows
 }
@@ -152,6 +186,12 @@ pub(super) fn retime(mixer: &mut super::Mixer, delays: &Retime) {
     }
     for (bus, frames) in mixer.returns.iter_mut().zip(delays.buses) {
         if let (Some(line), Some(frames)) = (bus.pdc.as_mut(), frames) {
+            line.retime(frames, step, wait);
+        }
+    }
+    for &(id, frames) in &delays.feeds {
+        let Some(track) = mixer.tracks.iter_mut().find(|t| t.id == id) else { continue };
+        for line in track.feed_pdc.iter_mut().flatten() {
             line.retime(frames, step, wait);
         }
     }
@@ -201,6 +241,10 @@ pub struct Latencies {
     /// much of its strip's past, so a delay that changes mid-song reads
     /// sound that is there.
     pub reach: usize,
+    /// The tracks whose instrument feeds the returns itself — a Dream
+    /// patch's layers' sends — by track id, a bit a return slot fed: each
+    /// is given a line for each, held back as its dry sound is.
+    pub feeds: Vec<(usize, u8)>,
 }
 
 impl Latencies {
@@ -209,7 +253,9 @@ impl Latencies {
     /// on the same strips.
     #[must_use]
     pub fn keeps_lines(&self, now: &Self) -> bool {
-        let strips = |l: &Self| (l.tracks.iter().map(|t| t.track_id).collect::<Vec<_>>(), l.buses.map(|b| b.is_some()));
+        let strips = |l: &Self| {
+            (l.tracks.iter().map(|t| t.track_id).collect::<Vec<_>>(), l.buses.map(|b| b.is_some()), l.feeds.clone())
+        };
         self.reach > 0 && self.reach == now.reach && strips(self) == strips(now)
     }
 }
@@ -241,10 +287,20 @@ impl Compensation {
             0 => (frames > 0).then(|| DelayLine::keeping(frames, frames)),
             room => Some(DelayLine::keeping(frames, room)),
         };
+        let feeds = latencies
+            .feeds
+            .iter()
+            .zip(&delays.feeds)
+            .map(|(&(id, fed), &(_, frames))| {
+                let lines: FeedLines = Box::new(std::array::from_fn(|slot| if fed & (1 << slot) != 0 { line(frames) } else { None }));
+                (id, lines)
+            })
+            .collect();
         Self {
             tracks: delays.tracks.iter().map(|&(id, frames)| (id, line(frames))).collect(),
             direct: line(delays.direct),
             buses: delays.buses.map(|frames| frames.and_then(line)),
+            feeds,
             total: delays.total,
             master: latencies.master,
             wait: 0,
@@ -263,6 +319,9 @@ impl Retime {
             tracks: latencies.tracks.iter().map(|t| (t.track_id, latest_track - t.frames)).collect(),
             direct: latest_bus,
             buses: latencies.buses.map(|frames| frames.map(|frames| latest_bus - frames)),
+            // A feed is held back by the track's inserts and its line
+            // together: the latest track's delay, whoever it is.
+            feeds: latencies.feeds.iter().map(|&(id, _)| (id, latest_track)).collect(),
             total: latest_track + latest_bus + latencies.master,
             wait: 0,
         }
@@ -300,6 +359,7 @@ mod tests {
             buses: two_returns(10, 0),
             master: 5,
             reach: 0,
+            feeds: Vec::new(),
         };
         let plan = Compensation::plan(&latencies);
         let frames = |line: &Option<DelayLine>| line.as_ref().map_or(0, DelayLine::frames);
@@ -331,7 +391,7 @@ mod tests {
 
     #[test]
     fn a_mix_with_no_latency_has_no_lines() {
-        let latencies = Latencies { tracks: vec![TrackLatency { track_id: 0, frames: 0 }], buses: two_returns(0, 0), master: 0, reach: 0 };
+        let latencies = Latencies { tracks: vec![TrackLatency { track_id: 0, frames: 0 }], buses: two_returns(0, 0), master: 0, reach: 0, feeds: Vec::new() };
         let plan = Compensation::plan(&latencies);
         assert!(plan.tracks.iter().all(|(_, l)| l.is_none()) && plan.direct.is_none());
         assert!(plan.buses.iter().all(Option::is_none) && plan.total == 0);
