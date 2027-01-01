@@ -103,6 +103,15 @@ impl Effect for Tape {
         self.0.process(left, right);
     }
 
+    /// The hiss off, and the medium frozen on whatever it was left holding.
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.0.at_rest()
+    }
+
+    fn rest(&mut self, frames: usize, _ctx: &FxContext<'_>) {
+        self.0.rest(frames);
+    }
+
     fn reset(&mut self) {
         self.0.reset();
     }

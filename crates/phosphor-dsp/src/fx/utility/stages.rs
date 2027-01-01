@@ -47,7 +47,12 @@ impl<T: Copy + PartialEq> Cross<T> {
 
     /// Whether the switch has landed on `value`.
     pub(super) fn rests_at(&self, value: T) -> bool {
-        self.across >= 1.0 && self.now == value
+        self.landed() && self.now == value
+    }
+
+    /// Whether the switch has landed, wherever it is.
+    pub(super) fn landed(&self) -> bool {
+        self.across >= 1.0
     }
 
     /// One sample on: how far across, 0 (all `before`) to 1 (all `now`).
@@ -97,5 +102,9 @@ impl SideHighPass {
         for s in &mut self.sections {
             s.flush_below(1.0e-20);
         }
+    }
+
+    pub(super) fn is_silent(&self) -> bool {
+        self.sections.iter().all(Svf::is_silent)
     }
 }

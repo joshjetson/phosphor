@@ -78,6 +78,11 @@ impl Ladder {
 
     pub(crate) fn reset(&mut self) { self.s = [0.0; 4]; }
 
+    /// Whether every stage is empty: silence in is silence out, even at the
+    /// top of the resonance, since the loop has nothing to ring from. The
+    /// stages flush to zero below 1e-18, so a ladder fed silence gets here.
+    pub(crate) fn is_silent(&self) -> bool { self.s.iter().all(|&s| s == 0.0) }
+
     /// Start a note with the filter already ringing, if the resonance is far
     /// enough up its travel for the loop to keep it going. See
     /// [`SELF_OSC_SEED`].

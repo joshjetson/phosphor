@@ -127,6 +127,11 @@ impl Adaa {
     pub(super) fn advance(&mut self, u: f64) {
         self.last = u;
     }
+
+    /// The input it last moved on to.
+    pub(super) fn last(&self) -> f64 {
+        self.last
+    }
 }
 
 #[cfg(test)]

@@ -284,14 +284,7 @@ impl Filter {
         let frames = left.len().min(right.len());
         self.resolve(transport, frames);
         let wave = wave_of(&self.params);
-        // The dry side runs while a mix under 100 % is asked for, and is
-        // cleared when it stops, so it starts again from silence rather
-        // than from a stale history.
-        let dry_wanted = self.mix.target < 1.0 || self.mix.value < 1.0;
-        if self.dry_running && !dry_wanted {
-            self.channels.iter_mut().for_each(|c| c.dry.clear());
-        }
-        self.dry_running = dry_wanted;
+        self.follow_mix();
         // A bad sample is silence at the door; and should anything still go
         // wrong inside — a state run off to infinity — the block's end finds
         // it and the filter starts again from silence, rather than every
@@ -317,9 +310,50 @@ impl Filter {
         }
     }
 
-    /// One frame.
+    /// Whether a block of silence would put out zeros and leave every
+    /// memory as it is: both cores of both channels empty, and every
+    /// halfband. The glides, the LFO and the follower may still be moving;
+    /// [`Self::rest`] moves them.
+    #[must_use]
+    pub fn is_silent(&self) -> bool {
+        self.channels.iter().all(|c| c.cores.iter().all(Core::is_silent) && c.twice.is_silent() && c.dry.is_silent())
+    }
+
+    /// Stand in for [`Self::process`] over `frames` frames of silence while
+    /// [`Self::is_silent`] says so: the block's targets read, and every
+    /// glide, the LFO, the follower and the crossover moved sample by
+    /// sample exactly as the frames would have moved them. The reading is
+    /// the one the last frame would have left.
+    pub fn rest(&mut self, frames: usize, transport: &TransportInfo) {
+        self.resolve(transport, frames);
+        self.follow_mix();
+        let wave = wave_of(&self.params);
+        for n in 0..frames {
+            let m = self.motion(wave, 0.0);
+            if n + 1 == frames {
+                let pitch = m.octave + m.lfo_amount * m.levels[0] + m.env_amount * m.envelope;
+                self.reading = Reading { cutoff_hz: corner_hz(pitch), envelope: m.envelope, lfo_phase: self.lfo.phase() };
+            }
+        }
+    }
+
+    /// Start or stop the dry side's halfbands for this block's mix.
+    fn follow_mix(&mut self) {
+        // The dry side runs while a mix under 100 % is asked for, and is
+        // cleared when it stops, so it starts again from silence rather
+        // than from a stale history.
+        let dry_wanted = self.mix.target < 1.0 || self.mix.value < 1.0;
+        if self.dry_running && !dry_wanted {
+            self.channels.iter_mut().for_each(|c| c.dry.clear());
+        }
+        self.dry_running = dry_wanted;
+    }
+
+    /// One frame of everything that moves whether anything is heard or
+    /// not, `heard` the follower's input: shared by a frame of sound and a
+    /// frame of rest, so the two move it alike.
     #[inline]
-    fn tick(&mut self, input: [f64; 2], wave: crate::synth::Wave, heard: f64) -> [f64; 2] {
+    fn motion(&mut self, wave: crate::synth::Wave, heard: f64) -> Motion {
         let a = self.host_a;
         let octave = self.cutoff.advance(a);
         let res = self.resonance.advance(a);
@@ -333,6 +367,13 @@ impl Filter {
         let levels = self.lfo.tick(wave, offset);
         let envelope = self.follower.tick(heard, env_amount != 0.0);
         self.across = (self.across + self.cross_step).min(1.0);
+        Motion { octave, res, drive, blend, lfo_amount, env_amount, mix, output, levels, envelope }
+    }
+
+    /// One frame.
+    #[inline]
+    fn tick(&mut self, input: [f64; 2], wave: crate::synth::Wave, heard: f64) -> [f64; 2] {
+        let Motion { octave, res, drive, blend, lfo_amount, env_amount, mix, output, levels, envelope } = self.motion(wave, heard);
         let makeup = 1.0 + blend * (1.0 / drive - 1.0);
         let rate = 2.0 * self.sample_rate;
         let (kind, previous, active, across, dry_running) = (self.kind, self.previous, self.active, self.across, self.dry_running);
@@ -370,11 +411,31 @@ impl Filter {
     }
 }
 
+/// One frame's glides, LFO levels and envelope.
+struct Motion {
+    octave: f64,
+    res: f64,
+    drive: f64,
+    blend: f64,
+    lfo_amount: f64,
+    env_amount: f64,
+    mix: f64,
+    output: f64,
+    levels: [f64; 2],
+    envelope: f64,
+}
+
+/// The corner in hertz a `pitch` octaves above 1 Hz names, held where the
+/// filter can go: what the coefficients are worked at and the panel reads.
+fn corner_hz(pitch: f64) -> f64 {
+    pitch.exp2().clamp(FLOOR_HZ, CEILING_HZ)
+}
+
 /// The numbers one channel's filter of `kind` runs on, at `rate`, for a
 /// corner `pitch` octaves above 1 Hz and the resonance travel `res` — and
 /// the corner in hertz, held where the filter can go.
 fn coeffs(kind: Kind, pitch: f64, res: f64, rate: f64) -> (Coeffs, f64) {
-    let hz = pitch.exp2().clamp(FLOOR_HZ, CEILING_HZ);
+    let hz = corner_hz(pitch);
     if kind == Kind::Ladder {
         let (gain, lift) = ladder_terms(res);
         return (Coeffs { kind, g: gain_for(ringing_at(hz, res, rate), rate), flat: gain, k: lift }, hz);

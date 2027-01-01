@@ -61,6 +61,15 @@ impl Effect for VintageSampler {
         self.0.process(left, right);
     }
 
+    /// The hiss asleep or off, and every filter and converter empty.
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.0.at_rest()
+    }
+
+    fn rest(&mut self, frames: usize, _ctx: &FxContext<'_>) {
+        self.0.rest(frames);
+    }
+
     fn reset(&mut self) {
         self.0.reset();
     }

@@ -90,9 +90,35 @@ impl Channel {
             self.adaa.advance(u);
             *s = self.crush.tick(shaped - f.rest, f.step, f.steps, f.clock, f.kernel);
         }
-        let wet = self.coupling.tick(self.fourfold.downsample(y), f.dc_pole);
+        let down = self.fourfold.downsample(y);
+        let wet = self.coupling.tick(down, f.dc_pole);
+        self.coupling.let_go(down);
         let below = self.tilt.low_trapezoid(wet, f.tilt_gain);
+        self.tilt.let_go(wet);
         f.low.mul_add(below, f.high * (wet - below))
+    }
+
+    /// Whether a sample of silence would come out as silence and leave the
+    /// channel as it is, the curve sitting at `bias`: every halfband, line
+    /// and filter empty, and the curve's last input the bias itself, so its
+    /// average is its rest and nothing is left to take off.
+    pub(super) fn is_silent(&self, bias: f64) -> bool {
+        self.adaa.last() == bias
+            && self.fourfold.is_silent()
+            && self.crush.is_silent()
+            && self.coupling.is_silent()
+            && self.tilt.is_silent()
+            && self.dry.is_silent()
+            && self.dry_line.is_silent()
+            && self.dry_last == 0.0
+    }
+
+    /// One sample of silence while [`Self::is_silent`]: the crush's clock
+    /// turns at each of the four times the rate, as [`Self::wet`] turns it.
+    pub(super) fn idle(&mut self, step: f64, clock: f64) {
+        for _ in 0..4 {
+            self.crush.idle(step, clock);
+        }
     }
 
     /// One sample of the dry, given the wet's timing: the same halfbands,

@@ -180,8 +180,12 @@ fn every_instrument_rests_without_changing_a_sample() {
 
 // ── Effects ──
 
-fn context(tempo: f32) -> FxContext<'static> {
-    FxContext { tempo_bpm: tempo, ..FxContext::bare(RATE as f32) }
+/// The song playing at `tempo`, at `frame`: what a synced LFO is seated on.
+fn context(tempo: f32, frame: usize) -> FxContext<'static> {
+    let seconds = frame as f64 / RATE;
+    let bpm = f64::from(tempo);
+    let transport = phosphor_plugin::TransportInfo { playing: true, tempo_bpm: bpm, seconds, beats: seconds * bpm / 60.0, ..Default::default() };
+    FxContext { tempo_bpm: tempo, playing: true, transport, ..FxContext::bare(RATE as f32) }
 }
 
 fn burst(at: usize, n: usize, left: &mut [f32], right: &mut [f32]) {
@@ -195,10 +199,10 @@ fn burst(at: usize, n: usize, left: &mut [f32], right: &mut [f32]) {
 /// Run `frames` of the pair; a burst in, or silence.
 fn feed(pair: &mut Pair<dyn Effect>, cmp: &mut Compare, what: &str, frames: usize, loud: bool, tempo: f32) {
     let (mut al, mut ar, mut bl, mut br) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
-    let ctx = context(tempo);
     let mut left = frames;
     while left > 0 {
         let n = pair.next_len(left);
+        let ctx = context(tempo, cmp.frame);
         if loud {
             burst(cmp.frame, n, &mut al, &mut ar);
         } else {
@@ -210,9 +214,22 @@ fn feed(pair: &mut Pair<dyn Effect>, cmp: &mut Compare, what: &str, frames: usiz
         pair.awake.process(&mut al[..n], &mut ar[..n], &ctx);
         let rested = !loud && pair.resting.at_rest(&ctx);
         rest::run_effect(pair.resting.as_mut(), &mut bl[..n], &mut br[..n], &ctx);
+        let frame = cmp.frame;
         cmp.block(what, [&al[..n], &ar[..n]], [&bl[..n], &br[..n]], rested);
+        let (a, b) = (meter_reading(pair.awake.as_ref()), meter_reading(pair.resting.as_ref()));
+        assert!(a == b, "{what}: resting changed what the meter shows after frame {frame}: {a:?} against {b:?}");
         left -= n;
     }
+}
+
+/// Everything an effect's meter shows the panel, as bits: a resting effect
+/// must show what a running one would.
+fn meter_reading(effect: &dyn Effect) -> Option<[u32; 4]> {
+    effect.gr_meter().map(|m| {
+        let (current, peak) = m.get();
+        let bits = |v: Option<f32>| v.map_or(u32::MAX, f32::to_bits);
+        [current.to_bits(), peak.to_bits(), bits(m.input_db()), bits(m.position())]
+    })
 }
 
 fn build(fx: FxType, params: &[f32]) -> Box<dyn Effect> {
@@ -225,10 +242,11 @@ fn build(fx: FxType, params: &[f32]) -> Box<dyn Effect> {
     e
 }
 
-/// One effect at `params`: how long after its burst it first rested.
-fn effect(fx: FxType, params: &[f32], what: &str, within: Option<f64>) -> Option<f64> {
+/// One effect as `make` builds it, held to every sample resting or not,
+/// and — when `within` is given — to resting that soon after its burst.
+fn effect(make: &dyn Fn() -> Box<dyn Effect>, what: &str, within: Option<f64>) {
     let _flush = NoDenormals::new();
-    let mut pair: Pair<dyn Effect> = Pair { awake: build(fx, params), resting: build(fx, params), length: 0 };
+    let mut pair: Pair<dyn Effect> = Pair { awake: make(), resting: make(), length: 0 };
     let mut cmp = Compare::default();
     feed(&mut pair, &mut cmp, what, seconds(0.2), false, 120.0);
     feed(&mut pair, &mut cmp, what, seconds(0.3), true, 120.0);
@@ -242,7 +260,7 @@ fn effect(fx: FxType, params: &[f32], what: &str, within: Option<f64>) -> Option
     // follow it the same resting or not.
     feed(&mut pair, &mut cmp, what, seconds(0.3), false, 97.0);
     let count = pair.awake.parameter_count();
-    for index in [count / 3, count / 2, count.saturating_sub(1)] {
+    for index in [count / 5, count / 3, count / 2, count.saturating_sub(1)] {
         let Some(info) = pair.awake.parameter_info(index) else { continue };
         let now = pair.awake.get_parameter(index);
         let value = if now > (info.min + info.max) / 2.0 { info.min } else { info.max };
@@ -252,12 +270,59 @@ fn effect(fx: FxType, params: &[f32], what: &str, within: Option<f64>) -> Option
     }
     feed(&mut pair, &mut cmp, what, seconds(0.4), true, 97.0);
     feed(&mut pair, &mut cmp, what, seconds(0.6), false, 97.0);
-    first
+    if let Some(within) = within {
+        let at = first.unwrap_or_else(|| panic!("{what} never rested"));
+        assert!(at <= within, "{what} rested only {at:.3} s after its input stopped, not within {within} s");
+    }
 }
 
 /// Effects that must come to rest once their tail has died, and how soon
 /// at their default settings.
-const EFFECT_RESTS_WITHIN: &[(FxType, f64)] = &[];
+const EFFECT_RESTS_WITHIN: &[(FxType, f64)] = &[
+    (FxType::Compressor, 4.0),
+    (FxType::Eq, 0.1),
+    (FxType::Filter, 0.1),
+    (FxType::Gate, 0.3),
+    (FxType::Saturator, 3.0),
+    (FxType::Tape, 1.5),
+    (FxType::Utility, 0.1),
+    (FxType::VintageSampler, 2.0),
+];
+
+/// An effect, a name for its settings, how soon it must rest at them if it
+/// must, and the controls that differ from its defaults.
+type Variant = (FxType, &'static str, Option<f64>, &'static [(usize, f32)]);
+
+/// Settings past the defaults that change whether or how an effect rests —
+/// an LFO on, a synced one, a resonance ringing, a noise that never stops —
+/// each held to every sample like the defaults, and to a time where one is
+/// given.
+const EFFECT_VARIANTS: &[Variant] = {
+    use phosphor_dsp::fx::{compressor as c, eq as e, filter as f, gate as g, saturator as s, tape as t, utility as u, vintage_sampler as v};
+    const fn band(band: usize, field: usize) -> usize {
+        band * e::PARAMS_PER_BAND + field
+    }
+    &[
+        (FxType::Compressor, "rms, keyed high-pass, half mix", Some(1.5), &[(c::PARAM_THRESHOLD_DB, -40.0), (c::PARAM_RELEASE_MS, 40.0), (c::PARAM_MIX, 50.0), (c::PARAM_SENSE, 1.0), (c::PARAM_SC_HPF_HZ, 150.0)]),
+        // The slow release network takes minutes to let go of its last
+        // hundredth of a decibel, so this one is held to the sound alone.
+        (FxType::Compressor, "auto release", None, &[(c::PARAM_THRESHOLD_DB, -40.0), (c::PARAM_AUTO_RELEASE, 1.0)]),
+        (FxType::Eq, "bands turned", Some(1.5), &[(band(0, 4), 24.0), (band(0, 5), 1.0), (band(1, 2), 9.0), (band(3, 2), -6.0), (band(3, 3), 6.0)]),
+        (FxType::Saturator, "biased, crushed, half mix", Some(3.0), &[(s::PARAM_BIAS, 60.0), (s::PARAM_MODE, 3.0), (s::PARAM_BITS, 6.0), (s::PARAM_RATE, 4_000.0), (s::PARAM_MIX, 50.0)]),
+        (FxType::Gate, "ducking, looking ahead, keyed filter", Some(0.3), &[(g::PARAM_RANGE, -20.0), (g::PARAM_FLIP, 1.0), (g::PARAM_LOOKAHEAD, 2.0), (g::PARAM_HIGH_PASS, 200.0), (g::PARAM_LOW_PASS, 4_000.0)]),
+        (FxType::Tape, "hiss", None, &[(t::PARAM_HISS, 40.0)]),
+        (FxType::Utility, "filters in, panned", Some(2.0), &[(u::PARAM_GAIN, -6.0), (u::PARAM_PAN, 30.0), (u::PARAM_WIDTH, 150.0), (u::PARAM_BASS_MONO, 1.0), (u::PARAM_DC, 1.0)]),
+        (FxType::Utility, "inverted", None, &[(u::PARAM_INVERT_LEFT, 1.0), (u::PARAM_CHANNELS, 2.0)]),
+        (FxType::VintageSampler, "hiss off, narrow, half mix", Some(1.5), &[(v::PARAM_HISS_DBFS, v::HISS_OFF_DBFS), (v::PARAM_BANDWIDTH_HZ, 4_000.0), (v::PARAM_FILTER, 30.0), (v::PARAM_MIX, 50.0)]),
+        (FxType::VintageSampler, "loud hiss, mono", Some(2.0), &[(v::PARAM_HISS_DBFS, -50.0), (v::PARAM_MONO, 1.0), (v::PARAM_BRILLIANCE, 40.0), (v::PARAM_INPUT_DB, 12.0)]),
+        (FxType::Tape, "still transport, half mix", Some(1.5), &[(t::PARAM_WOW, 0.0), (t::PARAM_FLUTTER, 0.0), (t::PARAM_MIX, 50.0)]),
+        (FxType::Tape, "driven hard", Some(1.5), &[(t::PARAM_DRIVE, 100.0), (t::PARAM_SPEED, 0.0), (t::PARAM_AZIMUTH_DEG, 1.0)]),
+        (FxType::Filter, "lfo and follower", Some(0.1), &[(f::PARAM_LFO_AMOUNT, 2.0), (f::PARAM_ENV_AMOUNT, 3.0), (f::PARAM_MIX, 60.0)]),
+        (FxType::Filter, "synced lfo", Some(0.1), &[(f::PARAM_LFO_AMOUNT, 1.5), (f::PARAM_SYNC, 1.0), (f::PARAM_PHASE, 90.0)]),
+        (FxType::Filter, "ringing ladder", None, &[(f::PARAM_TYPE, 2.0), (f::PARAM_CUTOFF, 800.0), (f::PARAM_RESONANCE, 100.0)]),
+        (FxType::Filter, "ringing band-pass", None, &[(f::PARAM_TYPE, 6.0), (f::PARAM_CUTOFF, 300.0), (f::PARAM_RESONANCE, 97.0), (f::PARAM_DRIVE, 12.0)]),
+    ]
+};
 
 #[test]
 fn every_effect_rests_without_changing_a_sample() {
@@ -266,12 +331,36 @@ fn every_effect_rests_without_changing_a_sample() {
             scope.spawn(move || {
                 let what = format!("{fx:?}");
                 let within = EFFECT_RESTS_WITHIN.iter().find(|(k, _)| *k == fx).map(|&(_, w)| w);
-                let rested = effect(fx, &phosphor_app::fx::default_params(fx), &what, within);
-                if let Some(within) = within {
-                    let at = rested.unwrap_or_else(|| panic!("{what} never rested"));
-                    assert!(at <= within, "{what} rested only {at:.2} s after its input stopped, not within {within} s");
+                let defaults = phosphor_app::fx::default_params(fx);
+                effect(&|| build(fx, &defaults), &what, within);
+                for &(_, name, within, set) in EFFECT_VARIANTS.iter().filter(|(k, ..)| *k == fx) {
+                    let mut params = defaults.clone();
+                    for &(index, value) in set {
+                        params[index] = value;
+                    }
+                    effect(&|| build(fx, &params), &format!("{what} {name}"), within);
                 }
             });
         }
     });
+}
+
+/// The strip's own EQ, which is on every track and is not an insert: flat
+/// it is asleep, and turned it must rest like any other.
+#[test]
+fn the_channel_eq_rests_without_changing_a_sample() {
+    use phosphor_app::fx::channel_eq::ChannelEqFx;
+    use phosphor_dsp::fx::channel_eq::EqSettings;
+    let turned = [
+        ("flat", EqSettings::FLAT),
+        ("turned", EqSettings { low_cut: true, low_db: 6.0, mid_db: -9.0, mid_hz: 400.0, high_db: 4.5, ..EqSettings::FLAT }),
+    ];
+    for (name, settings) in turned {
+        let make = || -> Box<dyn Effect> {
+            let mut eq = ChannelEqFx::new(settings);
+            eq.init(RATE, MAX_BLOCK);
+            Box::new(eq)
+        };
+        effect(&make, &format!("channel eq {name}"), Some(0.5));
+    }
 }

@@ -885,6 +885,12 @@ impl PeakDetector {
     pub fn clear(&mut self) {
         *self = Self::default();
     }
+
+    /// Whether it holds nothing: silence in keeps it at nothing.
+    #[must_use]
+    pub fn is_silent(&self) -> bool {
+        self.y1 == 0.0 && self.y_l == 0.0
+    }
 }
 
 /// A topology-preserving state-variable filter, used for its high-pass.
@@ -936,6 +942,23 @@ impl Svf {
     fn clear(&mut self) {
         *self = Self::default();
     }
+
+    fn is_silent(&self) -> bool {
+        self.ic1 == 0.0 && self.ic2 == 0.0
+    }
+}
+
+/// The level a peak reads in the sidechain, in dB.
+#[inline]
+fn peak_db(peak: f64) -> f64 {
+    peak.max(PEAK_FLOOR).ln() * LN_TO_DB
+}
+
+/// The level a mean square reads in the sidechain, in dB, calibrated so a
+/// sine reads its peak.
+#[inline]
+fn rms_db(mean_square: f64) -> f64 {
+    mean_square.max(MS_FLOOR).ln() * (LN_TO_DB * 0.5) + RMS_CALIBRATION_DB
 }
 
 /// A control that walks from where it was to where it is, in one block.
@@ -1103,8 +1126,7 @@ impl Compressor {
         for filter in &mut self.hpf {
             filter.clear();
         }
-        self.block_min_gain = 1.0;
-        self.block_level_db = SILENT_LEVEL_DB;
+        self.read_nothing();
     }
 
     /// Take the two ramped controls straight to their targets.
@@ -1267,19 +1289,11 @@ impl Compressor {
     ) {
         let frames = left.len().min(right.len());
         if frames == 0 {
-            self.block_min_gain = 1.0;
-            self.block_level_db = SILENT_LEVEL_DB;
+            self.read_nothing();
             return;
         }
         self.resolve();
-
-        // A key chosen or let go moves the automatic makeup, ramped across
-        // this block like any other change to it.
-        let external = key.filter(|(l, r)| l.len() >= frames && r.len() >= frames);
-        if external.is_some() != self.keyed {
-            self.keyed = external.is_some();
-            self.makeup.set(self.makeup_db());
-        }
+        let external = self.follow_key(key, frames);
 
         // ── The three hoisted decisions ──
         //
@@ -1298,12 +1312,7 @@ impl Compressor {
 
         let hpf_on = self.hpf_on();
         let hpf_moving = hpf_on && self.hpf_g.begin(frames);
-        if !hpf_on {
-            for filter in &mut self.hpf {
-                filter.clear();
-            }
-            self.hpf_g.snap();
-        }
+        self.park_hpf();
         let (mut a1, mut a2, mut a3) = Svf::coefficients(self.hpf_g.current);
 
         let rms = self.sense == Sense::Rms;
@@ -1356,10 +1365,9 @@ impl Compressor {
                 if self.ms[1] < STATE_FLOOR {
                     self.ms[1] = 0.0;
                 }
-                self.ms[0].max(self.ms[1]).max(MS_FLOOR).ln() * (LN_TO_DB * 0.5)
-                    + RMS_CALIBRATION_DB
+                rms_db(self.ms[0].max(self.ms[1]))
             } else {
-                key_l.abs().max(key_r.abs()).max(PEAK_FLOOR).ln() * LN_TO_DB
+                peak_db(key_l.abs().max(key_r.abs()))
             };
             loudest_db = loudest_db.max(x_g);
 
@@ -1439,11 +1447,75 @@ impl Compressor {
             }
         }
 
+        self.finish(worst_reduction_db, loudest_db);
+    }
+
+    /// A key chosen or let go moves the automatic makeup, ramped across
+    /// this block like any other change to it. Answers the key, when there
+    /// is one long enough for the block.
+    fn follow_key<'k>(&mut self, key: Option<(&'k [f32], &'k [f32])>, frames: usize) -> Option<(&'k [f32], &'k [f32])> {
+        let external = key.filter(|(l, r)| l.len() >= frames && r.len() >= frames);
+        if external.is_some() != self.keyed {
+            self.keyed = external.is_some();
+            self.makeup.set(self.makeup_db());
+        }
+        external
+    }
+
+    /// With the sidechain's high-pass switched out, its memory empty and
+    /// its corner landed.
+    fn park_hpf(&mut self) {
+        if !self.hpf_on() {
+            for filter in &mut self.hpf {
+                filter.clear();
+            }
+            self.hpf_g.snap();
+        }
+    }
+
+    /// An empty block: nothing taken off and nothing heard.
+    fn read_nothing(&mut self) {
+        self.block_min_gain = 1.0;
+        self.block_level_db = SILENT_LEVEL_DB;
+    }
+
+    /// The end of a block: every ramp landed, and what the meter reads.
+    fn finish(&mut self, worst_reduction_db: f64, loudest_db: f64) {
         self.mix.end();
         self.makeup.end();
         self.hpf_g.end();
         self.block_min_gain = (-worst_reduction_db * DB_TO_LN).exp() as f32;
         self.block_level_db = loudest_db as f32;
+    }
+
+    /// Whether a block of silence would put out zeros and change nothing
+    /// but the ramps: every detector and filter in the sidechain holding
+    /// nothing. Silence then asks for no reduction at any setting — the
+    /// quietest threshold and the widest knee still sit some sixty decibels
+    /// above what silence reads — so nothing starts to move.
+    #[must_use]
+    pub fn at_rest(&self) -> bool {
+        self.ms == [0.0; 2]
+            && self.y_f == 0.0
+            && self.y_s == 0.0
+            && self.detector.is_silent()
+            && self.hpf.iter().all(Svf::is_silent)
+    }
+
+    /// Stand in for [`Self::process`] over `frames` frames of silence while
+    /// [`Self::at_rest`] says so: the block's settings and key read as
+    /// `process` reads them, every ramp landed where the block would have
+    /// landed it, and the meter's reading the one silence leaves.
+    pub fn rest(&mut self, frames: usize, key: Option<(&[f32], &[f32])>) {
+        if frames == 0 {
+            self.read_nothing();
+            return;
+        }
+        self.resolve();
+        self.follow_key(key, frames);
+        self.park_hpf();
+        let heard = if self.sense == Sense::Rms { rms_db(0.0) } else { peak_db(0.0) };
+        self.finish(0.0, f64::from(SILENT_LEVEL_DB).max(heard));
     }
 
     /// The reduction the static curve asks for at an input level, in decibels

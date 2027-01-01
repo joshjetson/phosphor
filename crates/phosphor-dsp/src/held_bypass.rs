@@ -43,6 +43,20 @@ impl HeldBypass {
         self.held.clear();
     }
 
+    /// Whether the input it holds back is all silence.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.held.is_silent()
+    }
+
+    /// `frames` frames of silence while [`Self::is_silent`]: the switch
+    /// goes on across as [`Self::tick`] moves it, and silence held back is
+    /// silence.
+    pub(crate) fn idle(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.engaged.advance_linear(self.step);
+        }
+    }
+
     /// One frame: `input` goes in, and the effect's `out` for it comes
     /// back, crossed with the held input as far as the switch has gone.
     /// Engaged, `out` itself, bit for bit.

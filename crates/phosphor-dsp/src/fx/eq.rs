@@ -693,6 +693,12 @@ impl BiquadState {
         *self = Self::default();
     }
 
+    /// Whether the memory is empty: silence in is silence out, however the
+    /// coefficients move.
+    fn is_silent(&self) -> bool {
+        self.x1 == 0.0 && self.x2 == 0.0 && self.y1 == 0.0 && self.y2 == 0.0
+    }
+
     /// Zero the state if it has decayed into the subnormal danger zone, or if
     /// it has diverged. One call per section per control block.
     fn guard(&mut self) {
@@ -1080,6 +1086,11 @@ impl HighShelf {
     pub fn guard(&mut self) {
         self.s.guard();
     }
+
+    /// Whether the memory is empty: silence in is silence out.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.s.is_silent()
+    }
 }
 
 impl Default for HighShelf {
@@ -1428,6 +1439,16 @@ impl Band {
         self.fade_pos = 0;
         self.active = self.enabled;
         self.redesign_now(sample_rate);
+    }
+
+    /// Whether silence through the band is silence out and leaves it as it
+    /// is, but for the glides its control blocks move: off, or on with
+    /// every section in use with its memory empty, and no crossfade under
+    /// way. A section out of use may hold what it last had; it is cleared
+    /// before it is used again.
+    fn is_silent(&self) -> bool {
+        let n = self.cur.n;
+        !self.active || (self.fade == Fade::None && self.state.iter().all(|ch| ch[..n].iter().all(BiquadState::is_silent)))
     }
 
     /// Once per control block: guard the state, then move the coefficients.
@@ -2257,32 +2278,58 @@ impl ParametricEq {
         let n = left.len().min(right.len());
         let mut scratch_l = [0.0f64; CONTROL_BLOCK];
         let mut scratch_r = [0.0f64; CONTROL_BLOCK];
-        let mut off = 0;
-
-        while off < n {
-            if self.block_pos == 0 {
-                self.control_tick();
-            }
-            let take = (CONTROL_BLOCK - self.block_pos).min(n - off);
+        self.walk(n, |eq, off, take| {
             let (sl, sr) = (&mut scratch_l[..take], &mut scratch_r[..take]);
             for (i, (dl, dr)) in sl.iter_mut().zip(sr.iter_mut()).enumerate() {
                 *dl = f64::from(left[off + i]);
                 *dr = f64::from(right[off + i]);
             }
 
-            for band in &mut self.bands {
-                band.process_chunk(sl, sr, self.block_pos);
+            for band in &mut eq.bands {
+                band.process_chunk(sl, sr, eq.block_pos);
             }
-            self.apply_trim(sl, sr, self.block_pos);
+            eq.apply_trim(sl, sr, eq.block_pos);
 
             for (i, (dl, dr)) in sl.iter().zip(sr.iter()).enumerate() {
                 left[off + i] = *dl as f32;
                 right[off + i] = *dr as f32;
             }
+        });
+    }
 
+    /// Walk `frames` frames in chunks that end where control blocks do,
+    /// running each control block's tick where it begins and handing
+    /// `chunk` each piece's offset and length: the time `process` and
+    /// `rest` both keep.
+    #[inline]
+    fn walk(&mut self, frames: usize, mut chunk: impl FnMut(&mut Self, usize, usize)) {
+        let mut off = 0;
+        while off < frames {
+            if self.block_pos == 0 {
+                self.control_tick();
+            }
+            let take = (CONTROL_BLOCK - self.block_pos).min(frames - off);
+            chunk(self, off, take);
             self.block_pos = (self.block_pos + take) % CONTROL_BLOCK;
             off += take;
         }
+    }
+
+    /// Whether a block of silence would put out zeros and leave every band
+    /// as it is, but for the glides and the trim its control blocks move:
+    /// every band off or empty, none crossfading.
+    #[must_use]
+    pub fn is_silent(&self) -> bool {
+        self.bands.iter().all(Band::is_silent)
+    }
+
+    /// Stand in for [`ParametricEq::process`] over `frames` frames of
+    /// silence while [`ParametricEq::is_silent`] says so: every control
+    /// block that falls in them is run as `process` would run it — the
+    /// glides, the designs and the trim moved on — and the empty filters
+    /// are left as they are.
+    pub fn rest(&mut self, frames: usize) {
+        self.walk(frames, |_, _, _| {});
     }
 
     /// Filter one stereo frame.

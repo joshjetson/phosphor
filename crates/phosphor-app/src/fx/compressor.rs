@@ -114,6 +114,15 @@ impl Compressor {
     pub fn meter(&self) -> Arc<GrMeter> {
         self.meter.clone()
     }
+
+    /// The block's reduction and level out through the meter, a block run
+    /// or rested alike: the visual release is a time, and a meter that only
+    /// decayed on blocks where something happened would freeze on the last
+    /// transient.
+    fn publish(&mut self, frames: usize, ctx: &FxContext<'_>) {
+        self.ballistics.publish(&self.meter, self.core.block_min_gain(), frames, ctx.sample_rate);
+        self.ballistics.publish_level(&self.meter, self.core.block_level_db(), frames, ctx.sample_rate);
+    }
 }
 
 impl Default for Compressor {
@@ -154,13 +163,17 @@ impl Effect for Compressor {
     fn process(&mut self, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>) {
         let frames = left.len().min(right.len());
         self.core.process(left, right, ctx.key);
-        self.ballistics.publish(
-            &self.meter,
-            self.core.block_min_gain(),
-            frames,
-            ctx.sample_rate,
-        );
-        self.ballistics.publish_level(&self.meter, self.core.block_level_db(), frames, ctx.sample_rate);
+        self.publish(frames, ctx);
+    }
+
+    /// Every detector and sidechain filter holding nothing.
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.core.at_rest()
+    }
+
+    fn rest(&mut self, frames: usize, ctx: &FxContext<'_>) {
+        self.core.rest(frames, ctx.key);
+        self.publish(frames, ctx);
     }
 
     fn reset(&mut self) {

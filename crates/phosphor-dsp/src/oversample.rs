@@ -204,6 +204,15 @@ impl<K: Halfband> Oversampler<K> {
         self.up.iter().all(|&s| s == 0.0) && self.down.is_silent()
     }
 
+    /// With the input side empty, the one level the output side holds
+    /// throughout, as bits: silence in and that level back from the stage
+    /// between give the same history and the same output wherever the
+    /// heads are — what a stage left holding a level, as the tape's medium
+    /// holds its remanence, rests on.
+    pub(crate) fn held_level(&self) -> Option<u64> {
+        self.up.iter().all(|&s| s == 0.0).then(|| self.down.level()).flatten()
+    }
+
     /// One input sample in, two oversampled samples out, in time order.
     #[inline]
     pub(crate) fn upsample(&mut self, x: f64) -> (f64, f64) {
@@ -289,6 +298,15 @@ impl<K: Halfband> Decimator<K> {
     /// Whether the history is empty.
     pub(crate) fn is_silent(&self) -> bool {
         self.history.iter().all(|&s| s == 0.0)
+    }
+
+    /// The one value every sample of the history holds, as bits, if they
+    /// all hold the same: the filter's window is then the same wherever
+    /// its head is. Only the front of the history is its own (see
+    /// [`MOST_TAPS`]), and the second copy follows the first.
+    pub(crate) fn level(&self) -> Option<u64> {
+        let first = self.history[0].to_bits();
+        self.history[..K::TAPS].iter().all(|s| s.to_bits() == first).then_some(first)
     }
 
     /// Two samples at twice the rate in, one out.

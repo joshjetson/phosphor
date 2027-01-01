@@ -70,6 +70,12 @@ impl Line {
         *self = Self::new();
     }
 
+    /// Whether the ring holds nothing but zeros: every read is silence
+    /// wherever the head is.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.ring.iter().all(|&s| s == 0.0)
+    }
+
     /// Write `x` and read the signal `delay` samples ago — at least
     /// [`REACH`], at most [`LINE_MOST`].
     #[inline]
@@ -128,9 +134,7 @@ impl Converter {
     #[inline]
     pub(crate) fn tick(&mut self, x: f64, step: f64, steps: Option<f64>, kernel: &Kernel) -> f64 {
         let n = self.pos;
-        self.phase += step;
-        if self.phase >= 1.0 {
-            self.phase -= 1.0;
+        if self.turn(step) {
             // How long ago, in samples, the tick fell: within this sample.
             let ago = (self.phase / step).min(1.0);
 
@@ -156,5 +160,32 @@ impl Converter {
         self.pending[out_at] = 0.0;
         self.pos = (n + 1) & MASK;
         y
+    }
+
+    /// One sample of the clock's turn, `step` periods on: whether it ticked
+    /// within the sample.
+    #[inline]
+    fn turn(&mut self, step: f64) -> bool {
+        self.phase += step;
+        if self.phase < 1.0 {
+            return false;
+        }
+        self.phase -= 1.0;
+        true
+    }
+
+    /// Whether the converter holds nothing: every ring empty and the word
+    /// at zero, so silence in is silence out and the rings are the same
+    /// wherever their head is. Only the clock still turns.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.word == 0.0 && [&self.history, &self.hold, &self.pending].iter().all(|ring| ring.iter().all(|&s| s == 0.0))
+    }
+
+    /// One sample of silence while [`Self::is_silent`]: the clock turns as
+    /// [`Self::tick`] turns it; a tick samples a zero and holds a zero, so
+    /// nothing else moves.
+    #[inline]
+    pub(crate) fn idle(&mut self, step: f64) {
+        self.turn(step);
     }
 }

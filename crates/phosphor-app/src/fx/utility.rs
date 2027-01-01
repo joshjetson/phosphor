@@ -49,6 +49,15 @@ impl Effect for Utility {
         self.core.process(left, right);
     }
 
+    /// Its filters empty and no channel inverted.
+    fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
+        self.core.at_rest()
+    }
+
+    fn rest(&mut self, frames: usize, _ctx: &FxContext<'_>) {
+        self.core.rest(frames);
+    }
+
     fn reset(&mut self) {
         self.core.reset();
     }
