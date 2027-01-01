@@ -56,10 +56,20 @@ pub(in crate::ui) fn glow_colour() -> Color {
     theme::lane_glow()
 }
 
+/// A spark as a window draws it: where its streak's head and tail really
+/// are, in cells, not on the nearest dot, and its colour.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::ui) struct Flying {
+    pub head: (f32, f32),
+    pub tail: (f32, f32),
+    pub colour: Color,
+}
+
 /// The roll's sparks, over what the roll drew.
-/// `drawn`, in a window, gathers each dot the sparks lit — its middle in
-/// cells and its colour — for the roll's picture to draw them over itself.
-pub(in crate::ui) fn draw_roll(buf: &mut Buffer, map: &RollMap, nav: &NavState, mut drawn: Option<&mut Vec<(f32, f32, Color)>>) {
+/// `drawn`, in a window, gathers each spark that lit a dot — where it
+/// really is and its colour — for the roll's picture to draw it over
+/// itself as a soft light with a trail.
+pub(in crate::ui) fn draw_roll(buf: &mut Buffer, map: &RollMap, nav: &NavState, mut drawn: Option<&mut Vec<Flying>>) {
     if !super::on(nav) {
         return;
     }
@@ -76,21 +86,22 @@ pub(in crate::ui) fn draw_roll(buf: &mut Buffer, map: &RollMap, nav: &NavState, 
         let fg = theme::blend(bg, accent, spark.brightness(now).max(25));
         // A streak from where it was a moment ago to where it is: long
         // while it is fast, a dot as it slows — so it reads as flying.
-        let at = |t: u64| {
+        // Where it is at `t`, in cells from the grid's top left.
+        let place = |t: u64| {
             let (dx, dy) = spark.offset(t).unwrap_or((0.0, 0.0));
-            let x = map.column(spark.tick) + f64::from(dx);
-            let y = f64::from(row) + 0.5 + f64::from(dy);
-            ((x * 2.0).floor() as i32, (y * 4.0).floor() as i32)
+            (map.column(spark.tick) + f64::from(dx), f64::from(row) + 0.5 + f64::from(dy))
         };
-        let (head, tail) = (at(now), at(now.saturating_sub(STREAK_MS).max(spark.born_ms)));
-        streak(tail, head, |p| {
-            if super::dot(buf, map.grid, p, fg, room) {
-                if let Some(drawn) = drawn.as_deref_mut() {
-                    let (x, y) = (f32::from(map.grid.x) + (p.0 as f32 + 0.5) / 2.0, f32::from(map.grid.y) + (p.1 as f32 + 0.5) / 4.0);
-                    drawn.push((x, y, fg));
-                }
-            }
-        });
+        let dots = |(x, y): (f64, f64)| ((x * 2.0).floor() as i32, (y * 4.0).floor() as i32);
+        let (head, tail) = (place(now), place(now.saturating_sub(STREAK_MS).max(spark.born_ms)));
+        // Whether the head found room: the streak's last dot. A window draws
+        // a spark only while its head is over empty grid, as the terminal's
+        // dots are, so a light never sits on a note.
+        let mut lit = false;
+        streak(dots(tail), dots(head), |p| lit = super::dot(buf, map.grid, p, fg, room));
+        if let Some(drawn) = drawn.as_deref_mut().filter(|_| lit) {
+            let cells = |(x, y): (f64, f64)| (f32::from(map.grid.x) + x as f32, f32::from(map.grid.y) + y as f32);
+            drawn.push(Flying { head: cells(head), tail: cells(tail), colour: fg });
+        }
     }
 }
 

@@ -23,10 +23,37 @@ const PAD: f32 = 0.08;
 
 /// The pictures of `clips` and the curves of `faded` over the lane's body
 /// rows `body`, once the lane has drawn its cells into `buf`.
+/// The light trailing the playhead across the clip it is playing, as a
+/// window draws it: a smooth sweep from a beat behind up to the playhead
+/// where it really is, swelling on each beat, over the grounds the cells
+/// had before the terminal's stepped trail warmed them.
+pub(super) struct Trail {
+    pub grounds: Vec<(u16, u16, Color)>,
+    /// From a beat behind to the playhead, in cells from the lane's left.
+    span: (f32, f32),
+    /// The clip's cells.
+    clip: (usize, usize),
+    /// 0.65 to 1: brightest on the beat, easing off before the next.
+    pulse: f32,
+}
+
+impl Trail {
+    pub fn new(view: &LaneWindow, snap: &TransportSnapshot, clip: (usize, usize), w: usize) -> Self {
+        let at = snap.position_ticks;
+        let span = (view.place(at - super::motion::sparks::TRAIL_TICKS, w) as f32, view.place(at, w) as f32);
+        let beat = phosphor_core::transport::Transport::PPQ;
+        let phase = at.rem_euclid(beat) as f32 / beat as f32;
+        Self { grounds: Vec::new(), span, clip, pulse: 0.65 + 0.35 * (1.0 - phase).powi(2) }
+    }
+}
+
 #[allow(clippy::too_many_arguments)] // one lane's pictures and where they go
-pub(super) fn add(buf: &Buffer, body: Rect, view: &LaneWindow, track: &TrackState, clips: &[Drawn], faded: &[Fades], map: &TempoMap) {
+pub(super) fn add(buf: &Buffer, body: Rect, view: &LaneWindow, track: &TrackState, clips: &[Drawn], faded: &[Fades], map: &TempoMap, trail: Option<&Trail>) {
     pixels::add(buf, body, Takes::Braille, |pen| {
         let place = Place { left: f32::from(body.x), top: f32::from(body.y), w: usize::from(body.width), rows: usize::from(body.height) };
+        for &(x, y, ground) in trail.map_or(&[][..], |t| &t.grounds) {
+            pen.ground(x, y, ground);
+        }
         for &(ci, ink, fades, (a, b)) in clips {
             let clip = &track.clips[ci];
             // A looped clip's repeats are dimmer than its first time round.
@@ -40,6 +67,16 @@ pub(super) fn add(buf: &Buffer, body: Rect, view: &LaneWindow, track: &TrackStat
         }
         for fades in faded {
             curves(pen, &place, view, fades);
+        }
+        if let Some(t) = trail {
+            let from = place.left + t.span.0.max(t.clip.0 as f32);
+            let to = place.left + t.span.1.min(t.clip.1 as f32);
+            if to > from {
+                let accent = super::motion::sparks::glow_colour();
+                let at = [from, place.top, to, place.top + place.rows as f32];
+                let right = Ink::faded(accent, (120.0 * t.pulse) as u8);
+                pen.shape(Shape::Sweep { at, left: Ink::faded(accent, 0), right });
+            }
         }
     });
 }

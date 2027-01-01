@@ -25,7 +25,7 @@ pub(crate) mod tests {
 
     const BEAT: i64 = Transport::PPQ;
 
-    fn app() -> App {
+    pub(crate) fn app() -> App {
         App::new(EngineConfig { buffer_size: 64, sample_rate: 48_000 }, false, false)
     }
 
@@ -65,7 +65,7 @@ pub(crate) mod tests {
             .collect()
     }
 
-    fn midi_clip(start: i64, beats: i64) -> Clip {
+    pub(crate) fn midi_clip(start: i64, beats: i64) -> Clip {
         let notes = notes(beats);
         Clip {
             number: 1,
@@ -278,7 +278,7 @@ pub(crate) mod tests {
         terminal.backend().buffer().clone()
     }
 
-    fn save(dir: &str, name: &str, cells: &Buffer, pictures: &Overlays) {
+    pub(crate) fn save(dir: &str, name: &str, cells: &Buffer, pictures: &Overlays) {
         let colour = |c: Color| match c {
             Color::Rgb(r, g, b) => format!("{r:02x}{g:02x}{b:02x}"),
             Color::Reset => "default".into(),

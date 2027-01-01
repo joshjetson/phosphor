@@ -311,6 +311,15 @@ as always. A build without the window says so and tells you how to get it.
 - Waveforms, clips' notes, the piano roll, meters, faders and knobs are drawn
   in full resolution, in the same places and answering the same keys and
   clicks: smooth waveforms, rounded notes, a playhead that glides.
+- The synths' and effects' pictures are drawn smooth too: envelopes and
+  filter curves shaded with handles on them, the DX7's algorithm as keys,
+  the organ's drawbars as real sticks, EQ and compressor curves, and the
+  boxes round the knobs as panels.
+- **Motion** (the sparks, the glowing notes and the lit clips while a song
+  plays) is on full in the window, drawn as soft light. The window keeps its
+  own setting: Space+* there changes the window's and leaves the
+  terminal's alone. If you turned motion off in the terminal, the window
+  starts off too.
 - **Text size:** Cmd `=` / Cmd `-` / Cmd `0` on a Mac, Ctrl+Shift `=` / `-` /
   `0` elsewhere. It is remembered, and so is the window's size.
 - **Right-click** always reaches Phosphor — no terminal setting needed.
