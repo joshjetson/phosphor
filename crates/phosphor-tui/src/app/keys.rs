@@ -260,6 +260,11 @@ impl App {
                     if kind == ConfirmKind::ComputerAudio {
                         self.flash("sys waits \u{b7} R asks again");
                     }
+                    // The clip keeps its notes; the text typed is back in
+                    // its field, not lost.
+                    if kind == ConfirmKind::ReplaceWithPattern {
+                        self.pattern_no();
+                    }
                     // Whatever the answer was about is no longer pending.
                     // The picker underneath, if there is one, is left exactly
                     // as it was — name and all — because "no" means "not that
@@ -353,6 +358,13 @@ impl App {
                 KeyCode::Esc => {
                     self.nav.input_modal.close();
                 }
+                // A pattern that does not read keeps its field open, the
+                // clip playing on as it was — see `pattern_ops`.
+                KeyCode::Enter if matches!(self.nav.input_modal.kind, InputModalKind::Pattern { .. }) => {
+                    if let InputModalKind::Pattern { track, clip } = self.nav.input_modal.kind {
+                        self.pattern_enter(track, clip);
+                    }
+                }
                 KeyCode::Enter => {
                     // What was typed, or the suggestion when nothing was —
                     // never a filename the player did not choose.
@@ -394,6 +406,8 @@ impl App {
                             InputModalKind::RollBar => self.roll_bar_typed(&path),
                             InputModalKind::DreamName { bank } => self.dream_named(bank, &path),
                             InputModalKind::SendAmount { track, slot } => self.send_amount_typed(track, slot, &path),
+                            // Taken above, before the field closes.
+                            InputModalKind::Pattern { .. } => {}
                         }
                     }
                     if matches!(kind, InputModalKind::ControlValue | InputModalKind::SendAmount { .. }) {
@@ -803,6 +817,11 @@ impl App {
             // audio: an edit there asks to unfreeze it first. Moving about
             // just moves.
             Pane::ClipView => {
+                // `"` and a pattern clip's `c` before the roll's edits,
+                // which a pattern clip refuses.
+                if self.roll_pattern_key(key) {
+                    return;
+                }
                 if self.only_moves_here(key) || !self.clip_view_edit_refused() {
                     self.handle_clip_view_keys(key);
                 }
@@ -1013,7 +1032,16 @@ impl App {
                     // The linked twins of y and d, and the way out of a link.
                     KeyCode::Char('Y') => { self.yank_linked_clip(idx); }
                     KeyCode::Char('D') => self.duplicate_linked_clip(idx),
+                    // `c` takes a layer off a press: the link first, then a
+                    // pattern's text (printed to notes).
+                    KeyCode::Char('c')
+                        if self.nav.link_copies(self.nav.track_cursor, idx).is_empty()
+                            && self.clip_is_pattern(self.nav.track_cursor, idx) =>
+                    {
+                        self.print_pattern((self.nav.track_cursor, idx));
+                    }
                     KeyCode::Char('c') => self.unlink_clip(idx),
+                    KeyCode::Char('"') => self.open_pattern_field(self.nav.track_cursor, Some(idx)),
                     KeyCode::Char('o') => self.toggle_clip_loop(idx),
                     // The razor: cut it at the playhead, or the mode.
                     KeyCode::Char('S') => self.split_at_playhead(idx),
@@ -1324,6 +1352,9 @@ impl App {
                 }
             }
             KeyCode::Char('t') =>self.toggle_razor(),
+            // `"`: a pattern — for the clip under the cursor, or a new
+            // clip on this track. See `pattern_ops`.
+            KeyCode::Char('"') => self.pattern_key(),
             _ => {}
         }
     }

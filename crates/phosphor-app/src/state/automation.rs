@@ -344,6 +344,7 @@ mod automation_tests {
             loop_ticks: None,
             link: None,
             groove: None,
+            pattern: None,
         }
     }
 

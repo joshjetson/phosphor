@@ -51,6 +51,9 @@ pub enum InputModalKind {
     /// How much of track `track` goes to the return in `slot`, in percent
     /// ("35", "off").
     SendAmount { track: usize, slot: phosphor_core::fx::ReturnSlot },
+    /// A pattern for clip `clip` of track `track` ("bd*2 [~ sn]"), or for a
+    /// new clip on it when `None` — see [`crate::pattern_clip`].
+    Pattern { track: usize, clip: Option<usize> },
 }
 
 #[derive(Debug)]
@@ -194,6 +197,14 @@ impl InputModal {
         self.cursor = 0;
         self.placeholder = current.to_string();
         self.hint.clear();
+    }
+
+    /// A prompt holding `text` to edit, the cursor at its end: a pattern
+    /// reopened to change one step.
+    pub fn open_typed(&mut self, kind: InputModalKind, text: &str) {
+        self.open_named(kind, "");
+        self.buffer = text.to_string();
+        self.cursor = self.len_chars();
     }
 
     /// How many characters are in the field.

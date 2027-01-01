@@ -47,6 +47,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
     topics::piano_roll::TOPIC,
     topics::note_tools::TOPIC,
     topics::step_sequencer::TOPIC,
+    topics::patterns::TOPIC,
     topics::chance::TOPIC,
     topics::fingers::TOPIC,
     topics::playground::TOPIC,

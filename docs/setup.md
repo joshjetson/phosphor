@@ -345,6 +345,28 @@ as always. A build without the window says so and tells you how to get it.
 
 The smallest window is 60 × 16 cells, the smallest screen Phosphor draws.
 
+**Its icon.** While the window is open, Phosphor's icon shows in the Dock
+on a Mac, and in the taskbar, Alt+Tab and Explorer on Windows. On Linux it
+shows on the window under X11. To start it from your desktop's menu (and
+get the icon under Wayland too), copy two files from Phosphor's source:
+
+```
+mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
+cp assets/linux/phosphor.desktop ~/.local/share/applications/
+cp assets/icon/phosphor-256.png ~/.local/share/icons/hicolor/256x256/apps/phosphor.png
+```
+
+If your desktop can't find `phosphor`, change `Exec=` in the copied file to
+its full path (often `~/.cargo/bin/phosphor`, written out in full).
+
+**A Mac app to keep in the Dock.** From Phosphor's source, run
+`sh assets/macos/make-app.sh`. It makes `Phosphor.app` in your own
+Applications folder (`~/Applications`), which opens the window version, so
+you can find it in Spotlight and Launchpad and keep it in the Dock. It asks
+before replacing one that is already there. The app starts your installed
+Phosphor, so installing a newer one updates it too; if you move where cargo
+installs programs, run the script again.
+
 ---
 
 See also: [Getting started](getting-started.md) · [Playing live](live-performance.md) · [Troubleshooting](troubleshooting.md)

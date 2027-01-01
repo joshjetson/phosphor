@@ -79,6 +79,7 @@ Every key on every screen, grouped by where you are: the Space menu, the pickers
 | `Space` `d` | Delete selected track/clip (with confirmation) |
 | `Space` `e` | Enter edit mode (note-level piano roll editing) |
 | `Space` `;` | The groove card for the clip in the piano roll: swing and push, played without moving the notes |
+| `Space` `"` | A pattern — the clip at hand's, or a new pattern clip — typed in Strudel's mini-notation (`bd*2 [~ sn] hh*4`); see [Pattern lanes](pattern-lanes.md) |
 | `Space` `q` | The quantize card for the highlight or the clip — see [Note tools](editing.md#note-tools--quantize-swing-groove-legato-strum-q--) |
 | `Space` then small `w` | Instrument presets — save / load / find / rename / delete, for every song on this computer (`w` on the panel too); see [Presets and favourites](sounds.md#presets-and-favourites--your-sounds-in-every-song-w--spacef) |
 | `Space` then capital `F` | Favourites — every starred sound of every instrument; `Enter` loads one, `a` adds a track with it (a small `f` is the practice room) |
@@ -421,6 +422,7 @@ step), `_` ties the previous step. `r` again to disarm.
 | `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 → `sys` (the computer's own sound) |
 | `o` on `sys` | Mac: what `sys` records — one app, or all computer audio |
 | `C` on a clip | Auto chop: what it plays — a clip of notes through its instrument first — onto a new sampler track under it, with a clip that replays it |
+| `"` | A pattern: on a clip, its pattern to change; anywhere else on an instrument or drum track, a new pattern clip at the playhead (`-- PATTERN --`); see [Pattern lanes](pattern-lanes.md) |
 | `Enter` on `fol` | Instrument tracks: follow the chord track — off → scale → chords → voicing |
 | `i` | Audio tracks: monitoring on / off |
 | `I` | Import a `.wav`, `.mp3` or `.mid` — the Space+i list; an audio file lands at the playhead on this audio track, or a new one below |
@@ -463,7 +465,8 @@ in a mix.
 | `d` | Duplicate clip (copy + paste next to it) |
 | `D` | Linked copy next to it — edit one, every copy changes |
 | `Y` | Yank a linked copy — `p` / `P` lays it down |
-| `c` | Print this linked copy as a clip of its own (it keeps its notes) |
+| `c` | Print this linked copy as a clip of its own (it keeps its notes); on a pattern clip of its own, print the pattern to notes |
+| `"` | The clip's pattern, to change — or, on a clip of notes, a pattern to replace them (asks) |
 | `o` | Clip loop on/off — then `L` repeats the start across the clip |
 | `S` | Split it at the playhead — the right half stays held |
 | `t` | Razor mode (see Tracks Pane) |
@@ -665,6 +668,8 @@ for the bank: songs open on the program they were saved on.
 | `#` | The roll's snap on / off: off, notes and edges go where placed — a moved note keeps its offset from the grid, a note edge dragged with the mouse lands where you drop it (the snap switch on the roll's settings tab) |
 | `,` / `.` | Velocity of the note under the cursor (or the highlight) down / up by 8 · `<` / `>` by 24 |
 | `A` | The lane under the notes: velocity first, `[` / `]` for the controllers · `A` again gives the keys back |
+| `"` | The clip's pattern, to change (or a pattern for it) — see [Pattern lanes](pattern-lanes.md) |
+| `c` | On a pattern clip: print it to notes, to edit by hand (its greyed notes refuse edits until then) |
 | `Esc` | Clear highlights or exit piano roll |
 
 ### Piano Roll — The Lane (`A`)

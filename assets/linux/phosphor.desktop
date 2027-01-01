@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Phosphor
+GenericName=Digital Audio Workstation
+Comment=Make music: synthesizers, a sequencer, recording, mixing and export
+Exec=phosphor --gui
+Icon=phosphor
+Terminal=false
+Categories=AudioVideo;Audio;Midi;Sequencer;
+Keywords=DAW;music;synthesizer;sequencer;MIDI;recording;
+StartupWMClass=phosphor

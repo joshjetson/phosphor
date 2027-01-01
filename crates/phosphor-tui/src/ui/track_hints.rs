@@ -105,10 +105,16 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
     } else if nav.element_locked && nav.several_selected() {
         // Several held: they move together, and that is all.
         vec![("hl", "move"), ("JK", "track"), ("y", "copy"), ("d", "dup"), ("esc", "release")]
+    } else if held_clip && nav.active_clip().is_some_and(phosphor_app::state::Clip::is_pattern) {
+        // A pattern clip held: its text and its print, beside the moves.
+        vec![
+            ("hl", "move"), ("H/L", "end"), ("\"", "pattern"), ("c", "print"), ("esc", "release"), ("JK", "track"), ("y/p", "copy"),
+            ("d", "dup"), ("D", "link"), ("S", "split"),
+        ]
     } else if held_clip {
         vec![
             ("hl", "move"), ("H/L", "end"), ("ctrl hl", "start"), ("esc", "release"), ("JK", "track"), ("o", "loop"), ("y/p", "copy"),
-            ("d", "dup"), ("D", "link"), ("S", "split"), ("C", "chop"),
+            ("d", "dup"), ("D", "link"), ("\"", "pattern"), ("S", "split"), ("C", "chop"),
         ]
     } else if nav.several_selected() {
         vec![("hl", "clip"), ("?", "menu"), ("H/L", "widen"), ("enter", "hold"), ("y", "copy"), ("d", "dup"), ("spc d", "delete"), ("esc", "clear"), ("J/K", "tracks")]
@@ -126,12 +132,12 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
     } else if nav.track_selected && matches!(nav.track_element, TrackElement::Clip(_)) {
         vec![
             ("hl", "clip"), ("jk", "track"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"),
-            ("H/L", "widen"), ("J/K", "tracks"), ("F", freeze), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
+            ("\"", "pattern"), ("H/L", "widen"), ("J/K", "tracks"), ("F", freeze), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
         ]
     } else if nav.track_selected {
         vec![
             ("hl", "clip"), ("jk", "track"), ("?", "menu"), ("m", "mute"), ("s", "solo"), ("r", "arm"), ("R", "rec"), ("esc", "back"),
-            ("p", "paste"), ("F", freeze),
+            ("p", "paste"), ("\"", "pattern"), ("F", freeze),
             ("I", "import"), ("S", "split"), ("t", "razor"), ("#", "snap"), ("`", "grid"),
         ]
     } else if nav.track_anchor.is_some() {

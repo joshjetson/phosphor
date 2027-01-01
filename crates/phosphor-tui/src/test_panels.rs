@@ -633,6 +633,7 @@ mod help {
                 "piano roll",
                 "note tools",
                 "step sequencer",
+                "patterns",
                 "chance",
                 "fingers",
                 "playground",

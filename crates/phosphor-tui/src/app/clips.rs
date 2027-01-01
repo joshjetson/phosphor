@@ -303,5 +303,6 @@ fn empty_clip(start_tick: i64, length_ticks: i64) -> crate::state::Clip {
         loop_ticks: None,
         link: None,
         groove: None,
+        pattern: None,
     }
 }

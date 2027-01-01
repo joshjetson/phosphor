@@ -554,6 +554,9 @@ pub enum ConfirmKind {
     /// Before the first capture of the computer's sound on a Mac: the
     /// system is about to ask for Screen Recording — go on?
     ComputerAudio,
+    /// A pattern typed onto a clip of notes drawn or played: the notes
+    /// would go. Undoable, but asked about — they are work.
+    ReplaceWithPattern,
 }
 
 #[derive(Debug)]

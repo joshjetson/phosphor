@@ -369,10 +369,11 @@ impl App {
     }
 
     /// An edit in the clip view, refused on a frozen track — asked about —
-    /// or on a clip with a copy on one — said. Answers whether it was. The
-    /// keys ask before every edit, and a mouse drag before each step.
+    /// or on a clip with a copy on one — said — or on a pattern clip's
+    /// notes, which come from its text. Answers whether it was. The keys
+    /// ask before every edit, and a mouse drag before each step.
     pub(crate) fn clip_view_edit_refused(&mut self) -> bool {
-        self.ask_unfreeze_to_edit(self.nav.track_cursor) || self.refuse_frozen_copy()
+        self.ask_unfreeze_to_edit(self.nav.track_cursor) || self.refuse_frozen_copy() || self.refuse_pattern_edit()
     }
 
     /// An edit reaching the frozen track at `index` asks to unfreeze it

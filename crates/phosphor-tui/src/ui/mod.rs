@@ -45,6 +45,7 @@ use piano_roll::render_piano_roll;
 mod roll_lane;
 pub(crate) mod roll_overview;
 mod overlays;
+mod pattern_field;
 use overlays::*;
 mod tour;
 mod device;

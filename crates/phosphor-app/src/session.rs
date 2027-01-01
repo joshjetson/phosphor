@@ -644,6 +644,12 @@ pub struct SessionClip {
     /// plays straight, which is every clip written before clips had one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groove: Option<SessionGroove>,
+    /// The pattern text the clip's notes were made from, on a pattern clip.
+    /// Absent on every other clip, which is every clip written before
+    /// pattern clips; the notes are written as well, so a build without
+    /// patterns plays the clip as the notes it made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
 }
 
 /// A clip's groove as the file holds it: the swing, its grid in ticks and
@@ -856,6 +862,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
                 loop_ticks: clip.loop_ticks,
                 link: links.live(clip),
                 groove: clip.groove.as_ref().and_then(SessionGroove::of),
+                pattern: clip.pattern_text().map(str::to_string),
             }
         }).collect();
 
@@ -1330,6 +1337,7 @@ mod tests {
                             hidden: Vec::new(),
                             link: None,
                             groove: None,
+                            pattern: None,
                         },
                     ],
                 },

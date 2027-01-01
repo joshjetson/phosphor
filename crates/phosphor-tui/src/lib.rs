@@ -63,6 +63,7 @@ mod test_comping_song;
 mod test_chords;
 #[cfg(test)]
 mod test_clip_link;
+mod test_pattern_clips;
 mod test_clip_loop;
 #[cfg(test)]
 mod test_clips;

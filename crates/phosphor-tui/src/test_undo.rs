@@ -190,6 +190,7 @@ mod tests {
             loop_ticks: None,
             link: None,
             groove: None,
+            pattern: None,
         });
         app.nav.commit_undo(before, "draw note");
         assert!(app.nav.undo_stack.can_undo());

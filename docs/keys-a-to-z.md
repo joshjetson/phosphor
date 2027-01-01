@@ -622,6 +622,13 @@ it. See [The B3 organ](instruments.md#the-b3-organ).
 
 **Panic** — `Space+!` from anywhere: all sound stops immediately.
 
+**Pattern (type a rhythm, Strudel style)** — Select a drum or instrument
+track, then `"` (or `Space` then `"` from anywhere): type `bd*2 [~ sn] hh*4`
+or `c3 e3 <g3 b3>`, `Enter` plays it as a looping clip — while the song
+plays, from the next bar. `"` on a pattern clip changes it; `c` in its piano
+roll prints it to notes. Errors show under the field with their column.
+Full page: [Pattern lanes](pattern-lanes.md).
+
 **Phrases** — A take kept as notes instead of audio, replayed through one
 instrument. Open the pad map, press `i` and pick an instrument, then `p`
 until the banner reads `take: phrase`. `r` arms, play, `r` again: the notes

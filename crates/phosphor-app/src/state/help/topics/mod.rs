@@ -8,6 +8,7 @@ pub(super) mod clips;
 pub(super) mod piano_roll;
 pub(super) mod note_tools;
 pub(super) mod step_sequencer;
+pub(super) mod patterns;
 pub(super) mod chance;
 pub(super) mod fingers;
 pub(super) mod playground;

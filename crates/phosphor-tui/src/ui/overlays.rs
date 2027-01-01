@@ -217,7 +217,10 @@ pub(super) fn render_confirm_modal(frame: &mut Frame, nav: &NavState, hits: &mut
 
 pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
     let area = frame.area();
-    let mw = 50u16.min(area.width.saturating_sub(4));
+    // A pattern is a line of music, not a name: it takes the width there is.
+    let pattern = matches!(nav.input_modal.kind, InputModalKind::Pattern { .. });
+    let wide = if pattern { 100 } else { 50 };
+    let mw = wide.min(area.width.saturating_sub(4));
     let mh = 5u16;
     let mx = (area.width.saturating_sub(mw)) / 2;
     let my = (area.height.saturating_sub(mh)) / 2;
@@ -231,7 +234,12 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
     // A ruler value says whose it is before it is typed: the song's own at
     // bar 1, a change from a later bar anywhere else.
     let ruler_title;
+    let pattern_title;
     let title = match nav.input_modal.kind {
+        InputModalKind::Pattern { track, clip } => {
+            pattern_title = super::pattern_field::title(nav, track, clip);
+            pattern_title.as_str()
+        }
         InputModalKind::RollBar => roll_title.as_str(),
         InputModalKind::DreamName { bank: true } => " name dream bank ",
         InputModalKind::DreamName { bank: false } => " name dream patch ",
@@ -292,6 +300,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::SectionName => "name: ",
         InputModalKind::ControlValue => "value: ",
         InputModalKind::SendAmount { .. } => "percent: ",
+        InputModalKind::Pattern { .. } => "\" ",
     };
 
     // The field, as characters rather than bytes: a path can contain any of
@@ -338,7 +347,10 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
     // the blank line rather than a line of its own, so the box is the same
     // height it has always been.
     let hint = nav.input_modal.hint();
-    let folder = if hint.is_empty() {
+    let folder = if let InputModalKind::Pattern { track, .. } = nav.input_modal.kind {
+        // How the pattern would play, or why it would not, as it is typed.
+        super::pattern_field::status(nav, track, inner.width)
+    } else if hint.is_empty() {
         Line::from("")
     } else {
         Line::from(vec![
@@ -355,9 +367,9 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         folder,
         Line::from(vec![
             Span::styled("  enter", theme::dim()),
-            Span::styled(" confirm  ", theme::muted()),
+            Span::styled(if pattern { " plays it  " } else { " confirm  " }, theme::muted()),
             Span::styled("esc", theme::dim()),
-            Span::styled(" cancel", theme::muted()),
+            Span::styled(if pattern { " leaves it as it was" } else { " cancel" }, theme::muted()),
         ]),
     ];
 

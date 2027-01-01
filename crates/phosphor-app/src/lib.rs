@@ -48,6 +48,7 @@ pub mod practice;
 pub mod program_bank;
 pub mod progressions;
 pub mod render;
+pub mod pattern_clip;
 pub mod right_click;
 pub mod sampler;
 pub mod sends;

@@ -2237,7 +2237,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "phosphor-app"
-version = "0.3.194"
+version = "0.3.195"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -2259,7 +2259,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-core"
-version = "0.3.194"
+version = "0.3.195"
 dependencies = [
  "anyhow",
  "assert_no_alloc",
@@ -2280,7 +2280,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-dsp"
-version = "0.3.194"
+version = "0.3.195"
 dependencies = [
  "audio-stretch",
  "criterion",
@@ -2295,7 +2295,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-gui"
-version = "0.3.194"
+version = "0.3.195"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -2319,7 +2319,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-host"
-version = "0.3.194"
+version = "0.3.195"
 dependencies = [
  "clack-extensions",
  "clack-host",
@@ -2336,7 +2336,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-midi"
-version = "0.3.194"
+version = "0.3.195"
 dependencies = [
  "anyhow",
  "audio_thread_priority",
@@ -2350,14 +2350,14 @@ dependencies = [
 
 [[package]]
 name = "phosphor-plugin"
-version = "0.3.194"
+version = "0.3.195"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "phosphor-studio"
-version = "0.3.194"
+version = "0.3.195"
 dependencies = [
  "anyhow",
  "clap",
@@ -2367,11 +2367,12 @@ dependencies = [
  "phosphor-tui",
  "signal-hook",
  "tracing-subscriber",
+ "winresource",
 ]
 
 [[package]]
 name = "phosphor-test-plugin"
-version = "0.3.194"
+version = "0.3.195"
 dependencies = [
  "clap-sys",
  "vst3",
@@ -2379,7 +2380,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-tui"
-version = "0.3.194"
+version = "0.3.195"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -4334,6 +4335,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a90e88e4667264a994d34e6d1ab2d26d398dcdca8b7f52bec8668957517fc7d8"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "version_check",
 ]
 
 [[package]]

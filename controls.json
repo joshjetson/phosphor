@@ -50,6 +50,7 @@
     "d": "delete selected track/clip",
     "e": "enter edit mode (piano roll)",
     ";": "the groove card for the clip in the roll, as ; there — see note_tools",
+    "\"": "a pattern (-- PATTERN --): from the clip view, the clip it shows; anywhere else what \" on the tracks pane opens — see pattern_clips",
     "q": "the quantize card for the clip in the roll: the highlight, or the whole clip — see quantize_modal",
     "w": "presets — save and load the sound of the track's instrument, for every song on this computer (see preset_browser); w on the instrument's panel opens it too",
     "F": "favourites — every starred sound of every instrument in one list (-- FAVOURITES --, see favourites); a capital F, since f is the practice room",
@@ -227,6 +228,7 @@
       "n": "on the label element: rename the track (trimmed, 8 chars max, undoable)",
       "Enter_on_input": "audio tracks: the input it records — in1 → in2 → 1+2 (stereo) → sys (the computer's own sound, where it can be had) → in1; one undo step; arriving at sys turns monitoring off, and on an armed track starts the capture once it rests there a second — see computer_audio",
       "o_on_input": "audio tracks on sys, on a Mac: the list of what it records (-- SOURCE --) — all computer audio, then each app running A to Z; elsewhere it says only everything can be recorded — see computer_audio",
+      "\"": "a pattern (-- PATTERN --): on a clip, its pattern to change (a clip of notes asks before they are replaced); anywhere else on an instrument or drum track, a new pattern clip at the first free bars from the playhead — see pattern_clips",
       "C": "on a clip (held or not): auto chop — what it plays onto a new Sampler track under it, through the chop screen; a clip of notes is played through its instrument first — see sampler/auto_chop",
       "Enter_on_follow": "instrument tracks (the cell after arm, shown as fol): how the track follows the chord track — off → scale → chords → voicing → off; one undo step; the header shows scl / chd / vce while it follows; Drum Racks and sampler pad maps refuse and say why; a live chordulator on the track leads instead (follow off: the chordulator leads)",
       "i": "audio tracks: monitoring on/off — hear the input while armed; crossed out on the header when off; on sys it plays the computer's sound twice (allowed on a Mac, said: monitoring on · heard twice, a little late), refused on Windows and Linux where the capture holds Phosphor too (can't monitor sys here · it would feed back)",
@@ -250,7 +252,8 @@
       "d": "duplicate clip",
       "D": "linked copy straight after it (clips of notes; audio clips refuse) — every linked copy shares notes, hidden notes, controllers, loop and length, and each keeps its own place; an edit to one (notes, stretch, trim, loop, an overdub inside it) is made to all in one undo step, even across tracks; a stretch or trim that would run any copy into a clip is refused, naming it; a copy on a frozen track refuses edits, naming the track; drawn 3≡A (the number, then the group's letters; ≡A alone when narrow), and holding one marks its copies' top edge; piano roll header: linked ×4",
       "Y": "yank a linked copy — p or P lays it down linked to this clip (y stays a plain copy)",
-      "c": "print this linked copy as a clip of its own: it keeps its notes and its edits stay here; a group left with one clip is a clip of its own",
+      "c": "print this linked copy as a clip of its own: it keeps its notes and its edits stay here; a group left with one clip is a clip of its own · on a pattern clip of its own, print the pattern to notes (a linked pattern clip: the first c unlinks, the next prints)",
+      "\"": "the clip's pattern, to change — see pattern_clips",
       "o": "clip loop on/off (clips of notes; audio clips refuse) — on, the loop is the clip's length now and nothing changes until Shift+L stretches it: the start repeats across the span, drawn dimmer with ┊ where each repeat starts; the piano roll shows one time round (header: loop 3 bars ×4) and edits play in every repeat; off, the span stays, the start plays once and notes a shrink hid inside it come back; Shift+H under the loop shortens it; Ctrl+H/L refuses while it loops; the loop brace's y/x/p unroll the repeats they cut into real notes; recording onto the clip folds the take into the loop; renders, freezes and MIDI export hold the repeats; one undo step",
       "S": "split it at the playhead (see razor); the right half stays held",
       "t": "razor mode (see razor); lets go of the clip",
@@ -449,6 +452,8 @@
   },
   "piano_roll_navigation": {
     "description": "Default mode when viewing the piano roll (not in edit mode).",
+    "\"": "the clip's pattern, to change, or a pattern for it — see pattern_clips",
+    "c": "on a pattern clip: print it to notes, an ordinary clip to edit by hand (one undo step)",
     "n": "toggle note at cursor",
     "h/l": "navigate columns (or MOVE highlighted notes left/right if highlights exist)",
     "j/k": "scroll up/down (or MOVE highlighted notes up/down if highlights exist)",
@@ -973,6 +978,18 @@
     "display": "a note left to chance draws its body in a light shade at its velocity's brightness; a step draws one shade lighter; the edit-mode header shows the cursor note's chance in place of its velocity",
     "dice": "not random: the same song plays the same way every time, each loop pass throws new dice, and a chord step comes or goes whole",
     "renders": "export, freeze, print (c) and MIDI export hold the first time through — what you heard on the first pass; b bounces a pattern keeping each step's chance on its notes"
+  },
+  "pattern_clips": {
+    "description": "a rhythm typed in Strudel's / TidalCycles' mini-notation that plays as a clip of notes; one cycle is one bar; the clip loops one time round the pattern (a bar, or the bars <> and / take), a new one at least 4 bars; saved in the song with its notes (older builds play the notes); export, freeze and bounce play what is heard — see docs/pattern-lanes.md",
+    "\"": "open the field (-- PATTERN --): on the tracks pane on a clip, in the roll, or held; Space then \" from anywhere",
+    "field": "under the text, as it is typed: how it plays (7 notes a bar · round every 2 bars) or, in red, what is wrong at which column (`]` without `[` at col 9 · add a ]); at 60 columns the hint is left off, the column kept",
+    "Enter": "play it — one undo step; stopped, at once; playing, the old pattern plays to the next bar line and the new starts there (clip 3's pattern lands at bar 9 · u puts the old one back); a text that does not read keeps the field open and changes nothing; on a clip of notes a player made it asks (replace clip 3's 14 notes with the pattern?  y/n), and n puts the text back in the field",
+    "Esc": "close the field; the clip is as it was",
+    "notation": "bd sn (steps share the bar) · ~ or - rest · [ ] group · < > one a bar · *n /n faster, slower · !n or ! repeat · @n or _ longer · ? ?0.3 dropped sometimes (seeded: the same each play; a pattern with ? loops 4 bars) · (k,n,r) Euclid spread as Strudel spreads it (bd(3,4) is x x x .; up to 64 steps), r turns it as Strudel does, (-k,n) plays its gaps · steps need a space between them (60*1e9 is refused at the e) · at most 1000 characters and 64 brackets deep · , at the same time · . groups · bd:1 the second kick (sn:1, hh:1); s(\"…\") sound(…) note(…) pasted from Strudel read what is inside the quotes",
+    "words": "drum tracks: bd kick sn sd snare hh ch ph oh cp clap rim rs lt mt tom ht cr cy crash rd ride, cb tb rb on General MIDI kits — the kit's own note for each (this kit has no low tom · try …); note names with an octave (c2) and numbers too · instruments: c3 eb4 f#2 cs3, no octave = 3 (c is C3) · a number is a MIDI note everywhere · every note velocity 100",
+    "roll": "a pattern clip's notes are greyed and refuse edits (clip 3's notes come from its pattern · \" edits it · c prints it to notes); the header names the text; c prints; anything else that changes its notes — recording onto it, a quantize, a shrink — prints it too, and \" still offers the old text",
+    "lanes": "the clip's number is followed by its text: 3 \"bd*2 [~ sn]",
+    "not_yet": "{} polymeter, | random choice, .. ranges, patterned numbers (bd*<2 3>), velocity and .fast() chains — each refused in words"
   },
   "euclid": {
     "description": "Euclidean rhythms on a sequencer row: k hits spread as evenly as they go over the pattern's n steps (Bjorklund, step 1 lit) — written as ordinary steps, nothing new saved",

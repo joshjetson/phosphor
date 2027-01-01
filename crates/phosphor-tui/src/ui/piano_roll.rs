@@ -32,6 +32,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     // A looped clip's roll is one time round: edits there play in every
     // repeat.
     let clip_len = clip.map(|c| c.content_ticks().max(1)).unwrap_or(1);
+    let pattern = clip.is_some_and(crate::state::Clip::is_pattern);
     let tc = theme::track_color(track.color_index);
     let glow = super::key_glow::KeyGlow::of(nav, track, clip, snap);
     // Where in the clip the playhead is, when sounding notes glow there.
@@ -325,7 +326,9 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                 // faint, an accent reads hot, and a clip's dynamics are
                 // visible at a glance instead of hiding in a byte. The
                 // floor keeps the quietest note findable on screen.
-                let brightness = 45 + (n.velocity as u16 * 55) / 127;
+                // A pattern clip's notes are greyed — read, not edited here —
+                // at one even level, above a muted note's 30%.
+                let brightness = if pattern { 50 } else { 45 + (n.velocity as u16 * 55) / 127 };
                 base_note_style.fg(theme::dim_color(tc, brightness))
             };
             let Some(NoteCells { sx, ex, start_shown, end_shown, place }) = note_cells(n) else { continue };
