@@ -34,7 +34,7 @@ fn cell() -> grid::CellSize {
 }
 
 /// Light gathers round a bright bar, fading out, and the ground far from
-/// it is untouched; the bar itself keeps its colour; off is the frame as
+/// it is untouched; the bar itself keeps its hue; off is the frame as
 /// drawn.
 #[test]
 fn a_bright_bar_glows_and_the_ground_stays_dark() {
@@ -59,8 +59,11 @@ fn a_bright_bar_glows_and_the_ground_stays_dark() {
     assert!(farther[1] < near[1] && farther[1] > NAVY[1], "and fades with distance: {farther:?}");
     let corner = pixel(&lit, w, 1, 1);
     assert!(corner.iter().zip(NAVY).all(|(a, b)| a.abs_diff(b) <= 2), "the far ground stays dark: {corner:?}");
+    // The bar itself is lit from within, as a tube's core is: its own
+    // colour or brighter, never darker, and still the same teal.
     let inside = pixel(&lit, w, 10 * c.w, middle_y);
-    assert!(inside.iter().zip(teal).all(|(a, b)| a.abs_diff(b) <= 12), "the bar keeps its colour: {inside:?}");
+    assert!(inside.iter().zip(teal).all(|(a, b)| *a >= b), "the bar is never dimmed: {inside:?}");
+    assert!(inside[1] > inside[0] + 60 && inside[2] > inside[0] + 50, "and keeps its hue: {inside:?}");
 }
 
 /// A dim grey a step off the ground gives off next to nothing: the quiet

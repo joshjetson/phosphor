@@ -10,7 +10,10 @@ use phosphor_tui::pixels::{Ground, Overlays};
 use crate::bloom::Look;
 use crate::colour;
 use crate::grid::CellSize;
-use crate::scene::Quad;
+use crate::scene::{Quad, GLYPH};
+
+/// How much of a lit cell's extra light its words take.
+const TEXT_BOOST: f32 = 0.35;
 
 /// How much glow the player wants, the window's own setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -23,7 +26,7 @@ pub enum Glow {
 
 /// On a light ground the glow is ink soaking into paper, which reads as a
 /// smudge if it is as strong as light on a dark screen: a fraction of it.
-const INK: f32 = 0.3;
+const INK: f32 = 0.08;
 
 impl Glow {
     /// The setting as config.json keeps it; full where nothing is kept.
@@ -112,7 +115,10 @@ pub fn light_up(quads: &mut [Quad], overlays: &Overlays, cell: CellSize, (cols, 
         let x = ((quad.pos[0] + quad.size[0] / 2.0) / cw) as usize;
         let y = ((quad.pos[1] + quad.size[1] / 2.0) / ch) as usize;
         if x < cols && y < rows {
-            quad.emit *= grid[y * cols + x];
+            // Words lit only a little more, so a lit value stays sharp to
+            // read; its ring, bar or note carries the brighter light.
+            let boost = grid[y * cols + x];
+            quad.emit *= if quad.mode == GLYPH { 1.0 + (boost - 1.0) * TEXT_BOOST } else { boost };
         }
     }
 }
@@ -126,7 +132,7 @@ mod tests {
     const CELL: CellSize = CellSize { w: 8, h: 18, baseline: 14 };
 
     fn quad_at(x: f32, y: f32) -> Quad {
-        Quad { pos: [x, y], size: [8.0, 18.0], uv: [0.0; 2], colour: [255; 4], mode: 1, shape: [0.0; 4], colour2: [0; 4], emit: 1.0 }
+        Quad { pos: [x, y], size: [8.0, 18.0], uv: [0.0; 2], colour: [255; 4], mode: crate::scene::BOX, shape: [0.0; 4], colour2: [0; 4], emit: 1.0 }
     }
 
     #[test]

@@ -106,10 +106,11 @@ struct Out {
 };
 
 // The pixel, and the light it gives off: its colour by the quad's own
-// weight, and by how far the colour stands off the ground — the ground
-// itself and the quiet greys a step off it give off next to nothing, so
-// the background stays dark and only what is drawn on it glows. On a
-// light ground it is the ink's darkness that spreads.
+// weight, past a knee in how bright it is against the ground — the ground
+// itself, the panels a shade off it, the grid's lines and the quiet greys
+// give off nothing, so the background stays deep and only the bright and
+// coloured things glow, in their own colour. On a light ground it is the
+// ink's darkness that spreads.
 @fragment
 fn fs(f: Fragment) -> Out {
     let c = shade(f);
@@ -117,14 +118,13 @@ fn fs(f: Fragment) -> Out {
     if (g.linear == 1u) {
         ground = to_linear(ground);
     }
-    let off = abs(c.rgb - ground);
-    let stands = smoothstep(0.12, 0.6, max(off.r, max(off.g, off.b)));
-    // Squared, so a vivid colour gives off far more than a grey of the
-    // same brightness: the accents glow, the quiet words barely.
-    var light = c.rgb * c.rgb;
+    var light = c.rgb;
+    var over = max(c.r, max(c.g, c.b)) - max(ground.r, max(ground.g, ground.b));
     if (g.light == 1u) {
         light = max(ground - c.rgb, vec3<f32>(0.0));
+        over = max(light.r, max(light.g, light.b));
     }
+    let stands = smoothstep(0.3, 0.72, over);
     var out: Out;
     out.colour = c;
     out.light = vec4<f32>(light * stands * f.emit, c.a);

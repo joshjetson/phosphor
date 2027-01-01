@@ -40,10 +40,10 @@ struct Params {
     pad: [f32; 3],
 }
 
-/// How many times the light is halved for a cell `cell_w` pixels wide: a
-/// halo about three cells across whatever the density.
+/// How many times the light is halved for a cell `cell_w` pixels wide: an
+/// aura a few cells across whatever the density.
 pub fn levels(cell_w: u32) -> usize {
-    (f64::from(cell_w.max(1)).log2().round() as usize).clamp(2, 5)
+    (f64::from(cell_w.max(1)).log2().round() as usize + 1).clamp(3, 6)
 }
 
 /// Each size's texture, the pass that draws into it, and what it reads.
@@ -259,8 +259,12 @@ impl Bloom {
 }
 
 /// How bright the full glow is, against the light given off.
-const GAIN: f32 = 3.0;
-/// How much of each wider size's glow is kept on the way up.
-const HALO: f32 = 0.6;
-/// How much less glow lands on a lit pixel itself than round it.
-const MASK: f32 = 0.8;
+const GAIN: f32 = 6.0;
+/// How much of each wider size's glow is kept on the way up: most of it,
+/// so a bright line has a wide soft aura round its tight core, as a neon
+/// tube has.
+const HALO: f32 = 0.85;
+/// How much less glow lands on a lit pixel itself than round it: half, so
+/// a line's core burns brighter than its aura, as a tube's does, while
+/// letters — which give off little (`scene::TEXT_LIGHT`) — stay sharp.
+const MASK: f32 = 0.5;

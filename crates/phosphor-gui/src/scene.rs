@@ -59,8 +59,11 @@ pub struct Quad {
 /// A cell's background: a highlighted cell (the cursor's bar, a chosen
 /// tab) glows, and a panel a shade off the ground next to none.
 pub const GROUND_LIGHT: f32 = 0.3;
-/// Text and lines: the phosphor itself.
+/// Lines, rings and bars: the phosphor itself.
 pub const INK_LIGHT: f32 = 1.0;
+/// Text: a soft aura, no more — letters lit as strongly as a line fill the
+/// gaps between their strokes with light and read as smudged.
+pub const TEXT_LIGHT: f32 = 0.3;
 
 /// What the screen is: its cells, row by row.
 pub struct Screen<'a> {
@@ -154,7 +157,7 @@ pub fn build(screen: &Screen, claims: &[Claim], pictures: &[Quad], mut glyph: im
                         mode: GLYPH,
                         shape: [0.0; 4],
                         colour2: [0; 4],
-                        emit: INK_LIGHT,
+                        emit: TEXT_LIGHT,
                     });
                 }
             }
