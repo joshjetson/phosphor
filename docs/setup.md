@@ -306,8 +306,12 @@ as always. A build without the window says so and tells you how to get it.
 - **Drop a file** on the window to import it, as dropping it on a terminal
   does. **Paste text** with Cmd+Shift+V on a Mac, Ctrl+Shift+V or
   Shift+Insert elsewhere (Cmd+V and Ctrl+V stay Phosphor's own paste).
-- **Closing the window** (or Cmd+Q / Cmd+W) is the same as quitting with
-  `q`: if the song has unsaved changes you are asked first, in the window.
+- **Closing the window** (or Cmd+Q / Cmd+W, or Quit in the Dock) is the
+  same as quitting with `q`: if the song has unsaved changes you are asked
+  first, in the window. Logging out, restarting or shutting down keeps the
+  changes as a saved version (Space+U brings them back) and closes
+  Phosphor; the system may say Phosphor held it up — do it again and it
+  goes straight through.
 - The title bar shows the song's name; on a Mac the close button's dot means
   unsaved changes, elsewhere a `*` before the name does. F11 (Ctrl+Cmd+F on
   a Mac) fills the screen.

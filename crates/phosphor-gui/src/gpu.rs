@@ -4,6 +4,7 @@
 //! it. The painter draws to any texture, which is how the tests read a
 //! frame back without a window.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
@@ -25,8 +26,33 @@ struct Globals {
 const ATTRIBUTES: [wgpu::VertexAttribute; 5] =
     wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x2, 3 => Uint32, 4 => Uint32];
 
-/// The adapter and device, asked for once.
-pub fn device(instance: &wgpu::Instance, surface: Option<&wgpu::Surface>) -> Result<(wgpu::Adapter, wgpu::Device, wgpu::Queue)> {
+/// Raised when the device is lost or reports an error nobody caught.
+/// wgpu's own answer to either is a panic, and a panic inside the window's
+/// callback ends the process without the app's saves; this is noted
+/// instead, and the renderer starts again or stops drawing.
+pub type Failed = Arc<AtomicBool>;
+
+/// Note the device's failures in the flag it returns, and say why in the log.
+fn watch(device: &wgpu::Device) -> Failed {
+    let failed = Failed::default();
+    let on_error = failed.clone();
+    device.on_uncaptured_error(Box::new(move |e| {
+        phosphor_tui::debug_log::log("WINDOW", &format!("the GPU reported: {e}"));
+        on_error.store(true, Ordering::SeqCst);
+    }));
+    let on_lost = failed.clone();
+    device.set_device_lost_callback(move |reason, message| {
+        // Dropped on the way out is not lost.
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            phosphor_tui::debug_log::log("WINDOW", &format!("the GPU was lost: {message}"));
+            on_lost.store(true, Ordering::SeqCst);
+        }
+    });
+    failed
+}
+
+/// The adapter and device, asked for once, with its failures watched.
+pub fn device(instance: &wgpu::Instance, surface: Option<&wgpu::Surface>) -> Result<(wgpu::Adapter, wgpu::Device, wgpu::Queue, Failed)> {
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         // The integrated GPU where there are two: a screen of text needs
         // no more, and the battery lasts.
@@ -40,7 +66,8 @@ pub fn device(instance: &wgpu::Instance, surface: Option<&wgpu::Surface>) -> Res
         required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
         ..Default::default()
     }))?;
-    Ok((adapter, device, queue))
+    let failed = watch(&device);
+    Ok((adapter, device, queue, failed))
 }
 
 /// The pipeline, the atlas texture and the quads' buffer.
@@ -225,6 +252,7 @@ pub struct Gpu {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     pub painter: Painter,
+    pub failed: Failed,
 }
 
 impl Gpu {
@@ -232,7 +260,7 @@ impl Gpu {
         let size = window.inner_size();
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
         let surface = instance.create_surface(window)?;
-        let (adapter, device, queue) = device(&instance, Some(&surface))?;
+        let (adapter, device, queue, failed) = device(&instance, Some(&surface))?;
         let caps = surface.get_capabilities(&adapter);
         // A surface that stores colours as they are, where there is one:
         // the theme's values reach the screen unchanged, and text blends
@@ -250,7 +278,7 @@ impl Gpu {
             view_formats: vec![],
         };
         surface.configure(&device, &config);
-        Ok(Self { surface, config, painter: Painter::new(device, queue, format) })
+        Ok(Self { surface, config, painter: Painter::new(device, queue, format), failed })
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {

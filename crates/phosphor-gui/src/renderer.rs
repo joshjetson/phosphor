@@ -1,6 +1,7 @@
 //! The screen's cells to pixels: the fonts, the atlas they are drawn into
 //! ([`Frame`]), and the GPU that shows the result ([`Renderer`]).
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -35,6 +36,11 @@ impl Frame {
     pub fn set_px(&mut self, px: f32) {
         self.px = px;
         self.cell = CellSize::from_metrics(self.fonts.metrics(px));
+        self.atlas.reset(self.cell);
+    }
+
+    /// A new device: every picture is drawn and sent again.
+    pub fn restart(&mut self) {
         self.atlas.reset(self.cell);
     }
 
@@ -78,11 +84,44 @@ impl Frame {
 pub struct Renderer {
     pub frame: Frame,
     gpu: Gpu,
+    window: Arc<Window>,
+    /// The GPU has been started again once already.
+    restarted: bool,
+    /// It failed again, or could not be started again: nothing more is
+    /// drawn, and the app carries on without a picture — still saveable,
+    /// still asking before it quits.
+    broken: bool,
 }
 
 impl Renderer {
     pub fn new(window: Arc<Window>, fonts: Fonts, px: f32) -> Result<Self> {
-        Ok(Self { frame: Frame::new(fonts, px), gpu: Gpu::new(window)? })
+        Ok(Self { frame: Frame::new(fonts, px), gpu: Gpu::new(window.clone())?, window, restarted: false, broken: false })
+    }
+
+    /// Whether the window has given up drawing.
+    pub fn broken(&self) -> bool {
+        self.broken
+    }
+
+    /// After the GPU failed: start it again, once. Everything the atlas
+    /// held is drawn again into the new device.
+    fn recover(&mut self) {
+        if self.restarted {
+            self.broken = true;
+            return;
+        }
+        self.restarted = true;
+        match Gpu::new(self.window.clone()) {
+            Ok(gpu) => {
+                self.gpu = gpu;
+                self.frame.restart();
+                phosphor_tui::debug_log::log("WINDOW", "the GPU was started again");
+            }
+            Err(e) => {
+                phosphor_tui::debug_log::log("WINDOW", &format!("the GPU would not start again: {e}"));
+                self.broken = true;
+            }
+        }
     }
 
     pub fn cell(&self) -> CellSize {
@@ -94,6 +133,12 @@ impl Renderer {
     }
 
     pub fn draw(&mut self, cells: &[Cell], cols: u16, rows: u16, inner: (u32, u32)) -> Result<()> {
+        if self.gpu.failed.load(Ordering::SeqCst) {
+            self.recover();
+        }
+        if self.broken {
+            return Ok(());
+        }
         self.frame.build(cells, cols, rows, inner, &self.gpu.painter);
         self.gpu.render(&self.frame.quads, DEFAULT_BG)
     }

@@ -2,7 +2,10 @@
 name = "phosphor-gui"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# The code is MIT like the rest; the bundled fonts keep their own licences:
+# JetBrains Mono under the SIL Open Font License, DejaVu Sans Mono under the
+# Bitstream Vera licence.
+license = "MIT AND OFL-1.1 AND Bitstream-Vera"
 repository.workspace = true
 description = "An optional window for the Phosphor DAW: the terminal interface, drawn with the GPU"
 readme = "../../README.md"
@@ -29,8 +32,14 @@ pollster = "0.4"
 # How many cells a symbol takes, the way ratatui counts it.
 unicode-width = "0.2"
 
-# The macOS menu bar: winit's own would quit without asking about unsaved
-# changes. The versions winit itself uses, so nothing more is built.
+# Windows: the end-of-session messages winit does not pass on (`session`).
+# The version winit itself uses, so nothing more is built.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Shutdown"] }
+
+# The macOS menu bar and the application's quit request: winit's own would
+# quit without asking about unsaved changes. The versions winit itself uses,
+# so nothing more is built.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.5.2"
 objc2-foundation = { version = "0.2.2", features = ["NSString"] }

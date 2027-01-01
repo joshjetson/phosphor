@@ -16,8 +16,32 @@ const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 fn painter() -> Option<Painter> {
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-    let (_, device, queue) = gpu::device(&instance, None).ok()?;
+    let (_, device, queue, _) = gpu::device(&instance, None).ok()?;
     Some(Painter::new(device, queue, FORMAT))
+}
+
+/// An error the GPU reports is noted for the renderer to act on — start
+/// the device again, or stop drawing — never the panic that wgpu's own
+/// default makes of it, which inside the window's callback would end the
+/// process past the app's saves.
+#[test]
+fn a_gpu_error_is_noted_not_a_panic() {
+    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+    let Ok((_, device, _, failed)) = gpu::device(&instance, None) else {
+        eprintln!("no GPU here: the error handler is not checked");
+        return;
+    };
+    assert!(!failed.load(std::sync::atomic::Ordering::SeqCst));
+    // A buffer that can be both mapped for reading and used for vertices
+    // is not allowed: a validation error.
+    let _ = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("not allowed"),
+        size: 64,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::VERTEX,
+        mapped_at_creation: false,
+    });
+    let _ = device.poll(wgpu::PollType::Wait);
+    assert!(failed.load(std::sync::atomic::Ordering::SeqCst), "the error went unnoticed");
 }
 
 /// `cells` drawn at `points` on a display of `scale`, read back as RGBA

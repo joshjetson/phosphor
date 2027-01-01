@@ -36,6 +36,14 @@ pub trait Host: Backend {
         false
     }
 
+    /// Whether the system is ending the session — a logout, a restart, a
+    /// shutdown — and will not wait on a question. The app keeps the
+    /// song's changes as a saved version and leaves, as it does when its
+    /// terminal hangs up.
+    fn session_ending(&mut self) -> bool {
+        false
+    }
+
     /// Once a frame: the song's name and whether it has unsaved changes,
     /// for a window's title bar.
     fn song_shown(&mut self, _name: Option<&str>, _changed: bool) {}

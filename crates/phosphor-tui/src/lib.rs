@@ -13,6 +13,8 @@ pub mod state;
 mod typing_layout;
 pub mod window;
 #[cfg(test)]
+mod test_window;
+#[cfg(test)]
 mod test_add_browser;
 #[cfg(test)]
 mod test_fx_browser;

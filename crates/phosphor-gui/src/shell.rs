@@ -113,6 +113,7 @@ impl Shell {
         let window = Arc::new(event_loop.create_window(attributes)?);
         let renderer = Renderer::new(window.clone(), fonts, grid::pixels(self.points, window.scale_factor()))?;
         self.clipboard = arboard::Clipboard::new().ok();
+        crate::session::install(&window);
         self.window = Some(window);
         self.renderer = Some(renderer);
         self.fit();
@@ -301,6 +302,9 @@ impl ApplicationHandler for Shell {
         // A new text size, or the window shown again, with nothing new
         // from the app: the screen it has is drawn again.
         self.ask_redraw();
+        // The Dock's Quit, caught on its way past (`session`): the app's
+        // own quit, as the close button is.
+        self.close |= crate::session::take_quit();
         if !self.drops.is_empty() {
             let text = shortcuts::dropped(&self.drops, cfg!(windows));
             self.drops.clear();

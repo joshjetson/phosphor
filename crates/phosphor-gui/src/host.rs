@@ -27,9 +27,10 @@ pub struct WindowHost {
     event_loop: EventLoop<()>,
     shell: Shell,
     cursor: Position,
-    /// The title and the changes mark as last set, so a frame that is the
-    /// same song sets nothing.
-    shown: Option<(Option<String>, bool)>,
+    /// The title as last set — the song, its changes mark, whether the
+    /// window has given up drawing — so a frame that is the same sets
+    /// nothing.
+    shown: Option<(Option<String>, bool, bool)>,
 }
 
 /// How long the system gets to open the window before giving up.
@@ -64,7 +65,8 @@ impl WindowHost {
     fn pump_until(&mut self, until: Instant, for_input: bool) {
         while let Some(left) = until.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()) {
             let _ = self.event_loop.pump_app_events(Some(left), &mut self.shell);
-            if for_input && (!self.shell.queue.is_empty() || self.shell.close || self.shell.notice.is_some()) {
+            let news = !self.shell.queue.is_empty() || self.shell.close || self.shell.notice.is_some();
+            if for_input && (news || crate::session::ending()) {
                 return;
             }
         }
@@ -148,13 +150,18 @@ impl phosphor_tui::window::Host for WindowHost {
         std::mem::take(&mut self.shell.close)
     }
 
+    fn session_ending(&mut self) -> bool {
+        crate::session::ending()
+    }
+
     fn song_shown(&mut self, name: Option<&str>, changed: bool) {
-        if self.shown.as_ref().is_some_and(|(n, c)| n.as_deref() == name && *c == changed) {
+        let broken = self.shell.renderer.as_ref().is_some_and(crate::renderer::Renderer::broken);
+        if self.shown.as_ref().is_some_and(|(n, c, b)| n.as_deref() == name && *c == changed && *b == broken) {
             return;
         }
-        self.shown = Some((name.map(str::to_string), changed));
+        self.shown = Some((name.map(str::to_string), changed, broken));
         let Some(window) = &self.shell.window else { return };
-        window.set_title(&crate::title(name, changed, crate::MAC));
+        window.set_title(&crate::title(name, changed, broken, crate::MAC));
         #[cfg(target_os = "macos")]
         window.set_document_edited(changed);
     }

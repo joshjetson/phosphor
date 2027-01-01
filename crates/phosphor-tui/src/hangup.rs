@@ -36,6 +36,12 @@ impl Hangup {
         self.raised.load(Ordering::Relaxed)
     }
 
+    /// The same end without a signal: the system ending the session under
+    /// a window (see `window::Host::session_ending`).
+    pub(crate) fn raise(&self) {
+        self.raised.store(true, Ordering::Relaxed);
+    }
+
     /// The run has ended: nothing left for the watcher to wait for.
     pub(crate) fn finished(&self) {
         self.finished.store(true, Ordering::Relaxed);

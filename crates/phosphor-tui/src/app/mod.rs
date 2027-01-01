@@ -1326,6 +1326,12 @@ impl App {
         // after `run` has kept the changes.
         while self.running && !self.hangup.raised() {
             let frame_start = std::time::Instant::now();
+            // The session ending under a window is its terminal hanging up:
+            // the run ends, and `run_on` keeps the changes on the way out.
+            if terminal.backend_mut().session_ending() {
+                self.hangup.raise();
+                continue;
+            }
             // A window's close button is the quit key: it asks first when
             // the song has changed, and the window stays until answered.
             if terminal.backend_mut().close_asked() {
