@@ -15,9 +15,11 @@
 pub mod catalog;
 pub mod prefs;
 mod refusal;
+mod unfold;
 
 pub use catalog::{Entry, Process, Section};
 pub use prefs::FxPrefs;
+pub use unfold::{rows_of, Unfolded};
 
 use super::PluginBrowser;
 
@@ -48,6 +50,9 @@ pub struct FxMenu {
     /// Where the browser was last left, for the next opening.
     left_on: (Section, usize),
     pub prefs: FxPrefs,
+    /// The effect under the cursor's presets, while `l` has them open —
+    /// see [`unfold`].
+    pub unfolded: Option<Unfolded>,
 }
 
 impl Default for FxMenu {
@@ -71,6 +76,7 @@ impl FxMenu {
             places,
             left_on: (Section::EqFilter, 0),
             prefs: FxPrefs::default(),
+            unfolded: None,
         }
     }
 
@@ -78,6 +84,7 @@ impl FxMenu {
     pub fn open_at_top(&mut self) {
         self.open = true;
         self.plugins = None;
+        self.unfolded = None;
         self.filter = None;
         self.column = FxColumn::List;
         (self.section, self.cursor) = self.left_on;
@@ -95,6 +102,7 @@ impl FxMenu {
         self.open = false;
         self.filter = None;
         self.plugins = None;
+        self.unfolded = None;
     }
 
     /// Every entry there is — the size of the one order.
@@ -135,10 +143,12 @@ impl FxMenu {
         self.section_items(self.section)
     }
 
-    /// The cursor's row in the open section's list, when it is listed there.
+    /// The cursor's row in the open section's list as it is drawn
+    /// ([`Self::rows`]), when it is listed there.
     #[must_use]
     pub fn row(&self) -> Option<usize> {
-        self.items().iter().position(|&e| e == self.entry())
+        let here = (self.entry(), self.unfolded.as_ref().and_then(|u| u.at));
+        self.rows().iter().position(|&row| row == here)
     }
 
     // ── Moving ──
@@ -151,14 +161,15 @@ impl FxMenu {
                 let to = (here + delta).clamp(0, Section::ALL.len() as isize - 1) as usize;
                 self.set_section(Section::ALL[to]);
             }
+            // Along the rows as drawn: an open effect's presets among them.
             FxColumn::List => {
-                let items = self.items();
-                if items.is_empty() {
+                let rows = self.rows();
+                if rows.is_empty() {
                     return;
                 }
                 let here = self.row().map_or(0, |r| r as isize + delta);
-                let to = here.clamp(0, items.len() as isize - 1) as usize;
-                self.cursor = catalog::index_of(items[to]);
+                let to = here.clamp(0, rows.len() as isize - 1) as usize;
+                self.stand_on(rows[to]);
             }
         }
     }
@@ -174,6 +185,7 @@ impl FxMenu {
     /// h: to the sections.
     pub fn left(&mut self) {
         self.column = FxColumn::Sections;
+        self.unfolded = None;
     }
 
     /// l: into the list. Answers whether it moved.
@@ -186,6 +198,7 @@ impl FxMenu {
     /// Open `section`, on the entry it was left on — or its first, when
     /// that one is no longer listed there.
     pub fn set_section(&mut self, section: Section) {
+        self.unfolded = None;
         if self.filter.is_none() && self.row().is_some() {
             self.places[self.section.index()] = self.cursor;
         }
@@ -207,6 +220,7 @@ impl FxMenu {
 
     /// `/`: start a search.
     pub fn start_filter(&mut self) {
+        self.unfolded = None;
         if self.filter.is_none() {
             self.left_on = (self.section, self.cursor);
         }
@@ -237,12 +251,14 @@ impl FxMenu {
 
     /// Esc in the search: the text goes, and the browser is where it was.
     pub fn clear_filter(&mut self) {
+        self.unfolded = None;
         self.filter = None;
         (self.section, self.cursor) = self.left_on;
         self.column = FxColumn::List;
     }
 
     fn refilter(&mut self) {
+        self.unfolded = None;
         let catalogue = Section::ALL.iter().copied().filter(|s| !s.is_own());
         let section = std::iter::once(self.section)
             .chain(catalogue)

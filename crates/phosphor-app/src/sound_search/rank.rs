@@ -79,7 +79,7 @@ mod tests {
     use crate::state::InstrumentType;
 
     fn entry(name: &str, owner: &str, bank: &str) -> Entry {
-        let target = super::super::Target::Sound(crate::sound_ref::Resolved::Factory(InstrumentType::Juno60, 0));
+        let target = crate::sound_ref::Resolved::Factory(InstrumentType::Juno60, 0);
         Entry::new(target, Kind::Patch, name.into(), owner.into(), bank.into(), "")
     }
 

@@ -1,4 +1,5 @@
-//! User presets — one bank file per instrument type.
+//! User presets — one bank file per instrument type, and one per built-in
+//! effect (`<app dir>/presets/fx-reverb.json`: see [`Owner`]).
 //!
 //! A factory patch lives in a `const` table and is reachable from the patch
 //! knob. A user preset is the whole parameter block as the player left it —
@@ -30,8 +31,13 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::session::{instrument_key, SessionSelector};
+use crate::session::SessionSelector;
 use crate::state::InstrumentType;
+
+mod edit;
+mod owner;
+pub use edit::{edit_bank, BankEdit};
+pub use owner::Owner;
 
 // ── Limits ──
 
@@ -156,6 +162,12 @@ pub struct PresetExtra {
     /// its knobs alone do not bring back a plugin's samples or modes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<crate::plugins::session::SessionPlugin>,
+    /// An effect's preset saved on a return, where its wet/dry is the
+    /// return's — all wet — and not the sound's: a load leaves the wet/dry
+    /// of the slot it lands on as it was, so a hall saved on a return does
+    /// not arrive on an insert drowning the dry signal.
+    #[serde(default, skip_serializing_if = "crate::session::is_false")]
+    pub mix_is_the_returns: bool,
 }
 
 /// A preset that passed [`Preset::check`], with its selectors put back.
@@ -212,13 +224,7 @@ pub use crate::param_names::param_names;
 /// FNV-1a rather than `DefaultHasher`, whose algorithm the standard library
 /// explicitly reserves the right to change; this value goes in a file.
 pub fn layout_fingerprint(instrument: InstrumentType) -> String {
-    let mut hash = phosphor_plugin::fnv::Fnv1a::new();
-    for name in param_names(instrument).iter() {
-        // The separator keeps ["ab", "c"] from hashing as ["a", "bc"].
-        hash.eat(name.as_bytes());
-        hash.eat(&[0xff]);
-    }
-    format!("{:016x}", hash.finish())
+    owner::fingerprint(param_names(instrument).iter())
 }
 
 /// How many parameters this instrument's panel has.
@@ -283,46 +289,32 @@ pub fn default_dir() -> Option<PathBuf> {
     crate::paths::preset_dir()
 }
 
-/// The bank file for one instrument inside `dir`.
-pub fn bank_path(dir: &Path, instrument: InstrumentType) -> PathBuf {
-    dir.join(format!("{}.json", bank_key(instrument)))
-}
-
-/// What a bank and its presets are filed under: the instrument's session
-/// key, except that every plugin has a bank of its own — they all share the
-/// key `plugin` in a session, where their own block names them, and one
-/// plugin's panel loaded into another's is a wrong sound with nothing to say
-/// so. Named by standard and id, made safe for a file name.
-fn bank_key(instrument: InstrumentType) -> std::borrow::Cow<'static, str> {
-    match instrument.plugin().and_then(crate::plugins::plugin_ref) {
-        Some(plugin) => {
-            let id: String = plugin.id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
-            format!("plugin-{}-{id}", plugin.format.key()).into()
-        }
-        None => instrument_key(instrument),
-    }
+/// The bank file for one instrument, or one effect, inside `dir`.
+pub fn bank_path(dir: &Path, owner: impl Into<Owner>) -> PathBuf {
+    dir.join(format!("{}.json", owner.into().key()))
 }
 
 // ── Load / save ──
 
-/// Read an instrument's bank. A bank that has never been written is empty,
-/// not an error — that is the first-run case. A bank that exists but does not
-/// parse *is* an error, so a corrupt file is reported rather than silently
-/// replaced the next time the player saves.
-pub fn load_bank(dir: &Path, instrument: InstrumentType) -> Result<PresetFile> {
-    let path = bank_path(dir, instrument);
+/// Read an instrument's bank, or an effect's. A bank that has never been
+/// written is empty, not an error — that is the first-run case. A bank that
+/// exists but does not parse *is* an error, so a corrupt file is reported
+/// rather than silently replaced the next time the player saves.
+pub fn load_bank(dir: &Path, owner: impl Into<Owner>) -> Result<PresetFile> {
+    let owner = owner.into();
+    let path = bank_path(dir, owner);
     if !path.exists() {
-        return Ok(PresetFile::new(instrument));
+        return Ok(PresetFile::new(owner));
     }
     let json = std::fs::read_to_string(&path)?;
     let bank: PresetFile = serde_json::from_str(&json)?;
     Ok(bank)
 }
 
-/// Write an instrument's bank, whole or not at all, so an interrupted write
-/// cannot leave a half-written bank where the whole bank used to be.
-pub fn save_bank(dir: &Path, instrument: InstrumentType, bank: &PresetFile) -> Result<()> {
-    let path = bank_path(dir, instrument);
+/// Write a bank, whole or not at all, so an interrupted write cannot leave
+/// a half-written bank where the whole bank used to be.
+pub fn save_bank(dir: &Path, owner: impl Into<Owner>, bank: &PresetFile) -> Result<()> {
+    let path = bank_path(dir, owner);
     let json = serde_json::to_string_pretty(bank)?;
     crate::safe_file::write(&path, json.as_bytes())?;
 
@@ -346,10 +338,10 @@ fn check_name(name: &str) -> Result<String, PresetError> {
 }
 
 impl PresetFile {
-    pub fn new(instrument: InstrumentType) -> Self {
+    pub fn new(owner: impl Into<Owner>) -> Self {
         Self {
             version: FORMAT_VERSION,
-            instrument: bank_key(instrument).into_owned(),
+            instrument: owner.into().key().into_owned(),
             presets: Vec::new(),
         }
     }
@@ -389,10 +381,10 @@ impl PresetFile {
     pub fn params_named(
         &self,
         name: &str,
-        instrument: InstrumentType,
+        owner: impl Into<Owner>,
         want_count: usize,
     ) -> Option<Result<LoadedPreset, PresetError>> {
-        self.params_at(self.find(name)?, instrument, want_count)
+        self.params_at(self.find(name)?, owner, want_count)
     }
 
     /// Index of the preset with this name, if the bank holds one.
@@ -414,33 +406,34 @@ impl PresetFile {
     pub fn store(
         &mut self,
         name: &str,
-        instrument: InstrumentType,
+        owner: impl Into<Owner>,
         params: &[f32],
     ) -> Result<StoreOutcome, PresetError> {
-        self.store_with(name, instrument, params, None)
+        self.store_with(name, owner, params, None)
     }
 
     /// [`Self::store`], with what the instrument keeps beyond its knobs.
     pub fn store_with(
         &mut self,
         name: &str,
-        instrument: InstrumentType,
+        owner: impl Into<Owner>,
         params: &[f32],
         extra: Option<PresetExtra>,
     ) -> Result<StoreOutcome, PresetError> {
+        let owner = owner.into();
         let name = check_name(name)?;
         let name = name.as_str();
 
         let preset = Preset {
             name: name.to_string(),
-            instrument: bank_key(instrument).into_owned(),
-            layout: layout_fingerprint(instrument),
+            instrument: owner.key().into_owned(),
+            layout: owner.layout(),
             param_count: params.len(),
             params: params.to_vec(),
             // Which controls these are comes from the instrument's own
             // `is_discrete` rather than a list here, so a panel that gains a
             // switch starts storing it without this file being edited.
-            discrete: crate::session::selectors_of(instrument, params),
+            discrete: owner.selectors_of(params),
             version: FORMAT_VERSION,
             extra,
         };
@@ -484,22 +477,24 @@ impl PresetFile {
     pub fn params_at(
         &self,
         index: usize,
-        instrument: InstrumentType,
+        owner: impl Into<Owner>,
         want_count: usize,
     ) -> Option<Result<LoadedPreset, PresetError>> {
+        let owner = owner.into();
         let preset = self.presets.get(index)?;
-        Some(preset.check(instrument, want_count).map(|()| preset.resolve(instrument)))
+        Some(preset.check(owner, want_count).map(|()| preset.resolve(owner)))
     }
 }
 
 impl Preset {
-    /// Whether this preset can be loaded into `instrument`'s current panel of
+    /// Whether this preset can be loaded into `owner`'s current panel of
     /// `want_count` controls. Refuses rather than truncating or padding: a
     /// block that is the wrong length or the wrong order is a different panel,
     /// and copying it in slot by slot produces a plausible wrong sound with
     /// nothing on screen to say so.
-    pub fn check(&self, instrument: InstrumentType, want_count: usize) -> Result<(), PresetError> {
-        let wanted_key = bank_key(instrument);
+    pub fn check(&self, owner: impl Into<Owner>, want_count: usize) -> Result<(), PresetError> {
+        let owner = owner.into();
+        let wanted_key = owner.key();
         if self.instrument != wanted_key {
             return Err(PresetError::WrongInstrument {
                 saved: self.instrument.clone(),
@@ -518,7 +513,7 @@ impl Preset {
                 wanted: want_count,
             });
         }
-        let wanted_layout = layout_fingerprint(instrument);
+        let wanted_layout = owner.layout();
         if self.layout != wanted_layout {
             return Err(PresetError::LayoutMismatch {
                 saved: self.layout.clone(),
@@ -534,16 +529,15 @@ impl Preset {
     /// them, so a control the preset has no position for — anything a version 1
     /// preset holds, or a switch added since — keeps its fraction rather than
     /// being reset to a default. Call [`check`](Self::check) first: this
-    /// assumes the block belongs to `instrument`.
+    /// assumes the block belongs to `owner`.
     #[must_use]
-    pub fn resolve(&self, instrument: InstrumentType) -> LoadedPreset {
+    pub fn resolve(&self, owner: impl Into<Owner>) -> LoadedPreset {
         let mut params = self.params.clone();
-        let clamped = crate::session::apply_selectors(instrument, &mut params, &self.discrete);
+        let (clamped, retired_kit) = owner.into().restore(&mut params, &self.discrete);
         // Named only when the preset stored positions: a version 1 fraction
         // predates the retired kits, and its "older format" note is the true
         // one — see `crate::session_load`.
-        let retired_kit = crate::discrete::retire(instrument, &mut params)
-            .filter(|_| self.version >= FORMAT_VERSION);
+        let retired_kit = retired_kit.filter(|_| self.version >= FORMAT_VERSION);
         LoadedPreset {
             params,
             clamped,

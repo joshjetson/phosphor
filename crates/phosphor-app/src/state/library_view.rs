@@ -17,7 +17,7 @@ use std::cmp::Reverse;
 
 use crate::favourites::Favourites;
 use crate::sound_ref::{Resolved, SoundRef};
-use crate::sound_search::{factory, score, Entry, Query, Scope, Target};
+use crate::sound_search::{factory, score, Entry, Query, Scope};
 use crate::state::InstrumentType;
 
 /// While this many sounds or more meet the line properly, the ones met only
@@ -50,7 +50,7 @@ pub struct LibraryView {
     /// The instrument of the track the window was opened on.
     current: Option<InstrumentType>,
     /// What was loaded from here this run, newest first.
-    recent: Vec<Target>,
+    recent: Vec<Resolved>,
     /// The first row drawn, kept from frame to frame so the list scrolls
     /// only when the cursor would leave it.
     pub top: Cell<usize>,
@@ -129,7 +129,7 @@ impl LibraryView {
     #[must_use]
     pub fn starred(entry: &Entry, favourites: &Favourites) -> bool {
         match &entry.target {
-            Target::Sound(Resolved::Factory(instrument, index)) => favourites.has_factory(*instrument, *index),
+            Resolved::Factory(instrument, index) => favourites.has_factory(*instrument, *index),
             _ => entry.sound.as_ref().is_some_and(|s| favourites.contains(s)),
         }
     }
@@ -138,10 +138,7 @@ impl LibraryView {
     /// library did not keep it.
     #[must_use]
     pub fn sound_ref(entry: &Entry) -> Option<SoundRef> {
-        match &entry.target {
-            Target::Sound(Resolved::Factory(instrument, index)) => SoundRef::factory(*instrument, *index),
-            _ => entry.sound.clone(),
-        }
+        entry.sound.clone().or_else(|| SoundRef::of(&entry.target))
     }
 
     // ── Typing ──
@@ -220,7 +217,7 @@ impl LibraryView {
 
     /// A sound was loaded from here: it heads the list shown with nothing
     /// typed.
-    pub fn note_loaded(&mut self, target: Target) {
+    pub fn note_loaded(&mut self, target: Resolved) {
         self.recent.retain(|t| *t != target);
         self.recent.insert(0, target);
         self.recent.truncate(RECENT);
@@ -313,8 +310,8 @@ impl LibraryView {
     }
 
     /// Where `target` is listed.
-    fn place_of_target(&self, target: &Target) -> Option<usize> {
-        if let Target::Sound(Resolved::Factory(instrument, index)) = target {
+    fn place_of_target(&self, target: &Resolved) -> Option<usize> {
+        if let Resolved::Factory(instrument, index) = target {
             return factory().place(*instrument, *index);
         }
         (0..self.total()).find(|&at| self.entry(at).is_some_and(|e| e.target == *target))
@@ -328,7 +325,9 @@ impl LibraryView {
         let named = |at: &usize| self.entry(*at).is_some_and(|e| e.sound.as_ref() == Some(sound));
         match sound.resolve()? {
             Resolved::Factory(instrument, index) => factory().place(instrument, index),
-            Resolved::Preset(..) | Resolved::Kit(_) => (built_in..self.total()).find(named),
+            Resolved::Preset(..) | Resolved::Kit(_) | Resolved::EffectPreset(..) => {
+                (built_in..self.total()).find(named)
+            }
             _ => (0..self.total()).find(named),
         }
     }
@@ -438,11 +437,11 @@ mod tests {
         assert_eq!(view.len(), view.total(), "an empty library window");
         let dx7 = SoundRef::factory(InstrumentType::DX7, 5).unwrap();
         favs.toggle(dx7);
-        view.note_loaded(Target::Sound(Resolved::Factory(InstrumentType::Juno60, 3)));
+        view.note_loaded(Resolved::Factory(InstrumentType::Juno60, 3));
         view.refresh(&favs);
         assert_eq!(view.len(), 2);
-        assert_eq!(view.row(0).unwrap().1.target, Target::Sound(Resolved::Factory(InstrumentType::Juno60, 3)));
-        assert_eq!(view.row(1).unwrap().1.target, Target::Sound(Resolved::Factory(InstrumentType::DX7, 5)));
+        assert_eq!(view.row(0).unwrap().1.target, Resolved::Factory(InstrumentType::Juno60, 3));
+        assert_eq!(view.row(1).unwrap().1.target, Resolved::Factory(InstrumentType::DX7, 5));
     }
 
     /// Tab narrows: the effects alone, the player's own alone.

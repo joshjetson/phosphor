@@ -5,6 +5,11 @@
 //! Each table and each recall is the effect's own, in `phosphor-dsp`; this
 //! only lists them side by side, so the library can find every one and
 //! put it on a slot the way turning that row would.
+//!
+//! Beside them, the factory presets of the effects that have no such row
+//! ([`PRESETS`]). Together they are each effect's factory sounds: what its
+//! preset window lists under the player's own, what the library finds and
+//! what a favourite can name.
 
 use crate::state::FxType;
 use phosphor_dsp::fx::{compressor, filter, gate, limiter, pitch, saturator, time_processor, vocoder};
@@ -86,10 +91,57 @@ pub const EFFECTS: &[EffectSounds] = &[
     EffectSounds { fx: FxType::Gate, word: "sound", count: gate::SOUNDS.len(), name: gate_name, recall: gate::recall },
 ];
 
-/// The table for `fx`, when it has named settings.
+/// The factory presets of the effects with no named row of their own
+/// ([`crate::fx::factory`]): a whole setting each, every control written.
+macro_rules! presets {
+    ($fx:expr, $table:path) => {
+        EffectSounds {
+            fx: $fx,
+            word: "preset",
+            count: $table.len(),
+            name: |i| ($table[i].name, $table[i].note),
+            recall: |i, params| crate::fx::factory::recall($fx, &$table[i], params),
+        }
+    };
+}
+
+/// Every effect with factory presets, in the add-effect menu's order.
+pub const PRESETS: &[EffectSounds] = {
+    use crate::fx::factory::{DELAY, EQ, REVERB, TAPE, UTILITY, VINTAGE};
+    &[
+        presets!(FxType::Eq, EQ),
+        presets!(FxType::Tape, TAPE),
+        presets!(FxType::Delay, DELAY),
+        presets!(FxType::Reverb, REVERB),
+        presets!(FxType::VintageSampler, VINTAGE),
+        presets!(FxType::Utility, UTILITY),
+    ]
+};
+
+/// The factory sounds for `fx` — its named settings, or its factory
+/// presets; no effect has both.
 #[must_use]
 pub fn of(fx: FxType) -> Option<&'static EffectSounds> {
-    EFFECTS.iter().find(|e| e.fx == fx)
+    all().find(|e| e.fx == fx)
+}
+
+/// Every effect's factory sounds: the named settings, then the presets.
+pub fn all() -> impl Iterator<Item = &'static EffectSounds> {
+    EFFECTS.iter().chain(PRESETS)
+}
+
+impl EffectSounds {
+    /// Which of them is called `name`.
+    #[must_use]
+    pub fn find(&self, name: &str) -> Option<usize> {
+        (0..self.count).find(|&i| (self.name)(i).0 == name)
+    }
+
+    /// Whether they are whole presets rather than places on a row.
+    #[must_use]
+    pub fn are_presets(&self) -> bool {
+        PRESETS.iter().any(|p| p.fx == self.fx)
+    }
 }
 
 #[cfg(test)]

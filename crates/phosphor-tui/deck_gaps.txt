@@ -40,6 +40,10 @@ sound_keys	Char('*')	the panel's sound starred: a preference, starred from a key
 sound_keys	Char('W')	the panel saved as a preset: needs a keyboard to name it; w opens the preset window, where ENTER on its save row asks
 handle_clip_view_keys	Char('*')	the sound starred from the [synth] column, as sound_keys' *: a keyboard's or the right-click menu's
 handle_clip_view_keys	Char('W')	saving as a preset from the [synth] column, as sound_keys' W: needs a keyboard to name it
+fx_sound_keys	Char('*')	an effect's preset starred: a preference, as sound_keys' *, starred from a keyboard or the preset window
+fx_sound_keys	Char('W')	an effect saved as a preset: needs a keyboard to name it, as sound_keys' W; w opens the window, whose save row asks
+handle_fx_chain_keys	Char('*')	the same star from the effect's row in the rack, as fx_sound_keys' *
+handle_fx_chain_keys	Char('W')	the same save from the effect's row in the rack, as fx_sound_keys' W: needs a keyboard to name it
 handle_favourites_key	Backspace	typing a find: needs the on-screen keyboard; the deck walks the list without one
 handle_favourites_key	Char('G')	scroll shortcut: the arrows reach the same place
 handle_favourites_key	Char('q')	alias of Esc: BACK does the same

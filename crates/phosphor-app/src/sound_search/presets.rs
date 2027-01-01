@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use crate::state::InstrumentType;
+use crate::preset::Owner;
 
 /// Each bank's names, A to Z, and when its file was written.
 #[derive(Debug, Default)]
@@ -21,23 +21,25 @@ pub struct PresetNames {
 }
 
 impl PresetNames {
-    /// `instrument`'s preset names in `dir`, A to Z: kept, or read again
-    /// when the bank file has been written since. Empty when there is no
-    /// bank; `Err` when there is one that will not read — it is left alone,
-    /// and the preset window says why when it is opened on it.
+    /// The preset names of `owner` — an instrument, or an effect — in
+    /// `dir`, A to Z: kept, or read again when the bank file has been
+    /// written since. Empty when there is no bank; `Err` when there is one
+    /// that will not read — it is left alone, and the preset window says
+    /// why when it is opened on it.
     ///
     /// # Errors
     ///
     /// The bank file is there and cannot be read or parsed.
-    pub fn names(&mut self, dir: &std::path::Path, instrument: InstrumentType) -> anyhow::Result<&[String]> {
-        let path = crate::preset::bank_path(dir, instrument);
+    pub fn names(&mut self, dir: &std::path::Path, owner: impl Into<Owner>) -> anyhow::Result<&[String]> {
+        let owner = owner.into();
+        let path = crate::preset::bank_path(dir, owner);
         let Ok(written) = std::fs::metadata(&path).and_then(|m| m.modified()) else {
             self.banks.remove(&path);
             return Ok(&[]);
         };
         let fresh = self.banks.get(&path).is_some_and(|(at, _)| *at == written);
         if !fresh {
-            let names = crate::preset::load_bank(dir, instrument)?.sorted_names();
+            let names = crate::preset::load_bank(dir, owner)?.sorted_names();
             self.banks.insert(path.clone(), (written, names));
         }
         Ok(self.banks.get(&path).map_or(&[][..], |(_, names)| names.as_slice()))
@@ -47,6 +49,7 @@ impl PresetNames {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::InstrumentType;
 
     /// Read once, kept while the file is unchanged, read again once it is
     /// written — and a bank that goes is no longer listed.

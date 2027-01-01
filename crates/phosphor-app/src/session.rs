@@ -414,6 +414,12 @@ pub struct SessionFx {
     /// [`SessionTrack::key_pad`] spells it. Absent for the whole track.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_pad: Option<[u8; 2]>,
+    /// The preset the slot was last loaded from, by name — a factory one
+    /// or the player's. Absent on a slot never given one, which is every
+    /// slot of a song saved before presets were, so those files are as
+    /// they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<crate::sound_ref::SoundRef>,
 }
 
 /// The send buses and the master.
@@ -492,6 +498,7 @@ pub fn chain_to_session(chain: &[FxInstance]) -> Vec<SessionFx> {
             // track writer knows: see [`keys::write`].
             key_track: None,
             key_pad: None,
+            preset: slot.preset.clone(),
         })
         .collect()
 }
@@ -525,6 +532,7 @@ pub fn chain_from_session(stored: &[SessionFx]) -> (Vec<FxInstance>, usize) {
                 // Set once every track it can name exists: see
                 // [`crate::session_load::resolve_keys`].
                 key: crate::sidechain::SlotKey::default(),
+                preset: slot.preset.clone(),
             }
         })
         .collect();

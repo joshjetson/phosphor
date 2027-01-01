@@ -9,6 +9,7 @@ one section apiece.
 **On this page**
 
 - [Adding an effect — the effects browser](#adding-an-effect--the-effects-browser)
+- [Effect presets — keep a setting, use it in any song (w)](#effect-presets--keep-a-setting-use-it-in-any-song-w)
 - [Sends, returns and the master](#sends-returns-and-the-master)
 - [The mixer — every strip side by side (Space+4)](#the-mixer--every-strip-side-by-side-space4)
 - [Sidechain — another sound ducks this one](#sidechain--another-sound-ducks-this-one)
@@ -50,6 +51,54 @@ browser opens, built like the add browser (`Space` then `a`):
 
 It opens where you left it. On a small terminal the card folds into two
 lines at the bottom.
+
+---
+
+## Effect presets — keep a setting, use it in any song (`w`)
+
+Dialled in a reverb you love? Keep it. On any built-in effect — its panel,
+its face, or its row in the rack — press `w`. The preset window opens:
+
+- **The top row saves** the effect as it is now, under a name you type.
+  `W` does the same without the window: over the preset the effect was
+  loaded from (it asks first), or under a new name.
+- **Your presets**, A to Z, come next. `Enter` loads one onto the effect —
+  every control at once, one `u` to go back. `n` renames, `d` deletes (it
+  asks), `/` finds one as you type.
+- **The factory presets** sit below yours, marked `factory`. You can't change
+  or delete them; load one and save your own copy instead. A few to start
+  from: reverb `small room`, `big hall`, `plate`, `vocal plate`, `ambient
+  wash`, `spring`; delay `slapback`, `dotted eighth`, `ping-pong`, `quarter
+  echo`, `dub`; EQ `low cut`, `vocal presence`, `air`, `de-mud`,
+  `telephone`; tape `cassette`, `reel to reel`, `worn tape`, `tape glue`;
+  the vintage sampler's `12-bit classic`, `crunchy drums`, `dusty`; utility
+  `mono bass`, `wide`, `-6 dB`. The compressor's characters and the other
+  effects' sounds are their factory presets too.
+- **`*` stars a preset.** On the effect it stars the one it was loaded from.
+  Starred presets show in your favourites (`Space` then capital `F`), under
+  the effect's name, and every preset — yours and the factory ones — is in
+  the library (`Space` then capital `L`): type `big hall` and `Enter` puts it
+  on the reverb you have open, or adds a new reverb — the bar says which
+  slot it landed on.
+- **Straight from the effects browser:** `w` on an effect opens its presets
+  under it, and `w` again folds them. `Enter` on `big hall` adds a reverb already set
+  to it — one step, one `u`.
+
+The tile for the effect, along the top of its page, names the preset it was
+loaded from. Your presets are kept on this computer, one file per effect in
+`<app dir>/presets/` (`fx-reverb.json` and so on), the same for every song.
+
+Good to know:
+
+- **Returns stay all wet.** Loading a reverb or delay preset onto a return
+  keeps its mix at 100%, and a preset you saved on a return keeps the mix of
+  the effect it lands on — so it never drowns a track in its own echo.
+- **Not part of a preset:** the bypass switch and the sidechain key stay
+  with the slot. A lane or LFO on a knob keeps playing over the preset.
+- **Copying a whole effect** to another strip is still `y` and `p` in the
+  rack — settings and all.
+- **Plugins** keep their own presets in their own window, so `w` on a plugin
+  effect says so.
 
 ---
 

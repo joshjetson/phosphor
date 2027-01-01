@@ -13,7 +13,7 @@
 
 use super::*;
 use crate::state::undo::StateSlice;
-use phosphor_app::preset::{self, LoadedPreset, PresetError, StoreOutcome};
+use phosphor_app::preset::{self, BankEdit, LoadedPreset, PresetError, StoreOutcome};
 use phosphor_app::sound_ref::SoundRef;
 
 impl App {
@@ -61,25 +61,9 @@ impl App {
             self.flash("presets: no home directory, nowhere to keep them");
             return None;
         };
-        match preset::load_bank(&dir, instrument) {
-            Ok(bank) => {
-                self.nav.preset_modal.show(instrument, track_idx, bank.sorted_names());
-            }
-            Err(e) => {
-                // The bank exists but does not parse. Open anyway so the
-                // player can see which file is at fault, but with no entries
-                // and saving disabled: writing would replace a file we could
-                // not read, which is the one way to lose a whole bank.
-                let path = preset::bank_path(&dir, instrument);
-                tracing::warn!("preset bank unreadable: {} — {e}", path.display());
-                let file = path
-                    .file_name()
-                    .map(|f| f.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                self.nav.preset_modal.show(instrument, track_idx, Vec::new());
-                self.nav.preset_modal.error = Some(format!("{file} is unreadable"));
-            }
-        }
+        let (names, error) = bank_names(&dir, instrument.into());
+        self.nav.preset_modal.show(instrument, track_idx, names);
+        self.nav.preset_modal.error = error;
         self.nav.preset_modal.open = false;
         Some(instrument)
     }
@@ -119,10 +103,10 @@ impl App {
             return;
         }
 
-        let Some(instrument) = self.nav.preset_modal.instrument else { return };
+        let Some(owner) = self.nav.preset_modal.owner() else { return };
         let Some(dir) = self.preset_dir().map(std::path::Path::to_path_buf) else { return };
 
-        let taken = preset::load_bank(&dir, instrument)
+        let taken = preset::load_bank(&dir, owner)
             .map(|bank| bank.find(&name).is_some())
             .unwrap_or(false);
 
@@ -137,17 +121,23 @@ impl App {
         }
     }
 
-    /// Write the track's current panel into the bank under `name`.
+    /// Write the track's current panel — or the effect's, when the window
+    /// is open on one — into the bank under `name`.
     pub(crate) fn do_save_preset(&mut self, name: &str) {
         use crate::debug_log as dbg;
 
-        let Some(instrument) = self.nav.preset_modal.instrument else { return };
+        let Some(owner) = self.nav.preset_modal.owner() else { return };
         let Some(dir) = self.preset_dir().map(std::path::Path::to_path_buf) else { return };
         let track_idx = self.nav.preset_modal.track_idx;
-        let Some(track) = self.nav.tracks.get(track_idx) else { return };
-        let params = track.synth_params.clone();
-        let extra = match preset_extra(track) {
-            Ok(extra) => extra,
+        let effect = self.nav.preset_modal.effect;
+        let block = match effect {
+            Some((_, slot)) => self.fx_preset_block(track_idx, slot).ok_or_else(|| "that effect is gone".to_string()),
+            None => self.nav.tracks.get(track_idx).ok_or_else(|| "that track is gone".to_string()).and_then(|track| {
+                Ok((track.synth_params.clone(), preset_extra(track)?))
+            }),
+        };
+        let (params, extra) = match block {
+            Ok(block) => block,
             Err(e) => {
                 self.flash(format!("preset not saved: {e}"));
                 return;
@@ -157,32 +147,26 @@ impl App {
         // Re-read rather than trusting the list the modal is showing: the
         // modal only kept names, and the bank is a file another instance of
         // the application could have written since it was opened.
-        let mut bank = match preset::load_bank(&dir, instrument) {
-            Ok(b) => b,
-            Err(e) => {
-                self.flash(format!("preset save failed: {e}"));
-                return;
-            }
+        let edited = preset::edit_bank(&dir, owner, |bank| bank.store_with(name, owner, &params, extra));
+        let (outcome, bank) = match edited {
+            Ok(done) => done,
+            Err(BankEdit::Refused(e)) => return self.flash(format!("preset not saved: {e}")),
+            Err(BankEdit::Read(e) | BankEdit::Write(e)) => return self.flash(format!("preset save failed: {e}")),
         };
-
-        let outcome = match bank.store_with(name, instrument, &params, extra) {
-            Ok(o) => o,
-            Err(e) => {
-                self.flash(format!("preset not saved: {e}"));
-                return;
-            }
-        };
-
-        if let Err(e) = preset::save_bank(&dir, instrument, &bank) {
-            self.flash(format!("preset save failed: {e}"));
-            return;
-        }
 
         let name = name.trim();
         // The panel is that preset now: its name reads on the patch
-        // control, and `W` saves over it.
+        // control — or the effect's title — and `W` saves over it.
+        let sound = self.nav.preset_modal.sound_of(name);
         if let Some(track) = self.nav.tracks.get_mut(track_idx) {
-            track.preset = Some(name.to_string());
+            match effect {
+                Some((_, slot)) => {
+                    if let Some(instance) = track.fx_chain.get_mut(slot) {
+                        instance.preset = sound;
+                    }
+                }
+                None => track.preset = Some(name.to_string()),
+            }
         }
         self.nav.preset_modal.set_entries(bank.sorted_names());
         self.nav.preset_modal.cursor = self.nav.preset_modal.preset_row(name).unwrap_or(0);
@@ -199,6 +183,9 @@ impl App {
     /// Enter on a preset row: load it onto the track the browser was
     /// opened on.
     pub(crate) fn load_selected_preset(&mut self) {
+        if self.nav.preset_modal.effect.is_some() {
+            return self.load_fx_preset_row();
+        }
         let Some(name) = self.nav.preset_modal.selected_name().map(str::to_string) else { return };
         let track_idx = self.nav.preset_modal.track_idx;
         self.load_preset_onto(track_idx, &name);
@@ -229,19 +216,20 @@ impl App {
         true
     }
 
-    /// The preset called `name` from `instrument`'s bank, checked against a
-    /// panel of `want_count` controls — or `None`, the bottom bar having
-    /// said why.
-    fn read_preset(&mut self, instrument: InstrumentType, name: &str, want_count: usize) -> Option<LoadedPreset> {
+    /// The preset called `name` from the bank of `owner` — an instrument,
+    /// or an effect — checked against a panel of `want_count` controls, or
+    /// `None`, the bottom bar having said why.
+    pub(crate) fn read_preset(&mut self, owner: impl Into<preset::Owner>, name: &str, want_count: usize) -> Option<LoadedPreset> {
+        let owner = owner.into();
         let dir = self.preset_dir()?.to_path_buf();
-        let bank = match preset::load_bank(&dir, instrument) {
+        let bank = match preset::load_bank(&dir, owner) {
             Ok(b) => b,
             Err(e) => {
                 self.flash(format!("preset load failed: {e}"));
                 return None;
             }
         };
-        let Some(result) = bank.params_named(name, instrument, want_count) else {
+        let Some(result) = bank.params_named(name, owner, want_count) else {
             let shown = phosphor_app::state::elide_right(name, 24);
             self.flash(format!("preset '{shown}' is gone \u{00b7} renamed or deleted"));
             return None;
@@ -447,13 +435,11 @@ impl App {
     /// `d` on a preset row: confirm, then delete. A starred preset says so:
     /// its favourite will show red.
     pub(crate) fn request_preset_delete(&mut self) {
+        if self.refuse_factory_row("deleted") {
+            return;
+        }
         let Some(name) = self.nav.preset_modal.selected_name().map(str::to_string) else { return };
-        let starred = self
-            .nav
-            .preset_modal
-            .instrument
-            .and_then(|i| SoundRef::preset(i, &name))
-            .is_some_and(|sound| self.nav.favourites().contains(&sound));
+        let starred = self.nav.preset_modal.sound_of(&name).is_some_and(|sound| self.nav.favourites().contains(&sound));
         let msg = if starred {
             let shown = phosphor_app::state::elide_right(&name, 26);
             format!("Delete starred preset '{shown}'?  y/n")
@@ -473,27 +459,15 @@ impl App {
         use crate::debug_log as dbg;
 
         let name = std::mem::take(&mut self.nav.preset_modal.pending_name);
-        let Some(instrument) = self.nav.preset_modal.instrument else { return };
+        let Some(owner) = self.nav.preset_modal.owner() else { return };
         let Some(dir) = self.preset_dir().map(std::path::Path::to_path_buf) else { return };
 
-        let mut bank = match preset::load_bank(&dir, instrument) {
-            Ok(b) => b,
-            Err(e) => {
-                self.flash(format!("preset delete failed: {e}"));
-                return;
-            }
+        let edited = preset::edit_bank(&dir, owner, |bank| bank.find(&name).map(|at| bank.remove(at)).ok_or(()));
+        let bank = match edited {
+            Ok((_, bank)) => bank,
+            Err(BankEdit::Refused(())) => return self.flash(format!("preset '{name}' is already gone")),
+            Err(BankEdit::Read(e) | BankEdit::Write(e)) => return self.flash(format!("preset delete failed: {e}")),
         };
-
-        let Some(index) = bank.find(&name) else {
-            self.flash(format!("preset '{name}' is already gone"));
-            return;
-        };
-        bank.remove(index);
-
-        if let Err(e) = preset::save_bank(&dir, instrument, &bank) {
-            self.flash(format!("preset delete failed: {e}"));
-            return;
-        }
 
         self.nav.preset_modal.set_entries(bank.sorted_names());
         dbg::system(&format!("preset deleted: '{name}'"));
@@ -504,6 +478,9 @@ impl App {
     pub(crate) fn request_preset_rename(&mut self) {
         if self.nav.preset_modal.error.is_some() {
             self.flash("presets: fix the bank file before changing it");
+            return;
+        }
+        if self.refuse_factory_row("renamed") {
             return;
         }
         let Some(name) = self.nav.preset_modal.selected_name().map(str::to_string) else {
@@ -518,23 +495,32 @@ impl App {
     /// and every track reading as it follow.
     pub(crate) fn do_rename_preset(&mut self, to: &str) {
         let from = std::mem::take(&mut self.nav.preset_modal.pending_name);
-        let Some(instrument) = self.nav.preset_modal.instrument else { return };
+        let Some(owner) = self.nav.preset_modal.owner() else { return };
         let Some(dir) = self.preset_dir().map(std::path::Path::to_path_buf) else { return };
-        let mut bank = match preset::load_bank(&dir, instrument) {
-            Ok(b) => b,
-            Err(e) => return self.flash(format!("preset rename failed: {e}")),
+        let bank = match preset::edit_bank(&dir, owner, |bank| bank.rename(&from, to)) {
+            Ok((_, bank)) => bank,
+            Err(BankEdit::Refused(e)) => return self.flash(format!("not renamed: {e}")),
+            Err(BankEdit::Read(e) | BankEdit::Write(e)) => return self.flash(format!("preset rename failed: {e}")),
         };
-        if let Err(e) = bank.rename(&from, to) {
-            return self.flash(format!("not renamed: {e}"));
-        }
-        if let Err(e) = preset::save_bank(&dir, instrument, &bank) {
-            return self.flash(format!("preset rename failed: {e}"));
-        }
         let to = to.trim();
-        self.nav.favourites_mut().rename_preset(instrument, &from, to);
-        for track in self.nav.tracks.iter_mut().filter(|t| t.instrument_type == Some(instrument)) {
-            if track.preset.as_deref() == Some(from.as_str()) {
-                track.preset = Some(to.to_string());
+        match owner {
+            preset::Owner::Instrument(instrument) => {
+                self.nav.favourites_mut().rename_preset(instrument, &from, to);
+                for track in self.nav.tracks.iter_mut().filter(|t| t.instrument_type == Some(instrument)) {
+                    if track.preset.as_deref() == Some(from.as_str()) {
+                        track.preset = Some(to.to_string());
+                    }
+                }
+            }
+            // Its star, and every slot loaded from it on every track.
+            preset::Owner::Effect(fx) => {
+                let (old, new) = (SoundRef::effect_preset(fx, &from), SoundRef::effect_preset(fx, to));
+                self.nav.favourites_mut().rename(&old, new.clone());
+                for instance in self.nav.tracks.iter_mut().flat_map(|t| t.fx_chain.iter_mut()) {
+                    if instance.preset.as_ref() == Some(&old) {
+                        instance.preset = Some(new.clone());
+                    }
+                }
             }
         }
         self.nav.preset_modal.set_entries(bank.sorted_names());
@@ -567,6 +553,22 @@ impl App {
             return;
         };
         self.send_built(|out| engine_build::params(mixer_id, params, out));
+    }
+}
+
+/// A bank's preset names A to Z — or, when its file is there and does not
+/// parse, none and why. The window opens anyway so the player can see which
+/// file is at fault, but with saving refused: writing would replace a file
+/// that could not be read, which is the one way to lose a whole bank.
+pub(crate) fn bank_names(dir: &std::path::Path, owner: preset::Owner) -> (Vec<String>, Option<String>) {
+    match preset::load_bank(dir, owner) {
+        Ok(bank) => (bank.sorted_names(), None),
+        Err(e) => {
+            let path = preset::bank_path(dir, owner);
+            tracing::warn!("preset bank unreadable: {} — {e}", path.display());
+            let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            (Vec::new(), Some(format!("{file} is unreadable")))
+        }
     }
 }
 

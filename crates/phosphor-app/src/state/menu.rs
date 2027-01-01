@@ -1,5 +1,5 @@
-//! Menu state — the effect and instrument types, the preset browser and
-//! the confirm modal. The effects browser is `fx_browser`, the add browser
+//! Menu state — the effect and instrument types and the confirm modal. The
+//! preset window is `preset_modal`, the effects browser `fx_browser`, the add browser
 //! `add_browser`, the space menu `space_menu`, help is `help`, the text
 //! field is `input_modal`, quantize is a `note_card`.
 
@@ -239,6 +239,12 @@ pub struct FxInstance {
     /// own, so it moves, copies and undoes with the slot. See
     /// [`crate::sidechain`].
     pub key: crate::sidechain::SlotKey,
+    /// The preset this slot was last loaded from — a factory one or the
+    /// player's — which its panel names and `W` saves over. A label, not
+    /// state: turning a knob keeps it, as a synth's preset name stays
+    /// while its panel is moved, and two slots that differ only in it are
+    /// the same sound.
+    pub preset: Option<crate::sound_ref::SoundRef>,
 }
 
 /// Two slots are the same slot when they hold the same effect at the same
@@ -277,7 +283,16 @@ impl Meters {
 impl FxInstance {
     #[must_use]
     pub fn new(fx_type: FxType, params: Vec<f32>) -> Self {
-        Self { fx_type, bypass: false, params, gr: None, bands: None, plugin: None, key: crate::sidechain::SlotKey::default() }
+        Self {
+            fx_type,
+            bypass: false,
+            params,
+            gr: None,
+            bands: None,
+            plugin: None,
+            key: crate::sidechain::SlotKey::default(),
+            preset: None,
+        }
     }
 
     /// Watch the meters of the effect in the signal path for this slot.
@@ -401,236 +416,7 @@ impl InstrumentType {
     }
 }
 
-// ── Preset Browser Modal ──
-
-/// The user-preset browser for the track under the cursor.
-///
-/// A modal rather than extra entries on the patch knob: the patch selector
-/// stores a normalised fraction, so lengthening the bank it indexes would
-/// remap every value already saved in a session. Browsing presets in their own
-/// list moves nothing.
-#[derive(Debug)]
-pub struct PresetModal {
-    pub open: bool,
-    /// Whose bank this is. `None` until the modal is opened on a track.
-    pub instrument: Option<InstrumentType>,
-    /// The track the bank was opened for. Held so a load lands on that track
-    /// even if something moved the cursor while the modal was up.
-    pub track_idx: usize,
-    pub cursor: usize,
-    /// Preset names A to Z, read when the modal opened.
-    pub entries: Vec<String>,
-    /// What `/` has had typed, while it is narrowing the list.
-    pub filter: Option<String>,
-    /// The entries the filter lets through, by their place in `entries`:
-    /// worked out when either changes, never while drawing.
-    shown: Vec<usize>,
-    /// Why the bank could not be read, when it could not.
-    pub error: Option<String>,
-    /// Name waiting on an overwrite or delete confirmation — a preset's, or
-    /// a drum kit's when the question was about one.
-    pub pending_name: String,
-    /// The drum kits section, when the browser is open on a sampler: the
-    /// player's own kits by name, in list order. `None` on every other
-    /// instrument, which has no pads to make a kit from.
-    pub kits: Option<Vec<String>>,
-}
-
-/// What a row of the preset browser is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PresetRow {
-    /// "save the current panel".
-    Save,
-    /// A preset, by its place in [`PresetModal::entries`].
-    Preset(usize),
-    /// "save pads as a drum kit" — on a sampler only.
-    SaveKit,
-    /// A drum kit, by its place in the kits list.
-    Kit(usize),
-}
-
-impl Default for PresetModal {
-    fn default() -> Self { Self::new() }
-}
-
-impl PresetModal {
-    /// Row 0 is always "save the current panel"; the presets follow it.
-    pub const SAVE_ROW: usize = 0;
-
-    pub fn new() -> Self {
-        Self {
-            open: false,
-            instrument: None,
-            track_idx: 0,
-            cursor: 0,
-            entries: Vec::new(),
-            filter: None,
-            shown: Vec::new(),
-            error: None,
-            pending_name: String::new(),
-            kits: None,
-        }
-    }
-
-    pub fn show(&mut self, instrument: InstrumentType, track_idx: usize, entries: Vec<String>) {
-        self.open = true;
-        self.instrument = Some(instrument);
-        self.track_idx = track_idx;
-        self.cursor = 0;
-        self.filter = None;
-        self.error = None;
-        self.pending_name.clear();
-        self.kits = None;
-        self.set_entries(entries);
-    }
-
-    pub fn close(&mut self) {
-        self.open = false;
-        self.entries.clear();
-        self.shown.clear();
-        self.filter = None;
-        self.error = None;
-        self.pending_name.clear();
-        self.cursor = 0;
-        self.kits = None;
-    }
-
-    /// Rows in the list: the save row plus one per preset shown, then — on
-    /// a sampler — the kit save row plus one per kit.
-    pub fn item_count(&self) -> usize {
-        self.shown.len() + 1 + self.kits.as_ref().map_or(0, |k| k.len() + 1)
-    }
-
-    /// How many presets the filter lets through.
-    #[must_use]
-    pub fn shown_count(&self) -> usize {
-        self.shown.len()
-    }
-
-    /// What row `index` is.
-    #[must_use]
-    pub fn row_at(&self, index: usize) -> PresetRow {
-        let presets = self.shown.len();
-        match index {
-            0 => PresetRow::Save,
-            i if i <= presets => PresetRow::Preset(self.shown[i - 1]),
-            i if i == presets + 1 => PresetRow::SaveKit,
-            i => PresetRow::Kit(i - presets - 2),
-        }
-    }
-
-    /// The row the preset called `name` is on, when the filter shows it.
-    #[must_use]
-    pub fn preset_row(&self, name: &str) -> Option<usize> {
-        self.shown.iter().position(|&i| self.entries[i] == name).map(|at| at + 1)
-    }
-
-    /// `/`: start narrowing the list.
-    pub fn start_filter(&mut self) {
-        self.filter = Some(String::new());
-        self.refilter();
-    }
-
-    /// A letter typed into the filter, or backspace (`None`). Backspace on
-    /// an empty filter ends it.
-    pub fn type_filter(&mut self, ch: Option<char>) {
-        let Some(text) = self.filter.as_mut() else { return };
-        match ch {
-            Some(ch) if !ch.is_control() => text.push(ch),
-            Some(_) => return,
-            None => {
-                if text.pop().is_none() {
-                    self.filter = None;
-                }
-            }
-        }
-        self.refilter();
-    }
-
-    /// Esc in the filter: the whole list again, the cursor on the preset it
-    /// was on.
-    pub fn clear_filter(&mut self) {
-        let was = self.selected_name().map(str::to_string);
-        self.filter = None;
-        self.refilter();
-        if let Some(row) = was.and_then(|name| self.preset_row(&name)) {
-            self.cursor = row;
-        }
-    }
-
-    fn refilter(&mut self) {
-        let wanted = self.filter.as_deref().map(str::to_lowercase).unwrap_or_default();
-        self.shown = (0..self.entries.len()).filter(|&i| self.entries[i].to_lowercase().contains(&wanted)).collect();
-        // Typing lands on the first match; the save row stays row 0.
-        if self.filter.is_some() {
-            self.cursor = usize::from(!self.shown.is_empty());
-        }
-        let max = self.item_count() - 1;
-        if self.cursor > max {
-            self.cursor = max;
-        }
-    }
-
-    /// What the cursor is on.
-    #[must_use]
-    pub fn row(&self) -> PresetRow {
-        self.row_at(self.cursor)
-    }
-
-    /// The row a kit sits on, for putting the cursor back on it after a
-    /// save.
-    #[must_use]
-    pub fn kit_row(&self, name: &str) -> Option<usize> {
-        let at = self.kits.as_ref()?.iter().position(|k| k == name)?;
-        Some(self.shown.len() + 2 + at)
-    }
-
-    /// Name of the selected drum kit, or `None` when the cursor is not on
-    /// one.
-    pub fn selected_kit(&self) -> Option<&str> {
-        match self.row() {
-            PresetRow::Kit(i) => self.kits.as_ref()?.get(i).map(String::as_str),
-            _ => None,
-        }
-    }
-
-    /// Replace the kits list after a save or delete, keeping the cursor on
-    /// something that exists.
-    pub fn set_kits(&mut self, kits: Vec<String>) {
-        self.kits = Some(kits);
-        let max = self.item_count() - 1;
-        if self.cursor > max { self.cursor = max; }
-    }
-
-    pub fn move_up(&mut self) {
-        if self.cursor > 0 { self.cursor -= 1; }
-    }
-
-    pub fn move_down(&mut self) {
-        if self.cursor + 1 < self.item_count() { self.cursor += 1; }
-    }
-
-    /// Name of the selected preset, or `None` off the presets.
-    pub fn selected_name(&self) -> Option<&str> {
-        match self.row() {
-            PresetRow::Preset(i) => self.entries.get(i).map(String::as_str),
-            _ => None,
-        }
-    }
-
-    /// Replace the list after a save, a rename or a delete — A to Z, as
-    /// [`crate::preset::PresetFile::sorted_names`] gives it — keeping the
-    /// filter and the cursor on something that exists.
-    pub fn set_entries(&mut self, entries: Vec<String>) {
-        self.entries = entries;
-        let keep = self.cursor;
-        self.shown = (0..self.entries.len()).collect();
-        if self.filter.is_some() {
-            self.refilter();
-        }
-        self.cursor = keep.min(self.item_count() - 1);
-    }
-}
+// The preset window is `preset_modal`'s.
 
 // ── Confirmation Modal ──
 

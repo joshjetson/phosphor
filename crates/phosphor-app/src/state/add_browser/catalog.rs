@@ -168,7 +168,8 @@ impl Pick {
             Resolved::Track(TrackKind::Audio) => Self::AudioTrack,
             Resolved::Track(TrackKind::Group) => Self::Group,
             Resolved::Track(TrackKind::Return) => Self::Return,
-            Resolved::Preset(..) | Resolved::Kit(_) => return None,
+            // An effect's sound goes on an effect, not a track of its own.
+            Resolved::Preset(..) | Resolved::Kit(_) | Resolved::EffectFactory(..) | Resolved::EffectPreset(..) => return None,
         })
     }
 }
