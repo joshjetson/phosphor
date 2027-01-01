@@ -20,6 +20,7 @@ you can start it with.
   - [Using every core](#using-every-core)
   - [Debug Logging](#debug-logging)
   - [Theme Persistence](#theme-persistence)
+- [Window version (optional)](#window-version-optional)
 
 ---
 
@@ -214,7 +215,8 @@ phosphor [OPTIONS]
 
 Options:
     --tui                 Launch TUI frontend (default)
-    --gui                 Launch GUI frontend (not yet implemented)
+    --gui                 The same screen in a window of its own (a build with
+                          the window — see Window version below)
     --buffer-size <N>     Request an audio block size in samples
     --sample-rate <N>     Request a sample rate in Hz
     --no-audio            Disable audio output (time still runs, silently)
@@ -270,6 +272,47 @@ is capped at 8 MB and starts over rather than growing without bound.
 ### Theme Persistence
 
 Theme selection is saved to `<app dir>/config.json` and automatically loaded on startup. The folder you last exported into is kept there too, and whether the mouse is on.
+
+---
+
+## Window version (optional)
+
+Phosphor is a terminal program, and the terminal version is the main one —
+everything is made for it first, and it is what runs on a Raspberry Pi and
+over SSH. For those who would rather not keep a terminal open, the same
+screen can also open in a window of its own. It is not a different program:
+the same screens, the same keys, the same sound. Nothing can only be done
+in the window.
+
+**Installing it.** The Windows download has it built in. Elsewhere, add it
+when you install:
+
+```
+cargo install phosphor-studio --locked --features gui
+```
+
+**Starting it.** `phosphor --gui`. Plain `phosphor` is the terminal version,
+as always. A build without the window says so and tells you how to get it.
+
+**What is different — only the window:**
+
+- Sharp text at any size, and blocks, meters and the clips' dotted pictures
+  drawn edge to edge with no gaps between the cells.
+- **Text size:** Cmd `=` / Cmd `-` / Cmd `0` on a Mac, Ctrl+Shift `=` / `-` /
+  `0` elsewhere. It is remembered, and so is the window's size.
+- **Right-click** always reaches Phosphor — no terminal setting needed.
+- **On a Mac, Option is Alt** and Cmd+C / X / V / Z are Phosphor's copy,
+  cut, paste and undo, with no terminal settings to change.
+- **Drop a file** on the window to import it, as dropping it on a terminal
+  does. **Paste text** with Cmd+Shift+V on a Mac, Ctrl+Shift+V or
+  Shift+Insert elsewhere (Cmd+V and Ctrl+V stay Phosphor's own paste).
+- **Closing the window** (or Cmd+Q / Cmd+W) is the same as quitting with
+  `q`: if the song has unsaved changes you are asked first, in the window.
+- The title bar shows the song's name; on a Mac the close button's dot means
+  unsaved changes, elsewhere a `*` before the name does. F11 (Ctrl+Cmd+F on
+  a Mac) fills the screen.
+
+The smallest window is 60 × 16 cells, the smallest screen Phosphor draws.
 
 ---
 

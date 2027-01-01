@@ -91,12 +91,43 @@ pub(crate) fn restore() {
 /// that is not the end of the screen's own run: a panic, and a hangup
 /// that gives up waiting.
 pub(crate) fn leave() {
+    // A window's run never took the terminal it was started from: only
+    // the descriptors are put back.
+    if in_window() {
+        return restore();
+    }
     report_key_releases(false);
     capture_mouse(false);
     mark_pastes(false);
     restore();
     let _ = crossterm::terminal::disable_raw_mode();
     let _ = crossterm::execute!(io::stdout(), crossterm::terminal::LeaveAlternateScreen, crossterm::cursor::Show);
+}
+
+/// Whether this run draws in a window rather than the terminal (see
+/// [`crate::window`]). Then nothing here writes to the terminal at all:
+/// the requests below are only noted, for the window to follow.
+static WINDOW: AtomicBool = AtomicBool::new(false);
+
+/// This run is a window's. Before anything else in the run.
+pub(crate) fn into_window() {
+    WINDOW.store(true, Ordering::SeqCst);
+    // A window always hears keys come back up.
+    RELEASES_SUPPORTED.store(true, Ordering::SeqCst);
+}
+
+pub(crate) fn in_window() -> bool {
+    WINDOW.load(Ordering::Relaxed)
+}
+
+/// Whether the mouse has been asked for, for a window to follow.
+pub(crate) fn mouse_on() -> bool {
+    MOUSE_ON.load(Ordering::Relaxed)
+}
+
+/// Whether key-ups have been asked for, for a window to follow.
+pub(crate) fn releases_on() -> bool {
+    RELEASES_ON.load(Ordering::Relaxed)
 }
 
 /// Whether the terminal can report keys coming back up, which is what lets
@@ -126,6 +157,10 @@ pub(crate) fn report_key_releases(on: bool) -> bool {
         DisableFocusChange, EnableFocusChange, KeyboardEnhancementFlags as Flags,
         PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     };
+    if in_window() {
+        RELEASES_ON.store(on, Ordering::SeqCst);
+        return true;
+    }
     let supported = RELEASES_SUPPORTED.load(Ordering::SeqCst);
     if cfg!(windows) || cfg!(test) || !supported || RELEASES_ON.swap(on, Ordering::SeqCst) == on {
         return supported;
@@ -148,6 +183,10 @@ static MOUSE_ON: AtomicBool = AtomicBool::new(false);
 /// a modifier held (Shift in most terminals). A test has no terminal.
 pub(crate) fn capture_mouse(on: bool) {
     use crossterm::event::{DisableMouseCapture, EnableMouseCapture};
+    if in_window() {
+        MOUSE_ON.store(on, Ordering::SeqCst);
+        return;
+    }
     if cfg!(test) || MOUSE_ON.swap(on, Ordering::SeqCst) == on {
         return;
     }
@@ -166,7 +205,8 @@ static PASTE_ON: AtomicBool = AtomicBool::new(false);
 /// it always did. A test has no terminal.
 pub(crate) fn mark_pastes(on: bool) {
     use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste};
-    if cfg!(test) || PASTE_ON.swap(on, Ordering::SeqCst) == on {
+    // A window hands every paste over whole.
+    if cfg!(test) || in_window() || PASTE_ON.swap(on, Ordering::SeqCst) == on {
         return;
     }
     let _ = if on { crossterm::execute!(Out, EnableBracketedPaste) } else { crossterm::execute!(Out, DisableBracketedPaste) };

@@ -46,8 +46,11 @@ impl Hangup {
     pub(crate) fn watch(&self) {
         #[cfg(unix)]
         {
-            use signal_hook::consts::{SIGHUP, SIGTERM};
-            let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGHUP, SIGTERM]) else { return };
+            use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+            // A window's run also hears Ctrl+C in the terminal it was
+            // started from, which the terminal's own run reads as a key.
+            let signals = if crate::console::in_window() { &[SIGHUP, SIGTERM, SIGINT][..] } else { &[SIGHUP, SIGTERM] };
+            let Ok(mut signals) = signal_hook::iterator::Signals::new(signals) else { return };
             let this = self.clone();
             let _ = std::thread::Builder::new().name("hangup".into()).spawn(move || {
                 for signal in signals.forever() {

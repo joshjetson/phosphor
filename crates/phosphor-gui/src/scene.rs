@@ -1,0 +1,219 @@
+//! The screen's cells turned into what the GPU draws: rectangles of
+//! colour and pictures from the atlas, in device pixels.
+//!
+//! Kept apart from the GPU so a test can build a frame from a known
+//! ratatui buffer and read back exactly what would be drawn.
+
+use bytemuck::{Pod, Zeroable};
+use ratatui::buffer::Cell;
+use ratatui::style::Modifier;
+use unicode_width::UnicodeWidthStr;
+
+use crate::atlas::Slot;
+use crate::colour::{self, Rgb};
+use crate::glyphs::Style;
+use crate::grid::CellSize;
+
+/// A plain rectangle of colour.
+pub const SOLID: u32 = 0;
+/// A picture from the atlas, in the text's colour.
+pub const GLYPH: u32 = 1;
+
+/// One rectangle the GPU draws.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub struct Quad {
+    pub pos: [f32; 2],
+    pub size: [f32; 2],
+    /// Where its picture starts in the atlas, for a [`GLYPH`].
+    pub uv: [f32; 2],
+    pub colour: [u8; 4],
+    pub mode: u32,
+}
+
+/// What the screen is: its cells, row by row.
+pub struct Screen<'a> {
+    pub cells: &'a [Cell],
+    pub cols: u16,
+    pub rows: u16,
+    pub cell: CellSize,
+    /// The window's inside, in device pixels: the last column's and the
+    /// last row's backgrounds reach its edges, so the part cell a window's
+    /// size leaves over is never a stripe of another colour.
+    pub inner: (u32, u32),
+}
+
+fn rgba(c: Rgb) -> [u8; 4] {
+    [c[0], c[1], c[2], 255]
+}
+
+fn solid(x: u32, y: u32, w: u32, h: u32, c: Rgb) -> Quad {
+    Quad { pos: [x as f32, y as f32], size: [w as f32, h as f32], uv: [0.0; 2], colour: rgba(c), mode: SOLID }
+}
+
+/// The style a cell's picture is drawn in.
+pub fn style_of(cell: &Cell) -> Style {
+    Style { bold: cell.modifier.contains(Modifier::BOLD), italic: cell.modifier.contains(Modifier::ITALIC) }
+}
+
+/// Build the frame into `out`: every background first, then the text over
+/// it, then underlines and strike-throughs over that. `glyph` finds (or
+/// draws) a symbol's picture: the symbol, its style, how many cells wide.
+pub fn build(screen: &Screen, mut glyph: impl FnMut(&str, Style, u32) -> Option<Slot>, out: &mut Vec<Quad>) {
+    out.clear();
+    let Screen { cells, cols, rows, cell, inner } = *screen;
+    let (cols, rows) = (cols as usize, rows as usize);
+    let (cw, ch) = (cell.w, cell.h);
+    let at = |x: usize, y: usize| &cells[y * cols + x];
+
+    // Backgrounds, a run of one colour along a row at a time.
+    for y in 0..rows {
+        let top = y as u32 * ch;
+        let height = if y + 1 == rows { inner.1.max(top + ch) - top } else { ch };
+        let mut x = 0;
+        while x < cols {
+            let bg = colour::resolve(at(x, y)).1;
+            let mut end = x + 1;
+            while end < cols && colour::resolve(at(end, y)).1 == bg {
+                end += 1;
+            }
+            let left = x as u32 * cw;
+            let right = if end == cols { inner.0.max(end as u32 * cw) } else { end as u32 * cw };
+            out.push(solid(left, top, right - left, height, bg));
+            x = end;
+        }
+    }
+
+    // Text, and the lines under and through it.
+    let mut lines = Vec::new();
+    let thick = (ch / 16).max(1);
+    for y in 0..rows {
+        let mut x = 0;
+        while x < cols {
+            let c = at(x, y);
+            let symbol = c.symbol();
+            let wide = (symbol.width() as u32).clamp(1, 2).min((cols - x) as u32);
+            let (fg, _) = colour::resolve(c);
+            let (left, top) = (x as u32 * cw, y as u32 * ch);
+            if !symbol.is_empty() && symbol != " " {
+                if let Some(slot) = glyph(symbol, style_of(c), wide) {
+                    out.push(Quad {
+                        pos: [left as f32, top as f32],
+                        size: [slot.w as f32, slot.h as f32],
+                        uv: [slot.x as f32, slot.y as f32],
+                        colour: rgba(fg),
+                        mode: GLYPH,
+                    });
+                }
+            }
+            let width = wide * cw;
+            if c.modifier.contains(Modifier::UNDERLINED) {
+                lines.push(solid(left, top + (cell.baseline + thick).min(ch - thick), width, thick, fg));
+            }
+            if c.modifier.contains(Modifier::CROSSED_OUT) {
+                lines.push(solid(left, top + cell.baseline.saturating_sub(ch * 3 / 10), width, thick, fg));
+            }
+            // A wide symbol covers the cell after it, whatever that holds.
+            x += wide as usize;
+        }
+    }
+    out.append(&mut lines);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::buffer::Buffer;
+    use ratatui::layout::Rect;
+    use ratatui::style::{Color, Style as Look};
+
+    const CELL: CellSize = CellSize { w: 8, h: 18, baseline: 14 };
+
+    /// A fake atlas: every symbol's slot is its place in the order asked.
+    fn atlas() -> impl FnMut(&str, Style, u32) -> Option<Slot> {
+        let mut seen: Vec<(String, Style, u32)> = Vec::new();
+        move |s, style, wide| {
+            let key = (s.to_string(), style, wide);
+            let i = seen.iter().position(|k| *k == key).unwrap_or_else(|| {
+                seen.push(key);
+                seen.len() - 1
+            });
+            Some(Slot { x: i as u32 * 16, y: 0, w: CELL.w * wide, h: CELL.h })
+        }
+    }
+
+    fn frame(buffer: &Buffer, inner: (u32, u32)) -> Vec<Quad> {
+        let screen = Screen { cells: &buffer.content, cols: buffer.area.width, rows: buffer.area.height, cell: CELL, inner };
+        let mut out = Vec::new();
+        build(&screen, atlas(), &mut out);
+        out
+    }
+
+    /// A known screen, drawn: the runs of background, then each letter at
+    /// its own cell in its own colour.
+    #[test]
+    fn a_known_buffer_draws_exactly_these_quads() {
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 4, 2));
+        let red = Color::Rgb(200, 10, 10);
+        let navy = Color::Rgb(0, 0, 80);
+        buffer.set_string(0, 0, "ab", Look::default().fg(red).bg(navy));
+        buffer.set_string(1, 1, "│", Look::default().fg(Color::Rgb(1, 2, 3)));
+        let quads = frame(&buffer, (32, 36));
+        let solids: Vec<_> = quads.iter().filter(|q| q.mode == SOLID).map(|q| (q.pos, q.size, q.colour)).collect();
+        assert_eq!(
+            solids,
+            vec![
+                ([0.0, 0.0], [16.0, 18.0], [0, 0, 80, 255]),
+                ([16.0, 0.0], [16.0, 18.0], [0, 0, 0, 255]),
+                ([0.0, 18.0], [32.0, 18.0], [0, 0, 0, 255]),
+            ]
+        );
+        let glyphs: Vec<_> = quads.iter().filter(|q| q.mode == GLYPH).map(|q| (q.pos, q.uv, q.colour)).collect();
+        assert_eq!(
+            glyphs,
+            vec![
+                ([0.0, 0.0], [0.0, 0.0], [200, 10, 10, 255]),
+                ([8.0, 0.0], [16.0, 0.0], [200, 10, 10, 255]),
+                ([8.0, 18.0], [32.0, 0.0], [1, 2, 3, 255]),
+            ]
+        );
+        assert!(quads.iter().take(3).all(|q| q.mode == SOLID), "backgrounds go first");
+    }
+
+    /// The window's part cell at the right and the bottom takes the colour
+    /// of the cells beside it.
+    #[test]
+    fn the_edges_reach_the_window() {
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 2, 2));
+        buffer.set_style(buffer.area, Look::default().bg(Color::Rgb(9, 9, 9)));
+        let quads = frame(&buffer, (21, 41));
+        assert_eq!(quads[0].size, [21.0, 18.0]);
+        assert_eq!(quads[1].pos, [0.0, 18.0]);
+        assert_eq!(quads[1].size, [21.0, 23.0]);
+    }
+
+    #[test]
+    fn a_wide_symbol_covers_two_cells() {
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 4, 1));
+        buffer.set_string(0, 0, "漢x", Look::default());
+        let glyphs: Vec<_> = frame(&buffer, (32, 18)).into_iter().filter(|q| q.mode == GLYPH).collect();
+        assert_eq!(glyphs.len(), 2);
+        assert_eq!(glyphs[0].size, [16.0, 18.0]);
+        assert_eq!(glyphs[1].pos, [16.0, 0.0]);
+    }
+
+    #[test]
+    fn modifiers_reach_the_picture_and_the_lines() {
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 2, 1));
+        let look = Look::default().fg(Color::Rgb(5, 5, 5)).bg(Color::Rgb(50, 50, 50));
+        buffer.set_string(0, 0, "a", look.add_modifier(Modifier::REVERSED | Modifier::UNDERLINED));
+        let quads = frame(&buffer, (16, 18));
+        let glyph = quads.iter().find(|q| q.mode == GLYPH).unwrap();
+        assert_eq!(glyph.colour, [50, 50, 50, 255], "reversed: the text takes the background");
+        assert_eq!(quads[0].colour, [5, 5, 5, 255]);
+        let underline = quads.last().unwrap();
+        assert_eq!((underline.mode, underline.size), (SOLID, [8.0, 1.0]));
+        assert!(underline.pos[1] > CELL.baseline as f32);
+        assert_eq!(style_of(&buffer.content[0]), Style::default());
+    }
+}

@@ -11,6 +11,7 @@ pub mod session;
 mod splash;
 pub mod state;
 mod typing_layout;
+pub mod window;
 #[cfg(test)]
 mod test_add_browser;
 #[cfg(test)]
@@ -285,6 +286,20 @@ use phosphor_core::AudioRequest;
 /// `enable_mouse` false keeps the mouse off for this run whatever the
 /// preference says (`--no-mouse`).
 pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool, enable_mouse: bool) -> Result<()> {
+    let hangup = prepare();
+    // Asked while standard output is still the terminal.
+    console::ask_key_releases();
+    // From here until the run ends, what plugins print goes to the log,
+    // not over the screen. Taken before anything can load one.
+    let _console = console::take();
+    let app = app::App::new_with_splash(request, enable_audio, enable_midi)?;
+    start(app, hangup, enable_mouse).run()
+}
+
+/// What every launch does before the screen is taken, in the terminal or
+/// in a window: the log, the clock, the theme, the panic message's way
+/// out, and the watch for a hangup.
+fn prepare() -> hangup::Hangup {
     debug_log::init();
     // Pin the MIDI arrival clock before any audio or MIDI thread exists, so
     // reads on the audio thread never race a first-call initialisation.
@@ -317,13 +332,12 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool, enable_
     // screen. One that arrives then is acted on as soon as the run starts.
     let hangup = hangup::Hangup::default();
     hangup.watch();
+    hangup
+}
 
-    // Asked while standard output is still the terminal.
-    console::ask_key_releases();
-    // From here until the run ends, what plugins print goes to the log,
-    // not over the screen. Taken before anything can load one.
-    let _console = console::take();
-    let mut app = app::App::new_with_splash(request, enable_audio, enable_midi)?;
+/// The app just built, made ready for a real launch: what only a real
+/// launch may start, and the preferences only it reads.
+fn start(mut app: app::App, hangup: hangup::Hangup, enable_mouse: bool) -> app::App {
     app.hangup = hangup;
     // Both notices are wired here, in the real launch, and never in `App::new`:
     // the card reads the last-seen file and the update check spawns a thread and
@@ -344,5 +358,5 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool, enable_
     app.nav.motion.level = phosphor_app::motion::Level::load();
     // So is the automation write mode, touch or latch.
     app.nav.automation.record.mode = phosphor_app::envelope::record::Mode::load();
-    app.run()
+    app
 }

@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-use ratatui::backend::CrosstermBackend;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -188,7 +187,7 @@ fn render_frame(
     );
 }
 
-pub fn show_splash(terminal: &mut Terminal<CrosstermBackend<crate::console::Screen>>) -> anyhow::Result<()> {
+pub fn show_splash<H: crate::window::Host>(terminal: &mut Terminal<H>) -> anyhow::Result<()> {
     let word_lines = render_word();
 
     // Loading animation
@@ -199,7 +198,7 @@ pub fn show_splash(terminal: &mut Terminal<CrosstermBackend<crate::console::Scre
         terminal.draw(|frame| {
             render_frame(frame, &word_lines, progress, step, STAGES[stage_idx]);
         })?;
-        std::thread::sleep(Duration::from_millis(65));
+        terminal.backend_mut().pause(Duration::from_millis(65));
     }
 
     // Hold shimmer with full bar
@@ -207,7 +206,7 @@ pub fn show_splash(terminal: &mut Terminal<CrosstermBackend<crate::console::Scre
         terminal.draw(|frame| {
             render_frame(frame, &word_lines, 1.0, 50 + step, "ready");
         })?;
-        std::thread::sleep(Duration::from_millis(80));
+        terminal.backend_mut().pause(Duration::from_millis(80));
     }
 
     Ok(())

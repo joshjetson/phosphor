@@ -938,6 +938,13 @@ the notes another track is sounding, and the roll's top row names its
 chord and the next one. `Enter` on it, `h`/`l` picks the track to follow.
 See [Wingman](live-performance.md#wingman-see-another-tracks-keys-while-you-play).
 
+**Window version (optional)** — Only in `phosphor --gui`, never in the
+terminal: text size with Cmd `=` / `-` / `0` on a Mac, Ctrl+Shift `=` / `-`
+/ `0` elsewhere; paste text with Cmd+Shift+V, or Ctrl+Shift+V / Shift+Insert;
+F11 (Ctrl+Cmd+F on a Mac) fills the screen; closing the window is `q`. Every
+other key is the same as in the terminal.
+See [Window version](setup.md#window-version-optional).
+
 **Yank** — `y` lifts, everywhere: a clip, a whole arrangement (from the
 label cell), highlighted piano-roll notes, a sequencer step or pattern,
 the loop section. `p` puts it down; wherever two flavors exist, lowercase

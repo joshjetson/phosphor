@@ -155,7 +155,7 @@ phosphor/
 │   │       ├── session.rs     # Session file format
 │   │       ├── splash.rs      # Animated splash screen
 │   │       └── theme.rs       # 17 color themes (more in theme/)
-│   └── phosphor-gui/          # GUI frontend (planned)
+│   └── phosphor-gui/          # Optional window (`--gui`, feature `gui`): the same TUI drawn with winit + wgpu
 └── docs/                      # The manual, one page per topic
 ```
 

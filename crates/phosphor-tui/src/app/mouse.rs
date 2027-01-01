@@ -33,6 +33,15 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 /// terminal gives up while a program reads its mouse.
 const ON_WORDS: &str = concat!("mouse on \u{00b7} ", phosphor_app::select_drag!(), " selects text \u{00b7} spc+M: off");
 
+/// The same in a window, which has no text of its own to select.
+fn on_words() -> &'static str {
+    if crate::console::in_window() {
+        "mouse on \u{00b7} spc+M: off"
+    } else {
+        ON_WORDS
+    }
+}
+
 /// The mouse's state in the app: whether the terminal reports it, the map
 /// of the last frame, and where the pointer is.
 #[derive(Default)]
@@ -124,12 +133,15 @@ impl App {
         let kept = phosphor_app::config::read("mouse").and_then(|v| v.as_bool());
         self.mouse.on = allowed && kept.unwrap_or(true);
         if self.mouse.on && kept.is_none() {
-            self.flash(ON_WORDS);
+            self.flash(on_words());
             phosphor_app::config::write("mouse", true.into());
         }
         // Asked even with the mouse kept off, so Space M turning it on
         // later in the run still hears where the right-clicks go.
-        self.mouse.right_click_tip = allowed && phosphor_app::right_click::iterm_keeps_right_click();
+        // A window hears every right-click itself, whatever the terminal
+        // it was started from keeps.
+        self.mouse.right_click_tip =
+            allowed && !crate::console::in_window() && phosphor_app::right_click::iterm_keeps_right_click();
         crate::debug_log::log("MOUSE", &format!("on={} terminal keeps right-clicks={}", self.mouse.on, self.mouse.right_click_tip));
     }
 
@@ -164,7 +176,7 @@ impl App {
         if !cfg!(test) {
             phosphor_app::config::write("mouse", self.mouse.on.into());
         }
-        self.flash(if self.mouse.on { ON_WORDS } else { "mouse off \u{00b7} spc+M turns it back on" });
+        self.flash(if self.mouse.on { on_words() } else { "mouse off \u{00b7} spc+M turns it back on" });
     }
 
     /// One mouse event, from `handle_event`.

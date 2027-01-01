@@ -49,8 +49,9 @@ jobs:
       # build time through pkg-config. macOS (CoreAudio/CoreMIDI) and Windows
       # (WASAPI/WinMM) need nothing installed.
       #
-      # The rest are for eframe/egui, which phosphor-gui pulls in. That crate
-      # is a stub, but it still has to compile.
+      # The rest are for the optional window (phosphor-gui: winit and wgpu),
+      # a workspace member that is built and tested here even though the
+      # terminal is what Phosphor runs as.
       - name: Install Linux audio and windowing headers
         if: runner.os == 'Linux'
         run: |
@@ -83,6 +84,12 @@ jobs:
 
       - name: Check
         run: cargo check --workspace --all-targets
+
+      # The program with its optional window (`--gui`), as the Windows
+      # download and `--features gui` installs build it. The window crate
+      # itself is already built above; this checks the binary's wiring.
+      - name: Check the window build
+        run: cargo check --bin phosphor --features gui
 
       # No audio device on a runner, and nothing here opens one: every test
       # builds its app with audio and MIDI disabled.

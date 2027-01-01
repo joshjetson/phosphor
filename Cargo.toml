@@ -46,10 +46,6 @@ crossbeam-channel = "0.5"
 ratatui = "0.29"
 crossterm = "0.28"
 
-# GUI
-eframe = "0.29"
-egui = "0.29"
-
 # Serialization
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -169,10 +165,10 @@ path = "src/main.rs"
 phosphor-app.workspace = true
 phosphor-core.workspace = true
 phosphor-tui.workspace = true
-phosphor-gui.workspace = true
+# The optional window (`--gui`): not built at all without the feature.
+phosphor-gui = { workspace = true, optional = true }
 clap.workspace = true
 anyhow.workspace = true
-tracing.workspace = true
 tracing-subscriber.workspace = true
 
 # Ctrl+C during `--export`: stop the render so its `.part` file is removed.
@@ -180,3 +176,10 @@ tracing-subscriber.workspace = true
 # the signal. Elsewhere Ctrl+C ends the process the ordinary way.
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3.18"
+
+[features]
+# `phosphor --gui`: the same interface in a window of its own, for desktops.
+# Off by default — the terminal is Phosphor's screen, and a Raspberry Pi or
+# an SSH session has no use for a window. `cargo install phosphor-studio
+# --features gui` adds it.
+gui = ["dep:phosphor-gui"]

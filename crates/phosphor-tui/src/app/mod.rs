@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use crossterm::execute;
 use crossterm::terminal::{self, EnterAlternateScreen, LeaveAlternateScreen};
 use ratatui::backend::CrosstermBackend;
@@ -1240,15 +1240,36 @@ impl App {
     }
 
     pub fn run(&mut self) -> Result<()> {
-        // Clean up any phantom clips from previous sessions
-        self.sync_dedup_to_audio();
-        // Sync initial loop range to transport
-        self.sync_loop_to_transport();
         terminal::enable_raw_mode()?;
         let mut screen = crate::console::screen();
         execute!(screen, EnterAlternateScreen, crossterm::cursor::Hide)?;
         let backend = CrosstermBackend::new(screen);
         let mut terminal = Terminal::new(backend)?;
+        let result = self.run_on(&mut terminal);
+
+        // Restore terminal — always runs even if main_loop errored
+        crate::console::report_key_releases(false);
+        crate::console::capture_mouse(false);
+        crate::console::mark_pastes(false);
+        let _ = terminal::disable_raw_mode();
+        let _ = execute!(
+            terminal.backend_mut(),
+            LeaveAlternateScreen,
+            crossterm::cursor::Show
+        );
+        self.hangup.finished();
+
+        result
+    }
+
+    /// The run itself, on whatever screen `terminal` is — the terminal's,
+    /// or a window's (see [`crate::window`]) — and everything kept or let
+    /// go of on the way out, before the screen is handed back.
+    pub(crate) fn run_on<H: crate::window::Host>(&mut self, terminal: &mut Terminal<H>) -> Result<()> {
+        // Clean up any phantom clips from previous sessions
+        self.sync_dedup_to_audio();
+        // Sync initial loop range to transport
+        self.sync_loop_to_transport();
         crate::console::capture_mouse(self.mouse.on);
         crate::console::mark_pastes(true);
 
@@ -1261,7 +1282,7 @@ impl App {
             original_hook(info);
         }));
 
-        let result = self.main_loop(&mut terminal);
+        let result = self.main_loop(terminal);
         // Quitting mid-export: stop the render and wait for it, so its
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
@@ -1292,23 +1313,10 @@ impl App {
             recorder.finish();
         }
         phosphor_app::audio_track::scratch::remove(|| self.untitled_audio());
-
-        // Restore terminal — always runs even if main_loop errored
-        crate::console::report_key_releases(false);
-        crate::console::capture_mouse(false);
-        crate::console::mark_pastes(false);
-        let _ = terminal::disable_raw_mode();
-        let _ = execute!(
-            terminal.backend_mut(),
-            LeaveAlternateScreen,
-            crossterm::cursor::Show
-        );
-        self.hangup.finished();
-
         result
     }
 
-    fn main_loop(&mut self, terminal: &mut Terminal<CrosstermBackend<crate::console::Screen>>) -> Result<()> {
+    fn main_loop<H: crate::window::Host>(&mut self, terminal: &mut Terminal<H>) -> Result<()> {
         use crate::debug_log as dbg;
         let mut frame_count: u64 = 0;
         // How long the last frame's work took, the wait for a key left
@@ -1318,6 +1326,14 @@ impl App {
         // after `run` has kept the changes.
         while self.running && !self.hangup.raised() {
             let frame_start = std::time::Instant::now();
+            // A window's close button is the quit key: it asks first when
+            // the song has changed, and the window stays until answered.
+            if terminal.backend_mut().close_asked() {
+                self.request_quit();
+            }
+            if let Some(words) = terminal.backend_mut().take_notice() {
+                self.flash(words);
+            }
             self.nav.tick();
             self.nav.sync_clip_view_target();
             self.refresh_ghost_notes();
@@ -1438,6 +1454,7 @@ impl App {
             if self.nav.song_name.as_deref() != name {
                 self.nav.song_name = name.map(str::to_string);
             }
+            terminal.backend_mut().song_shown(self.nav.song_name.as_deref(), self.nav.undo_stack.is_changed());
 
             // Log frame details periodically and on first frame after track creation
             if frame_count < 3 || frame_count % 500 == 0 {
@@ -1476,9 +1493,9 @@ impl App {
             // everything already waiting is handled before the next redraw.
             let mut wait = Duration::from_millis(16);
             let mut failed = None;
+            let host = terminal.backend_mut();
             self.drain_input((term_w, term_h), || {
-                let ready = event::poll(std::mem::take(&mut wait));
-                match ready.and_then(|ready| ready.then(event::read).transpose()) {
+                match host.next_event(std::mem::take(&mut wait)) {
                     Ok(event) => event,
                     Err(e) => {
                         failed = Some(e);

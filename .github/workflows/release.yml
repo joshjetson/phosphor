@@ -50,19 +50,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The same headers ci.yml installs: ALSA for sound and MIDI, the rest
-      # for the GUI crate, which has to compile even though the terminal is
-      # what runs. Only ALSA is needed to run the finished program.
-      - name: Install Linux audio and windowing headers
+      # ALSA for sound and MIDI. The Pi build is the terminal version only
+      # — no `gui` feature, so nothing of the optional window is built into
+      # it — and needs no windowing headers. Only ALSA is needed to run the
+      # finished program.
+      - name: Install Linux audio headers
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             pkg-config \
             libasound2-dev \
-            libudev-dev \
-            libxkbcommon-dev \
-            libwayland-dev \
-            libgl1-mesa-dev
+            libudev-dev
 
       - name: Install Rust
         run: |
@@ -142,8 +140,11 @@ jobs:
           rustup default stable
           rustc --version
 
+      # With the optional window (`phosphor --gui`): a Windows desktop is
+      # where it is wanted, and plain `phosphor` is the terminal version
+      # either way.
       - name: Build
-        run: cargo build --release --locked --bin phosphor
+        run: cargo build --release --locked --bin phosphor --features gui
 
       - name: Check the program
         run: ./target/release/phosphor.exe --version
@@ -163,6 +164,9 @@ jobs:
 
               cd the folder you unzipped this into
               .\\phosphor.exe
+
+          The same screen can also open in a window of its own:
+              .\\phosphor.exe --gui
 
           To run it from anywhere, put phosphor.exe in a folder on your PATH.
           Nothing else needs installing. Will this computer keep up? Run:

@@ -8,7 +8,8 @@ struct Cli {
     #[arg(long, conflicts_with = "gui")]
     tui: bool,
 
-    /// Launch the GUI frontend
+    /// Open the same interface in a window of its own instead of the
+    /// terminal (a build with the window: --features gui)
     #[arg(long, conflicts_with = "tui")]
     gui: bool,
 
@@ -112,34 +113,37 @@ fn main() -> Result<()> {
         sample_rate: cli.sample_rate,
     };
 
+    // Suppress all tracing output to stderr so it doesn't bleed into the
+    // splash screen or the terminal UI — nor into the terminal a window was
+    // started from. Debug logging goes to phosphor_debug.log via the
+    // debug_log module.
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new("off"))
+        .init();
+
     if cli.gui {
-        // GUI mode: tracing goes to stderr as usual
-        tracing_subscriber::fmt()
-            .with_env_filter(
-                tracing_subscriber::EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-            )
-            .init();
-
-        tracing::info!(
-            "Phosphor v{} starting (requested buffer_size={:?}, sample_rate={:?})",
-            env!("CARGO_PKG_VERSION"),
-            cli.buffer_size,
-            cli.sample_rate,
-        );
-
-        phosphor_gui::run(request)
-    } else {
-        // TUI mode: suppress all tracing output to stderr so it doesn't
-        // bleed into the splash screen or the terminal UI.
-        // Debug logging goes to phosphor_debug.log via the debug_log module.
-        tracing_subscriber::fmt()
-            .with_env_filter(tracing_subscriber::EnvFilter::new("off"))
-            .init();
-
-        phosphor_tui::run(request, !cli.no_audio, !cli.no_midi, !cli.no_mouse)
+        return window(request, &cli);
     }
+    phosphor_tui::run(request, !cli.no_audio, !cli.no_midi, !cli.no_mouse)
 }
+
+/// `--gui`: the same interface in a window of its own.
+#[cfg(feature = "gui")]
+fn window(request: phosphor_core::AudioRequest, cli: &Cli) -> Result<()> {
+    phosphor_gui::run(request, !cli.no_audio, !cli.no_midi, !cli.no_mouse)
+}
+
+/// `--gui` in a build without the window: say how to get one, and that
+/// plain `phosphor` is the terminal version, which this build has.
+#[cfg(not(feature = "gui"))]
+fn window(_request: phosphor_core::AudioRequest, _cli: &Cli) -> Result<()> {
+    eprintln!("{NO_WINDOW}");
+    std::process::exit(2)
+}
+
+#[cfg(not(feature = "gui"))]
+const NO_WINDOW: &str = "this build has no window \u{b7} run `phosphor` for the terminal version, \
+or reinstall with the window: cargo install phosphor-studio --locked --features gui";
 
 /// `--export`: render, say how it went, and exit — 130 for Ctrl+C, the
 /// shell's own number for an interrupt, after the render has taken its

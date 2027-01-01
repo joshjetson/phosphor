@@ -173,6 +173,7 @@ Each page is one topic, in plain words, with a list of its sections at the top.
 |------|--------------|
 | [Getting started](docs/getting-started.md) | Installing, the main screen, the Space menu, copy and paste, the mouse, a beat with the mouse, adding a track, staying up to date |
 | [Setup](docs/setup.md) | MIDI gear, playing your computer keyboard, poly aftertouch, MIDI learn, themes, settings and command-line options |
+| [Window version](docs/setup.md#window-version-optional) | Optional: the same terminal screen in a window of its own (`phosphor --gui`) |
 | [Instruments](docs/instruments.md) | Every synth and its patches, patch highlights, CLAP and VST3 plugins |
 | [The drum rack and the sampler](docs/sampler-and-drums.md) | The drum kits, the sampler, keys mode, chop, your own kits |
 | [Sounds](docs/sounds.md) | Presets, favourites and the library |
