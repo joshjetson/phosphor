@@ -14,6 +14,7 @@ use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier, Style};
 
 use super::plot::Dots;
+use crate::pixels::{Ink, Pen, Shape, Takes};
 use crate::theme;
 
 /// The two sizes: 6 cells by 3 rows, and 8 by 4.
@@ -73,13 +74,13 @@ pub(crate) fn knob(buf: &mut Buffer, x: u16, y: u16, ring: &Ring) {
     let v = ring.value.clamp(0.0, 1.0);
     let lit = Style::default().fg(ring.lit);
     let unlit = Style::default().fg(theme::glow().knob_unlit);
-    let (start, sweep) = (START_DEG.to_radians(), SWEEP_DEG.to_radians());
+    let (lo, hi) = lit_span(v, ring.bipolar);
     // Enough steps that every dot on the largest ring is visited.
     const STEPS: usize = 96;
     for i in 0..=STEPS {
         let f = i as f32 / STEPS as f32;
-        let on = if ring.bipolar { f >= v.min(0.5) && f <= v.max(0.5) } else { f <= v };
-        let a = start - f * sweep;
+        let on = f >= lo && f <= hi;
+        let a = angle(f);
         let radii: &[f32] = if on && thick { &[radius, radius - 1.2] } else { &[radius] };
         for r in radii {
             let (px, py) = (centre.0 + r * a.cos(), centre.1 - r * a.sin());
@@ -93,18 +94,18 @@ pub(crate) fn knob(buf: &mut Buffer, x: u16, y: u16, ring: &Ring) {
         for i in 0..=STEPS {
             let f = i as f32 / STEPS as f32;
             if f >= swing.low && f <= swing.high {
-                let a = start - f * sweep;
+                let a = angle(f);
                 dots.set((centre.0 + inner * a.cos()).round() as i32, (centre.1 - inner * a.sin()).round() as i32, reach, 3);
             }
         }
         if let Some(live) = swing.live {
-            let a = start - live.clamp(0.0, 1.0) * sweep;
+            let a = angle(live.clamp(0.0, 1.0));
             let glow = Style::default().fg(theme::glow().accent);
             dots.set((centre.0 + radius * a.cos()).round() as i32, (centre.1 - radius * a.sin()).round() as i32, glow, 4);
         }
     }
     // The pointer: a short spoke from the middle toward the value.
-    let a = start - v * sweep;
+    let a = angle(v);
     let spoke = if thick { 1..=4 } else { 2..=3 };
     for k in spoke {
         let (px, py) = (centre.0 + k as f32 * a.cos(), centre.1 - k as f32 * a.sin());
@@ -121,6 +122,50 @@ pub(crate) fn knob(buf: &mut Buffer, x: u16, y: u16, ring: &Ring) {
             c.modifier.insert(Modifier::BOLD);
         }
     }
+    crate::pixels::add(buf, ratatui::layout::Rect::new(x, y, w, h), Takes::Braille, |pen| picture(pen, x, y, ring));
+}
+
+/// The travel a knob at `v` lights, as fractions of it: from the start up
+/// to the value, or for a bipolar knob from the top centre out to it.
+fn lit_span(v: f32, bipolar: bool) -> (f32, f32) {
+    if bipolar { (v.min(0.5), v.max(0.5)) } else { (0.0, v) }
+}
+
+/// Where `f` of the travel is on the ring, as an angle.
+fn angle(f: f32) -> f32 {
+    START_DEG.to_radians() - f * SWEEP_DEG.to_radians()
+}
+
+/// The knob in full resolution, for a window: the ring's track, the lit
+/// arc over it, the pointer, and the modulation's reach and live dot
+/// inside — the same arithmetic as the dots above.
+fn picture(pen: &mut Pen, x: u16, y: u16, ring: &Ring) {
+    let (w, h) = ring.size.cells();
+    let at = [f32::from(x), f32::from(y), f32::from(x + w), f32::from(y + h)];
+    let thick = if ring.size == KnobSize::Large { 4.0 } else { 3.0 };
+    let arc = |from: f32, to: f32, inset: f32, width: f32, colour: Color| Shape::Arc {
+        at,
+        from: angle(from),
+        to: angle(to),
+        inset,
+        width,
+        ink: Ink::solid(colour),
+    };
+    pen.shape(arc(0.0, 1.0, 1.0, thick - 1.0, theme::glow().knob_unlit));
+    let v = ring.value.clamp(0.0, 1.0);
+    let (lo, hi) = lit_span(v, ring.bipolar);
+    pen.shape(arc(lo, hi, 0.5, thick, ring.lit));
+    if let Some(swing) = ring.swing {
+        let (low, high) = (swing.low.max(0.0), swing.high.min(1.0));
+        if low <= high {
+            pen.shape(arc(low, high, thick + 2.0, 2.0, swing.colour));
+        }
+        if let Some(live) = swing.live {
+            let live = live.clamp(0.0, 1.0);
+            pen.shape(arc(live, live, 0.0, thick + 2.0, theme::glow().accent));
+        }
+    }
+    pen.shape(Shape::Spoke { at, angle: angle(v), from: 0.2, to: 0.62, width: 2.0, ink: Ink::solid(ring.lit) });
 }
 
 #[cfg(test)]

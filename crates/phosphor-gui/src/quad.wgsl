@@ -1,5 +1,7 @@
-// One rectangle per instance: a cell's background, or a picture from the
-// atlas in the text's colour. Positions are device pixels.
+// One rectangle per instance: a cell's background, a picture from the
+// atlas in the text's colour, or one of a picture's shapes — a box, a line,
+// part of a ring — covered smoothly from its exact outline. Positions are
+// device pixels.
 
 struct Globals {
     screen: vec2<f32>,
@@ -20,6 +22,7 @@ struct Instance {
     // Red in the lowest byte, then green, blue and alpha.
     @location(3) colour: u32,
     @location(4) mode: u32,
+    @location(5) shape: vec4<f32>,
 };
 
 struct Fragment {
@@ -27,7 +30,11 @@ struct Fragment {
     @location(0) uv: vec2<f32>,
     @location(1) colour: vec4<f32>,
     @location(2) @interpolate(flat) mode: u32,
+    @location(3) @interpolate(flat) shape: vec4<f32>,
+    @location(4) @interpolate(flat) params: vec2<f32>,
 };
+
+const TAU: f32 = 6.2831853;
 
 @vertex
 fn vs(i: Instance) -> Fragment {
@@ -39,6 +46,8 @@ fn vs(i: Instance) -> Fragment {
     out.uv = i.uv + corner * i.size;
     out.colour = unpack4x8unorm(i.colour);
     out.mode = i.mode;
+    out.shape = i.shape;
+    out.params = i.uv;
     return out;
 }
 
@@ -46,6 +55,37 @@ fn to_linear(c: vec3<f32>) -> vec3<f32> {
     let low = c / 12.92;
     let high = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
     return select(high, low, c <= vec3<f32>(0.04045));
+}
+
+// How far `p` is outside a box (negative inside), its corners rounded by
+// `r`: exact at straight edges, so a box on whole pixels is crisp.
+fn box_distance(p: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, r: f32) -> f32 {
+    let half = (hi - lo) * 0.5;
+    let round = min(r, min(half.x, half.y));
+    let q = abs(p - (lo + hi) * 0.5) - half + vec2<f32>(round);
+    return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - round;
+}
+
+fn segment_distance(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let ba = b - a;
+    let h = clamp(dot(p - a, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+    return length(p - a - ba * h);
+}
+
+// A ring's middle line through `c`, radius `r`, run clockwise from the
+// angle `start` to `stop` (anticlockwise from three o'clock, y up), with
+// round ends: how far `p` is from it.
+fn arc_distance(p: vec2<f32>, c: vec2<f32>, r: f32, start: f32, stop: f32) -> f32 {
+    let v = p - c;
+    let span = start - stop;
+    var t = start - atan2(-v.y, v.x);
+    t = t - floor(t / TAU) * TAU;
+    if (span >= TAU || t <= span) {
+        return abs(length(v) - r);
+    }
+    let a = c + r * vec2<f32>(cos(start), -sin(start));
+    let b = c + r * vec2<f32>(cos(stop), -sin(stop));
+    return min(length(p - a), length(p - b));
 }
 
 @fragment
@@ -60,5 +100,21 @@ fn fs(f: Fragment) -> @location(0) vec4<f32> {
         let coverage = textureLoad(atlas, vec2<i32>(floor(f.uv)), 0).r;
         return vec4<f32>(c.rgb, c.a * coverage);
     }
-    return c;
+    if (f.mode == 0u) {
+        return c;
+    }
+    // A shape: covered by how far inside it this pixel's middle is.
+    let p = f.clip.xy;
+    var d = 0.0;
+    if (f.mode == 2u) {
+        d = box_distance(p, f.shape.xy, f.shape.zw, f.params.x);
+        if (f.params.y > 0.0) {
+            d = abs(d + f.params.y * 0.5) - f.params.y * 0.5;
+        }
+    } else if (f.mode == 3u) {
+        d = segment_distance(p, f.shape.xy, f.shape.zw) - f.params.x * 0.5;
+    } else {
+        d = arc_distance(p, f.shape.xy, f.shape.z, f.params.x, f.params.y) - f.shape.w * 0.5;
+    }
+    return vec4<f32>(c.rgb, c.a * clamp(0.5 - d, 0.0, 1.0));
 }

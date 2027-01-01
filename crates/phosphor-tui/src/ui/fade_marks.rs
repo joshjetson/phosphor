@@ -26,25 +26,34 @@ pub(super) fn gain(fades: &Fades, tick: i64) -> f32 {
 pub(super) fn curve_dots(view: &LaneWindow, fades: &Fades, w: usize, rows: usize) -> Vec<Vec<u8>> {
     let mut dots = vec![vec![0u8; w]; rows];
     let top = (rows * 4).saturating_sub(1);
-    let mut plot = |fade: &DrawnFade, gain: &dyn Fn(f32) -> f32| {
-        for half in 0..w * 2 {
-            // The middle of the half cell.
-            let tick = (view.tick_at(half, w * 2) + view.tick_at(half + 1, w * 2)) / 2;
+    curve_points(view, fades, w * 2, |_, half, gain| {
+        let level = (gain * top as f32).round() as usize;
+        let dot_row = top - level.min(top);
+        dots[dot_row / 4][half / 2] |= braille_bit(dot_row % 4, half % 2 == 1);
+    });
+    dots
+}
+
+/// The curves of `fades` across `columns` columns of `view`: `each(curve,
+/// column, gain)` for every column inside a fade — the fade-in's curve 0,
+/// the fade-out's 1 — with its gain at the column's middle. The one
+/// reading of the curves the dots and a window's pixels both draw.
+pub(super) fn curve_points(view: &LaneWindow, fades: &Fades, columns: usize, mut each: impl FnMut(usize, usize, f32)) {
+    let mut plot = |curve: usize, fade: &DrawnFade, gain: &dyn Fn(f32) -> f32| {
+        for column in 0..columns {
+            let tick = (view.tick_at(column, columns) + view.tick_at(column + 1, columns)) / 2;
             if tick < fade.lo || tick > fade.hi {
                 continue;
             }
-            let level = (gain(fade.through(tick)) * top as f32).round() as usize;
-            let dot_row = top - level.min(top);
-            dots[dot_row / 4][half / 2] |= braille_bit(dot_row % 4, half % 2 == 1);
+            each(curve, column, gain(fade.through(tick)));
         }
     };
     if let Some(rise) = &fades.0 {
-        plot(rise, &|x| rise.shape.rise(x));
+        plot(0, rise, &|x| rise.shape.rise(x));
     }
     if let Some(fall) = &fades.1 {
-        plot(fall, &|x| fall.shape.fall(x));
+        plot(1, fall, &|x| fall.shape.fall(x));
     }
-    dots
 }
 
 /// Lay `dots` over the lanes' `grid` in `ink`, keeping each cell's ground

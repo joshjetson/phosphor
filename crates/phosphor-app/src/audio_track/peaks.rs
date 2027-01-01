@@ -142,7 +142,18 @@ pub fn of(pcm: &Arc<SamplePcm>) -> Option<Arc<Peaks>> {
     if let Some(peaks) = cached(pcm) {
         return Some(peaks);
     }
-    let arrived: Vec<_> = worker().done.lock().map(|mut done| std::mem::take(&mut *done)).unwrap_or_default();
+    // Only the pyramids this thread asked for: another thread drawing takes
+    // of its own (a test beside this one) finds its own still waiting.
+    let mine = |held: &Weak<SamplePcm>| ASKED.with(|asked| asked.borrow().iter().any(|a| Weak::ptr_eq(a, held)));
+    let arrived: Vec<_> = worker()
+        .done
+        .lock()
+        .map(|mut done| {
+            let (mine, theirs): (Vec<_>, Vec<_>) = std::mem::take(&mut *done).into_iter().partition(|(held, _)| mine(held));
+            *done = theirs;
+            mine
+        })
+        .unwrap_or_default();
     if !arrived.is_empty() {
         CACHE.with(|cache| {
             let mut cache = cache.borrow_mut();

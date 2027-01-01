@@ -89,6 +89,8 @@ pub fn wants_key_releases() -> bool {
 /// the same way out as [`crate::run`].
 pub fn run_in<H: Host>(host: H, request: AudioRequest, enable_audio: bool, enable_midi: bool, enable_mouse: bool) -> Result<()> {
     crate::console::into_window();
+    // Waveforms, the roll, meters and knobs in full resolution (`pixels`).
+    crate::pixels::switch_on();
     let hangup = crate::prepare();
     let _console = crate::console::take();
     let mut terminal = ratatui::Terminal::new(host)?;

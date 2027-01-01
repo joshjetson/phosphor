@@ -3,6 +3,7 @@
 //! runner) these say so and pass, since the layout they draw is already
 //! proven in `scene`'s own tests.
 
+use phosphor_tui::pixels::{self, Area, Ink, Overlay, Overlays, Owned, Shape};
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -44,12 +45,12 @@ fn a_gpu_error_is_noted_not_a_panic() {
     assert!(failed.load(std::sync::atomic::Ordering::SeqCst), "the error went unnoticed");
 }
 
-/// `cells` drawn at `points` on a display of `scale`, read back as RGBA
-/// rows, with the frame's width and height.
-fn render(painter: &mut Painter, cells: &[Cell], cols: u16, rows: u16, points: f32, scale: f64) -> (Vec<u8>, u32, u32) {
+/// `cells` and the `overlays`' pictures drawn at `points` on a display of
+/// `scale`, read back as RGBA rows, with the frame's width and height.
+fn render(painter: &mut Painter, cells: &[Cell], cols: u16, rows: u16, overlays: &Overlays, points: f32, scale: f64) -> (Vec<u8>, u32, u32) {
     let mut frame = Frame::new(Fonts::bundled(), grid::pixels(points, scale));
     let (w, h) = (cols as u32 * frame.cell.w, rows as u32 * frame.cell.h);
-    frame.build(cells, cols, rows, (w, h), painter);
+    frame.build(cells, cols, rows, overlays, (w, h), painter);
     let device = &painter.device;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("offscreen"),
@@ -112,7 +113,7 @@ fn a_known_buffer_reaches_the_screen_exactly() {
     buffer.set_string(0, 0, "██", Style::default().fg(Color::Rgb(250, 200, 10)).bg(navy));
     buffer.set_string(2, 0, "M", Style::default().fg(Color::Rgb(255, 255, 255)).bg(Color::Rgb(200, 0, 0)));
     buffer.set_string(0, 1, "⣿⣿", Style::default().fg(Color::Rgb(0, 255, 0)).bg(navy));
-    let (px, w, _) = render(&mut painter, &buffer.content, 6, 2, 13.0, 2.0);
+    let (px, w, _) = render(&mut painter, &buffer.content, 6, 2, &Overlays::new(), 13.0, 2.0);
     let cell = grid::CellSize::from_metrics(Fonts::bundled().metrics(grid::pixels(13.0, 2.0)));
     // Two full blocks: every pixel of both cells, no seam between them.
     for y in 0..cell.h {
@@ -133,10 +134,69 @@ fn a_known_buffer_reaches_the_screen_exactly() {
     assert!(row.clone().any(|y| pixel(&px, w, 1, y) == [11, 29, 40]), "gaps between dots");
 }
 
+/// A picture through the real pipeline: a knob's box of cells whose dots
+/// it takes, a box and an arc drawn over them. The box is solid inside
+/// and soft at its rounded corner, the arc's ring is drawn and its gap is
+/// not, and the taken dots are nowhere.
+#[test]
+fn a_picture_reaches_the_screen_smoothly() {
+    let Some(mut painter) = painter() else {
+        eprintln!("no GPU here: the pictures' pixels are not checked");
+        return;
+    };
+    let navy = Color::Rgb(11, 29, 40);
+    let mut buffer = Buffer::empty(Rect::new(0, 0, 6, 3));
+    buffer.set_style(buffer.area, Style::default().bg(navy));
+    buffer.set_string(0, 0, "\u{28FF}", Style::default().fg(Color::Rgb(0, 255, 0)).bg(navy));
+    let mut overlays = Overlays::new();
+    for c in &buffer.content {
+        overlays.cells.push(Owned { print: pixels::print(c), takes: true, ground: None });
+    }
+    let red = Ink::solid(Color::Rgb(250, 10, 10));
+    overlays.shapes.push(Shape::Box { at: [0.0, 0.0, 2.0, 1.0], inset: 0.0, round: 4.0, hollow: 0.0, ink: red });
+    let amber = Ink::solid(Color::Rgb(250, 180, 0));
+    let (from, to) = (225f32.to_radians(), (-45f32).to_radians());
+    overlays.shapes.push(Shape::Arc { at: [0.0, 0.0, 6.0, 3.0], from, to, inset: 0.0, width: 3.0, ink: amber });
+    overlays.overlays.push(Overlay { area: Area { x: 0, y: 0, w: 6, h: 3 }, cells: [0, 18], shapes: [0, 2] });
+    let (px, w, _) = render(&mut painter, &buffer.content, 6, 3, &overlays, 13.0, 2.0);
+    let cell = grid::CellSize::from_metrics(Fonts::bundled().metrics(grid::pixels(13.0, 2.0)));
+    // Inside the box, clear of the ring that crosses it.
+    assert_eq!(pixel(&px, w, cell.w + 4, 4), [250, 10, 10], "the box is solid inside");
+    let corner = pixel(&px, w, 0, 0);
+    assert!(corner != [250, 10, 10] && corner != [0, 255, 0], "its corner is round, and no dot is left: {corner:?}");
+    let soft = (0..8).map(|i| pixel(&px, w, i, i)).any(|p| p[0] > 11 && p[0] < 250);
+    assert!(soft, "the corner's edge is soft");
+    // The ring's top, a hair or so in from the box's edge, and the gap at
+    // its bottom.
+    let (cx, top) = (3 * cell.w, (3 * cell.h - 3 * cell.w * 2) / 2);
+    let lit = (top..top + 8).any(|y| pixel(&px, w, cx, y) == [250, 180, 0]);
+    assert!(lit, "the arc is drawn at the top");
+    let bottom = 3 * cell.h - top - 2;
+    assert_eq!(pixel(&px, w, cx, bottom), [11, 29, 40], "the gap at the bottom is empty");
+}
+
+/// The shader and the pipeline are what the device accepts. A mistake in
+/// either draws nothing at all rather than failing loudly, so it is asked
+/// for outright.
+#[test]
+fn the_pipeline_is_valid() {
+    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+    let Ok((_, device, queue, _)) = gpu::device(&instance, None) else {
+        eprintln!("no GPU here: the pipeline is not checked");
+        return;
+    };
+    device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let _painter = Painter::new(device.clone(), queue, FORMAT);
+    let error = pollster::block_on(device.pop_error_scope());
+    assert!(error.is_none(), "{error:?}");
+}
+
 /// What a terminal's screen reader (pyte) saw, drawn through the window's
 /// pipeline to a picture: `PHOS_GUI_CELLS` a JSON dump, `PHOS_GUI_OUT` the
-/// `.ppm` to write, `PHOS_GUI_SCALE` 1 or 2. For the side-by-side check
-/// against the terminal; run by hand with `--ignored`.
+/// `.ppm` to write, `PHOS_GUI_SCALE` 1 or 2. A dump the app's own test
+/// wrote (`test_pixels.rs`) carries each cell's modifiers whole and the
+/// frame's pictures, drawn over it. For the side-by-side check against the
+/// terminal; run by hand with `--ignored`.
 #[test]
 #[ignore]
 fn draw_a_terminal_dump() {
@@ -166,11 +226,15 @@ fn draw_a_terminal_dump() {
                 }
             }
             cell.set_style(style);
+            if let Some(bits) = c.get(7).and_then(serde_json::Value::as_u64) {
+                cell.modifier = Modifier::from_bits_truncate(bits as u16);
+            }
             cell
         })
         .collect();
+    let overlays: Overlays = dump.get("overlays").map_or_else(Overlays::new, |o| serde_json::from_value(o.clone()).unwrap());
     let Some(mut painter) = painter() else { return };
-    let (px, w, h) = render(&mut painter, &cells, cols, rows, 13.0, scale);
+    let (px, w, h) = render(&mut painter, &cells, cols, rows, &overlays, 13.0, scale);
     let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
     for p in px.chunks(4) {
         ppm.extend_from_slice(&p[..3]);

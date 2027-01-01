@@ -1,0 +1,115 @@
+//! The piano roll in full resolution, for a window: notes as rounded bars
+//! from where they really start to where they really stop, in the colour
+//! their velocity gave them, selected ones ringed; the grid's lines on
+//! whole pixels, heavier at the bars; the highlight boxed; the playhead a
+//! thin line that moves between cells.
+//!
+//! Gathered while [`super::piano_roll`] draws its rows — the grounds the
+//! notes sit on, each note's place and style — so everything here is what
+//! the cells were drawn from, never worked out again.
+
+use super::*;
+use crate::pixels::{self, Ink, Pen, Shape, Takes};
+use ratatui::buffer::Buffer;
+
+/// What the roll drew, a row at a time.
+pub(super) struct Roll {
+    w: usize,
+    /// Each grid cell's ground before the notes went on, row by row.
+    grounds: Vec<(usize, Vec<Color>)>,
+    notes: Vec<Note>,
+    ghosts: Vec<(usize, (f64, f64), Color)>,
+}
+
+struct Note {
+    row: usize,
+    place: (f64, f64),
+    style: Style,
+    /// The ring a selected note, or the edit cursor's, wears.
+    ring: Option<Color>,
+    /// Left to chance: drawn lighter, as its shaded cells are.
+    maybe: bool,
+}
+
+/// The marks over the grid the roll worked out once for every row.
+pub(super) struct Marks<'a> {
+    pub gridlines: &'a [(usize, char, Color)],
+    pub playhead: Option<f64>,
+    pub highlight: Option<(usize, usize)>,
+}
+
+impl Roll {
+    pub fn new(w: usize) -> Self {
+        Self { w, grounds: Vec::new(), notes: Vec::new(), ghosts: Vec::new() }
+    }
+
+    pub fn grounds(&mut self, row: usize, cells: &[(char, Style)]) {
+        self.grounds.push((row, cells.iter().take(self.w).map(|c| c.1.bg.unwrap_or(theme::bg_val())).collect()));
+    }
+
+    pub fn ghost(&mut self, row: usize, place: (f64, f64), colour: Color) {
+        self.ghosts.push((row, place, colour));
+    }
+
+    pub fn note(&mut self, row: usize, place: (f64, f64), style: Style, ring: Option<Color>, maybe: bool) {
+        self.notes.push(Note { row, place, style, ring, maybe });
+    }
+}
+
+/// The roll's picture over its `grid` of note rows.
+pub(super) fn add(buf: &Buffer, grid: Rect, roll: &Roll, marks: &Marks) {
+    pixels::add(buf, grid, Takes::Ink, |pen| {
+        let (left, top) = (f32::from(grid.x), f32::from(grid.y));
+        let bottom = top + f32::from(grid.height);
+        let right = left + roll.w as f32;
+        for (row, cells) in &roll.grounds {
+            for (x, &colour) in cells.iter().enumerate() {
+                pen.ground(grid.x + x as u16, grid.y + *row as u16, colour);
+            }
+        }
+        // Each line where its column starts: the terminal's stroke stands
+        // in the cell before the edge, the pixels on the edge itself.
+        for &(x, ch, colour) in marks.gridlines {
+            let at = left + x as f32 + 1.0;
+            let width = if ch == '\u{2502}' { 2.0 } else { 1.0 };
+            pen.shape(Shape::Line { at: [at, top, at, bottom], width, ink: Ink::solid(colour) });
+        }
+        let span = |row: usize, (a, b): (f64, f64)| {
+            let y = top + row as f32;
+            [left + (a.max(0.0) as f32), y, (left + b as f32).min(right), y + 1.0]
+        };
+        for &(row, place, colour) in &roll.ghosts {
+            pen.shape(Shape::Box { at: span(row, place), inset: 1.5, round: 2.5, hollow: 1.0, ink: Ink::solid(colour) });
+        }
+        for note in &roll.notes {
+            draw_note(pen, span(note.row, note.place), note);
+        }
+        if let Some((x0, x1)) = marks.highlight.filter(|(a, b)| b > a) {
+            let at = [left + x0 as f32, top, left + x1 as f32, bottom];
+            pen.shape(Shape::Box { at, inset: 0.0, round: 1.0, hollow: 1.5, ink: Ink::faded(theme::amber_val(), 200) });
+        }
+        if let Some(x) = marks.playhead {
+            let x = left + x as f32;
+            pen.shape(Shape::Line { at: [x, top, x, bottom], width: 2.0, ink: Ink::solid(theme::playhead_fg()) });
+        }
+    });
+}
+
+/// One note: its body in the colour its style gave it, a darker edge so
+/// notes end to end read apart, a ring when selected, a strike through it
+/// when muted.
+fn draw_note(pen: &mut Pen, at: [f32; 4], note: &Note) {
+    let fill = note.style.fg.unwrap_or(theme::normal_val());
+    let body = Ink::faded(fill, if note.maybe { 110 } else { 255 });
+    pen.shape(Shape::Box { at, inset: 1.0, round: 2.5, hollow: 0.0, ink: body });
+    let (edge, width) = match note.ring {
+        Some(ring) => (ring, 2.0),
+        None if note.maybe => (fill, 1.0),
+        None => (theme::dim_color(fill, 55), 1.0),
+    };
+    pen.shape(Shape::Box { at, inset: 1.0, round: 2.5, hollow: width, ink: Ink::solid(edge) });
+    if note.style.add_modifier.contains(Modifier::CROSSED_OUT) {
+        let mid = (at[1] + at[3]) / 2.0;
+        pen.shape(Shape::Line { at: [at[0] + 0.3, mid, at[2] - 0.3, mid], width: 1.0, ink: Ink::solid(theme::dim_val()) });
+    }
+}

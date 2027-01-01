@@ -7,11 +7,14 @@ pub mod debug_log;
 mod deck_out;
 mod hangup;
 mod midi_in;
+pub mod pixels;
 pub mod session;
 mod splash;
 pub mod state;
 mod typing_layout;
 pub mod window;
+#[cfg(test)]
+mod test_pixels;
 #[cfg(test)]
 mod test_window;
 #[cfg(test)]

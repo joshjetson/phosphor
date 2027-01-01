@@ -14,6 +14,7 @@
 //! winit or wgpu is in a build without it.
 
 mod atlas;
+mod claims;
 mod colour;
 mod glyphs;
 mod gpu;
@@ -25,6 +26,7 @@ mod lines;
 mod menu;
 #[cfg(test)]
 mod offscreen_tests;
+mod picture;
 mod pointer;
 mod prefs;
 mod renderer;

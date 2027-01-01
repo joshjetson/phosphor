@@ -10,6 +10,7 @@ use ratatui::style::Modifier;
 use unicode_width::UnicodeWidthStr;
 
 use crate::atlas::Slot;
+use crate::claims::Claim;
 use crate::colour::{self, Rgb};
 use crate::glyphs::Style;
 use crate::grid::CellSize;
@@ -18,6 +19,14 @@ use crate::grid::CellSize;
 pub const SOLID: u32 = 0;
 /// A picture from the atlas, in the text's colour.
 pub const GLYPH: u32 = 1;
+/// A box with soft edges: `shape` its outline, `uv` its corners' radius
+/// and, when hollow, its line's width.
+pub const BOX: u32 = 2;
+/// A line with round ends: `shape` its two ends, `uv` its width.
+pub const SEGMENT: u32 = 3;
+/// Part of a ring: `shape` its middle, radius and width, `uv` the angles
+/// it runs clockwise between.
+pub const ARC: u32 = 4;
 
 /// One rectangle the GPU draws.
 #[repr(C)]
@@ -25,10 +34,14 @@ pub const GLYPH: u32 = 1;
 pub struct Quad {
     pub pos: [f32; 2],
     pub size: [f32; 2],
-    /// Where its picture starts in the atlas, for a [`GLYPH`].
+    /// Where its picture starts in the atlas, for a [`GLYPH`]; a shape's
+    /// two numbers, for the others.
     pub uv: [f32; 2],
     pub colour: [u8; 4],
     pub mode: u32,
+    /// A shape's outline in device pixels, for the shader to cover
+    /// smoothly (see the modes).
+    pub shape: [f32; 4],
 }
 
 /// What the screen is: its cells, row by row.
@@ -48,7 +61,7 @@ fn rgba(c: Rgb) -> [u8; 4] {
 }
 
 fn solid(x: u32, y: u32, w: u32, h: u32, c: Rgb) -> Quad {
-    Quad { pos: [x as f32, y as f32], size: [w as f32, h as f32], uv: [0.0; 2], colour: rgba(c), mode: SOLID }
+    Quad { pos: [x as f32, y as f32], size: [w as f32, h as f32], uv: [0.0; 2], colour: rgba(c), mode: SOLID, shape: [0.0; 4] }
 }
 
 /// The style a cell's picture is drawn in.
@@ -56,15 +69,24 @@ pub fn style_of(cell: &Cell) -> Style {
     Style { bold: cell.modifier.contains(Modifier::BOLD), italic: cell.modifier.contains(Modifier::ITALIC) }
 }
 
-/// Build the frame into `out`: every background first, then the text over
-/// it, then underlines and strike-throughs over that. `glyph` finds (or
-/// draws) a symbol's picture: the symbol, its style, how many cells wide.
-pub fn build(screen: &Screen, mut glyph: impl FnMut(&str, Style, u32) -> Option<Slot>, out: &mut Vec<Quad>) {
+/// Build the frame into `out`: every background first, then the pictures
+/// over the cells they take (`claims`, a cell each, or none at all with no
+/// pictures; `pictures`, their quads), then the text, then the cells drawn
+/// over since their picture was made, whole, then underlines and
+/// strike-throughs over everything. `glyph` finds (or draws) a symbol's
+/// picture: the symbol, its style, how many cells wide.
+pub fn build(screen: &Screen, claims: &[Claim], pictures: &[Quad], mut glyph: impl FnMut(&str, Style, u32) -> Option<Slot>, out: &mut Vec<Quad>) {
     out.clear();
     let Screen { cells, cols, rows, cell, inner } = *screen;
     let (cols, rows) = (cols as usize, rows as usize);
     let (cw, ch) = (cell.w, cell.h);
     let at = |x: usize, y: usize| &cells[y * cols + x];
+    let claim = |x: usize, y: usize| claims.get(y * cols + x).copied().unwrap_or(Claim::Free);
+    // A taken cell stands on its picture's ground, where it has one.
+    let ground = |x: usize, y: usize| match claim(x, y) {
+        Claim::Taken(Some(ground)) => ground,
+        _ => colour::resolve(at(x, y)).1,
+    };
 
     // Backgrounds, a run of one colour along a row at a time.
     for y in 0..rows {
@@ -72,9 +94,9 @@ pub fn build(screen: &Screen, mut glyph: impl FnMut(&str, Style, u32) -> Option<
         let height = if y + 1 == rows { inner.1.max(top + ch) - top } else { ch };
         let mut x = 0;
         while x < cols {
-            let bg = colour::resolve(at(x, y)).1;
+            let bg = ground(x, y);
             let mut end = x + 1;
-            while end < cols && colour::resolve(at(end, y)).1 == bg {
+            while end < cols && ground(end, y) == bg {
                 end += 1;
             }
             let left = x as u32 * cw;
@@ -84,8 +106,12 @@ pub fn build(screen: &Screen, mut glyph: impl FnMut(&str, Style, u32) -> Option<
         }
     }
 
-    // Text, and the lines under and through it.
+    out.extend_from_slice(pictures);
+
+    // Text, and the lines under and through it; the cells drawn over since
+    // their picture was made go on after all the text, whole.
     let mut lines = Vec::new();
+    let mut over = Vec::new();
     let thick = (ch / 16).max(1);
     for y in 0..rows {
         let mut x = 0;
@@ -93,16 +119,22 @@ pub fn build(screen: &Screen, mut glyph: impl FnMut(&str, Style, u32) -> Option<
             let c = at(x, y);
             let symbol = c.symbol();
             let wide = (symbol.width() as u32).clamp(1, 2).min((cols - x) as u32);
-            let (fg, _) = colour::resolve(c);
+            let (fg, bg) = colour::resolve(c);
             let (left, top) = (x as u32 * cw, y as u32 * ch);
-            if !symbol.is_empty() && symbol != " " {
+            let claim = claim(x, y);
+            let into = if claim == Claim::Over { &mut over } else { &mut *out };
+            if claim == Claim::Over {
+                into.push(solid(left, top, wide * cw, ch, bg));
+            }
+            if !symbol.is_empty() && symbol != " " && !matches!(claim, Claim::Taken(_)) {
                 if let Some(slot) = glyph(symbol, style_of(c), wide) {
-                    out.push(Quad {
+                    into.push(Quad {
                         pos: [left as f32, top as f32],
                         size: [slot.w as f32, slot.h as f32],
                         uv: [slot.x as f32, slot.y as f32],
                         colour: rgba(fg),
                         mode: GLYPH,
+                        shape: [0.0; 4],
                     });
                 }
             }
@@ -117,6 +149,7 @@ pub fn build(screen: &Screen, mut glyph: impl FnMut(&str, Style, u32) -> Option<
             x += wide as usize;
         }
     }
+    out.append(&mut over);
     out.append(&mut lines);
 }
 
@@ -145,8 +178,26 @@ mod tests {
     fn frame(buffer: &Buffer, inner: (u32, u32)) -> Vec<Quad> {
         let screen = Screen { cells: &buffer.content, cols: buffer.area.width, rows: buffer.area.height, cell: CELL, inner };
         let mut out = Vec::new();
-        build(&screen, atlas(), &mut out);
+        build(&screen, &[], &[], atlas(), &mut out);
         out
+    }
+
+    /// A picture goes over the backgrounds and under the text: a taken
+    /// cell's symbol is not drawn and it stands on the picture's ground, a
+    /// free one's text is drawn over the picture, and a cell drawn over
+    /// since goes on last, whole.
+    #[test]
+    fn pictures_go_between_the_grounds_and_the_text() {
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 3, 1));
+        buffer.set_string(0, 0, "\u{2801}7m", Look::default().fg(Color::Rgb(9, 9, 9)).bg(Color::Rgb(1, 1, 1)));
+        let screen = Screen { cells: &buffer.content, cols: 3, rows: 1, cell: CELL, inner: (24, 18) };
+        let picture = Quad { pos: [0.0; 2], size: [24.0, 18.0], uv: [0.0; 2], colour: [5, 5, 5, 255], mode: BOX, shape: [0.0, 0.0, 24.0, 18.0] };
+        let claims = [Claim::Taken(Some([7, 7, 7])), Claim::Free, Claim::Over];
+        let mut out = Vec::new();
+        build(&screen, &claims, &[picture], atlas(), &mut out);
+        let kinds: Vec<_> = out.iter().map(|q| (q.mode, q.pos[0])).collect();
+        assert_eq!(kinds, vec![(SOLID, 0.0), (SOLID, 8.0), (BOX, 0.0), (GLYPH, 8.0), (SOLID, 16.0), (GLYPH, 16.0)]);
+        assert_eq!(out[0].colour, [7, 7, 7, 255], "the taken cell on the picture's ground");
     }
 
     /// A known screen, drawn: the runs of background, then each letter at

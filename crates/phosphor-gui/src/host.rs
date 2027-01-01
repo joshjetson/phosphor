@@ -128,6 +128,12 @@ impl Backend for WindowHost {
     }
 
     fn flush(&mut self) -> io::Result<()> {
+        // The frame's pictures, drawn with its cells: pictures that moved
+        // with no cell changing — a playhead between cells, a meter inside
+        // one — are a change to show, the same pictures are none.
+        if phosphor_tui::pixels::take(&mut self.shell.overlays) {
+            self.shell.dirty = true;
+        }
         self.shell.ask_redraw();
         Ok(())
     }

@@ -30,6 +30,7 @@ pub(crate) mod flash;
 pub(crate) mod knob;
 pub(crate) mod led;
 pub(crate) mod meter;
+mod meter_px;
 pub(crate) mod pictures;
 pub(crate) mod short;
 pub(crate) mod plot;

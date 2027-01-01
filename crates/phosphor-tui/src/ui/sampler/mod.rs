@@ -478,6 +478,7 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
         frame.render_widget(Paragraph::new(lines), body);
         if let Some(chop) = map.chop {
             register_wave(hits, body, chop::wave_span(chop, body.height as usize));
+            chop::picture(frame.buffer_mut(), body, &map, chop);
         }
         return;
     }
@@ -489,6 +490,7 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
     if let Some(lines) = strip_lines(&map, body.width as usize, body.height as usize) {
         frame.render_widget(Paragraph::new(lines), body);
         register_wave(hits, body, strip::wave_span(body.height as usize));
+        strip::picture(frame.buffer_mut(), body, &map);
         return;
     }
 
