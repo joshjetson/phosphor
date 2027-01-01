@@ -252,6 +252,7 @@
 
 use std::f64::consts::TAU;
 
+use crate::delay_line::SilentRun;
 use crate::glide::Smoother;
 use crate::level::soft_saturate;
 use crate::memo::Memo;
@@ -449,10 +450,9 @@ struct Ring {
     /// The largest `back` a fractional read may ask for and still have its
     /// four taps inside the buffer.
     limit: f64,
-    /// How many zeros have been written in a row: once it reaches the
-    /// capacity the whole line is silence, known without reading it — the
-    /// delay effect's line keeps the same count.
-    zeros: usize,
+    /// How many zeros have been written in a row: once it covers the
+    /// capacity the whole line is silence, known without reading it.
+    zeros: SilentRun,
 }
 
 impl Ring {
@@ -463,14 +463,14 @@ impl Ring {
             mask: capacity - 1,
             pos: 0,
             limit: (capacity - 3) as f64,
-            zeros: capacity,
+            zeros: SilentRun::EMPTY,
         }
     }
 
     fn clear(&mut self) {
         self.buf.fill(0.0);
         self.pos = 0;
-        self.zeros = self.buf.len();
+        self.zeros = SilentRun::EMPTY;
     }
 
     /// Store one sample, flushing anything that has fallen into the
@@ -481,14 +481,14 @@ impl Ring {
         let stored = if v.abs() < DENORMAL_FLOOR { 0.0 } else { v };
         self.buf[self.pos] = stored;
         self.pos = (self.pos + 1) & self.mask;
-        self.zeros = if stored == 0.0 { self.zeros.saturating_add(1) } else { 0 };
+        self.zeros.push(stored == 0.0);
     }
 
     /// Whether every sample in the line is zero: every read is silence, and
     /// a line of silence is the same whichever slot is written next, so one
     /// that rests need not move.
     fn is_silent(&self) -> bool {
-        self.zeros >= self.buf.len()
+        self.zeros.covers(self.buf.len())
     }
 
     /// The sample written `back` steps ago; `back = 1` is the newest.

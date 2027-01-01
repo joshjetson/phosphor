@@ -14,7 +14,7 @@ pub(crate) struct FrameDelay {
     at: usize,
     /// How many silent frames have gone in in a row: once it reaches the
     /// length, everything held is silence, known without reading it.
-    zeros: usize,
+    zeros: crate::delay_line::SilentRun,
 }
 
 impl FrameDelay {
@@ -26,20 +26,20 @@ impl FrameDelay {
 
     /// A delay of `len` samples with room for up to `room`.
     pub(crate) fn with_room(len: usize, room: usize) -> Self {
-        Self { buf: vec![[0.0; 2]; room.max(len)].into_boxed_slice(), len, at: 0, zeros: len }
+        Self { buf: vec![[0.0; 2]; room.max(len)].into_boxed_slice(), len, at: 0, zeros: crate::delay_line::SilentRun::EMPTY }
     }
 
     pub(crate) fn clear(&mut self) {
         self.buf.fill([0.0; 2]);
         self.at = 0;
-        self.zeros = self.len;
+        self.zeros = crate::delay_line::SilentRun::EMPTY;
     }
 
     /// Whether everything it holds is silence: what comes out is silence
     /// for as long as silence goes in, and a delay of silence is the same
     /// wherever its head is, so one that rests need not move.
     pub(crate) fn is_silent(&self) -> bool {
-        self.zeros >= self.len
+        self.zeros.covers(self.len)
     }
 
     /// Hold back `len` samples from now — at most the room it was built
@@ -62,7 +62,7 @@ impl FrameDelay {
         }
         let out = std::mem::replace(&mut self.buf[self.at], frame);
         self.at = if self.at + 1 == self.len { 0 } else { self.at + 1 };
-        self.zeros = if frame == [0.0; 2] { self.zeros.saturating_add(1) } else { 0 };
+        self.zeros.push(frame == [0.0; 2]);
         out
     }
 }

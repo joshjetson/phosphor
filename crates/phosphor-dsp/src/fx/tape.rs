@@ -928,19 +928,20 @@ struct Line {
     limit: f64,
     /// How many zeros have been written in a row, as the shared line
     /// counts them: once it reaches the capacity the line is silence.
-    zeros: usize,
+    zeros: crate::delay_line::SilentRun,
 }
 
 impl Line {
     fn new(len: usize) -> Self {
         let capacity = len.max(16).next_power_of_two();
-        Self { buf: vec![0.0; capacity], mask: capacity - 1, pos: 0, limit: (capacity - 4) as f64, zeros: capacity }
+        let zeros = crate::delay_line::SilentRun::EMPTY;
+        Self { buf: vec![0.0; capacity], mask: capacity - 1, pos: 0, limit: (capacity - 4) as f64, zeros }
     }
 
     fn clear(&mut self) {
         self.buf.fill(0.0);
         self.pos = 0;
-        self.zeros = self.buf.len();
+        self.zeros = crate::delay_line::SilentRun::EMPTY;
     }
 
     #[inline]
@@ -949,13 +950,13 @@ impl Line {
         let stored = if f64::from(v).abs() < DENORMAL_FLOOR { 0.0 } else { v };
         self.buf[self.pos] = stored;
         self.pos = (self.pos + 1) & self.mask;
-        self.zeros = if stored == 0.0 { self.zeros.saturating_add(1) } else { 0 };
+        self.zeros.push(stored == 0.0);
     }
 
     /// Whether every sample in the line is zero: every read is silence
     /// wherever the head is, and whichever slot is written next.
     fn is_silent(&self) -> bool {
-        self.zeros >= self.buf.len()
+        self.zeros.covers(self.buf.len())
     }
 
     /// A fractional read, four-point third-order Lagrange.
