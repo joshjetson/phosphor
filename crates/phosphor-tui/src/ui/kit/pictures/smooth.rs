@@ -192,6 +192,25 @@ pub(crate) fn filter(pen: &mut Pen, f: &FilterPicture) {
     }
 }
 
+/// An oscillator's wave about its middle line: the line, the wave's body
+/// shaded out from it, the wave, and where a synced wave's master restarts
+/// it, each a faint line down.
+pub(crate) fn oscillator(pen: &mut Pen, area: Rect, ruled: bool, height: &dyn Fn(f64) -> Option<f64>, ink: Color, restarts: &[f64]) {
+    let at = span(area);
+    plain_ground(pen, area);
+    if ruled {
+        let mid = f32::from(area.y + area.height / 2) + 0.5;
+        level_line(pen, at, mid, true, theme::grid_minor());
+    }
+    for &t in restarts {
+        upright(pen, at, x_of(at, t), 1.0, blend(theme::bg_val(), ink, 45));
+    }
+    let points = pen.sample(at, height);
+    let (top, bottom) = body(ink, 55);
+    pen.shape(Shape::Fill { at, points, base: 0.5, top, bottom });
+    pen.shape(Shape::Curve { at, points, width: 2.0, ink: Ink::solid(ink) });
+}
+
 /// A wave about a middle line: the line, and where it is now lit.
 pub(crate) fn wave(pen: &mut Pen, area: Rect, ruled: bool, height: &dyn Fn(f64) -> Option<f64>, ink: Color, now: Option<f64>) {
     let at = span(area);

@@ -326,7 +326,8 @@ as always. A build without the window says so and tells you how to get it.
   in full resolution, in the same places and answering the same keys and
   clicks: smooth waveforms, rounded notes, a playhead that glides.
 - The synths' and effects' pictures are drawn smooth too: envelopes and
-  filter curves shaded with handles on them, the DX7's algorithm as keys,
+  filter curves shaded with handles on them, oscillator waves as a smooth
+  line with a synced wave's restarts marked, the DX7's algorithm as keys,
   the organ's drawbars as real sticks, EQ and compressor curves, and the
   boxes round the knobs as panels. The CS-80's keys are little keys and its
   ribbon a strip, the vocoder's bands slim lit bars, the pitch shifter's and

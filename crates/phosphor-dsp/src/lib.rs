@@ -32,6 +32,7 @@ mod note_voices;
 pub mod odyssey;
 pub mod onset;
 pub mod organ;
+pub mod osc_picture;
 pub mod oscillator;
 mod oversample;
 pub mod phatty;

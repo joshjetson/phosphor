@@ -5,6 +5,7 @@
 //! only the table that finds them by instrument, so a panel asks one
 //! question and never names an instrument.
 
+use phosphor_dsp::osc_picture::OscPicture;
 use phosphor_dsp::synth::{EnvShape, LfoPicture};
 
 use crate::state::InstrumentType;
@@ -19,6 +20,9 @@ pub struct Subtractive {
     /// The filter path's response at a frequency, at a sample rate, in dB.
     pub filter_db: fn(&[f32], f64, f64) -> f64,
     pub lfo: fn(&[f32]) -> LfoPicture,
+    /// Oscillator `n`'s wave, played by the oscillator itself: where the
+    /// instrument's oscillator pages draw one (`sections::Picture::Osc`).
+    pub osc: Option<fn(&[f32], usize) -> OscPicture>,
 }
 
 /// What an instrument's pictures are.
@@ -43,6 +47,7 @@ macro_rules! subtractive {
                 corner_hz: m::filter_corner_hz,
                 filter_db: m::filter_db,
                 lfo: m::lfo_picture,
+                osc: Some(m::osc_picture),
             }
         };
     };
@@ -103,6 +108,8 @@ macro_rules! wavetable_set {
                 corner_hz: m::filter_corner_hz::<{ L.filter }>,
                 filter_db: m::filter_db::<{ L.filter }>,
                 lfo: m::lfo_picture::<{ L.lfo }>,
+                // Its oscillator pages draw their tables instead.
+                osc: None,
             }
         };
     };
@@ -126,6 +133,7 @@ macro_rules! cs80_channel {
                 corner_hz: m::filter_corner_hz::<$channel>,
                 filter_db: m::filter_db::<$channel>,
                 lfo: m::lfo_picture,
+                osc: None,
             }
         };
     };

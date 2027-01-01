@@ -2434,6 +2434,10 @@ pub use shapes::{
 
 pub(crate) mod shapes;
 
+// Each oscillator played for its picture, beside the voice it describes.
+mod osc_picture;
+pub use osc_picture::osc_picture;
+
 /// One row of the bank: where every control sits on that patch.
 #[derive(Debug, Clone, Copy)]
 struct Chart {
