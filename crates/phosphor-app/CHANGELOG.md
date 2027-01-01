@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.190 — Quiet when nothing is moving
+
+Phosphor now redraws the screen only when something on it can change. Sitting still — a song open, nothing playing — it used to rebuild the screen about sixty times a second; now it rests, using well under 1% of a core instead of 7–12%, and writes almost nothing to the terminal. That means longer laptop battery and more room on a Raspberry Pi. Nothing looks different: playing still draws every frame, meters still fall away when you stop, an armed track's input meter still jumps the moment you make a sound, and keys answer as fast as before. The window version rests the same way.
+
 ## 0.3.189 — An optional window
 
 The terminal is still Phosphor's home. For anyone who would rather have a window, `phosphor --gui` now opens the same Phosphor — every screen, every key — in a window of its own: crisp fonts, waveforms and meters drawn without gaps between characters, right-click that just works, files dropped straight onto it, and Cmd+= / Cmd+- for the text size. Closing it, or quitting from the Dock, asks about unsaved changes as quitting always does, and logging out keeps your song as a saved version. The Windows download includes it; on a Mac or Linux, install with `cargo install phosphor-studio --locked --features gui`. Builds for the Raspberry Pi leave it out entirely, and plain `phosphor` is exactly as before.
