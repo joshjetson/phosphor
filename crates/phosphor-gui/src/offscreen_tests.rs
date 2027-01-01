@@ -261,6 +261,19 @@ fn draw_a_terminal_dump() {
 }
 
 fn draw_dump(painter: &mut Painter, cells: &str, out: &str, scale: f64) {
+    let (cells, cols, rows, overlays) = load_dump(cells);
+    // `PHOS_GUI_GLOW` off, soft or full (the window's first setting).
+    let glow = Glow::from_word(std::env::var("PHOS_GUI_GLOW").ok().as_deref());
+    let (px, w, h) = render_glowing(painter, &cells, cols, rows, &overlays, (13.0, scale), glow);
+    let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
+    for p in px.chunks(4) {
+        ppm.extend_from_slice(&p[..3]);
+    }
+    std::fs::write(out, ppm).unwrap();
+}
+
+/// A saved frame (`test_pixels.rs`'s dump): its cells, size and pictures.
+pub(crate) fn load_dump(cells: &str) -> (Vec<Cell>, u16, u16, Overlays) {
     let dump: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(cells).unwrap()).unwrap();
     let (cols, rows) = (dump["cols"].as_u64().unwrap() as u16, dump["rows"].as_u64().unwrap() as u16);
     let colour = |v: &serde_json::Value| match v.as_str().unwrap_or("default") {
@@ -292,12 +305,5 @@ fn draw_dump(painter: &mut Painter, cells: &str, out: &str, scale: f64) {
         })
         .collect();
     let overlays: Overlays = dump.get("overlays").map_or_else(Overlays::new, |o| serde_json::from_value(o.clone()).unwrap());
-    // `PHOS_GUI_GLOW` off, soft or full (the window's first setting).
-    let glow = Glow::from_word(std::env::var("PHOS_GUI_GLOW").ok().as_deref());
-    let (px, w, h) = render_glowing(painter, &cells, cols, rows, &overlays, (13.0, scale), glow);
-    let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
-    for p in px.chunks(4) {
-        ppm.extend_from_slice(&p[..3]);
-    }
-    std::fs::write(out, ppm).unwrap();
+    (cells, cols, rows, overlays)
 }

@@ -103,6 +103,45 @@ fn the_focus_glows_brighter() {
     assert!(b[1] > a[1] + 8, "focused {b:?} against {a:?}");
 }
 
+/// How long the GPU takes over a frame of a saved screen (`PHOS_GUI_CELLS`,
+/// a dump the app's tests wrote) at 2x, with the glow full and off: each
+/// frame sent and waited for, the average of a hundred printed. Run by
+/// hand with `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn time_a_glowing_frame() {
+    let Ok(path) = std::env::var("PHOS_GUI_CELLS") else { return };
+    let Some(mut painter) = painter() else { return };
+    let (cells, cols, rows, overlays) = crate::offscreen_tests::load_dump(&path);
+    let mut frame = crate::renderer::Frame::new(Fonts::bundled(), grid::pixels(13.0, 2.0));
+    let size = (u32::from(cols) * frame.cell.w, u32::from(rows) * frame.cell.h);
+    frame.build(&cells, cols, rows, &overlays, size, &painter);
+    let texture = painter.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("timed"),
+        size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let quads = std::mem::take(&mut frame.quads);
+    for glow in [Glow::Full, Glow::Off] {
+        let look = crate::glow::look(glow, overlays.ground, frame.cell);
+        painter.paint(&view, size, &quads, crate::colour::DEFAULT_BG, &look);
+        let _ = painter.device.poll(wgpu::PollType::Wait);
+        let started = std::time::Instant::now();
+        for _ in 0..100 {
+            painter.paint(&view, size, &quads, crate::colour::DEFAULT_BG, &look);
+            let _ = painter.device.poll(wgpu::PollType::Wait);
+        }
+        let ms = started.elapsed().as_secs_f64() * 1000.0 / 100.0;
+        println!("{} quads at {}x{}, glow {}: {ms:.2} ms a frame", quads.len(), size.0, size.1, glow.word());
+    }
+}
+
 /// The glow's passes are what the device accepts, at a size and then at
 /// another (its textures made again), and at a density with other sizes.
 #[test]
