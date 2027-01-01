@@ -71,6 +71,9 @@ use crate::switch::{self, knob_at, knob_for, selector};
 
 mod front;
 use front::Front;
+// Each oscillator played for its picture, beside the voice it describes.
+mod osc_picture;
+pub use osc_picture::osc_picture;
 
 const PI: f64 = std::f64::consts::PI;
 

@@ -31,6 +31,10 @@ pub enum Picture {
     Lfo,
     /// The oscillator's wavetable: the wavetable synth's oscillator pages.
     Table,
+    /// The wave oscillator `n` (counted from 0) makes, drawn from the
+    /// oscillator itself: an oscillator page. On a Juno its one page is
+    /// the whole DCO and its mixer.
+    Osc(u8),
 }
 
 /// One group: its name, the controls `start..end`, its picture, and which
@@ -76,14 +80,14 @@ const fn on(layer: usize, section: Section) -> Section {
     Section { layer, ..section }
 }
 
-use Picture::{AmpEnv, Filter, FilterEnv, Lfo};
+use Picture::{AmpEnv, Filter, FilterEnv, Lfo, Osc};
 
 const SYNTH: &[Section] = &[
     s("PATCH", 0, 1, None),
-    s("OSC A", 1, 7, None),
-    s("OSC B", 7, 13, None),
-    s("OSC C", 13, 19, None),
-    s("OSC D", 19, 26, None),
+    s("OSC A", 1, 7, Some(Osc(0))),
+    s("OSC B", 7, 13, Some(Osc(1))),
+    s("OSC C", 13, 19, Some(Osc(2))),
+    s("OSC D", 19, 26, Some(Osc(3))),
     s("MIX", 26, 30, None),
     s("FILTER", 30, 35, Some(Filter)),
     s("AMP", 35, 37, Some(AmpEnv)),
@@ -98,7 +102,7 @@ const SYNTH: &[Section] = &[
 const JUNO: &[Section] = &[
     s("PATCH", 0, 1, None),
     s("LFO", 1, 3, Some(Lfo)),
-    s("DCO", 3, 11, None),
+    s("DCO", 3, 11, Some(Osc(0))),
     s("FILTER", 11, 18, Some(Filter)),
     s("AMP", 18, 20, Some(AmpEnv)),
     s("ENV", 20, 24, Some(FilterEnv)),
@@ -110,7 +114,7 @@ const JUNO: &[Section] = &[
 const JUNO106: &[Section] = &[
     s("PATCH", 0, 1, None),
     s("LFO", 1, 3, Some(Lfo)),
-    s("DCO", 3, 11, None),
+    s("DCO", 3, 11, Some(Osc(0))),
     s("FILTER", 11, 18, Some(Filter)),
     s("AMP", 18, 20, Some(AmpEnv)),
     s("ENV", 20, 24, Some(FilterEnv)),
@@ -121,8 +125,8 @@ const JUNO106: &[Section] = &[
 const JUPITER: &[Section] = &[
     s("PATCH", 0, 3, None),
     s("LFO", 3, 6, Some(Lfo)),
-    s("VCO", 6, 11, None),
-    s("VCO 2", 11, 15, None),
+    s("VCO", 6, 11, Some(Osc(0))),
+    s("VCO 2", 11, 15, Some(Osc(1))),
     s("FILTER", 15, 23, Some(Filter)),
     s("VCA", 23, 24, Some(AmpEnv)),
     s("ENV 1", 24, 28, Some(FilterEnv)),
@@ -131,10 +135,10 @@ const JUPITER: &[Section] = &[
 
 const ODYSSEY: &[Section] = &[
     s("PATCH", 0, 4, None),
-    s("VCO 1", 4, 9, None),
-    s("VCO 1 MOD", 9, 14, None),
-    s("VCO 2", 14, 19, None),
-    s("VCO 2 MOD", 19, 24, None),
+    s("VCO 1", 4, 9, Some(Osc(0))),
+    s("VCO 1 MOD", 9, 14, Some(Osc(0))),
+    s("VCO 2", 14, 19, Some(Osc(1))),
+    s("VCO 2 MOD", 19, 24, Some(Osc(1))),
     s("LFO S/H", 24, 31, Some(Lfo)),
     s("MIXER", 31, 37, None),
     s("FILTER", 37, 43, Some(Filter)),
@@ -147,8 +151,8 @@ const ODYSSEY: &[Section] = &[
 const PHATTY: &[Section] = &[
     s("PLAY", 0, 6, None),
     s("MOD", 6, 13, Some(Lfo)),
-    s("OSC 1", 13, 18, None),
-    s("OSC 2", 18, 22, None),
+    s("OSC 1", 13, 18, Some(Osc(0))),
+    s("OSC 2", 18, 22, Some(Osc(1))),
     s("FILTER", 22, 29, Some(Filter)),
     s("FLT ENV", 29, 33, Some(FilterEnv)),
     s("VOL ENV", 33, 37, Some(AmpEnv)),
@@ -157,8 +161,8 @@ const PHATTY: &[Section] = &[
 
 const PROPHET6: &[Section] = &[
     s("PROGRAM", 0, 2, None),
-    s("OSC 1", 2, 6, None),
-    s("OSC 2", 6, 13, None),
+    s("OSC 1", 2, 6, Some(Osc(0))),
+    s("OSC 2", 6, 13, Some(Osc(1))),
     s("MIXER", 13, 17, None),
     s("HP FILTER", 17, 22, Some(Filter)),
     s("LP FILTER", 22, 27, Some(Filter)),
@@ -176,10 +180,10 @@ const PROPHET6: &[Section] = &[
 
 const TEO5: &[Section] = &[
     s("PROGRAM", 0, 2, None),
-    s("OSC 1", 2, 8, None),
-    s("OSC 1 B", 8, 12, None),
-    s("OSC 2", 12, 18, None),
-    s("OSC 2 B", 18, 23, None),
+    s("OSC 1", 2, 8, Some(Osc(0))),
+    s("OSC 1 B", 8, 12, Some(Osc(0))),
+    s("OSC 2", 12, 18, Some(Osc(1))),
+    s("OSC 2 B", 18, 23, Some(Osc(1))),
     s("MIX", 23, 30, None),
     s("FILTER", 30, 35, Some(Filter)),
     s("ENV 1", 35, 42, Some(FilterEnv)),
@@ -386,6 +390,29 @@ mod tests {
         assert_eq!(first(InstrumentType::Cs80, "II TOUCH"), "II i.br");
     }
 
+    /// Every oscillator page is one its instrument plays a picture for, at
+    /// its default sound: a wave with some height, named in words.
+    #[test]
+    fn every_oscillator_page_draws_a_wave() {
+        use crate::device::pictures::{pictures, Pictures};
+        let mut pages = 0;
+        for &instrument in InstrumentType::ALL {
+            for section in sections(instrument) {
+                let Some(Picture::Osc(n)) = section.picture else { continue };
+                let Some(Pictures::Subtractive(set)) = pictures(instrument, section.layer) else {
+                    panic!("{} has an oscillator page and no pictures", instrument.label());
+                };
+                let osc = set.osc.unwrap_or_else(|| panic!("{} {} draws no oscillator", instrument.label(), section.name));
+                let picture = osc(&crate::preset::defaults(instrument), usize::from(n));
+                let tall = (0..200).map(|i| picture.level(f64::from(i) / 199.0)).fold(0.0f64, |m, v| m.max(v.abs()));
+                assert!(tall > 0.5 || !picture.heard, "{} {} draws a flat line", instrument.label(), section.name);
+                assert!(!picture.words.is_empty(), "{} {} has no words", instrument.label(), section.name);
+                pages += 1;
+            }
+        }
+        assert_eq!(pages, 20, "the eight instruments' oscillator pages");
+    }
+
     /// The CS-80's Channel II pages are its second layer, so they draw
     /// Channel II's pictures. Each of the wavetable synth's pages is the
     /// layer whose pictures draw its own block — oscillator B's table,
@@ -406,6 +433,8 @@ mod tests {
                 Some(AmpEnv) => number("ENV ") == Some(row.amp_env),
                 Some(FilterEnv) => number("ENV ") == Some(row.filter_env),
                 Some(Lfo) => number("LFO ") == Some(row.lfo),
+                // Its oscillators draw their tables, never a plain wave.
+                Some(Osc(_)) => false,
                 None => section.layer == 0,
             };
             assert!(drawn, "{} is on layer {}, which draws another block", section.name, section.layer);

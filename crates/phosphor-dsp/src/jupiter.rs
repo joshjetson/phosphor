@@ -29,6 +29,10 @@ use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
 use crate::switch::{self, knob_for, selector};
 
+// Each VCO played for its picture, beside the voice it describes.
+mod osc_picture;
+pub use osc_picture::osc_picture;
+
 const MAX_VOICES: usize = 8;
 const TWO_PI: f64 = std::f64::consts::TAU;
 

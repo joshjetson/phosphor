@@ -2,6 +2,7 @@
 //! and the mixer that follows them.
 
 use crate::blep::poly_blep;
+use crate::osc_picture::{noise, pulse_words, OscPicture, RATE};
 
 // ── DCO ──
 //
@@ -151,4 +152,38 @@ impl MixLevels {
         if weight > 1.0 { mixed /= weight.sqrt(); }
         mixed
     }
+}
+
+// ── Picture ──
+
+/// The DCO and its mixer played for a picture (see [`crate::osc_picture`]):
+/// the ramp running `polarity`'s way, the pulse at `width`, the sub's
+/// flip-flop, and the picture's own steady noise at the noise fader's level.
+/// `moved` names what sweeps the width, when something does: the picture
+/// then shows the far end of the sweep, and its words say so.
+pub(super) fn picture(levels: MixLevels, width: f64, polarity: Polarity, moved: Option<&str>) -> OscPicture {
+    let mut parts: Vec<String> = Vec::new();
+    if levels.saw {
+        parts.push("saw".into());
+    }
+    if levels.pulse {
+        let pulse = pulse_words(width.clamp(0.05, 0.95));
+        parts.push(moved.map_or_else(|| pulse.clone(), |by| format!("{pulse} {by}")));
+    }
+    if levels.sub > 0.0 {
+        parts.push("sub".into());
+    }
+    if levels.noise > 0.0 {
+        parts.push("noise".into());
+    }
+    let heard = !parts.is_empty();
+    let words = if heard { parts.join("+") } else { "off".into() };
+    let mut dco = JunoDco::new().with_polarity(polarity);
+    dco.set_freq(1.0, RATE);
+    let mut i = 0;
+    let tick = move || {
+        i += 1;
+        levels.mix(dco.tick(width), noise(i))
+    };
+    OscPicture::play(tick, words, heard, false)
 }

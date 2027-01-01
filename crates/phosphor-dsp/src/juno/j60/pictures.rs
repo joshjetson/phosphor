@@ -52,6 +52,28 @@ pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
     }
 }
 
+/// The DCO and its mixer, the one oscillator page: the voice's own DCO and
+/// mixer played at the panel's switches, faders and width. With the LFO or
+/// the envelope sweeping the width, it is drawn at the narrow end of the
+/// sweep.
+#[must_use]
+pub fn osc_picture(params: &[f32], _osc: usize) -> crate::osc_picture::OscPicture {
+    use super::super::dco::{picture, MixLevels, Polarity};
+    use super::curves::PW_SWING;
+    use super::panel::{P_NOISE, P_PULSE, P_PWM, P_PWM_MODE, P_SAW, P_SUB};
+    use super::voice::PwmSource;
+    let p = |i: usize| params.get(i).copied().unwrap_or(0.0);
+    let on = |i: usize| selector(p(i), 2) == 1;
+    let levels = MixLevels { saw: on(P_SAW), pulse: on(P_PULSE), sub: f64::from(p(P_SUB)), noise: f64::from(p(P_NOISE)) };
+    let moved = match PwmSource::from_index(selector(p(P_PWM_MODE), 3)) {
+        PwmSource::Manual => None,
+        PwmSource::Lfo => Some("lfo"),
+        PwmSource::Env => Some("env"),
+    };
+    let depth = f64::from(p(P_PWM)) * PW_SWING;
+    picture(levels, 0.5 - depth, Polarity::Falling, moved.filter(|_| depth > 0.0))
+}
+
 /// The triangle LFO, its delay held then faded in.
 #[must_use]
 pub fn lfo_picture(params: &[f32]) -> crate::synth::LfoPicture {

@@ -74,6 +74,10 @@ use crate::noise::{mix32, Noise};
 use crate::slop::{Slop, SLOP_HZ, SLOP_UPDATE_HZ};
 use crate::switch::{self, knob_for, selector};
 
+// Each oscillator played for its picture, beside the voice it describes.
+mod osc_picture;
+pub use osc_picture::osc_picture;
+
 const PI: f64 = std::f64::consts::PI;
 const TAU: f64 = std::f64::consts::TAU;
 

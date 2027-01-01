@@ -178,6 +178,13 @@ where your signal is hitting it.
 4. `{`/`}` goes to the device before or after: the instrument, then each
    effect, along the chain drawn across the top.
 
+On an oscillator's page (OSC, DCO or VCO) the big picture is the wave it
+makes, two cycles of it, played by the oscillator itself: turn the shape,
+the pulse width or the sub and the wave changes with it. `WAVE` above it
+names what you are hearing (`saw+pulse 30%`, `tri→saw · sync`); a synced
+oscillator is drawn against the one that restarts it, and one whose level
+is down says `not heard` and draws dim. The filter's curve sits beside it.
+
 `v` swaps the face for the **panel**: every control at once, grouped as the
 front panel groups them, with the pictures above — the one your cursor is
 changing lit. Phosphor remembers which you like for each kind of device.
