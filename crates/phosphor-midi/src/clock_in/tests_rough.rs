@@ -162,3 +162,75 @@ fn a_drifting_crystal_is_followed() {
     // The tempo moves with the wander; the place must not.
     assert!(came.place_ms < 1.5, "{came:?}");
 }
+
+/// A tick late by anything up to three quarters of one, and the next one
+/// lost: both counted, at every tempo — where the late reading used to
+/// hide the gap and leave the song a tick behind for good.
+#[test]
+fn a_late_tick_then_a_lost_one_is_counted_right() {
+    for bpm in [90.0, 120.0, 174.0] {
+        for late in [2_000.0, 5_000.0, 8_000.0, 11_000.0, 15_000.0] {
+            let late = late * 120.0 / bpm;
+            let mut jitter = jittered(1_000.0, 11);
+            let came = run(bpm, 3000, steady(bpm), |i, t| match i {
+                601 => None,
+                600 => Some(t + late),
+                _ => jitter(i, t),
+            });
+            assert_eq!(came.count_off, 0, "{bpm} bpm, a tick {late:.0} us late then one lost: {came:?}");
+        }
+    }
+}
+
+/// Clumps of ticks — pairs, ones and twos, threes and fours — with a
+/// Start landing among them, at every tempo and every place: the ticks
+/// after the Start are counted exactly, however the bursts before it were.
+#[test]
+fn a_start_among_clumps_counts_from_the_start() {
+    let mut cases = Vec::new();
+    for bpm in [90.0, 120.0, 174.0, 240.0] {
+        for start in [0usize, 1, 10, 30, 48] {
+            cases.extend([(bpm, start, 2, 0.0), (bpm, start, 1, 2.0), (bpm, start, 3, 2.0)]);
+        }
+    }
+    for bpm in [60.0, 75.0, 90.0, 100.0, 110.0, 120.0, 140.0, 174.0] {
+        for start in [48usize, 97, 150] {
+            cases.push((bpm, start, 3, 2.0));
+        }
+    }
+    for (bpm, start, base, spread) in cases {
+        let off = clumped_start(bpm, start, base, spread);
+        assert_eq!(off, 0, "{bpm} bpm, clumps of {base}+{spread}, Start after {start} ticks: {off} ticks off");
+    }
+}
+
+/// Clumps of `base` ticks and up to `spread` more, each sent when its last
+/// is due, a Start after `start` ticks (what is held before it let go with
+/// it, as one queue does): how many ticks off the count ends.
+fn clumped_start(bpm: f64, start: usize, base: u32, spread: f64) -> i64 {
+    let p = 60e6 / (bpm * 24.0);
+    let (mut f, mut seed, mut held, mut left) = (Follower::default(), 3u64, Vec::new(), 0u32);
+    let mut events: Vec<(f64, bool)> = Vec::new();
+    for i in 0..2000usize {
+        let t = 1_000_000.0 + i as f64 * p;
+        if i == start {
+            let at = t - 1000.0;
+            events.extend(held.drain(..).map(|_: usize| (at, true)));
+            left = 0;
+            events.push((at, false));
+        }
+        if left == 0 {
+            left = base + ((noise(&mut seed) + 1.0) / 2.0 * spread) as u32;
+        }
+        held.push(i);
+        left -= 1;
+        if left == 0 {
+            events.extend(held.drain(..).map(|_| (t, true)));
+        }
+    }
+    let sent_after = events.iter().skip_while(|e| e.1).filter(|e| e.1).count() as i64;
+    for (at, tick) in events {
+        f.hear(if tick { Heard::Tick } else { Heard::Start }, at as u64);
+    }
+    f.place() / 40 - (sent_after - 1)
+}

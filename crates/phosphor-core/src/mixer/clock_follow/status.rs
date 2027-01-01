@@ -26,6 +26,9 @@ pub struct FollowStatus {
     state: AtomicU8,
     /// The master's tempo, in hundredths of a BPM; 0 while unknown.
     centibpm: AtomicU32,
+    /// How many times the master's Stop has stopped the song: the front
+    /// end tidies up after each one, and after nothing else.
+    stops: AtomicU32,
 }
 
 impl FollowStatus {
@@ -52,5 +55,16 @@ impl FollowStatus {
     pub fn set(&self, state: FollowState, centibpm: Option<u32>) {
         self.state.store(state as u8, Ordering::Relaxed);
         self.centibpm.store(centibpm.unwrap_or(0), Ordering::Relaxed);
+    }
+
+    /// How many times the master's Stop has stopped the song so far.
+    #[must_use]
+    pub fn stops(&self) -> u32 {
+        self.stops.load(Ordering::Relaxed)
+    }
+
+    /// The master's Stop has just stopped the song.
+    pub fn count_stop(&self) {
+        self.stops.fetch_add(1, Ordering::Relaxed);
     }
 }

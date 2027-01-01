@@ -103,6 +103,12 @@ pub(super) struct Follow {
     /// When the master's downbeat is due, after a Start: see the module
     /// notes.
     downbeat: Option<f64>,
+    /// The downbeat the song rolled on, until its tick has said when it
+    /// really came.
+    rolled_on: Option<f64>,
+    /// Song ticks from this callback's start to the predicted downbeat:
+    /// what a note struck just before it is measured against.
+    ahead: Option<i64>,
     /// Frames of this callback before the song rolled, which the transport
     /// did not play.
     lead: usize,
@@ -133,6 +139,13 @@ impl Follow {
         self.base
     }
 
+    /// Song ticks from this callback's start to a predicted downbeat, while
+    /// one is awaited.
+    #[must_use]
+    pub(super) fn ahead(&self) -> Option<i64> {
+        self.ahead
+    }
+
     /// Follow afresh — another port, or the same one again — or stop
     /// following. Either way everything learned is let go. On the audio
     /// thread, so field by field: the history's room is kept, not made
@@ -148,6 +161,8 @@ impl Follow {
         self.step = 0;
         self.base = None;
         self.downbeat = None;
+        self.rolled_on = None;
+        self.ahead = None;
         self.lead = 0;
         self.history.stop();
         self.status.set(if on { FollowState::Waiting } else { FollowState::Off }, None);
@@ -163,13 +178,15 @@ impl Follow {
             let Some(said) = Heard::parse(&message.raw[..usize::from(message.len)]) else { continue };
             let time = message.received_micros.unwrap_or(b.now);
             if let Some(order) = self.follower.hear(said, time) {
-                self.order(order, transport, heard, b);
+                self.order(order, transport, (time as f64, heard), b);
             }
         }
         if let Some(est) = self.follower.clock.centibpm() {
             let slack = steer::slack(self.follower.clock.jitter());
             self.base = Some(self.base.filter(|c| c.abs_diff(est) <= slack).unwrap_or(est));
         }
+        let period = self.follower.clock.period();
+        self.ahead = self.downbeat.zip(period).map(|(at, p)| ((at - heard) / p * 40.0).max(0.0) as i64);
         let roll = self.downbeat_roll(transport, heard, b);
         let master = self.follower.position_at(heard);
         self.players_keys(transport, master, b);
@@ -188,22 +205,35 @@ impl Follow {
         roll
     }
 
-    /// What the master said, done.
-    fn order(&mut self, order: Order, transport: &Transport, heard: f64, b: &FollowBlock) {
+    /// What the master said at `said`, done, this callback heard at
+    /// `heard` on the master's clock.
+    fn order(&mut self, order: Order, transport: &Transport, (said, heard): (f64, f64), b: &FollowBlock) {
         match order {
             Order::Top => {
                 transport.pause();
                 transport.set_position(0);
                 self.rolling = false;
                 self.join_at = None;
-                // A clock that runs says when the downbeat is: the tick
-                // after the Start.
+                // A clock that runs says when the downbeat is: its first
+                // tick after the Start.
                 let clock = &self.follower.clock;
-                self.downbeat = clock.period().filter(|_| !clock.lost(b.now)).map(|p| clock.last() + p);
+                self.downbeat = clock
+                    .period()
+                    .filter(|_| !clock.lost(b.now))
+                    .map(|p| clock.last() + p * (((said - clock.last()) / p).floor() + 1.0).max(1.0));
+                self.rolled_on = None;
             }
-            // Rolled already on the downbeat's prediction: its tick only
-            // confirms it.
-            Order::Roll { .. } if self.rolling => {}
+            // Rolled already on the downbeat's prediction: its tick says
+            // when it really came — a master that starts its clock afresh
+            // at Start puts it elsewhere — and the song's place in the
+            // count moves by the difference, for the steering to close.
+            Order::Roll { at, first } if self.rolling => {
+                if let (Some(predicted), Some(p)) = (self.rolled_on.take(), self.follower.clock.period()) {
+                    let moved = (self.follower.place() - first) as f64 / 40.0;
+                    let came = at - moved * p;
+                    self.song += (predicted - came) / p * 40.0;
+                }
+            }
             Order::Roll { first, .. } => {
                 // The song's playhead is the master's first tick of the
                 // run; the song starts from it as this block is heard, and
@@ -226,6 +256,9 @@ impl Follow {
                     };
                     transport.pause();
                     transport.set_position(place);
+                    // The front end's stop tidy-up: for this, and for no
+                    // other stopping of the transport.
+                    self.status.count_stop();
                 }
                 self.rolling = false;
                 self.join_at = None;
@@ -274,6 +307,7 @@ impl Follow {
             return None;
         }
         self.downbeat = None;
+        self.rolled_on = Some(at);
         self.roll(self.follower.place() as f64, 0.0);
         self.lead = frame;
         if frame == 0 {

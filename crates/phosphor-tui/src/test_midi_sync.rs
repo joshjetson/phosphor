@@ -149,18 +149,42 @@ mod tests {
     /// with the engine's panic among it.
     #[test]
     fn a_stop_from_the_master_is_tidied_up() {
+        use std::sync::atomic::Ordering;
         let mut app = app();
         app.follow_clock_from(Some("TR-8".into()), false);
         app.engine.transport.play();
         app.poll_midi_sync();
+        // The engine stops the song for the master's Stop, and counts it.
         app.engine.transport.pause();
-        app.engine.panic_flag.store(false, std::sync::atomic::Ordering::Relaxed);
+        app.nav.midi_sync.status.count_stop();
+        app.engine.panic_flag.store(false, Ordering::Relaxed);
         app.poll_midi_sync();
-        assert!(app.engine.panic_flag.load(std::sync::atomic::Ordering::Relaxed), "the master's stop was not tidied up");
+        assert!(app.engine.panic_flag.load(Ordering::Relaxed), "the master's stop was not tidied up");
         // Once: the next frame has nothing to tidy.
-        app.engine.panic_flag.store(false, std::sync::atomic::Ordering::Relaxed);
+        app.engine.panic_flag.store(false, Ordering::Relaxed);
         app.poll_midi_sync();
-        assert!(!app.engine.panic_flag.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(!app.engine.panic_flag.load(Ordering::Relaxed));
+    }
+
+    /// Play to join a running master: the engine holds the play back to the
+    /// bar line, the transport stopped in the meantime — not a stop, so a
+    /// live chord held over it keeps sounding.
+    #[test]
+    fn a_join_waiting_for_its_bar_line_is_not_a_stop() {
+        use std::sync::atomic::Ordering;
+        let mut app = app();
+        press(&mut app, KeyCode::Esc);
+        app.follow_clock_from(Some("TR-8".into()), false);
+        app.nav.midi_sync.status.set(FollowState::Running, Some(12_000));
+        app.poll_midi_sync();
+        app.engine.panic_flag.store(false, Ordering::Relaxed);
+        app.toggle_play_pause();
+        assert!(app.engine.transport.is_playing());
+        app.poll_midi_sync();
+        // The audio thread takes the play back until the bar line.
+        app.engine.transport.pause();
+        app.poll_midi_sync();
+        assert!(!app.engine.panic_flag.load(Ordering::Relaxed), "a join was taken for a stop and cut the sound");
     }
 
     /// Back to internal from a master at 121.4 over a song at 120: asked

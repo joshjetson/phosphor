@@ -36,8 +36,6 @@ impl App {
     /// Stop playback and silence all instruments. Called on pause, stop,
     /// and stop-recording. Prevents notes from ringing after playback ends.
     pub(crate) fn stop_playback(&mut self) {
-        // Tidied up here: the followed master's stop edge need not be.
-        self.sync.playing = false;
         let was_recording = self.engine.transport.is_recording();
         // A bar-quantised take is a performance against the transport, so
         // the transport stopping is the end of it — whichever key stopped

@@ -93,7 +93,11 @@ impl Mixer {
         let interface = self.input.first_part(frames, lead);
         let computer = self.computer.first_part(frames, lead);
         let (counted, rolled) = output.split_at_mut(lead * 2);
-        self.process_block(counted, midi_messages, transport);
+        // Live notes go in with the count; on a followed master's downbeat
+        // they go in with the roll, so one struck as it comes is in the
+        // take, on its downbeat — sounding a part later at most.
+        let (first, second) = if rolls { (&[][..], midi_messages) } else { (midi_messages, &[][..]) };
+        self.process_block(counted, first, transport);
         if interface {
             self.input.second_part(frames, lead);
         }
@@ -104,7 +108,7 @@ impl Mixer {
             transport.play();
         }
         self.callback.at = lead;
-        self.process_block(rolled, &[], transport);
+        self.process_block(rolled, second, transport);
         self.callback.at = 0;
     }
 

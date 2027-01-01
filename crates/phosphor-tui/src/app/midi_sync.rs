@@ -14,9 +14,9 @@ use phosphor_app::midi_sync::{MidiSync, DELAY_PREF, PREF};
 /// What following remembers between frames.
 #[derive(Debug, Default)]
 pub(crate) struct SyncMemory {
-    /// The song was playing at the last frame, with no stop of the
-    /// player's since: a master's Stop shows as its going.
-    pub(crate) playing: bool,
+    /// The master's Stops the engine has counted, as last seen: one more
+    /// is a stop to tidy up after.
+    stops: u32,
     /// R, with re-record on, cleared the loop range for a take that waits
     /// for the master's Start: R again puts it back.
     pub(crate) cleared: bool,
@@ -159,10 +159,11 @@ impl App {
     }
 
     /// Once a frame while following: the screen's tempo is the master's;
-    /// the card's input list kept current while the card is up; and a stop
-    /// that came from the master — the song playing a frame ago and not
-    /// now, with no stop of the player's — tidied up as the player's own
-    /// is: the take landed, hardware notes let go, the count-in gone.
+    /// the card's input list kept current while the card is up; and each
+    /// Stop of the master's that stopped the song — counted by the engine,
+    /// so a join held for its bar line or any other pause is not one —
+    /// tidied up as the player's own stop is: the take landed, hardware
+    /// notes let go, the count-in gone.
     pub(crate) fn poll_midi_sync(&mut self) {
         if self.nav.audio_setup.open && self.nav.midi_out.setup_midi {
             self.refresh_midi_inputs();
@@ -173,11 +174,11 @@ impl App {
         if let Some(c) = self.nav.midi_sync.status.centibpm() {
             self.nav.tempo_bpm = c as f32 / 100.0;
         }
-        let playing = self.engine.transport.is_playing();
-        if std::mem::replace(&mut self.sync.playing, playing) && !playing {
+        let stops = self.nav.midi_sync.status.stops();
+        if std::mem::replace(&mut self.sync.stops, stops) != stops {
             self.stop_playback();
         }
-        if playing {
+        if self.engine.transport.is_playing() {
             self.sync.cleared = false;
         }
     }

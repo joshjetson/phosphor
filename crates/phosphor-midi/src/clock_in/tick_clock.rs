@@ -64,6 +64,11 @@ const BURST_SHARE: f64 = 0.5;
 /// after a missed one (or several): anything less is the one tick, late.
 const MISSED_AT: f64 = 1.75;
 
+/// How many ticks back the reading before a gap's end must be: beyond a
+/// master slowing by a fifth, short of a late tick (up to three quarters of
+/// one) followed by a lost one.
+const GAP_SINCE: f64 = 1.25;
+
 /// The most a single reading may move the loop, as a share of a tick: a
 /// tick delivered very late says little more than a slightly late one.
 const ERROR_SHARE: f64 = 0.3;
@@ -110,6 +115,9 @@ pub struct TickClock {
     /// taken for a tick after a missed one. A burst that follows was that
     /// tick, held back, and is already counted.
     credit: u64,
+    /// A Start's time, for the next tick's count: see
+    /// [`TickClock::start_count`].
+    count_from: Option<f64>,
 }
 
 impl TickClock {
@@ -161,22 +169,37 @@ impl TickClock {
             Some(p) => since < (p * BURST_SHARE).min(p - 3.0 * self.jitter.sqrt()),
             None => since < MIN_PERIOD_US,
         };
+        // The first tick after a Start: counted from the Start's own time,
+        // not from a count a burst before it may have run ahead (see
+        // [`TickClock::start_count`]). The timing goes on as ever.
+        let recount = self.count_from.take().zip(trusted).map(|(from, p)| ((now - from) / p + 0.5).round().max(1.0) as u64);
         if burst {
-            return self.burst();
+            return match recount {
+                // With the Start and the reading before it: its time is
+                // theirs, already in the timing; only the count is its own.
+                Some(n) => {
+                    self.count += n;
+                    self.credit = n - 1;
+                    n
+                }
+                None => self.burst(),
+            };
         }
-        // A gap is a gap both from where the next tick belonged and from
-        // the reading before: jitter can fake one or the other, a master
-        // slowing down the first, never both.
+        // A gap is judged from where the next tick belonged; and, so a master
+        // slowing down is not taken for one, the reading before must be more
+        // than [`GAP_SINCE`] ticks back — not the gap's whole length, since a
+        // late tick before a lost one shortens it.
         let elapsed = match trusted {
-            Some(p) if (now - self.last) / p > MISSED_AT && since / p > MISSED_AT => ((now - self.last) / p).round() as u64,
+            Some(p) if (now - self.last) / p > MISSED_AT && since / p > GAP_SINCE => ((now - self.last) / p).round() as u64,
             _ => 1,
         };
-        self.credit = elapsed - 1;
-        self.count += elapsed;
+        let counted = recount.unwrap_or(elapsed);
+        self.credit = counted - 1;
+        self.count += counted;
         if let Some(fit) = self.fit.as_mut() {
             fit.index = fit.index.saturating_add(elapsed as u32);
             self.fit_reading(now);
-            return elapsed;
+            return counted;
         }
         let p = self.period;
         let predicted = self.last + p * elapsed as f64;
@@ -199,7 +222,7 @@ impl TickClock {
             fit.add(now);
             self.fit = Some(fit);
             self.last = now;
-            return elapsed;
+            return counted;
         }
         self.watch_drift(error);
         // After a dropout the master may have moved on: the loop opens up
@@ -211,7 +234,16 @@ impl TickClock {
         let (b, c) = crate::out::dll::gains(hz, p / 1e6);
         self.last = predicted + b * error;
         self.period = (p + c * error).clamp(MIN_PERIOD_US, MAX_PERIOD_US);
-        elapsed
+        counted
+    }
+
+    /// A Start or a Continue heard at `at`: the next tick is the first of
+    /// the run. A burst held across it may have been counted ahead; the
+    /// next tick is counted afresh from `at` instead — it and any ticks it
+    /// brings with it, the first of which follows the Start within a tick.
+    pub fn start_count(&mut self, at: u64) {
+        self.credit = 0;
+        self.count_from = Some(at as f64);
     }
 
     /// A reading that came with the one before it. The tick a gap's end

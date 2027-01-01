@@ -99,11 +99,13 @@ impl Follower {
             Heard::Start => {
                 self.motion = Motion::Armed;
                 self.at = 0;
+                self.clock.start_count(time);
                 Some(Order::Top)
             }
             Heard::Continue => {
                 if matches!(self.motion, Motion::Stopped | Motion::Free) {
                     self.motion = Motion::Armed;
+                    self.clock.start_count(time);
                 }
                 None
             }

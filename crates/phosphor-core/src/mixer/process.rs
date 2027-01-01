@@ -149,6 +149,10 @@ impl Mixer {
         let recording = transport.is_recording();
         let count_left = transport.count_in_remaining();
         let counting = count_left > 0;
+        // Ticks until a take starts on its own — the count-in's end, or a
+        // followed master's predicted downbeat: what a note struck a hair
+        // early is measured against, to be written on the take's first tick.
+        let early_window = if counting { Some(count_left) } else { self.follow.ahead() };
         let looping = transport.is_looping();
         let current_tick = transport.position_ticks();
         let (bpm, ticks_per_sample) = self.block_tempo(transport, current_tick, num_frames);
@@ -377,8 +381,10 @@ impl Mixer {
             // note was struck, against the click as it was heard. Out of
             // a count the list is empty: the take's start, just above, has
             // written it, and nothing else may.
-            let counting_here = counting && is_armed && is_midi_active;
-            if !counting {
+            // So does one waiting on a followed master's predicted
+            // downbeat: the take starts there as it does on the count's.
+            let counting_here = early_window.is_some() && is_armed && is_midi_active;
+            if early_window.is_none() {
                 track.early.clear();
             }
             // Which track a live message reaches is the track's book's
@@ -399,7 +405,7 @@ impl Mixer {
                             (current_tick - age_ticks - heard_late).max(track.record_buf.start_tick());
                         track.record_buf.record(played_tick, ev.status, ev.data1, ev.data2);
                     } else if counting_here {
-                        let before = count_left + age_ticks + heard_late;
+                        let before = early_window.unwrap_or(0) + age_ticks + heard_late;
                         track.early.hear(ev.status, ev.data1, ev.data2, before <= RecordBuffer::ANTICIPATION);
                     }
                 }

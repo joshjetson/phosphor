@@ -768,6 +768,8 @@ mod tests_clock_follow;
 #[cfg(test)]
 mod tests_clock_follow_song;
 #[cfg(test)]
+mod tests_clock_edges;
+#[cfg(test)]
 mod tests_clock_rough;
 #[cfg(test)]
 mod tests_clock_sim;
