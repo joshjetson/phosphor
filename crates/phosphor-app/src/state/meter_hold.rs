@@ -21,10 +21,17 @@
 //!
 //! UI-free: the front end calls [`MeterHolds::update`] before it draws.
 
+use phosphor_core::project::TrackKind;
+
 use super::TrackState;
 
 /// How long the peak tick stands before it drops to the level.
 pub const HOLD_MS: u64 = 1_500;
+
+/// A level this low shows nothing: −60 dB, under the meters' drawn floor.
+/// The audio side's fall is a multiplication, so a level after a sound
+/// only ever nears zero; below this it counts as silence.
+pub const QUIET: f32 = 0.001;
 
 /// One meter's memory.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -66,6 +73,19 @@ impl Held {
     }
 }
 
+/// What one reading of the meters says the screen must follow.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Reading {
+    /// A meter shows something — a level, an input's level or a peak tick
+    /// above [`QUIET`] — so the screen keeps drawing while they move and
+    /// fall, and rests once they are down.
+    pub showing: bool,
+    /// An audio track is armed: its meter reads its input, which can
+    /// light at any moment with nothing pressed, so the loop keeps
+    /// watching. (Monitoring only matters on an armed track.)
+    pub listening: bool,
+}
+
 /// Every row's memory, in row order.
 #[derive(Debug, Default)]
 pub struct MeterHolds {
@@ -74,20 +94,26 @@ pub struct MeterHolds {
 }
 
 impl MeterHolds {
-    /// Read every strip's level once: called before each frame is drawn.
-    /// Playback starting from stop clears the peaks and the clip lights.
-    pub fn update(&mut self, tracks: &[TrackState], playing: bool, now_ms: u64) {
+    /// Read every strip's level once: called on each pass of the screen's
+    /// loop. Playback starting from stop clears the peaks and the clip
+    /// lights. Answers what the screen must follow (see [`Reading`]).
+    pub fn update(&mut self, tracks: &[TrackState], playing: bool, now_ms: u64) -> Reading {
         let restart = playing && !self.was_playing;
         self.was_playing = playing;
         self.follow_rows(tracks);
+        let mut reading = Reading::default();
         for (held, track) in self.rows.iter_mut().zip(tracks) {
             if restart {
                 held.clear();
             }
+            reading.listening |= track.kind == TrackKind::Audio && track.armed;
             let Some(handle) = track.handle.as_ref() else { continue };
             let (l, r) = handle.vu.get();
             held.note(l.max(r), handle.vu.take_over(), now_ms);
+            let (in_l, in_r) = handle.input_vu.get();
+            reading.showing |= held.tick.max(l).max(r).max(in_l).max(in_r) > QUIET;
         }
+        reading
     }
 
     /// The memory of row `index`, or an empty one.
@@ -165,6 +191,62 @@ mod tests {
         holds.update(&tracks, true, 6_000);
         assert!(!holds.at(0).clipped, "starting again did not clear it");
         assert_eq!(holds.at(0).max, 0.0);
+    }
+
+    /// After a hit and then silence, the meters show something while the
+    /// level falls and the tick stands, then nothing — and keep saying
+    /// nothing, so the screen can rest.
+    #[test]
+    fn the_meters_fall_quiet_and_then_say_so() {
+        let tracks = vec![track(1)];
+        let mut holds = MeterHolds::default();
+        let vu = &tracks[0].handle.as_ref().unwrap().vu;
+        let release = phosphor_core::engine::vu_release(256, 48_000.0);
+        assert!(!holds.update(&tracks, false, 0).showing, "a silent song showed a meter");
+        vu.publish(0.9, 0.9, release);
+        assert!(holds.update(&tracks, false, 0).showing);
+        // Blocks of silence, a frame of them at a time: 256 frames at 48 kHz.
+        let mut quiet_at = None;
+        for frame in 1..2_000u64 {
+            for _ in 0..3 {
+                vu.publish(0.0, 0.0, release);
+            }
+            let now_ms = frame * 16;
+            let showing = holds.update(&tracks, false, now_ms).showing;
+            match (showing, quiet_at) {
+                (false, None) => quiet_at = Some(now_ms),
+                (true, Some(at)) => panic!("quiet at {at} ms, showing again at {now_ms} ms"),
+                _ => {}
+            }
+        }
+        let quiet_at = quiet_at.expect("the meters never fell quiet");
+        assert!(quiet_at >= HOLD_MS, "quiet at {quiet_at} ms, before the tick's hold was up");
+        assert!(quiet_at < 10_000, "took {quiet_at} ms to fall quiet");
+    }
+
+    /// An input being listened to shows on its own, with nothing playing.
+    #[test]
+    fn an_input_level_shows() {
+        let tracks = vec![track(1)];
+        let mut holds = MeterHolds::default();
+        tracks[0].handle.as_ref().unwrap().input_vu.set(0.05, 0.05);
+        assert!(holds.update(&tracks, false, 0).showing);
+    }
+
+    /// An armed audio track is listened to — its input can light the
+    /// meter at any moment — and an armed instrument is not.
+    #[test]
+    fn an_armed_audio_track_is_listening() {
+        let mut tracks = vec![track(1)];
+        let mut holds = MeterHolds::default();
+        tracks[0].armed = true;
+        assert!(!holds.update(&tracks, false, 0).listening, "an armed instrument counted as an input");
+        let mut audio = TrackState::new("a", 0, false, TrackKind::Audio, vec![]);
+        audio.handle = Some(Arc::new(TrackHandle::new(2, TrackKind::Audio)));
+        tracks.push(audio);
+        assert!(!holds.update(&tracks, false, 0).listening, "an unarmed audio track counted");
+        tracks[1].armed = true;
+        assert!(holds.update(&tracks, false, 0).listening);
     }
 
     /// A row added above keeps every other row's memory with its own track.

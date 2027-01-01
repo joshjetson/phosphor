@@ -63,6 +63,7 @@ mod envelopes;
 mod mouse_envelope;
 mod export;
 mod fades;
+mod frame;
 mod favourites;
 mod library;
 mod mouse_fades;
@@ -113,6 +114,8 @@ mod roll_nav;
 mod mouse_steps;
 mod mouse_wave;
 mod organ_keys;
+mod pace;
+mod pace_signs;
 mod panel_clip;
 mod razor;
 mod returns;
@@ -176,7 +179,6 @@ mod wavetables;
 mod whats_new;
 mod tour;
 mod wingman;
-use crate::ui;
 use arrows::{capital, Arrows};
 
 /// Shared MIDI status for the UI to display.
@@ -539,6 +541,9 @@ pub struct App {
     /// What the last change moved on the screen, lit and draining — see
     /// [`crate::ui::kit::flash`].
     value_flash: crate::ui::kit::flash::ValueFlash,
+    /// When the screen is drawn: only when something on it can have
+    /// changed — see [`pace`].
+    pub(crate) redraw: pace_signs::Redraw,
     /// Every tempo map sent to the engine that it may still hold. The
     /// audio thread lets go of the old map when a new one arrives; while
     /// this side still holds a reference, that letting go is a count going
@@ -1055,6 +1060,7 @@ impl App {
             mouse: Default::default(),
             pressing: false,
             value_flash: Default::default(),
+            redraw: Default::default(),
             tempo_maps_sent: Vec::new(),
             chord_maps_sent: Vec::new(),
             audio_overruns_seen: 0,
@@ -1317,11 +1323,11 @@ impl App {
     }
 
     fn main_loop<H: crate::window::Host>(&mut self, terminal: &mut Terminal<H>) -> Result<()> {
-        use crate::debug_log as dbg;
-        let mut frame_count: u64 = 0;
         // How long the last frame's work took, the wait for a key left
         // out: a slow one throws no sparks (see `phosphor_app::motion`).
         let mut frame_ms: u64 = 0;
+        // An event was handled since the last pass: the screen answers it.
+        let mut input = false;
         // A closed terminal or a `kill` ends the run the way a quit does,
         // after `run` has kept the changes.
         while self.running && !self.hangup.raised() {
@@ -1355,7 +1361,8 @@ impl App {
             }
             self.refresh_deck_lights();
             self.poll_midi_out();
-            self.poll_step_record();
+            // A controller's message is answered on the screen as a key is.
+            input |= self.poll_step_record();
             self.tick_computer_keys();
             // A start or a stop with nothing played across it still begins
             // a new run for Space+K, and a run's end is where it stopped:
@@ -1445,8 +1452,11 @@ impl App {
             // The roll turns its page when the playhead leaves it.
             self.follow_roll(&snapshot);
             // The meters' peak ticks, peak numbers and clip lights, read off
-            // the strips once for the frame about to be drawn.
-            self.nav.meters.update(&self.nav.tracks, snapshot.playing, phosphor_midi::clock::now_micros() / 1_000);
+            // the strips once for the frame about to be drawn — and whether
+            // any of them shows something, so the screen follows the fall,
+            // or an armed input may light one at any moment.
+            let meters =
+                self.nav.meters.update(&self.nav.tracks, snapshot.playing, phosphor_midi::clock::now_micros() / 1_000);
             // ...and motion's sparks, readouts and scope, the same way.
             self.follow_motion(&snapshot, frame_ms);
             // ...and the keys a wingman lights on the roll.
@@ -1462,45 +1472,22 @@ impl App {
             }
             terminal.backend_mut().song_shown(self.nav.song_name.as_deref(), self.nav.undo_stack.is_changed());
 
-            // Log frame details periodically and on first frame after track creation
-            if frame_count < 3 || frame_count % 500 == 0 {
-                dbg::system(&format!(
-                    "frame={frame_count} term={}x{} tracks={} focused={:?} cursor={} work={frame_ms}ms",
-                    term_w, term_h, self.nav.tracks.len(),
-                    self.nav.focused_pane, self.nav.track_cursor,
-                ));
+            // Drawn only when something on the screen can have changed —
+            // see `pace`. The rest of the pass above runs either way.
+            let now = terminal.backend().now();
+            let signs = self.pace_signs(&snapshot, std::mem::take(&mut input), meters, now);
+            if self.redraw.pace.wants_frame(now, signs) {
+                self.draw_frame(terminal, &snapshot, now, frame_ms)?;
+                frame_ms = frame_start.elapsed().as_millis() as u64;
             }
 
-            // The value flash is painted over the frame once it is drawn.
-            // The loop redraws at least every 16 ms whatever happens, so a
-            // flash drains smoothly with no tick of its own. Held aside for
-            // the draw, which borrows the rest of the app.
-            let edit_id = self.nav.undo_stack.edit_id();
-            self.refresh_copy_ghost();
-            self.refresh_razor_hover();
-            let mut flash = std::mem::take(&mut self.value_flash);
-            let status = Self::live(&self.status_message);
-            let mouse = &mut self.mouse;
-            let drawn = terminal.draw(|frame| {
-                ui::draw(frame, &snapshot, &self.nav, status, &mut mouse.hits);
-                flash.apply(frame.buffer_mut(), edit_id, std::time::Instant::now());
-                mouse.hits.settle(frame.buffer_mut(), mouse.at);
-                mouse.paint_ghost(frame.buffer_mut());
-            });
-            self.value_flash = flash;
-            drawn?;
-            // After the draw, which showed that it is loading.
-            self.load_waiting_plugin();
-
-            frame_count += 1;
-            frame_ms = frame_start.elapsed().as_millis() as u64;
-
-            // Up to a frame's wait for the first event, none for the rest:
+            // Up to the pace's wait for the first event — a frame's while
+            // the screen moves, longer at rest — and none for the rest:
             // everything already waiting is handled before the next redraw.
-            let mut wait = Duration::from_millis(16);
+            let mut wait = self.redraw.pace.wait(now);
             let mut failed = None;
             let host = terminal.backend_mut();
-            self.drain_input((term_w, term_h), || {
+            input |= 0 < self.drain_input((term_w, term_h), || {
                 match host.next_event(std::mem::take(&mut wait)) {
                     Ok(event) => event,
                     Err(e) => {

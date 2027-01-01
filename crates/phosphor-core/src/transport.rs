@@ -84,8 +84,9 @@ pub struct Transport {
     pub anchor: Anchor,
 }
 
-/// Snapshot of transport state for the UI to display. Cheap to copy.
-#[derive(Debug, Clone, Copy)]
+/// Snapshot of transport state for the UI to display. Cheap to copy, and
+/// cheap to compare with the last one the screen showed.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TransportSnapshot {
     pub playing: bool,
     pub recording: bool,

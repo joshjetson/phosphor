@@ -97,6 +97,13 @@ impl Keeper {
         Ok(self.untitled.get_or_insert_with(|| super::untitled_folder(root, crate::wall_clock::now())).clone())
     }
 
+    /// When the clock will next say to keep one, for a song at `edit`:
+    /// `None` when off or nothing has changed since the last.
+    #[must_use]
+    pub fn next_due(&self, edit: u64) -> Option<Instant> {
+        (self.on && edit != self.kept).then(|| self.since + self.interval)
+    }
+
     /// Whether the clock says to keep a version now: the interval has run
     /// since the last one and the song has changed since. Never while
     /// recording, and never while a write is still going.

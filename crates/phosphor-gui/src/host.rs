@@ -3,10 +3,14 @@
 //! `phosphor_tui::window`.
 //!
 //! Everything runs on the thread the app runs on, as in the terminal: the
-//! app's loop asks for the next event with a frame's wait, and the window
-//! answers the system for that long (winit's `pump_app_events`), so the
-//! window never blocks the app and the app's own frame rate is the
-//! window's. A frame that changed nothing sends nothing to the GPU.
+//! app's loop asks for the next event with a wait — a frame's while the
+//! screen moves, longer at rest — and the window answers the system for
+//! that long (winit's `pump_app_events`), coming back as soon as it has
+//! something for the app, so the window never blocks the app and the
+//! app's own frame rate is the window's. The window shows its last frame
+//! again whenever the system asks (uncovered, resized, a new density)
+//! without waiting on the app. A frame that changed nothing sends nothing
+//! to the GPU.
 
 use std::io;
 use std::time::{Duration, Instant};

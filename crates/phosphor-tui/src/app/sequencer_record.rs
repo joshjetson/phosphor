@@ -25,13 +25,16 @@ use phosphor_app::sequencer::SequencerState;
 use phosphor_midi::MidiMessageType;
 
 impl App {
-    /// Take everything the MIDI tap has seen since the last frame.
-    pub(crate) fn poll_step_record(&mut self) {
-        let Some(rx) = self.midi_ui_rx.as_ref() else { return };
+    /// Take everything the MIDI tap has seen since the last frame; answers
+    /// whether anything came, which the screen answers as it does a key.
+    pub(crate) fn poll_step_record(&mut self) -> bool {
+        let Some(rx) = self.midi_ui_rx.as_ref() else { return false };
         let taps: Vec<phosphor_app::surface::pads::Tap> = rx.try_iter().collect();
+        let heard = !taps.is_empty();
         for tap in taps {
             self.handle_tap(tap);
         }
+        heard
     }
 
     /// One message off the wire: a deck control, or a performance.

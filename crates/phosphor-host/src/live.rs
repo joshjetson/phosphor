@@ -280,6 +280,17 @@ pub fn service() {
     });
 }
 
+/// Whether any plugin lives on this thread: while one does, [`service`]
+/// is owed its regular pass.
+#[must_use]
+pub fn has_plugins() -> bool {
+    HOME.with(|cell| match cell.try_borrow() {
+        Ok(home) => home.as_ref().is_some_and(|h| !h.plugins.is_empty()),
+        // Borrowed: the home is at work, so there is a plugin to serve.
+        Err(_) => true,
+    })
+}
+
 /// Run `f` on the home half of plugin `key`, if it lives on this thread.
 pub(crate) fn with_main<R>(key: u64, f: impl FnOnce(&mut Main) -> R) -> Option<R> {
     HOME.with(|cell| {

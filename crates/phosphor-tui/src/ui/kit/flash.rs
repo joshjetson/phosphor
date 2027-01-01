@@ -47,7 +47,10 @@ const MOST_ROWS: usize = 3;
 /// How many frames a cell must have held still to count as a value the
 /// change moved: about 130 ms at the loop's pace. Two frames is not enough —
 /// a beat digit or a readout can hold that long and then tick over on the
-/// very frame a knob turns.
+/// very frame a knob turns. Counted in frames drawn: the loop draws at its
+/// full pace whenever anything moves, and before it rests it has drawn
+/// more than a second of frames with nothing changing, so a cell still at
+/// rest is already counted still.
 const STILL_FRAMES: u8 = 8;
 
 /// The run of cells lit on one row, both ends included.
@@ -73,8 +76,11 @@ pub(crate) struct ValueFlash {
 
 impl ValueFlash {
     /// Called once a frame, after everything is drawn: notice a change,
-    /// remember the frame, paint the flash if one is lit.
-    pub(crate) fn apply(&mut self, buf: &mut Buffer, edit_id: u64, now: Instant) {
+    /// remember the frame, paint the flash if one is lit. Answers whether
+    /// the frame differs from the last one at all — any cell, in text or
+    /// colour — which is what keeps a screen that moves on its own drawn
+    /// (see `app::pace`).
+    pub(crate) fn apply(&mut self, buf: &mut Buffer, edit_id: u64, now: Instant) -> bool {
         if self.seen.is_some_and(|seen| seen != edit_id) {
             let found = self.changed(buf, now);
             if !found.is_empty() {
@@ -83,11 +89,12 @@ impl ValueFlash {
             }
         }
         self.seen = Some(edit_id);
-        self.remember(buf);
+        let moved = self.remember(buf);
         let heat = self.heat(now);
         if heat > 0 {
             self.paint(buf, heat);
         }
+        moved
     }
 
     /// How lit the flash is now: [`FLASH_PEAK_PCT`] at the change, nothing
@@ -103,21 +110,27 @@ impl ValueFlash {
     }
 
     /// Keep this frame, clean, as the last, counting how long each cell
-    /// has held still. A new size starts every count again.
-    fn remember(&mut self, buf: &Buffer) {
+    /// has held still; answers whether any cell differed. A new size
+    /// starts every count again.
+    fn remember(&mut self, buf: &Buffer) -> bool {
         if self.last.area != buf.area {
             self.last = buf.clone();
             self.still = vec![0; buf.content.len()];
-            return;
+            return true;
         }
+        let mut moved = false;
         for ((kept, still), cell) in self.last.content.iter_mut().zip(&mut self.still).zip(&buf.content) {
             if kept.symbol() == cell.symbol() {
                 *still = still.saturating_add(1);
             } else {
                 *still = 0;
             }
-            kept.clone_from(cell);
+            if kept != cell {
+                moved = true;
+                kept.clone_from(cell);
+            }
         }
+        moved
     }
 
     /// The runs of text this frame changed, or none when it is not a value

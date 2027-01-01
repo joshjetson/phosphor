@@ -93,6 +93,13 @@ impl Table for Renders {
 }
 
 impl Renders {
+    /// Whether a render is under way or waiting to start: loops are about
+    /// to change what they play and show.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.running.is_some() || !self.queue.is_empty()
+    }
+
     /// Everything that should be rendered now, asked once a frame: `jobs`
     /// new this frame, and `keys` already asked for and still wanted.
     ///
