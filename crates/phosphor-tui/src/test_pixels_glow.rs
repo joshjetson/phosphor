@@ -78,6 +78,56 @@ fn sparks_are_embers_with_trails() {
     assert!(widths.iter().any(|w| *w > 3.0) && widths.iter().any(|w| *w < 2.0), "a trail thins: {widths:?}");
 }
 
+/// The milestone's own screens for the window's screenshots, beside the
+/// faces' and screens' dumps: a knob being turned, the Space menu over a
+/// face, the mixer with a control held, and the main screens in the
+/// themes the glow is tuned for (three dark, one light). `PHOS_PIXELS_DUMP`
+/// is the folder; run by hand with `--ignored`.
+#[test]
+#[ignore]
+fn dump_the_glow_screens_for_the_window() {
+    use crate::test_pixels_scenes::tests::{roll, save, timeline};
+    let Ok(dir) = std::env::var("PHOS_PIXELS_DUMP") else { return };
+    let _window = Window::open();
+    let turned = || {
+        let mut app = face(InstrumentType::Juno60, 3);
+        press(&mut app, KeyCode::Char('l'));
+        press(&mut app, KeyCode::Char('l'));
+        app
+    };
+    let menu_face = || {
+        let mut app = face(InstrumentType::Juno60, 5);
+        press(&mut app, KeyCode::Char(' '));
+        app
+    };
+    let held = || {
+        let mut app = mixer();
+        app.nav.mixer.held = true;
+        app
+    };
+    let scenes: [(&str, &dyn Fn() -> App); 8] = [
+        ("knob-turned", &turned),
+        ("menu-over-face", &menu_face),
+        ("mixer-held", &held),
+        ("main", &timeline),
+        ("roll", &roll),
+        ("mixer", &mixer),
+        ("face-juno60-5", &|| face(InstrumentType::Juno60, 5)),
+        ("roll-playing", &|| playing_roll(10)),
+    ];
+    for (theme, tag) in [(0, ""), (2, "-gruvbox"), (10, "-synthwave"), (14, "-scope"), (15, "-paper")] {
+        crate::theme::set_theme(theme);
+        for (name, scene) in &scenes {
+            let sizes: &[(u16, u16)] = if theme == 0 { &[(140, 42), (60, 16)] } else { &[(140, 42)] };
+            for &(w, h) in sizes {
+                let (cells, pictures) = drawn_in_a_window(&mut scene(), w, h);
+                save(&dir, &format!("{name}-{w}x{h}{tag}"), &cells, &pictures);
+            }
+        }
+    }
+    crate::theme::set_theme(0);
+}
+
 /// A key played into the track, with the song stopped, is the note the
 /// envelope follows: held, then let go.
 #[test]

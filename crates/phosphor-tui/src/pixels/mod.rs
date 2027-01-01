@@ -75,10 +75,10 @@ pub(crate) fn begin() {
 /// How much brighter than everything else the window's glow lights what
 /// the player is changing or holding: the focused knob or value, a note
 /// or clip under the cursor, a control locked for turning.
-pub(crate) const FOCUS: f32 = 2.2;
+pub(crate) const FOCUS: f32 = 2.6;
 /// A control held or locked for turning: brighter still, as the one thing
 /// the keys are changing.
-pub(crate) const HELD: f32 = 3.0;
+pub(crate) const HELD: f32 = 3.4;
 /// And what moves on its own that the eye follows: the playhead.
 pub(crate) const MOVING: f32 = 1.6;
 
