@@ -65,7 +65,7 @@ pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
     let x = (area.width.saturating_sub(width)) / 2;
     let y = (area.height.saturating_sub(height)) / 2;
     let rect = Rect::new(x, y, width, height);
-    frame.render_widget(Clear, rect);
+    clear(frame, rect);
     frame.render_widget(
         Block::default()
             .style(Style::default().bg(theme::overlay_bg()))

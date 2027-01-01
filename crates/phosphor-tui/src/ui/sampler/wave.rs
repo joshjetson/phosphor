@@ -19,7 +19,9 @@
 //!
 //! One entry is enough because one view is on the screen at a time: the
 //! strip takes the body of the pane and returns before the panel is laid
-//! out, so the compact picture is never drawn in the same frame.
+//! out, so the compact picture is never drawn in the same frame. A window
+//! keeps a second, for the same view's picture a pixel a column
+//! ([`picture`]); a terminal never asks for it.
 
 use super::*;
 
@@ -27,6 +29,9 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use phosphor_plugin::sample::SamplePcm;
+use ratatui::buffer::Buffer;
+
+use crate::pixels::{Ink, Shape};
 
 /// A floor under the normalising peak, so that a buffer of silence draws a
 /// flat line rather than dividing by nothing and painting a wall.
@@ -68,8 +73,9 @@ pub(super) struct Peaks {
 }
 
 thread_local! {
-    /// One entry, because one view is drawn at a time.
-    static PEAKS: RefCell<Option<Peaks>> = const { RefCell::new(None) };
+    /// One entry for the view on the screen, and in a window one more for
+    /// its picture a pixel a column; the one used last first.
+    static PEAKS: RefCell<[Option<Peaks>; 2]> = const { RefCell::new([None, None]) };
 }
 
 #[cfg(test)]
@@ -139,12 +145,54 @@ pub(super) fn with_peaks<T>(
     draw: impl FnOnce(&Peaks) -> T,
 ) -> T {
     PEAKS.with(|cell| {
-        let mut slot = cell.borrow_mut();
-        if !slot.as_ref().is_some_and(|p| p.is_for(pcm, width)) {
-            *slot = Some(Peaks::reduce(pcm, width));
+        let mut slots = cell.borrow_mut();
+        match slots.iter().position(|s| s.as_ref().is_some_and(|p| p.is_for(pcm, width))) {
+            Some(0) => {}
+            Some(_) => slots.swap(0, 1),
+            None => {
+                slots.swap(0, 1);
+                // A terminal keeps the one: the buffer an old entry holds
+                // is let go of as soon as it is not drawn.
+                if !crate::pixels::on() {
+                    slots[1] = None;
+                }
+                slots[0] = Some(Peaks::reduce(pcm, width));
+            }
         }
-        draw(slot.as_ref().expect("the reduction was just put there"))
+        draw(slots[0].as_ref().expect("the reduction was just put there"))
     })
+}
+
+/// The waveform in full resolution, for a window, over the rows `rect` the
+/// picture took: a column every device pixel, mirrored about its middle as
+/// a sample editor draws one — the peaks faint, the loudness solid inside
+/// them — each column lit as `paint`, asked for this finer width, lights
+/// the cells.
+pub(super) fn picture<P: Fn(usize) -> Style>(buf: &Buffer, rect: Rect, pcm: &Arc<SamplePcm>, paint: impl FnOnce(usize) -> P) {
+    crate::pixels::add(buf, rect, crate::pixels::Takes::Ink, |pen| {
+        let per = crate::pixels::columns_per_cell();
+        let width = usize::from(rect.width) * per;
+        let (left, y0, y1) = (f32::from(rect.x), f32::from(rect.y) + 0.1, f32::from(rect.bottom()) - 0.1);
+        with_peaks(pcm, width, |peaks| {
+            let paint = paint(width);
+            let scale = 0.5 / peaks.peak.max(QUIET_FLOOR);
+            let colour = |c: usize| paint(c).fg.unwrap_or(theme::normal_val());
+            let mut from = 0;
+            while from < width {
+                let ink = colour(from);
+                let to = (from + 1..width).find(|&c| colour(c) != ink).unwrap_or(width);
+                let at = [left + from as f32 / per as f32, y0, left + to as f32 / per as f32, y1];
+                let spans = &peaks.columns[from..to];
+                pen.wave(at, Ink::faded(ink, 120), spans.iter().map(|&(lo, hi)| (0.5 - hi * scale, 0.5 - lo * scale)));
+                let body = &peaks.loudness[from..to];
+                pen.wave(at, Ink::solid(ink), body.iter().map(|&r| (0.5 - r * scale, 0.5 + r * scale)));
+                from = to;
+            }
+            let mid = (y0 + y1) / 2.0;
+            let line = Shape::Line { at: [left, mid, left + f32::from(rect.width), mid], width: 1.0, ink: Ink::faded(theme::dim_val(), 140) };
+            pen.shape(line);
+        });
+    });
 }
 
 /// The column a frame falls in. `frames` is never zero here — a layer with
@@ -284,6 +332,24 @@ pub(super) fn marker_row(
         })
         .collect::<Vec<_>>();
     Line::from(spans)
+}
+
+/// The layer under the cursor in full resolution, for a window, over the
+/// rows `rows` its picture took — the trim strip's or the panel's — lit as
+/// both light it: the region that plays, the cut ends dim.
+pub(super) fn layer_picture(buf: &Buffer, rows: Rect, map: &Map) {
+    let Some(PadRow::Layer(layer)) = map.row() else { return };
+    let (Some(pcm), Some(region)) = (layer.pcm.as_ref(), layer.region()) else { return };
+    let lit = Style::default().fg(map.colour).bg(theme::bg_val());
+    let frames = pcm.frames();
+    picture(buf, rows, pcm, |columns| region_paint(region, frames, columns, lit, theme::dim()));
+}
+
+/// The compact picture's waveform rows, where [`mini_lines`] put them in
+/// `under`: past the gutter, above the marker ruler.
+pub(super) fn mini_rows(under: Rect) -> Rect {
+    let indent = (INDENT as u16).min(under.width);
+    Rect { x: under.x + indent, width: under.width - indent, height: under.height.min(MINI_ROWS as u16 - 1), ..under }
 }
 
 // ── The compact picture under the panel ──

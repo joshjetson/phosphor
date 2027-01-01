@@ -308,6 +308,9 @@ as always. A build without the window says so and tells you how to get it.
 
 - Sharp text at any size, and blocks, meters and the clips' dotted pictures
   drawn edge to edge with no gaps between the cells.
+- Waveforms, clips' notes, the piano roll, meters, faders and knobs are drawn
+  in full resolution, in the same places and answering the same keys and
+  clicks: smooth waveforms, rounded notes, a playhead that glides.
 - **Text size:** Cmd `=` / Cmd `-` / Cmd `0` on a Mac, Ctrl+Shift `=` / `-` /
   `0` elsewhere. It is remembered, and so is the window's size.
 - **Right-click** always reaches Phosphor — no terminal setting needed.

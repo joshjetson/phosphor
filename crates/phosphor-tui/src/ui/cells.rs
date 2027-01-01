@@ -21,3 +21,10 @@ pub(super) fn grid_to_lines(grid: Vec<Vec<(char, Style)>>) -> Vec<Line<'static>>
 }
 
 pub(super) fn is_black_key(n: u8) -> bool { matches!(n%12, 1|3|6|8|10) }
+
+/// Clear `area` for something drawn over the screen — a menu, a card, a
+/// question — and tell a window, which keeps its pictures out of it.
+pub(super) fn clear(frame: &mut Frame, area: Rect) {
+    frame.render_widget(Clear, area);
+    crate::pixels::cover(area);
+}

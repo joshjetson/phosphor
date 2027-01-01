@@ -19,7 +19,7 @@ pub(super) fn render_note_card(frame: &mut Frame, nav: &NavState, open: &OpenCar
     let x = area.right().saturating_sub(width + 1);
     let y = area.bottom().saturating_sub(height + 1).max(area.y);
     let rect = Rect::new(x, y, width, height);
-    frame.render_widget(Clear, rect);
+    clear(frame, rect);
     let title = format!(" {} ", open.card.title());
     frame.render_widget(
         Block::default()

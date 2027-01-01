@@ -38,7 +38,7 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open, sn
         1
     };
     let box_area = Rect::new(mx, my, mw, mh);
-    frame.render_widget(Clear, box_area);
+    clear(frame, box_area);
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
         .borders(ratatui::widgets::Borders::ALL)

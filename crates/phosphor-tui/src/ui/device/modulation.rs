@@ -196,7 +196,7 @@ fn overlay(frame: &mut Frame, title: &str, width: u16, rows: u16) -> Option<Rect
         return None;
     }
     let at = Rect::new(area.x + (area.width - w) / 2, area.y + 1, w, h);
-    frame.render_widget(Clear, at);
+    clear(frame, at);
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
         .borders(ratatui::widgets::Borders::ALL)

@@ -28,7 +28,7 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, picker: &SidePicker, hit
     let w = MAX_W.min(area.width);
     let rect = Rect::new(area.x + (area.width - w) / 2, area.y + (room.saturating_sub(h)) / 2, w, h);
     hits.add(rect, Target::Cover);
-    frame.render_widget(Clear, rect);
+    clear(frame, rect);
     // Named for what the key is to the slot that takes it.
     let at = picker.key_at();
     let vocoder = nav.tracks.get(at.track).and_then(|t| t.fx_chain.get(at.slot)).filter(|fx| fx.fx_type == crate::state::FxType::Vocoder);

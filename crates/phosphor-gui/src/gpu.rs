@@ -23,8 +23,8 @@ struct Globals {
     pad: u32,
 }
 
-const ATTRIBUTES: [wgpu::VertexAttribute; 5] =
-    wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x2, 3 => Uint32, 4 => Uint32];
+const ATTRIBUTES: [wgpu::VertexAttribute; 6] =
+    wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x2, 3 => Uint32, 4 => Uint32, 5 => Float32x4];
 
 /// Raised when the device is lost or reports an error nobody caught.
 /// wgpu's own answer to either is a panic, and a panic inside the window's

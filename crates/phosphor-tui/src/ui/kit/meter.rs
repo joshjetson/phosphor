@@ -147,6 +147,7 @@ pub(crate) fn meter_h(buf: &mut Buffer, x: u16, y: u16, w: u16, level: Level, bg
         let (ch, style) = cell_h(i, w, level, bg);
         put(buf, x + i, y, ch, style);
     }
+    super::meter_px::meter_h(buf, x, y, w, level, bg);
 }
 
 /// An input's level on a line of text: `label`, the meter `width` cells
@@ -191,6 +192,7 @@ pub(crate) fn rail(buf: &mut Buffer, x: u16, y: u16, w: u16, v: f32, sides: (Col
         };
         put(buf, x + i, y, ch, Style::default().fg(f).bg(bg));
     }
+    super::meter_px::rail(buf, (x, y, w), at, sides);
 }
 
 // ── The tall meter and fader: the mixer's ──
@@ -227,7 +229,7 @@ pub(crate) fn ruler_pos(db: f32) -> f32 {
 /// A place on the shared ruler back as dB: what a meter's cell is
 /// coloured by.
 #[must_use]
-fn ruler_db(pos: f32) -> f32 {
+pub(super) fn ruler_db(pos: f32) -> f32 {
     RULER
         .windows(2)
         .find(|w| pos >= w[1].1)
@@ -292,6 +294,7 @@ pub(crate) fn meter_v(buf: &mut Buffer, (x, y): (u16, u16), (w, h): (u16, u16), 
             put(buf, x + i, y + row, ch, style.bg(bg));
         }
     }
+    super::meter_px::meter_v(buf, (x, y), (w, h), level, bg);
 }
 
 /// A tall fader: a rail `w` cells wide (an odd number reads best) and `h`
@@ -318,7 +321,16 @@ pub(crate) fn fader_v(buf: &mut Buffer, (x, y): (u16, u16), (w, h): (u16, u16), 
             put(buf, x + i, y + row, ch, Style::default().fg(colour).bg(bg));
         }
     }
+    super::meter_px::fader_v(buf, (x, y), (w, h), pos, (fg, cap), bg);
     y + at
+}
+
+/// The notch on the ruler beside a tall fader's cap, pointing at it: in
+/// column `x`, on the cap's row `cap_y` — in a window, where the cap
+/// really is — of the fader `h` rows from `y` at `pos`.
+pub(crate) fn fader_notch(buf: &mut Buffer, x: u16, cap_y: u16, (y, h): (u16, u16), pos: f32, colour: Color, bg: Color) {
+    put(buf, x, cap_y, '\u{25C2}', Style::default().fg(colour).bg(bg));
+    super::meter_px::notch(buf, x, (y, h), pos, colour);
 }
 
 /// A bar `w` cells long filled to `fill` (0..1) from the left in eighths

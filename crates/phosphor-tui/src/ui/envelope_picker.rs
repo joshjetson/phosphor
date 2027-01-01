@@ -24,7 +24,7 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, picker: &Picker, hits: &
     let w = MAX_W.min(area.width);
     let rect = Rect::new(area.x + (area.width - w) / 2, area.y + (room.saturating_sub(h)) / 2, w, h);
     hits.add(rect, Target::Cover);
-    frame.render_widget(Clear, rect);
+    clear(frame, rect);
     let name = nav.tracks.get(picker.track).map_or("", |t| t.name.as_str());
     let title = format!(" automate {} ", phosphor_app::state::elide_right(name, 20));
     let block = Block::default()

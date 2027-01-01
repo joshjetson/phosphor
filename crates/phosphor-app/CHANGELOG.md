@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.191 — The window draws in full resolution
+
+In the optional window (`phosphor --gui`), the parts that gain most from real pixels are now drawn at full resolution: waveforms on audio clips, in the takes panel, the sampler and the chop screen; notes on MIDI clips; the piano roll with rounded notes shaded by velocity, crisp grid lines, a playhead that glides, the velocity lane and the overview strip; smooth meters with exact peak marks; fader caps at their exact value; and every knob as a smooth arc. The layout, keys and clicks are exactly the same, and the terminal version is unchanged, character for character.
+
 ## 0.3.190 — Quiet when nothing is moving
 
 Phosphor now redraws the screen only when something on it can change. Sitting still — a song open, nothing playing — it used to rebuild the screen about sixty times a second; now it rests, using well under 1% of a core instead of 7–12%, and writes almost nothing to the terminal. That means longer laptop battery and more room on a Raspberry Pi. Nothing looks different: playing still draws every frame, meters still fall away when you stop, an armed track's input meter still jumps the moment you make a sound, and keys answer as fast as before. The window version rests the same way.

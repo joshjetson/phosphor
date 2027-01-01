@@ -16,7 +16,7 @@ pub(super) fn render_help_card(frame: &mut Frame, nav: &NavState, topic: &HelpTo
     let y = area.height.saturating_sub(height + 1);
     let card = Rect::new(x, y, width, height);
 
-    frame.render_widget(Clear, card);
+    clear(frame, card);
     frame.render_widget(
         Block::default()
             .style(Style::default().bg(theme::overlay_bg()))
@@ -85,7 +85,7 @@ pub(super) fn render_whats_new(frame: &mut Frame, nav: &NavState, hits: &mut Hit
     let rect = Rect::new(x, y, width, height);
     hits.add(rect, Target::Sheet);
 
-    frame.render_widget(Clear, rect);
+    clear(frame, rect);
     frame.render_widget(
         Block::default()
             .style(Style::default().bg(theme::overlay_bg()))
@@ -183,7 +183,7 @@ pub(super) fn render_confirm_modal(frame: &mut Frame, nav: &NavState, hits: &mut
     let my = (area.height.saturating_sub(mh)) / 2;
     let menu_area = Rect::new(mx, my, mw, mh);
 
-    frame.render_widget(Clear, menu_area);
+    clear(frame, menu_area);
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
         .borders(ratatui::widgets::Borders::ALL)
@@ -223,7 +223,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
     let my = (area.height.saturating_sub(mh)) / 2;
     let menu_area = Rect::new(mx, my, mw, mh);
 
-    frame.render_widget(Clear, menu_area);
+    clear(frame, menu_area);
 
     // The bars the roll's clip covers, for its prompt's title.
     let roll_range = nav.roll_bars().map(|bars| bars.range()).unwrap_or((1, 1));
@@ -399,7 +399,7 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState, hits: &mut H
     let my = (area.height.saturating_sub(mh)) / 2;
     let menu_area = Rect::new(mx, my, mw, mh);
 
-    frame.render_widget(Clear, menu_area);
+    clear(frame, menu_area);
     frame.render_widget(
         Block::default()
             .style(Style::default().bg(theme::overlay_bg()))
@@ -563,7 +563,7 @@ pub(super) fn render_prog_editor(frame: &mut Frame, nav: &NavState) {
     let my = (area.height.saturating_sub(mh)) / 2;
     let menu_area = Rect::new(mx, my, mw, mh);
 
-    frame.render_widget(Clear, menu_area);
+    clear(frame, menu_area);
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
         .borders(ratatui::widgets::Borders::ALL)

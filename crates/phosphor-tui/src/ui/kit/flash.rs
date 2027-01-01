@@ -183,6 +183,8 @@ impl ValueFlash {
         let g = theme::glow();
         let ink_pct = heat * 100 / FLASH_PEAK_PCT.max(1);
         for l in &self.lit {
+            // In a window the lit cells show as cells, over any picture.
+            crate::pixels::cover(ratatui::layout::Rect::new(l.from, l.y, (l.to + 1).saturating_sub(l.from), 1));
             for x in l.from..=l.to {
                 if !buf.area.contains((x, l.y).into()) {
                     continue;

@@ -33,6 +33,7 @@ use super::*;
 
 use phosphor_app::sampler::trim::{NudgeUnit, TrimEdge};
 use phosphor_app::sampler::LayerState;
+use ratatui::buffer::Buffer;
 
 use super::wave::{marker_row, region_paint, wave_rows, with_peaks};
 
@@ -98,6 +99,13 @@ fn picture_rows(height: usize) -> usize {
 /// header, and the marker ruler under it.
 pub(super) fn wave_span(height: usize) -> std::ops::Range<usize> {
     1..(2 + picture_rows(height)).min(height)
+}
+
+/// The waveform in full resolution, for a window, over the rows of `body`
+/// the strip's picture took — lit as the strip lights it.
+pub(super) fn picture(buf: &Buffer, body: Rect, map: &Map) {
+    let rows = Rect { y: body.y + 1, height: picture_rows(body.height as usize) as u16, ..body };
+    super::wave::layer_picture(buf, rows.intersection(body), map);
 }
 
 /// The strip, for a pane `width` by `height`.

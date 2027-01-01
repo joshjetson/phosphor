@@ -478,6 +478,7 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
         frame.render_widget(Paragraph::new(lines), body);
         if let Some(chop) = map.chop {
             register_wave(hits, body, chop::wave_span(chop, body.height as usize));
+            chop::picture(frame.buffer_mut(), body, &map, chop);
         }
         return;
     }
@@ -489,6 +490,7 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
     if let Some(lines) = strip_lines(&map, body.width as usize, body.height as usize) {
         frame.render_widget(Paragraph::new(lines), body);
         register_wave(hits, body, strip::wave_span(body.height as usize));
+        strip::picture(frame.buffer_mut(), body, &map);
         return;
     }
 
@@ -509,7 +511,7 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
         let rows = picture.as_ref().map_or(0, Vec::len);
         let (lines, spots) = panel_view(&map, w, h - rows);
         register(hits, Rect { height: (lines.len() as u16).min(panel.height), ..panel }, &spots, Control::Pad);
-        draw_under(frame, panel, lines, picture);
+        draw_under(frame, panel, lines, picture, &map);
         return;
     }
 
@@ -529,7 +531,7 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
         lines.extend(side_list(&map, body_w, left));
     }
     lines.truncate(body_h);
-    draw_under(frame, body, lines, picture);
+    draw_under(frame, body, lines, picture, &map);
 }
 
 /// The waveform's rows `span` of `body`, where the trim strip or the chop
@@ -556,12 +558,14 @@ fn mini_picture(map: &Map, width: usize, height: usize) -> Option<Vec<Line<'stat
 /// Under the *content*, not at the floor of the pane: "a visual right under
 /// the parameters" is where a player's eye already is, and a picture pinned
 /// to the bottom with four blank rows above it reads as a second panel that
-/// happens to be about the same sound.
+/// happens to be about the same sound. In a window the picture is `map`'s
+/// layer in full resolution.
 fn draw_under(
     frame: &mut Frame,
     area: Rect,
     lines: Vec<Line<'static>>,
     picture: Option<Vec<Line<'static>>>,
+    map: &Map,
 ) {
     let used = (lines.len() as u16).min(area.height);
     let mut top = area;
@@ -574,6 +578,9 @@ fn draw_under(
     under.y += used;
     under.height = rows;
     frame.render_widget(Paragraph::new(picture), under);
+    if crate::pixels::on() {
+        wave::layer_picture(frame.buffer_mut(), wave::mini_rows(under), map);
+    }
 }
 
 /// The column beside the panel: what is on the kit, in whichever unit the

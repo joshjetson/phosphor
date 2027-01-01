@@ -51,6 +51,8 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
     }
 
     let clip = nav.active_clip().filter(|c| c.audio.is_some());
+    // Where the waveform went, for a window's picture of it.
+    let mut waveform = None;
     match clip.and_then(|c| Some((c, c.audio.as_ref()?))) {
         Some((clip, audio)) => {
             let take = audio.active_take();
@@ -92,6 +94,10 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
                 let mut view = nav.timeline;
                 view.fit(clip.start_tick, clip.start_tick + clip.length_ticks, &nav.tempo);
                 let window = view.window(&nav.tempo);
+                if crate::pixels::on() {
+                    let rect = Rect { y: area.y + lines.len() as u16, height: rows as u16, ..area };
+                    waveform = Some((rect, window, fades, clip, audio));
+                }
                 let dots = wave_dots(&window, clip, audio, w, rows, &nav.tempo, &fades);
                 let curve = super::fade_marks::curve_dots(&window, &fades, w, rows);
                 let (ink, amber) = (Style::default().fg(tc), Style::default().fg(theme::glow().playhead));
@@ -123,6 +129,9 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
     }
     lines.truncate(h);
     frame.render_widget(Paragraph::new(lines), area);
+    if let Some((rect, window, fades, clip, audio)) = waveform {
+        super::lane_pixels::audio_clip(frame.buffer_mut(), rect.intersection(area), &window, clip, audio, &nav.tempo, &fades, tc);
+    }
 }
 
 /// How the clip follows the tempo: its sync, the tempo it was made at, and

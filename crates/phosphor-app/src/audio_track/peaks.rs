@@ -142,7 +142,7 @@ pub fn of(pcm: &Arc<SamplePcm>) -> Option<Arc<Peaks>> {
     if let Some(peaks) = cached(pcm) {
         return Some(peaks);
     }
-    let arrived: Vec<_> = worker().done.lock().map(|mut done| std::mem::take(&mut *done)).unwrap_or_default();
+    let arrived = take_arrived(&worker().done);
     if !arrived.is_empty() {
         CACHE.with(|cache| {
             let mut cache = cache.borrow_mut();
@@ -162,6 +162,21 @@ pub fn of(pcm: &Arc<SamplePcm>) -> Option<Arc<Peaks>> {
         ASKED.with(|asked| asked.borrow_mut().push(Arc::downgrade(pcm)));
     }
     None
+}
+
+/// The finished pyramids this thread asked for, out of `done`. Another
+/// thread drawing takes of its own (a test beside this one) finds its own
+/// still waiting there; one whose take has gone since is let go of, so
+/// nothing waits for a thread that will never ask.
+fn take_arrived(done: &Mutex<Finished>) -> Finished {
+    let mine = |held: &Weak<SamplePcm>| ASKED.with(|asked| asked.borrow().iter().any(|a| Weak::ptr_eq(a, held)));
+    done.lock()
+        .map(|mut done| {
+            let (mine, theirs): (Finished, Finished) = std::mem::take(&mut *done).into_iter().partition(|(held, _)| mine(held));
+            *done = theirs.into_iter().filter(|(held, _)| held.strong_count() > 0).collect();
+            mine
+        })
+        .unwrap_or_default()
 }
 
 /// Whether a take drawn on this thread is still waiting for its pyramid:
@@ -225,5 +240,23 @@ mod tests {
         let first = first.expect("the worker never reduced the take");
         assert!(Arc::ptr_eq(&first, &of(&take).unwrap()), "the take was reduced twice");
         assert!((first.peak - 0.5).abs() < 1e-6);
+    }
+
+    /// A thread takes only the pyramids it asked for; another thread's
+    /// still waits for it, and one whose take has gone is let go of rather
+    /// than kept for ever.
+    #[test]
+    fn a_thread_takes_its_own_pyramids_and_a_gone_take_is_let_go() {
+        let (mine, theirs, gone) = (pcm(vec![0.1], 1), pcm(vec![0.2], 1), pcm(vec![0.3], 1));
+        ASKED.with(|asked| asked.borrow_mut().push(Arc::downgrade(&mine)));
+        let finished = |p: &Arc<SamplePcm>| (Arc::downgrade(p), Arc::new(Peaks::of(p)));
+        let done = Mutex::new(vec![finished(&mine), finished(&theirs), finished(&gone)]);
+        drop(gone);
+        let arrived = take_arrived(&done);
+        assert_eq!(arrived.len(), 1);
+        assert!(same(&arrived[0].0, &mine));
+        let left = done.lock().unwrap();
+        assert_eq!(left.len(), 1, "the gone take's pyramid was kept");
+        assert!(same(&left[0].0, &theirs));
     }
 }

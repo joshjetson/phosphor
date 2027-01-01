@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crossterm::event::Event;
+use phosphor_tui::pixels::Overlays;
 use ratatui::buffer::Cell;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
@@ -52,6 +53,8 @@ pub struct Shell {
     fonts: Option<Fonts>,
     pub points: f32,
     pub grid: Grid,
+    /// The pictures the app drew with the grid, in full resolution.
+    pub overlays: Overlays,
     /// The app has drawn something the window has not shown yet.
     pub dirty: bool,
     /// Covered or minimised: nothing is drawn (a hidden surface can make
@@ -75,6 +78,7 @@ impl Shell {
             fonts: Some(Fonts::bundled()),
             points: prefs::text_size(),
             grid: Grid { cols: 0, rows: 0, cells: Vec::new() },
+            overlays: Overlays::new(),
             dirty: true,
             hidden: false,
             queue: VecDeque::new(),
@@ -126,6 +130,8 @@ impl Shell {
     /// as a terminal's resize.
     fn fit(&mut self) {
         let (Some(window), Some(cell)) = (&self.window, self.cell()) else { return };
+        // A waveform takes a column of its picture a pixel.
+        phosphor_tui::pixels::set_cell_width(cell.w.min(u32::from(u16::MAX)) as u16);
         let inner = window.inner_size();
         let (cols, rows) = grid::grid((inner.width, inner.height), cell);
         if (cols, rows) != (self.grid.cols, self.grid.rows) {
@@ -158,7 +164,7 @@ impl Shell {
             return;
         }
         let g = &self.grid;
-        if let Err(e) = renderer.draw(&g.cells, g.cols, g.rows, (inner.width, inner.height)) {
+        if let Err(e) = renderer.draw(&g.cells, g.cols, g.rows, &self.overlays, (inner.width, inner.height)) {
             phosphor_tui::debug_log::log("WINDOW", &format!("draw failed: {e}"));
             return;
         }

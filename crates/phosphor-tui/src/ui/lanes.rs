@@ -88,6 +88,9 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     // The fades of the audio clips drawn, for their curves, laid over every
     // clip once all are down: a crossfade's reach runs into its neighbour.
     let mut faded: Vec<Fades> = Vec::new();
+    // The clips drawn, for a window's pixels of them; nothing is kept in
+    // a terminal.
+    let mut pictured: Vec<super::lane_pixels::Drawn> = Vec::new();
     // The comp whose take lanes are open on this track, found once.
     let comp = nav.take_comp(index);
     for (ci, clip) in track.clips.iter().enumerate() {
@@ -107,7 +110,11 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
         // Where it was drawn is where a click finds it: its body and the
         // underline on the floor under it, every cell of them.
         let fades: Fades = if clip.audio.is_some() { audio_fade::drawn(&track.clips, ci, &nav.tempo) } else { (None, None) };
+        let ink = look.ink;
         if let Some((a, b)) = draw_clip(&mut grid, &view, clip, look, body_rows, &nav.tempo, &fades) {
+            if crate::pixels::on() {
+                pictured.push((ci, ink, fades, (a, b)));
+            }
             if playing {
                 lit = Some((a, b));
             }
@@ -225,6 +232,10 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     }
 
     frame.render_widget(Paragraph::new(grid_to_lines(grid)), area);
+    if crate::pixels::on() {
+        let body = Rect { height: body_rows.min(h) as u16, ..area };
+        super::lane_pixels::add(frame.buffer_mut(), body, &view, track, &pictured, &faded, &nav.tempo);
+    }
 }
 
 /// Razor mode's lines down this lane: where a click would cut, under the
@@ -485,32 +496,13 @@ pub(super) fn wave_dots(
     fades: &Fades,
 ) -> Vec<Vec<u8>> {
     let mut dots = vec![vec![0u8; w]; rows];
-    // What plays, not what was recorded: a clip following the tempo is
-    // drawn from its render, where its hits now are.
-    let Some(heard) = audio.engine() else {
-        return dots;
-    };
-    let pcm = &heard.pcm;
-    // Until its pyramid is made — off this thread, see `peaks` — a take is
-    // a thread through the middle of the clip.
-    let peaks = phosphor_app::audio_track::peaks::of(pcm);
-    let scale = peaks.as_ref().map_or(0.0, |p| 1.0 / p.peak.max(1e-4));
-    // The frame of the take heard at a tick: the recording keeps its own
-    // clock, so this is time, not beats.
-    let at = |tick: i64| heard.source_start + phosphor_app::state::frames_between(map, clip.start_tick, tick, pcm.sample_rate);
     let levels = rows * 4;
     let middle = levels as f32 / 2.0;
-    let end = clip.start_tick + clip.length_ticks;
-    for half in 0..w * 2 {
-        let t0 = view.tick_at(half, w * 2).max(clip.start_tick);
-        let t1 = view.tick_at(half + 1, w * 2).min(end);
-        if t1 <= t0 {
-            continue;
-        }
-        let taper = super::fade_marks::gain(fades, t0 + (t1 - t0) / 2);
-        let reach = peaks.as_ref().map_or(f32::MIN_POSITIVE, |p| (p.peak(at(t0), at(t1)) * scale * middle).min(middle)) * taper;
+    wave_reach(view, clip, audio, map, fades, w * 2, 0..w * 2, |half, loudest, taper| {
+        // Until its pyramid is made a take is a thread through the middle.
+        let reach = loudest.map_or(f32::MIN_POSITIVE, |l| l * middle) * taper;
         if reach <= 0.0 {
-            continue;
+            return;
         }
         // At least the middle pair of dots for anything audible, so a quiet
         // stretch is a thread rather than a gap.
@@ -520,8 +512,46 @@ pub(super) fn wave_dots(
         for dot_row in top..bottom {
             dots[dot_row / 4][cell] |= braille_bit(dot_row % 4, right);
         }
-    }
+    });
     dots
+}
+
+/// An audio clip's waveform across `columns` columns of the lanes, for the
+/// columns `cols`: `each(column, loudest, taper)` for every one the clip
+/// covers, the loudest of the playing take under it as a fraction of the
+/// take's own loudest (`None` while its pyramid is being made — off this
+/// thread, see `peaks`), and the fades' gain there. The one reading of a
+/// clip's sound the dots and a window's pixels both draw.
+#[allow(clippy::too_many_arguments)] // one clip's sound, where and how finely
+pub(super) fn wave_reach(
+    view: &LaneWindow,
+    clip: &Clip,
+    audio: &phosphor_app::state::AudioClip,
+    map: &phosphor_core::tempo_map::TempoMap,
+    fades: &Fades,
+    columns: usize,
+    cols: std::ops::Range<usize>,
+    mut each: impl FnMut(usize, Option<f32>, f32),
+) {
+    // What plays, not what was recorded: a clip following the tempo is
+    // drawn from its render, where its hits now are.
+    let Some(heard) = audio.engine() else { return };
+    let pcm = &heard.pcm;
+    let peaks = phosphor_app::audio_track::peaks::of(pcm);
+    let scale = peaks.as_ref().map_or(0.0, |p| 1.0 / p.peak.max(1e-4));
+    // The frame of the take heard at a tick: the recording keeps its own
+    // clock, so this is time, not beats.
+    let at = |tick: i64| heard.source_start + phosphor_app::state::frames_between(map, clip.start_tick, tick, pcm.sample_rate);
+    let end = clip.start_tick + clip.length_ticks;
+    for column in cols {
+        let t0 = view.tick_at(column, columns).max(clip.start_tick);
+        let t1 = view.tick_at(column + 1, columns).min(end);
+        if t1 <= t0 {
+            continue;
+        }
+        let taper = super::fade_marks::gain(fades, t0 + (t1 - t0) / 2);
+        each(column, peaks.as_ref().map(|p| (p.peak(at(t0), at(t1)) * scale).min(1.0)), taper);
+    }
 }
 
 /// The braille dots of a clip's notes: for each body row and screen column,
@@ -530,17 +560,6 @@ pub(super) fn wave_dots(
 /// two dots to a cell.
 pub(super) fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -> Vec<Vec<u8>> {
     let mut dots = vec![vec![0u8; w]; rows];
-    // What plays, repeats and all, from the one tiling everything else
-    // reads.
-    let visible = || clip.tiled_notes().filter(|n| n.start_tick < clip.length_ticks);
-    let (Some(low), Some(high)) = (visible().map(|n| n.note).min(), visible().map(|n| n.note).max()) else {
-        return dots;
-    };
-    let levels = rows * 4;
-    let span = usize::from(high - low);
-    // A clip that uses fewer pitches than there are dot rows is centred
-    // rather than stretched, so a one-note drum part sits on one line.
-    let pad = levels.saturating_sub(span + 1) / 2;
     // Each note's place is rounded from the cell the clip starts in, not
     // from the song's start: rounded against the song, the same notes in
     // two copies of a clip fell on different halves of a cell and drew two
@@ -548,14 +567,10 @@ pub(super) fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -
     // is the same picture, only moved.
     let origin = view.column(clip.start_tick, w) * 2;
     let at = |offset: i64| origin + view.column(view.first_tick() + offset, w * 2);
-    for note in visible() {
-        let from = usize::from(note.note - low);
-        let level = if span < levels { pad + from } else { from * (levels - 1) / span.max(1) };
-        let dot_row = levels - 1 - level.min(levels - 1);
-        let stop = (note.start_tick + note.duration_ticks).min(clip.length_ticks);
+    miniature(clip, rows, |start, stop, dot_row| {
         // Half-cell time resolution; a gap before the next note so repeated
         // hits read as separate dots, not one line.
-        let x0 = at(note.start_tick);
+        let x0 = at(start);
         let x1 = (at(stop) - 1).max(x0 + 1);
         for half in x0..x1 {
             if !(0..(w * 2) as i64).contains(&half) {
@@ -565,8 +580,35 @@ pub(super) fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -
             let (r, sub) = (dot_row / 4, dot_row % 4);
             dots[r][cell] |= braille_bit(sub, right);
         }
-    }
+    });
     dots
+}
+
+/// A clip's notes as its miniature places them, `rows` cells tall:
+/// `each(start, stop, dot_row)` for every note it shows, its start and
+/// stop in ticks from the clip's start and its row of the `rows * 4` dot
+/// rows. Pitch runs up the rows — the clip's own lowest note at the
+/// bottom, its highest at the top. The one placing the dots and a
+/// window's pixels both draw.
+pub(super) fn miniature(clip: &Clip, rows: usize, mut each: impl FnMut(i64, i64, usize)) {
+    // What plays, repeats and all, from the one tiling everything else
+    // reads.
+    let visible = || clip.tiled_notes().filter(|n| n.start_tick < clip.length_ticks);
+    let (Some(low), Some(high)) = (visible().map(|n| n.note).min(), visible().map(|n| n.note).max()) else {
+        return;
+    };
+    let levels = rows * 4;
+    let span = usize::from(high - low);
+    // A clip that uses fewer pitches than there are dot rows is centred
+    // rather than stretched, so a one-note drum part sits on one line.
+    let pad = levels.saturating_sub(span + 1) / 2;
+    for note in visible() {
+        let from = usize::from(note.note - low);
+        let level = if span < levels { pad + from } else { from * (levels - 1) / span.max(1) };
+        let dot_row = levels - 1 - level.min(levels - 1);
+        let stop = (note.start_tick + note.duration_ticks).min(clip.length_ticks);
+        each(note.start_tick, stop, dot_row);
+    }
 }
 
 /// What a lane's floor is labelled: a send bus by what is in it — `rvb`

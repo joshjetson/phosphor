@@ -88,6 +88,14 @@ impl LaneWindow {
         (offset * width as i128).div_euclid(i128::from(self.ticks())) as i64
     }
 
+    /// Where a tick falls across `width` cells, between columns as well:
+    /// [`Self::column`] before it is rounded down, for a picture drawn
+    /// finer than a cell.
+    #[must_use]
+    pub fn place(&self, tick: i64, width: usize) -> f64 {
+        (tick - self.start) as f64 * width as f64 / self.ticks() as f64
+    }
+
     /// The first tick a column covers — the inverse of [`Self::column`].
     #[must_use]
     pub fn tick_at(&self, column: usize, width: usize) -> i64 {

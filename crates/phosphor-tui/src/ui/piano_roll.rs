@@ -145,8 +145,26 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         }
         let sx = ((rel_start.max(0.0) * note_w as f64) as usize).min(note_w.saturating_sub(1));
         let ex = ((rel_end * note_w as f64) as usize).max(sx + 1).min(note_w);
-        Some(NoteCells { sx, ex, start_shown: rel_start >= 0.0, end_shown: rel_end <= 1.0 })
+        let place = (rel_start * note_w as f64, rel_end * note_w as f64);
+        Some(NoteCells { sx, ex, start_shown: rel_start >= 0.0, end_shown: rel_end <= 1.0, place })
     };
+    // Where the playhead is across the grid, in cells, while it is on it:
+    // round the loop with the repeats, on a looped clip.
+    let playhead = clip.filter(|_| snap.playing).and_then(|clip| {
+        let pos = clip.content_position(snap.position_ticks)?;
+        let rel = (pos as f64 / clip.content_ticks() as f64 - scroll_frac) / visible_frac;
+        (0.0..1.0).contains(&rel).then_some(rel * note_w as f64)
+    });
+    // The highlighted columns (Shift+h/l), as far as they are on screen.
+    let highlight = pr.highlight_range().map(|(s, e)| {
+        let x0 = win.x_of(s).clamp(0, note_w as i64) as usize;
+        let x1 = win.x_of(e + 1).clamp(0, note_w as i64) as usize;
+        let x1 = if e >= win.first && s < win.first + win.cols { x1.max(x0 + 1).min(note_w) } else { x1 };
+        (x0, x1)
+    });
+    // The roll in full resolution, in a window: gathered as the rows are
+    // drawn, from the very cells and styles they are drawn with.
+    let mut picture = crate::pixels::on().then(|| super::roll_pixels::Roll::new(note_w));
     // Each row's cells a note is drawn in, and the short notes whose handle
     // is the cell after them, for the handles laid once the row is drawn —
     // made once a frame, cleared a row.
@@ -236,11 +254,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             }
         }
 
-        // The highlighted columns (Shift+h/l), as far as they are on screen.
-        if let Some((s, e)) = pr.highlight_range() {
-            let x0 = win.x_of(s).clamp(0, note_w as i64) as usize;
-            let x1 = win.x_of(e + 1).clamp(0, note_w as i64) as usize;
-            let x1 = if e >= win.first && s < win.first + win.cols { x1.max(x0 + 1).min(note_w) } else { x1 };
+        if let Some((x0, x1)) = highlight {
             for cell in gr.iter_mut().take(x1).skip(x0) {
                 let fg = cell.1.fg.unwrap_or(theme::dim_val());
                 cell.1 = Style::default().fg(fg).bg(theme::selection_bg());
@@ -267,15 +281,21 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             if is_cur { theme::piano_cursor_bg() } else { row_bg }
         ).add_modifier(Modifier::BOLD);
         let in_edit = pr.edit_mode;
+        if let Some(p) = picture.as_mut() {
+            p.grounds(row, &gr);
+        }
         // Ghosts first, so real notes paint over them: what the MIDI rack
         // will actually play, faint, behind what was played. A shaded block
         // rather than the full one, so a ghost can never be mistaken for a
         // note the cursor could land on.
         for g in nav.ghost_notes.iter().filter(|g| g.note == note) {
-            let Some(NoteCells { sx, ex, .. }) = note_cells(g) else { continue };
+            let Some(NoteCells { sx, ex, place, .. }) = note_cells(g) else { continue };
             // At 20%, fainter than a muted note's 30%, so the two never
             // share a colour.
             let ghost_style = base_note_style.fg(theme::dim_color(tc, 20));
+            if let Some(p) = picture.as_mut() {
+                p.ghost(row, place, theme::dim_color(tc, 20));
+            }
             for cell in gr.iter_mut().take(ex).skip(sx) {
                 *cell = ('\u{2592}', ghost_style);
             }
@@ -308,7 +328,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                 let brightness = 45 + (n.velocity as u16 * 55) / 127;
                 base_note_style.fg(theme::dim_color(tc, brightness))
             };
-            let Some(NoteCells { sx, ex, start_shown, end_shown }) = note_cells(n) else { continue };
+            let Some(NoteCells { sx, ex, start_shown, end_shown, place }) = note_cells(n) else { continue };
             let note_len = ex - sx;
             hits.add(Rect::new(grid_x + sx as u16, y, note_len as u16, 1), Target::Note(ni));
             // Its edges, where they are on screen: the handles a drag
@@ -331,6 +351,10 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             // its velocity's brightness: there, but not for certain. A
             // muted note keeps its solid, darkened, struck-through body.
             let body = if n.chance < phosphor_core::chance::ALWAYS && !n.muted { '\u{2591}' } else { '\u{2588}' };
+            if let Some(p) = picture.as_mut() {
+                let emphasis = (note_style.bg != base_note_style.bg).then_some(note_style.bg).flatten();
+                p.note(row, place, note_style, emphasis, body != '\u{2588}');
+            }
             for (j, cell) in gr.iter_mut().take(ex).skip(sx).enumerate() {
                 if j == 0 || (note_len > 2 && j == note_len - 1) {
                     *cell = ('\u{2502}', Style::default().fg(row_bg).bg(note_style.fg.unwrap_or(tc)));
@@ -344,21 +368,9 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         }
 
         // Playhead — vertical line showing current transport position
-        if snap.playing {
-            if let Some(clip) = clip {
-                // Round the loop with the repeats, on a looped clip.
-                if let Some(pos) = clip.content_position(snap.position_ticks) {
-                    let frac = pos as f64 / clip.content_ticks() as f64;
-                    let rel = (frac - scroll_frac) / visible_frac;
-                    if (0.0..1.0).contains(&rel) {
-                        let x = (rel * note_w as f64) as usize;
-                        if x < note_w {
-                            let (ch, _) = gr[x];
-                            gr[x] = (ch, Style::default().fg(theme::playhead_fg()).bg(theme::playhead_bg()));
-                        }
-                    }
-                }
-            }
+        if let Some(x) = playhead.map(|at| at as usize).filter(|&x| x < note_w) {
+            let (ch, _) = gr[x];
+            gr[x] = (ch, Style::default().fg(theme::playhead_fg()).bg(theme::playhead_bg()));
         }
 
         // Merge grid cells into spans
@@ -376,22 +388,33 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         lines.push(Line::from(spans));
     }
 
-    if let Some(clip) = clip.filter(|_| lane_open) {
+    let lane_picture = clip.filter(|_| lane_open).and_then(|clip| {
         let grid = roll_lane::Grid { key_w, win, x: grid_x, y: area.y + lines.len() as u16 };
-        roll_lane::append_lane(&mut lines, clip, pr, &grid, lane_h, focused, snap, hits);
-    }
+        roll_lane::append_lane(&mut lines, clip, pr, &grid, lane_h, focused, snap, hits)
+    });
 
     frame.render_widget(Paragraph::new(lines), area);
 
     // The sparks, over the grid the roll just drew.
-    let map = super::motion::sparks::RollMap {
-        grid: Rect::new(grid_x, first_row_y, note_w as u16, rows_for_notes as u16).intersection(area),
-        row_of,
-        clip_len,
-        scroll_frac,
-        visible_frac,
-    };
-    super::motion::sparks::draw_roll(frame.buffer_mut(), &map, nav);
+    let grid = Rect::new(grid_x, first_row_y, note_w as u16, rows_for_notes as u16).intersection(area);
+    let map = super::motion::sparks::RollMap { grid, row_of, clip_len, scroll_frac, visible_frac };
+    let mut sparks = Vec::new();
+    super::motion::sparks::draw_roll(frame.buffer_mut(), &map, nav, picture.is_some().then_some(&mut sparks));
+
+    // In a window, the roll's picture, made once the sparks are on it so
+    // they are drawn over the notes rather than as cells.
+    if let Some(roll) = picture {
+        let buf = frame.buffer_mut();
+        let at = super::roll_pixels::Marks { gridlines: &gridlines, playhead, highlight, sparks: &sparks };
+        super::roll_pixels::add(buf, grid, &roll, &at);
+        if let Some(lane) = lane_picture {
+            super::roll_pixels::lane(buf, &lane, playhead);
+        }
+        if super::roll_overview::rows(h) > 0 {
+            let strip = Rect { x: grid_x, width: grid_w as u16, height: 1, ..area };
+            super::roll_overview::picture(buf, nav, clip, &win, strip, tc);
+        }
+    }
 
     // The wingman's chord over the top row's right end, on the overview
     // strip or the column numbers — never over a row of notes.
@@ -408,6 +431,9 @@ struct NoteCells {
     ex: usize,
     start_shown: bool,
     end_shown: bool,
+    /// Its start and end across the grid in cells, between cells as well,
+    /// for a window's picture of it.
+    place: (f64, f64),
 }
 
 /// A note this many cells wide or narrower has no cell of its own to

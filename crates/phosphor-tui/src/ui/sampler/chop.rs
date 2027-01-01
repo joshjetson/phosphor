@@ -30,6 +30,7 @@ use super::*;
 
 use phosphor_app::sampler::chop::controls::ChopRow;
 use phosphor_app::state::ChopScreen;
+use ratatui::buffer::Buffer;
 
 use super::wave::{column_of, wave_rows, with_peaks};
 
@@ -169,6 +170,35 @@ pub(super) fn wave_span(chop: &ChopScreen, height: usize) -> std::ops::Range<usi
     2.min(height)..(3 + picture_rows(chop, height)).min(height)
 }
 
+/// How the picture lights each of `columns` columns: the selected slice
+/// bold in the track's colour, the rest of the region plain, the cut ends
+/// dim.
+fn lighting(map: &Map, chop: &ChopScreen, columns: usize) -> impl Fn(usize) -> Style {
+    let plan = &chop.plan;
+    let frames = plan.pcm().frames();
+    let column_range = |(a, b): (u64, u64)| (column_of(a, frames, columns), column_of(b.saturating_sub(1), frames, columns));
+    let region = column_range(plan.region());
+    let slice = plan.selected_slice().map(column_range);
+    let lit = Style::default().fg(map.colour).bg(theme::bg_val()).add_modifier(Modifier::BOLD);
+    move |c| {
+        if slice.is_some_and(|(a, b)| c >= a && c <= b) {
+            lit
+        } else if c >= region.0 && c <= region.1 {
+            theme::normal()
+        } else {
+            theme::dim()
+        }
+    }
+}
+
+/// The waveform in full resolution, for a window, over the rows of `body`
+/// the screen's picture took.
+pub(super) fn picture(buf: &Buffer, body: Rect, map: &Map, chop: &ChopScreen) {
+    let span = wave_span(chop, body.height as usize);
+    let rows = Rect { y: body.y + span.start as u16, height: span.len().saturating_sub(1) as u16, ..body };
+    super::wave::picture(buf, rows.intersection(body), chop.plan.pcm(), |columns| lighting(map, chop, columns));
+}
+
 /// The screen, for a pane `width` by `height`. `None` when no chop is open
 /// on this track.
 pub(super) fn chop_lines(map: &Map, width: usize, height: usize) -> Option<Vec<Line<'static>>> {
@@ -192,28 +222,8 @@ pub(super) fn chop_lines(map: &Map, width: usize, height: usize) -> Option<Vec<L
     }
     let wave = picture_rows(chop, height);
 
-    let (start, end) = plan.region();
-    let selected = plan.selected_slice();
-    let lit = Style::default().fg(map.colour).bg(theme::bg_val()).add_modifier(Modifier::BOLD);
-
     let mut lines = vec![header(map, chop, width), landing_line(map, chop, width)];
-    lines.extend(with_peaks(pcm, width, |peaks| {
-        let columns = peaks.columns.len();
-        let column_range = |(a, b): (u64, u64)| {
-            (column_of(a, frames, columns), column_of(b.saturating_sub(1), frames, columns))
-        };
-        let region = column_range((start, end));
-        let slice = selected.map(column_range);
-        wave_rows(peaks, wave, move |c| {
-            if slice.is_some_and(|(a, b)| c >= a && c <= b) {
-                lit
-            } else if c >= region.0 && c <= region.1 {
-                theme::normal()
-            } else {
-                theme::dim()
-            }
-        })
-    }));
+    lines.extend(with_peaks(pcm, width, |peaks| wave_rows(peaks, wave, lighting(map, chop, peaks.columns.len()))));
     lines.push(cuts_row(map, chop, frames, width));
     lines.extend(controls);
     let keys = match (chop.held, chop.current()) {

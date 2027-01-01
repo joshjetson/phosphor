@@ -36,7 +36,7 @@ pub(super) fn render_tour(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) 
     // Clicks off the card do nothing: the tour has the screen.
     hits.cover(area, Target::Cover);
     hits.add(rect, Target::Sheet);
-    frame.render_widget(Clear, rect);
+    clear(frame, rect);
     frame.render_widget(
         Block::default()
             .style(Style::default().bg(theme::overlay_bg()))

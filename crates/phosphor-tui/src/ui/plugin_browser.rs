@@ -9,7 +9,9 @@
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Clear, Paragraph};
+use ratatui::widgets::{Block, Paragraph};
+
+use super::clear;
 use ratatui::Frame;
 
 use phosphor_app::plugins;
@@ -39,7 +41,7 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, browser: &PluginBrowser,
         mw,
         mh.min(area.height),
     );
-    frame.render_widget(Clear, box_area);
+    clear(frame, box_area);
     let kind = if browser.instrument { "add instrument \u{203a} plugins" } else { "add fx \u{203a} plugins" };
     frame.render_widget(
         Block::default()

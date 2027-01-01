@@ -5,10 +5,13 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use anyhow::Result;
+use phosphor_tui::pixels::Overlays;
 use ratatui::buffer::Cell;
 use winit::window::Window;
 
 use crate::atlas::Atlas;
+use crate::claims::{self, Claim};
+use crate::picture;
 use crate::colour::DEFAULT_BG;
 use crate::glyphs::Fonts;
 use crate::gpu::{Gpu, Painter};
@@ -23,12 +26,17 @@ pub struct Frame {
     pub cell: CellSize,
     atlas: Atlas,
     pub quads: Vec<Quad>,
+    /// The cells the pictures take, and the pictures' own quads, kept for
+    /// the room they made.
+    claims: Vec<Claim>,
+    first: Vec<u32>,
+    pictures: Vec<Quad>,
 }
 
 impl Frame {
     pub fn new(fonts: Fonts, px: f32) -> Self {
         let cell = CellSize::from_metrics(fonts.metrics(px));
-        Self { fonts, px, cell, atlas: Atlas::new(cell), quads: Vec::new() }
+        Self { fonts, px, cell, atlas: Atlas::new(cell), quads: Vec::new(), claims: Vec::new(), first: Vec::new(), pictures: Vec::new() }
     }
 
     /// A new text size, or a display of another density: every picture is
@@ -44,9 +52,12 @@ impl Frame {
         self.atlas.reset(self.cell);
     }
 
-    /// Build the quads for `cells` (`cols` by `rows`) in a window `inner`
-    /// device pixels inside, and send the painter what the atlas gained.
-    pub fn build(&mut self, cells: &[Cell], cols: u16, rows: u16, inner: (u32, u32), painter: &Painter) {
+    /// Build the quads for `cells` (`cols` by `rows`) and the `overlays`'
+    /// pictures over them in a window `inner` device pixels inside, and
+    /// send the painter what the atlas gained.
+    pub fn build(&mut self, cells: &[Cell], cols: u16, rows: u16, overlays: &Overlays, inner: (u32, u32), painter: &Painter) {
+        claims::claims(cells, cols, rows, overlays, &mut self.claims, &mut self.first);
+        picture::build(overlays, self.cell, &mut self.pictures);
         let screen = Screen { cells, cols, rows, cell: self.cell, inner };
         if !self.build_quads(&screen) {
             // The atlas filled up: start it again with only this frame's.
@@ -60,10 +71,12 @@ impl Frame {
 
     /// False when the atlas ran out of room part way.
     fn build_quads(&mut self, screen: &Screen) -> bool {
-        let Self { fonts, px, cell, atlas, quads } = self;
+        let Self { fonts, px, cell, atlas, quads, claims, pictures, .. } = self;
         let mut full = false;
         scene::build(
             screen,
+            claims,
+            pictures,
             |symbol, style, wide| {
                 // A wide symbol squeezed into the last column is drawn
                 // apart from the same symbol at its full width.
@@ -132,14 +145,14 @@ impl Renderer {
         self.gpu.resize(width, height);
     }
 
-    pub fn draw(&mut self, cells: &[Cell], cols: u16, rows: u16, inner: (u32, u32)) -> Result<()> {
+    pub fn draw(&mut self, cells: &[Cell], cols: u16, rows: u16, overlays: &Overlays, inner: (u32, u32)) -> Result<()> {
         if self.gpu.failed.load(Ordering::SeqCst) {
             self.recover();
         }
         if self.broken {
             return Ok(());
         }
-        self.frame.build(cells, cols, rows, inner, &self.gpu.painter);
+        self.frame.build(cells, cols, rows, overlays, inner, &self.gpu.painter);
         self.gpu.render(&self.frame.quads, DEFAULT_BG)
     }
 }

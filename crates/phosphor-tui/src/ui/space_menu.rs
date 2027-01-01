@@ -51,7 +51,7 @@ pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState, hits: &mut Hi
         let buf = frame.buffer_mut();
         veil(buf, Rect { height: area.height - 1, ..area });
     }
-    frame.render_widget(Clear, sheet);
+    clear(frame, sheet);
     frame.render_widget(Block::default().style(Style::default().bg(theme::overlay_bg())), sheet);
     hits.add(sheet, Target::Sheet);
 

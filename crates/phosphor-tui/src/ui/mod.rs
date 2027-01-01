@@ -65,7 +65,9 @@ pub(crate) use note_inspector::inspector_width as note_inspector_width;
 pub(crate) mod kit;
 mod knobs;
 mod lanes;
+mod lane_pixels;
 mod fade_marks;
+mod roll_pixels;
 use lanes::*;
 pub(crate) use lanes::{brace_shown, span_columns};
 mod lfo;
@@ -226,6 +228,7 @@ pub(crate) fn draw(
     hits: &mut HitMap,
 ) {
     hits.clear();
+    crate::pixels::begin();
     let area = frame.area();
     crate::debug_log::log("RENDER", &format!(
         "area={}x{} tracks={} clip_view={} pane={:?}",
