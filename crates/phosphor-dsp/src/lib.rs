@@ -39,6 +39,8 @@ mod pitch_detect;
 pub mod prophet6;
 pub mod reading;
 pub mod resample;
+#[cfg(test)]
+mod rest_check;
 pub mod rhodes;
 mod sample_clock;
 pub mod sampler;

@@ -874,6 +874,12 @@ impl CoilFilter {
         self.ic1 = 0.0;
         self.ic2 = 0.0;
     }
+
+    /// Whether the memory is empty: silence in is silence out. Fed silence
+    /// it gets there by itself, through the floor in [`CoilFilter::process`].
+    fn is_silent(&self) -> bool {
+        self.ic1 == 0.0 && self.ic2 == 0.0
+    }
 }
 
 // ── Tone stack ──
@@ -906,6 +912,11 @@ impl Shelf {
 
     fn reset(&mut self) {
         self.state = 0.0;
+    }
+
+    /// Whether the memory is empty, as [`CoilFilter::is_silent`] asks.
+    fn is_silent(&self) -> bool {
+        self.state == 0.0
     }
 }
 
@@ -1238,6 +1249,16 @@ impl RhodesPiano {
         }
     }
 
+    /// The vibrato's sweep a sample on at `speed` Hz. It turns whether or
+    /// not a tine sounds, so a note struck later meets it part-way round.
+    #[inline]
+    fn turn_vibrato(&mut self, speed: f64) {
+        self.vibrato_phase += speed / self.sample_rate;
+        if self.vibrato_phase >= 1.0 {
+            self.vibrato_phase -= 1.0;
+        }
+    }
+
     fn kill_all(&mut self) {
         for v in &mut self.voices {
             v.kill();
@@ -1356,10 +1377,7 @@ impl Plugin for RhodesPiano {
             // The Suitcase's vibrato: a pan between two amp channels rather
             // than an amplitude modulation, which is why it never gets quieter
             // in the middle of a sweep.
-            self.vibrato_phase += patch.speed / sr;
-            if self.vibrato_phase >= 1.0 {
-                self.vibrato_phase -= 1.0;
-            }
+            self.turn_vibrato(patch.speed);
             let angle = PI * 0.25 + swing * (self.vibrato_phase * TAU_F64).sin();
             let left = (signal * angle.cos() * pan_norm) as f32;
             let right = (signal * angle.sin() * pan_norm) as f32;
@@ -1376,6 +1394,22 @@ impl Plugin for RhodesPiano {
             } else {
                 outputs[0][i] = (left + right) * 0.5;
             }
+        }
+    }
+
+    /// Every tine still and the coil and the amp's shelves empty: only the
+    /// vibrato's sweep still turns, and [`Plugin::rest`] turns it.
+    fn at_rest(&self) -> bool {
+        self.voices.iter().all(|v| !v.is_sounding())
+            && self.coil.is_silent()
+            && self.bass.is_silent()
+            && self.treble.is_silent()
+    }
+
+    fn rest(&mut self, frames: usize) {
+        let speed = self.active_patch().speed;
+        for _ in 0..frames {
+            self.turn_vibrato(speed);
         }
     }
 
@@ -2568,5 +2602,37 @@ mod tests {
             worst.1,
             worst.0
         );
+    }
+
+    /// With every tine still the piano rests, and its vibrato sweeps on in
+    /// the silence as if it had been run — at a speed changed while it
+    /// rests, and after notes the pedal held.
+    #[test]
+    fn resting_sweeps_the_vibrato_as_running_would() {
+        use crate::rest_check::{frames, note, rests_alike, Step, MAX_BLOCK};
+        let started = || {
+            let mut s = RhodesPiano::new();
+            s.init(SR, MAX_BLOCK);
+            s.set_parameter(P_VIBRATO, 0.8);
+            s
+        };
+        let pedal = |down: bool| cc(64, if down { 127 } else { 0 }, 0);
+        let mut chord: Vec<_> = [48u8, 60, 64].iter().map(|&n| note(true, n, 9)).collect();
+        chord.push(pedal(true));
+        let mut release: Vec<_> = [48u8, 60, 64].iter().map(|&n| note(false, n, 0)).collect();
+        release.push(pedal(false));
+        let faster = |p: &mut dyn Plugin| p.set_parameter(P_SPEED, 0.9);
+        let rested = rests_alike(
+            &mut started(),
+            &mut started(),
+            &[
+                Step::Play(frames(0.3, SR), chord),
+                Step::Play(frames(1.5, SR), release),
+                Step::Touch(&faster),
+                Step::Play(frames(0.4, SR), vec![]),
+                Step::Play(frames(0.5, SR), vec![note(true, 67, 33)]),
+            ],
+        );
+        assert!(rested > frames(1.0, SR), "rested only {rested} frames");
     }
 }

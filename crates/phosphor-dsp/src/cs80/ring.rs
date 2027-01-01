@@ -59,14 +59,47 @@ impl Ring {
     /// running, so turning the ring up mid-note finds it where it would be.
     #[inline]
     pub(super) fn process(&mut self, x: f64, panel: &RingPanel, sr: f64) -> f64 {
+        if !self.turn(panel, sr) {
+            return x;
+        }
+        let ring = x * (TAU * self.phase).sin();
+        x + panel.amount * (ring - x)
+    }
+
+    /// The envelope a step on and, while MODULATION is up, the oscillator
+    /// a sample on at the speed the envelope gives it: everything a sample
+    /// moves, answering whether the ring is in the sound.
+    #[inline]
+    fn turn(&mut self, panel: &RingPanel, sr: f64) -> bool {
         let env = self.env.tick(&AD, &panel.rates, None);
         if panel.amount <= 0.0 {
-            return x;
+            return false;
         }
         let hz = panel.speed_hz * (panel.depth_octaves * env).exp2();
         self.phase = (self.phase + hz / sr).fract();
-        let ring = x * (TAU * self.phase).sin();
-        x + panel.amount * (ring - x)
+        true
+    }
+
+    /// `frames` samples of silence, which the ring leaves silent: its
+    /// oscillator and envelope move on as [`Ring::process`] moves them.
+    /// Once the envelope stands still its speed does too, worked out once.
+    pub(super) fn idle(&mut self, frames: usize, panel: &RingPanel, sr: f64) {
+        if frames == 0 || !self.env.is_still() {
+            for _ in 0..frames {
+                self.turn(panel, sr);
+            }
+            return;
+        }
+        // A still envelope's step sets the level it stands at and nothing
+        // else, the same every time.
+        let env = self.env.tick(&AD, &panel.rates, None);
+        if panel.amount <= 0.0 {
+            return;
+        }
+        let step = panel.speed_hz * (panel.depth_octaves * env).exp2() / sr;
+        for _ in 0..frames {
+            self.phase = (self.phase + step).fract();
+        }
     }
 
     pub(super) fn reset(&mut self) {

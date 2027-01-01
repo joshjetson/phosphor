@@ -11,6 +11,7 @@ mod library;
 mod panel;
 mod pictures;
 mod render;
+mod resting;
 mod ring_chorus;
 mod touch;
 mod vco;
