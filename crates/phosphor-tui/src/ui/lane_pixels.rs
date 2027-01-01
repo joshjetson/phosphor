@@ -44,12 +44,34 @@ pub(super) fn add(buf: &Buffer, body: Rect, view: &LaneWindow, track: &TrackStat
     });
 }
 
-/// Where the lane's body is, in cells.
-struct Place {
-    left: f32,
-    top: f32,
-    w: usize,
-    rows: usize,
+/// One audio clip's waveform and fade curves over `rect`, as the lanes
+/// draw them: the audio panel's close look at the clip under the cursor.
+#[allow(clippy::too_many_arguments)] // one clip's picture and where it goes
+pub(super) fn audio_clip(
+    buf: &Buffer,
+    rect: Rect,
+    view: &LaneWindow,
+    clip: &Clip,
+    audio: &phosphor_app::state::AudioClip,
+    map: &TempoMap,
+    fades: &Fades,
+    ink: Color,
+) {
+    pixels::add(buf, rect, Takes::Braille, |pen| {
+        let place = Place { left: f32::from(rect.x), top: f32::from(rect.y), w: usize::from(rect.width), rows: usize::from(rect.height) };
+        let cells = (place.left, place.left + place.w as f32);
+        wave(pen, &place, view, clip, audio, map, fades, (ink, ink), None, cells);
+        curves(pen, &place, view, fades);
+    });
+}
+
+/// Where a clip's picture goes, in cells: a lane's body, the roll's
+/// overview strip, the audio panel's waveform.
+pub(super) struct Place {
+    pub left: f32,
+    pub top: f32,
+    pub w: usize,
+    pub rows: usize,
 }
 
 impl Place {
@@ -99,7 +121,7 @@ fn wave(
     pen.shape(Shape::Line { at: [x0, mid, x1, mid], width: 1.0, ink: Ink::faded(ink, 90) });
 }
 
-fn notes(pen: &mut Pen, at: &Place, view: &LaneWindow, clip: &Clip, (ink, echo): (Color, Color), repeats: Option<i64>, (a, b): (f32, f32)) {
+pub(super) fn notes(pen: &mut Pen, at: &Place, view: &LaneWindow, clip: &Clip, (ink, echo): (Color, Color), repeats: Option<i64>, (a, b): (f32, f32)) {
     miniature(clip, at.rows, |start, stop, dot_row| {
         let (x0, x1) = (at.x(view, clip.start_tick + start).max(a), at.x(view, clip.start_tick + stop).min(b));
         if x1 <= x0 {

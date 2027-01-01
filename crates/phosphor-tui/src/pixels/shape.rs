@@ -52,6 +52,8 @@ pub enum Shape {
     Arc { at: Span4, from: f32, to: f32, inset: f32, width: f32, ink: Ink },
     /// A spoke of that circle at `angle`, from `from` to `to` of its radius.
     Spoke { at: Span4, angle: f32, from: f32, to: f32, width: f32, ink: Ink },
+    /// A round dot `size` hairs across, its middle at `(x, y)` in cells.
+    Dot { x: f32, y: f32, size: f32, ink: Ink },
     /// A waveform across the box: `columns` indexes pairs of
     /// [`Overlays::values`], each a column's top and bottom as fractions of
     /// the box's height from its top, the columns spread evenly across it.
@@ -101,20 +103,32 @@ pub struct Overlay {
     pub shapes: [u32; 2],
 }
 
-/// A frame's pictures, each in the order drawn. Kept in four lists rather
-/// than one per picture, so a frame reuses the room the last one made.
+/// Something drawn over the screen — a menu, a card, a question — and how
+/// many pictures were made before it: those are kept out of its area,
+/// whatever its cells happen to look like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cover {
+    pub area: Area,
+    pub after: u32,
+}
+
+/// A frame's pictures, each in the order drawn, and what covers them.
+/// Kept in lists rather than one per picture, so a frame reuses the room
+/// the last one made.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Overlays {
     pub overlays: Vec<Overlay>,
     pub cells: Vec<Owned>,
     pub shapes: Vec<Shape>,
     pub values: Vec<f32>,
+    #[serde(default)]
+    pub covers: Vec<Cover>,
 }
 
 impl Overlays {
     #[must_use]
     pub const fn new() -> Self {
-        Self { overlays: Vec::new(), cells: Vec::new(), shapes: Vec::new(), values: Vec::new() }
+        Self { overlays: Vec::new(), cells: Vec::new(), shapes: Vec::new(), values: Vec::new(), covers: Vec::new() }
     }
 
     pub fn clear(&mut self) {
@@ -122,6 +136,7 @@ impl Overlays {
         self.cells.clear();
         self.shapes.clear();
         self.values.clear();
+        self.covers.clear();
     }
 
     #[must_use]

@@ -24,7 +24,7 @@ pub(super) fn render(frame: &mut Frame, picker: &SourcePicker, hits: &mut HitMap
     let w = MAX_W.min(area.width);
     let rect = Rect::new(area.x + (area.width - w) / 2, area.y + room.saturating_sub(h) / 2, w, h);
     hits.add(rect, Target::Cover);
-    frame.render_widget(Clear, rect);
+    clear(frame, rect);
     let title = if picker.filter.is_empty() { " record from ".to_string() } else { format!(" record from \u{b7} {} ", picker.filter) };
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))

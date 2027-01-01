@@ -29,13 +29,14 @@ pub struct Frame {
     /// The cells the pictures take, and the pictures' own quads, kept for
     /// the room they made.
     claims: Vec<Claim>,
+    first: Vec<u32>,
     pictures: Vec<Quad>,
 }
 
 impl Frame {
     pub fn new(fonts: Fonts, px: f32) -> Self {
         let cell = CellSize::from_metrics(fonts.metrics(px));
-        Self { fonts, px, cell, atlas: Atlas::new(cell), quads: Vec::new(), claims: Vec::new(), pictures: Vec::new() }
+        Self { fonts, px, cell, atlas: Atlas::new(cell), quads: Vec::new(), claims: Vec::new(), first: Vec::new(), pictures: Vec::new() }
     }
 
     /// A new text size, or a display of another density: every picture is
@@ -55,7 +56,7 @@ impl Frame {
     /// pictures over them in a window `inner` device pixels inside, and
     /// send the painter what the atlas gained.
     pub fn build(&mut self, cells: &[Cell], cols: u16, rows: u16, overlays: &Overlays, inner: (u32, u32), painter: &Painter) {
-        claims::claims(cells, cols, rows, overlays, &mut self.claims);
+        claims::claims(cells, cols, rows, overlays, &mut self.claims, &mut self.first);
         picture::build(overlays, self.cell, &mut self.pictures);
         let screen = Screen { cells, cols, rows, cell: self.cell, inner };
         if !self.build_quads(&screen) {
@@ -70,7 +71,7 @@ impl Frame {
 
     /// False when the atlas ran out of room part way.
     fn build_quads(&mut self, screen: &Screen) -> bool {
-        let Self { fonts, px, cell, atlas, quads, claims, pictures } = self;
+        let Self { fonts, px, cell, atlas, quads, claims, pictures, .. } = self;
         let mut full = false;
         scene::build(
             screen,

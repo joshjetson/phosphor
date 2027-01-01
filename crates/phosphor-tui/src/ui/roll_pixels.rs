@@ -31,11 +31,13 @@ struct Note {
     maybe: bool,
 }
 
-/// The marks over the grid the roll worked out once for every row.
+/// The marks over the grid the roll worked out once for every row, and
+/// the dots the sparks lit over it.
 pub(super) struct Marks<'a> {
     pub gridlines: &'a [(usize, char, Color)],
     pub playhead: Option<f64>,
     pub highlight: Option<(usize, usize)>,
+    pub sparks: &'a [(f32, f32, Color)],
 }
 
 impl Roll {
@@ -88,10 +90,54 @@ pub(super) fn add(buf: &Buffer, grid: Rect, roll: &Roll, marks: &Marks) {
             let at = [left + x0 as f32, top, left + x1 as f32, bottom];
             pen.shape(Shape::Box { at, inset: 0.0, round: 1.0, hollow: 1.5, ink: Ink::faded(theme::amber_val(), 200) });
         }
-        if let Some(x) = marks.playhead {
-            let x = left + x as f32;
-            pen.shape(Shape::Line { at: [x, top, x, bottom], width: 2.0, ink: Ink::solid(theme::playhead_fg()) });
+        for &(x, y, colour) in marks.sparks {
+            pen.shape(Shape::Dot { x, y, size: 2.5, ink: Ink::solid(colour) });
         }
+        playhead(pen, left, (top, bottom), marks.playhead);
+    });
+}
+
+fn playhead(pen: &mut Pen, left: f32, (top, bottom): (f32, f32), at: Option<f64>) {
+    if let Some(x) = at {
+        let x = left + x as f32;
+        pen.shape(Shape::Line { at: [x, top, x, bottom], width: 2.0, ink: Ink::solid(theme::playhead_fg()) });
+    }
+}
+
+/// The lane under the notes in full resolution: each velocity a stem at
+/// its note's very start with a dot on top as tall as it is loud, or a
+/// controller's values as a filled line; the playhead down through it.
+pub(super) fn lane(buf: &Buffer, lane: &super::roll_lane::LanePicture, at: Option<f64>) {
+    use super::roll_lane::LaneMarks;
+    let area = lane.area;
+    pixels::add(buf, area, Takes::Ink, |pen| {
+        let (left, top, tall) = (f32::from(area.x), f32::from(area.y), f32::from(area.height));
+        let bottom = top + tall;
+        let height = |v: u8| (f32::from(v) / 127.0 * tall).max(0.1);
+        match &lane.marks {
+            LaneMarks::Stems(stems) => {
+                for &(x, velocity, dim) in stems {
+                    let (x, y) = (left + x as f32, bottom - height(velocity));
+                    let (stem, cap) = if dim { (theme::dim_val(), theme::dim_val()) } else { (theme::amber_val(), theme::amber_bright_val()) };
+                    pen.shape(Shape::Line { at: [x, y, x, bottom], width: 2.0, ink: Ink::solid(stem) });
+                    pen.shape(Shape::Dot { x, y, size: 5.0, ink: Ink::solid(cap) });
+                }
+            }
+            LaneMarks::Bars(values) => {
+                let mut x = 0;
+                while x < values.len() {
+                    let value = values[x];
+                    let end = (x + 1..values.len()).find(|&e| values[e] != value).unwrap_or(values.len());
+                    if let Some(v) = value {
+                        let (x0, x1, y) = (left + x as f32, left + end as f32, bottom - height(v));
+                        pen.shape(Shape::Box { at: [x0, y, x1, bottom], inset: 0.0, round: 0.0, hollow: 0.0, ink: Ink::faded(theme::amber_val(), 150) });
+                        pen.shape(Shape::Line { at: [x0, y, x1, y], width: 2.0, ink: Ink::solid(theme::amber_bright_val()) });
+                    }
+                    x = end;
+                }
+            }
+        }
+        playhead(pen, left, (top, bottom), at);
     });
 }
 

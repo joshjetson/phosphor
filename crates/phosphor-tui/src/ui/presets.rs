@@ -6,7 +6,9 @@
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Clear, Paragraph};
+use ratatui::widgets::{Block, Paragraph};
+
+use super::clear;
 use ratatui::Frame;
 
 use phosphor_app::sound_ref::SoundRef;
@@ -59,7 +61,7 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let my = (area.height.saturating_sub(mh)) / 2;
     let menu_area = Rect::new(mx, my, mw, mh);
 
-    frame.render_widget(Clear, menu_area);
+    clear(frame, menu_area);
     let title = match pm.instrument {
         Some(inst) => format!(" presets \u{2014} {} ", inst.label()),
         None => " presets ".to_string(),

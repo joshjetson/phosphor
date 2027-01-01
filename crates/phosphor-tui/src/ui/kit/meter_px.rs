@@ -82,13 +82,32 @@ pub(super) fn meter_v(buf: &Buffer, (x, y): (u16, u16), (w, h): (u16, u16), leve
 pub(super) fn fader_v(buf: &Buffer, (x, y): (u16, u16), (w, h): (u16, u16), pos: f32, (fg, cap): (Color, Color), bg: Color) {
     pixels::add(buf, Rect::new(x, y, w, h), Takes::Ink, |pen| {
         let (left, top, tall) = (f32::from(x), f32::from(y), f32::from(h));
-        let at = (top + (1.0 - pos.clamp(0.0, 1.0)) * tall).clamp(top + 0.4, top + tall - 0.4);
+        let at = cap_at(y, h, pos);
         let mid = left + f32::from(w / 2) + 0.5;
         line(pen, [mid, top, mid, at], 1.0, lighten(bg, 16));
         line(pen, [mid, at, mid, top + tall], 2.0, fg);
         let (x0, x1) = (left, left + f32::from(w));
         pen.shape(Shape::Box { at: [x0, at - 0.38, x1, at + 0.38], inset: 1.0, round: 2.0, hollow: 0.0, ink: Ink::solid(cap) });
         line(pen, [x0 + 0.3, at, x1 - 0.3, at], 1.0, bg);
+    });
+}
+
+/// Where a tall fader `h` rows from `y` has its cap's middle at `pos`, in
+/// cells: between rows where the value is between them.
+fn cap_at(y: u16, h: u16, pos: f32) -> f32 {
+    let (top, tall) = (f32::from(y), f32::from(h));
+    (top + (1.0 - pos.clamp(0.0, 1.0)) * tall).clamp(top + 0.4, top + tall - 0.4)
+}
+
+/// [`super::meter::fader_notch`]'s picture: the notch in column `x`,
+/// pointing at the cap where the picture puts it.
+pub(super) fn notch(buf: &Buffer, x: u16, (y, h): (u16, u16), pos: f32, colour: Color) {
+    pixels::add(buf, Rect::new(x, y, 1, h), Takes::Marks(&['\u{25C2}']), |pen| {
+        let (left, at) = (f32::from(x), cap_at(y, h, pos));
+        let tip = left + 0.2;
+        for dy in [-0.16, 0.16] {
+            line(pen, [tip, at, left + 0.7, at + dy], 2.0, colour);
+        }
     });
 }
 

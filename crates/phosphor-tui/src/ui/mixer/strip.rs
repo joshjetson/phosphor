@@ -20,7 +20,7 @@ use phosphor_app::state::TrackState;
 
 use super::super::hit::{HitMap, MixHit, Target};
 use super::super::kit::knob::{knob, KnobSize, Ring};
-use super::super::kit::meter::{dbfs, fader_v, meter_v, peak_words, ruler_pos, ruler_row, send_bar, tall_color, Level, RULER_MARKS};
+use super::super::kit::meter::{dbfs, fader_notch, fader_v, meter_v, peak_words, ruler_pos, ruler_row, send_bar, tall_color, Level, RULER_MARKS};
 use super::super::kit::{put_char, put_str};
 use super::Shape;
 use crate::state::NavState;
@@ -381,7 +381,7 @@ fn meter_block(buf: &mut Buffer, area: Rect, ctx: &Ctx, rows: &Rows, shape: Shap
     let fader_x = area.x + cols.fader_x;
     let cap_y = fader_v(buf, (fader_x, mtop), (cols.fader_w, mh), pos, (rail, cap), bg);
     // The notch on the ruler beside the cap, pointing at it.
-    put_char(buf, fader_x + cols.fader_w, cap_y, '\u{25C2}', Style::default().fg(cap).bg(bg));
+    fader_notch(buf, fader_x + cols.fader_w, cap_y, (mtop, mh), pos, cap, bg);
     hit(hits, ctx, Rect::new(fader_x, mtop, cols.fader_w, mh), MixControl::Fader);
     let labels = cols.fader_x >= 3;
     if labels {

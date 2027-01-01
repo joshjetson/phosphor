@@ -33,7 +33,7 @@ fn editor_box(frame: &mut Frame, title: String, rows: u16, hits: &mut HitMap) ->
     let at = Rect::new(area.x + (area.width - w) / 2, area.y + 1, w, h);
     // Shortened with an ellipsis rather than cut mid-word by the border.
     let title = phosphor_app::state::elide_right(&title, usize::from(w - 2));
-    frame.render_widget(Clear, at);
+    clear(frame, at);
     frame.render_widget(
         Block::default()
             .style(Style::default().bg(theme::overlay_bg()))

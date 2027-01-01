@@ -16,7 +16,7 @@ pub(super) fn list_card(frame: &mut Frame, title: &str, width: u16, body: usize)
     let my = (area.height.saturating_sub(mh)) / 2;
     let menu_area = Rect::new(mx, my, mw, mh);
 
-    frame.render_widget(Clear, menu_area);
+    clear(frame, menu_area);
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
         .borders(ratatui::widgets::Borders::ALL)

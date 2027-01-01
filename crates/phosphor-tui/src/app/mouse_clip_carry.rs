@@ -304,7 +304,18 @@ impl super::mouse::Mouse {
         // The box: filled in the theme's selection colour — the piano
         // roll's highlight, made to read in every theme — and framed in
         // reversed cells, so it shows on clips and on empty lane alike.
-        if let Some(band) = grab.band {
+        if let Some(band) = grab.band.filter(|_| crate::pixels::on()) {
+            // In a window the box is see-through, the clips under it in
+            // sight, and framed in the selection's accent.
+            let area = band.intersection(buf.area);
+            crate::pixels::add(buf, area, crate::pixels::Takes::Nothing, |pen| {
+                use crate::pixels::{Ink, Shape};
+                let at = [f32::from(area.x), f32::from(area.y), f32::from(area.right()), f32::from(area.bottom())];
+                let accent = crate::theme::amber_val();
+                pen.shape(Shape::Box { at, inset: 0.0, round: 2.0, hollow: 0.0, ink: Ink::faded(accent, 45) });
+                pen.shape(Shape::Box { at, inset: 0.0, round: 2.0, hollow: 1.5, ink: Ink::faded(accent, 210) });
+            });
+        } else if let Some(band) = grab.band {
             let area = band.intersection(buf.area);
             let fill = crate::theme::selection_bg();
             for y in area.top()..area.bottom() {

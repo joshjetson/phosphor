@@ -92,6 +92,11 @@ impl Pen {
                 let bounds = [ax.min(bx) - w, ay.min(by) - w, ax.max(bx) + w, ay.max(by) + w];
                 push_shaped(out, clip, bounds, [ax, ay, bx, by], SEGMENT, [w, 0.0], rgba(ink));
             }
+            Shape::Dot { x, y, size, ink } => {
+                let (cx, cy) = (x * self.cell.w as f32, y * self.cell.h as f32);
+                let r = size * self.hair / 2.0;
+                push(out, clip, [cx - r, cy - r, cx + r, cy + r], BOX, [r, 0.0], rgba(ink));
+            }
             Shape::Wave { at, columns, ink } => {
                 let [x0, y0, x1, y1] = self.px(at);
                 let n = (columns[1] - columns[0]) as usize / 2;
@@ -146,7 +151,7 @@ mod tests {
         let area = Area { x: 0, y: 0, w: 10, h: 4 };
         let cells = vec![Owned { print: 0, takes: true, ground: None }; 40];
         let overlay = Overlay { area, cells: [0, 40], shapes: [0, shapes.len() as u32] };
-        let overlays = Overlays { overlays: vec![overlay], cells, shapes, values };
+        let overlays = Overlays { overlays: vec![overlay], cells, shapes, values, covers: Vec::new() };
         let mut out = Vec::new();
         build(&overlays, CELL, &mut out);
         out
@@ -188,6 +193,13 @@ mod tests {
         assert_eq!(w, 6.0);
         assert_eq!(r, 48.0 - 2.0 - 3.0);
         assert_eq!(q[0].uv, [3.9, -0.8]);
+    }
+
+    /// A dot is a box round to its middle, its size in hairs.
+    #[test]
+    fn a_dot_is_round() {
+        let q = frame(vec![Shape::Dot { x: 1.0, y: 0.5, size: 3.0, ink: RED }], vec![]);
+        assert_eq!((q[0].mode, q[0].shape, q[0].uv), (BOX, [13.0, 15.0, 19.0, 21.0], [3.0, 0.0]));
     }
 
     /// A waveform is a column a pixel wide each, at least a pixel tall,

@@ -570,7 +570,7 @@ pub(super) fn render_stamp_list(frame: &mut Frame, pick: &phosphor_app::state::r
     let x = (area.width.saturating_sub(width)) / 2;
     let y = (area.height.saturating_sub(height)) / 2;
     let boxed = Rect::new(x, y, width, height);
-    frame.render_widget(Clear, boxed);
+    clear(frame, boxed);
     let title = format!(" pick a progression \u{00b7} key {} ", phosphor_app::chords::key_name(pick.key));
     frame.render_widget(
         Block::default()

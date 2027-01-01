@@ -25,7 +25,7 @@ use ratatui::buffer::{Buffer, Cell as Glyph};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier};
 
-pub use shape::{Area, Ink, Overlay, Overlays, Owned, Shape, Span4};
+pub use shape::{Area, Cover, Ink, Overlay, Overlays, Owned, Shape, Span4};
 
 thread_local! {
     /// On in a window, for the thread the app draws on.
@@ -92,17 +92,38 @@ pub(crate) enum Takes {
     /// Those, the block elements and shades, box lines and the middle
     /// dot: everything a meter, a fader or the roll's grid is drawn with.
     Ink,
+    /// Blanks and these marks only: a fader's notch beside its cap.
+    Marks(&'static [char]),
+    /// None: a picture laid over the cells, every symbol drawn over it —
+    /// the mouse's see-through selection box.
+    Nothing,
 }
 
 impl Takes {
     fn takes(self, symbol: &str) -> bool {
         let mut chars = symbol.chars();
-        let (Some(c), None) = (chars.next(), chars.next()) else { return symbol.is_empty() };
+        let (Some(c), None) = (chars.next(), chars.next()) else { return symbol.is_empty() && self != Self::Nothing };
         let braille = c == ' ' || ('\u{2800}'..='\u{28FF}').contains(&c);
         match self {
             Self::Braille => braille,
             Self::Ink => braille || ('\u{2500}'..='\u{259F}').contains(&c) || c == '\u{00B7}',
+            Self::Marks(marks) => c == ' ' || marks.contains(&c),
+            Self::Nothing => false,
         }
+    }
+}
+
+/// Something is drawn over `area` — a menu, a card, a question: the
+/// pictures made before it are kept out of it, even where its cells look
+/// just like what was under them. Nothing happens outside a window.
+#[inline]
+pub(crate) fn cover(area: Rect) {
+    if on() {
+        SINK.with(|s| {
+            let mut sink = s.borrow_mut();
+            let after = sink.overlays.len() as u32;
+            sink.covers.push(Cover { area: area.into(), after });
+        });
     }
 }
 

@@ -49,7 +49,7 @@ pub(super) fn render_context_menu(frame: &mut Frame, menu: &ContextMenu, hits: &
     let (rect, first) = menu_box(menu, area);
     // The box itself catches a click on its frame or a rule.
     hits.add(rect, Target::Cover);
-    frame.render_widget(Clear, rect);
+    clear(frame, rect);
     let lines = menu.lines();
     let inner = Rect::new(rect.x + 1, rect.y + 1, rect.width.saturating_sub(2), rect.height.saturating_sub(2));
     let shown = usize::from(inner.height);

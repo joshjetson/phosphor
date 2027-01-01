@@ -334,6 +334,24 @@ pub(super) fn marker_row(
     Line::from(spans)
 }
 
+/// The layer under the cursor in full resolution, for a window, over the
+/// rows `rows` its picture took — the trim strip's or the panel's — lit as
+/// both light it: the region that plays, the cut ends dim.
+pub(super) fn layer_picture(buf: &Buffer, rows: Rect, map: &Map) {
+    let Some(PadRow::Layer(layer)) = map.row() else { return };
+    let (Some(pcm), Some(region)) = (layer.pcm.as_ref(), layer.region()) else { return };
+    let lit = Style::default().fg(map.colour).bg(theme::bg_val());
+    let frames = pcm.frames();
+    picture(buf, rows, pcm, |columns| region_paint(region, frames, columns, lit, theme::dim()));
+}
+
+/// The compact picture's waveform rows, where [`mini_lines`] put them in
+/// `under`: past the gutter, above the marker ruler.
+pub(super) fn mini_rows(under: Rect) -> Rect {
+    let indent = (INDENT as u16).min(under.width);
+    Rect { x: under.x + indent, width: under.width - indent, height: under.height.min(MINI_ROWS as u16 - 1), ..under }
+}
+
 // ── The compact picture under the panel ──
 
 /// The sound under the cursor, drawn small, for the rows under the knobs.

@@ -325,6 +325,14 @@ pub(crate) fn fader_v(buf: &mut Buffer, (x, y): (u16, u16), (w, h): (u16, u16), 
     y + at
 }
 
+/// The notch on the ruler beside a tall fader's cap, pointing at it: in
+/// column `x`, on the cap's row `cap_y` — in a window, where the cap
+/// really is — of the fader `h` rows from `y` at `pos`.
+pub(crate) fn fader_notch(buf: &mut Buffer, x: u16, cap_y: u16, (y, h): (u16, u16), pos: f32, colour: Color, bg: Color) {
+    put(buf, x, cap_y, '\u{25C2}', Style::default().fg(colour).bg(bg));
+    super::meter_px::notch(buf, x, (y, h), pos, colour);
+}
+
 /// A bar `w` cells long filled to `fill` (0..1) from the left in eighths
 /// of a cell, in `fg`: what a deck has left to play.
 pub(crate) fn bar_h(buf: &mut Buffer, x: u16, y: u16, w: u16, fill: f32, fg: Color, bg: Color) {

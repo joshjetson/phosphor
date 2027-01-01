@@ -79,6 +79,24 @@ fn with_strip_dots<R>(nav: &NavState, clip: &Clip, w: usize, f: impl FnOnce(&[u8
     })
 }
 
+/// The strip in full resolution, for a window, over its cells `strip`: the
+/// clip's notes as the lanes draw a clip's, where they really start and
+/// stop, and the stretch the roll shows outlined.
+pub(super) fn picture(buf: &ratatui::buffer::Buffer, nav: &NavState, clip: Option<&Clip>, win: &RollWindow, strip: Rect, tc: Color) {
+    let Some(clip) = clip else { return };
+    let w = usize::from(strip.width);
+    let (b0, b1) = box_cells(win, nav.clip_view.piano_roll.column_count.max(1), w);
+    let view = LaneWindow::over_ticks(&nav.tempo, clip.start_tick, clip.start_tick + clip.content_ticks());
+    crate::pixels::add(buf, strip, crate::pixels::Takes::Braille, |pen| {
+        let place = super::lane_pixels::Place { left: f32::from(strip.x), top: f32::from(strip.y), w, rows: 1 };
+        let cells = (place.left, place.left + w as f32);
+        super::lane_pixels::notes(pen, &place, &view, clip, (tc, tc), None, cells);
+        let at = [place.left + b0 as f32, place.top, place.left + b1 as f32, place.top + 1.0];
+        let outline = crate::pixels::Ink::faded(theme::amber_val(), 160);
+        pen.shape(crate::pixels::Shape::Box { at, inset: 0.0, round: 1.0, hollow: 1.0, ink: outline });
+    });
+}
+
 /// The strip's line, `w` cells of clip after a label in the keys' column;
 /// its picture comes from the last frame's unless the clip or the width
 /// changed.

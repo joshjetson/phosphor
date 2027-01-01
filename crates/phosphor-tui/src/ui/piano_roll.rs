@@ -388,28 +388,33 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         lines.push(Line::from(spans));
     }
 
-    if let Some(clip) = clip.filter(|_| lane_open) {
+    let lane_picture = clip.filter(|_| lane_open).and_then(|clip| {
         let grid = roll_lane::Grid { key_w, win, x: grid_x, y: area.y + lines.len() as u16 };
-        roll_lane::append_lane(&mut lines, clip, pr, &grid, lane_h, focused, snap, hits);
-    }
+        roll_lane::append_lane(&mut lines, clip, pr, &grid, lane_h, focused, snap, hits)
+    });
 
     frame.render_widget(Paragraph::new(lines), area);
 
-    if let Some(roll) = picture {
-        let grid = Rect::new(grid_x, first_row_y, note_w as u16, rows_for_notes as u16).intersection(area);
-        let at = super::roll_pixels::Marks { gridlines: &gridlines, playhead, highlight };
-        super::roll_pixels::add(frame.buffer_mut(), grid, &roll, &at);
-    }
-
     // The sparks, over the grid the roll just drew.
-    let map = super::motion::sparks::RollMap {
-        grid: Rect::new(grid_x, first_row_y, note_w as u16, rows_for_notes as u16).intersection(area),
-        row_of,
-        clip_len,
-        scroll_frac,
-        visible_frac,
-    };
-    super::motion::sparks::draw_roll(frame.buffer_mut(), &map, nav);
+    let grid = Rect::new(grid_x, first_row_y, note_w as u16, rows_for_notes as u16).intersection(area);
+    let map = super::motion::sparks::RollMap { grid, row_of, clip_len, scroll_frac, visible_frac };
+    let mut sparks = Vec::new();
+    super::motion::sparks::draw_roll(frame.buffer_mut(), &map, nav, picture.is_some().then_some(&mut sparks));
+
+    // In a window, the roll's picture, made once the sparks are on it so
+    // they are drawn over the notes rather than as cells.
+    if let Some(roll) = picture {
+        let buf = frame.buffer_mut();
+        let at = super::roll_pixels::Marks { gridlines: &gridlines, playhead, highlight, sparks: &sparks };
+        super::roll_pixels::add(buf, grid, &roll, &at);
+        if let Some(lane) = lane_picture {
+            super::roll_pixels::lane(buf, &lane, playhead);
+        }
+        if super::roll_overview::rows(h) > 0 {
+            let strip = Rect { x: grid_x, width: grid_w as u16, height: 1, ..area };
+            super::roll_overview::picture(buf, nav, clip, &win, strip, tc);
+        }
+    }
 
     // The wingman's chord over the top row's right end, on the overview
     // strip or the column numbers — never over a row of notes.

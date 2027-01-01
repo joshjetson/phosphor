@@ -24,6 +24,9 @@ const VEIL_PCT: u16 = 72;
 pub(crate) fn veil(buf: &mut Buffer, area: Rect) {
     let bg = theme::bg_val();
     let area = area.intersection(buf.area);
+    // A window's pictures under the veil go with it: what shows is the
+    // sunk cells.
+    crate::pixels::cover(area);
     for y in area.top()..area.bottom() {
         for x in area.left()..area.right() {
             let cell = &mut buf[(x, y)];

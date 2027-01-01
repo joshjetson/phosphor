@@ -57,7 +57,9 @@ pub(in crate::ui) fn glow_colour() -> Color {
 }
 
 /// The roll's sparks, over what the roll drew.
-pub(in crate::ui) fn draw_roll(buf: &mut Buffer, map: &RollMap, nav: &NavState) {
+/// `drawn`, in a window, gathers each dot the sparks lit — its middle in
+/// cells and its colour — for the roll's picture to draw them over itself.
+pub(in crate::ui) fn draw_roll(buf: &mut Buffer, map: &RollMap, nav: &NavState, mut drawn: Option<&mut Vec<(f32, f32, Color)>>) {
     if !super::on(nav) {
         return;
     }
@@ -81,7 +83,14 @@ pub(in crate::ui) fn draw_roll(buf: &mut Buffer, map: &RollMap, nav: &NavState) 
             ((x * 2.0).floor() as i32, (y * 4.0).floor() as i32)
         };
         let (head, tail) = (at(now), at(now.saturating_sub(STREAK_MS).max(spark.born_ms)));
-        streak(tail, head, |p| super::dot(buf, map.grid, p, fg, room));
+        streak(tail, head, |p| {
+            if super::dot(buf, map.grid, p, fg, room) {
+                if let Some(drawn) = drawn.as_deref_mut() {
+                    let (x, y) = (f32::from(map.grid.x) + (p.0 as f32 + 0.5) / 2.0, f32::from(map.grid.y) + (p.1 as f32 + 0.5) / 4.0);
+                    drawn.push((x, y, fg));
+                }
+            }
+        });
     }
 }
 

@@ -55,8 +55,24 @@ pub(super) struct Grid {
     pub(super) y: u16,
 }
 
+/// The lane's bars as a window draws them in full resolution: the rows
+/// they stand in, and what stands there.
+pub(super) struct LanePicture {
+    pub area: Rect,
+    pub marks: LaneMarks,
+}
+
+pub(super) enum LaneMarks {
+    /// Each note's stem: where it stands across the lane in cells (between
+    /// cells as well), how loud it is, and whether it is drawn dim — not
+    /// among highlighted notes while there are some.
+    Stems(Vec<(f64, u8, bool)>),
+    /// A controller's value a cell.
+    Bars(Vec<Option<u8>>),
+}
+
 /// Draw the lane under the note grid: a label row naming what it shows,
-/// then `lane_h - 1` bar rows.
+/// then `lane_h - 1` bar rows. In a window, answers what its bars picture.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn append_lane(
     lines: &mut Vec<Line<'static>>,
@@ -67,10 +83,10 @@ pub(super) fn append_lane(
     focused: bool,
     snap: &TransportSnapshot,
     hits: &mut HitMap,
-) {
+) -> Option<LanePicture> {
     let lanes = clip.lanes();
     if lane_h < 2 {
-        return;
+        return None;
     }
     let index = pr.automation_lane.min(lanes.len() - 1);
     let kind = clip.lane_at(index, pr.cursor_note);
@@ -116,15 +132,26 @@ pub(super) fn append_lane(
     let play = clip.content_position(snap.position_ticks).filter(|_| snap.playing).and_then(|pos| {
         win.span(((pos * col_count as i64) / clip.content_ticks()) as usize)
     });
-    let cells = match kind {
-        LaneKind::Velocity => velocity_cells(clip, pr, grid, bar_rows),
+    let window = crate::pixels::on();
+    let (cells, marks) = match kind {
+        LaneKind::Velocity => {
+            let marks = window.then(|| {
+                let mut stems = Vec::new();
+                let marking = each_stem(clip, pr, grid, |at, velocity, held| stems.push((at, velocity, held)));
+                stems.iter_mut().for_each(|s| s.2 = marking && !s.2);
+                LaneMarks::Stems(stems)
+            });
+            (velocity_cells(clip, pr, grid, bar_rows), marks)
+        }
         LaneKind::Control(stream) => {
             // A value a cell: the column the cell starts on.
             let values: Vec<Option<u8>> =
                 (0..win.cells).map(|x| clip.control_value_at_column(stream, win.col_at(x), col_count)).collect();
-            control_cells(&values, bar_rows)
+            let cells = control_cells(&values, bar_rows);
+            (cells, window.then_some(LaneMarks::Bars(values)))
         }
     };
+    let picture = marks.map(|marks| LanePicture { area: Rect::new(grid.x, grid.y + 1, win.cells as u16, bar_rows as u16), marks });
     let within = |span: Option<(usize, usize)>, x: usize| span.is_some_and(|(a, b)| (a..b).contains(&x));
 
     for (r, row) in cells.into_iter().enumerate() {
@@ -159,6 +186,31 @@ pub(super) fn append_lane(
         }
         lines.push(Line::from(spans));
     }
+    picture
+}
+
+/// Each note's stem in sight: `each(at, velocity, held)`, where it stands
+/// across the lane in cells, how loud it is, and whether it is among the
+/// highlighted notes. Answers whether notes are highlighted at all. The
+/// one walk the stems' cells and a window's pixels both draw.
+fn each_stem(clip: &Clip, pr: &PianoRollState, grid: &Grid, mut each: impl FnMut(f64, u8, bool)) -> bool {
+    let (scroll, visible) = grid.win.fracs(pr.column_count);
+    let note_w = grid.win.cells;
+    let clip_len = clip.content_ticks().max(1);
+    // The highlighted notes once a frame — the set it carries, or its
+    // rectangle's — as a flag a note.
+    let marking = pr.has_highlights();
+    let mut held_notes = vec![false; clip.notes.len()];
+    if marking {
+        pr.highlighted_notes(clip).into_iter().for_each(|i| held_notes[i] = true);
+    }
+    for (n, &held) in clip.notes.iter().zip(&held_notes) {
+        let at = (n.start_frac(clip_len) - scroll) / visible;
+        if (0.0..1.0).contains(&at) {
+            each(at * note_w as f64, n.velocity, held);
+        }
+    }
+    marking
 }
 
 /// How many eighths of a row a velocity's stem stands in a lane `rows`
@@ -174,30 +226,17 @@ fn stem_eighths(velocity: u8, rows: usize) -> usize {
 /// together. Highlighted notes' stems are bright and the rest dim while
 /// notes are highlighted, for those are what an edit reaches.
 fn velocity_cells(clip: &Clip, pr: &PianoRollState, grid: &Grid, rows: usize) -> Vec<Vec<(char, Color)>> {
-    let (scroll, visible) = grid.win.fracs(pr.column_count);
     let note_w = grid.win.cells;
-    let clip_len = clip.content_ticks().max(1);
-    // The highlighted notes once a frame — the set it carries, or its
-    // rectangle's — as a flag a note.
-    let marking = pr.has_highlights();
-    let mut held_notes = vec![false; clip.notes.len()];
-    if marking {
-        pr.highlighted_notes(clip).into_iter().for_each(|i| held_notes[i] = true);
-    }
     // Each cell's tallest stem, and whether a highlighted note is in it.
     let mut stems: Vec<Option<(usize, bool)>> = vec![None; note_w];
-    for (n, &held) in clip.notes.iter().zip(&held_notes) {
-        let at = (n.start_frac(clip_len) - scroll) / visible;
-        if !(0.0..1.0).contains(&at) {
-            continue;
-        }
-        let x = ((at * note_w as f64) as usize).min(note_w.saturating_sub(1));
-        let eighths = stem_eighths(n.velocity, rows);
+    let marking = each_stem(clip, pr, grid, |at, velocity, held| {
+        let x = (at as usize).min(note_w.saturating_sub(1));
+        let eighths = stem_eighths(velocity, rows);
         if let Some(cell) = stems.get_mut(x) {
             let (was, was_held) = cell.unwrap_or((0, false));
             *cell = Some((was.max(eighths), was_held || held));
         }
-    }
+    });
     (0..rows)
         .map(|r| {
             let below = (rows - 1 - r) * 8;

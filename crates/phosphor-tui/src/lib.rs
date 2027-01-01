@@ -16,6 +16,8 @@ pub mod window;
 #[cfg(test)]
 mod test_pixels;
 #[cfg(test)]
+mod test_pixels_scenes;
+#[cfg(test)]
 mod test_window;
 #[cfg(test)]
 mod test_add_browser;

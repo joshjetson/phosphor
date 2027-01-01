@@ -104,12 +104,8 @@ pub(super) fn wave_span(height: usize) -> std::ops::Range<usize> {
 /// The waveform in full resolution, for a window, over the rows of `body`
 /// the strip's picture took — lit as the strip lights it.
 pub(super) fn picture(buf: &Buffer, body: Rect, map: &Map) {
-    let Some(PadRow::Layer(layer)) = map.row() else { return };
-    let (Some(pcm), Some(region)) = (layer.pcm.as_ref(), layer.region()) else { return };
     let rows = Rect { y: body.y + 1, height: picture_rows(body.height as usize) as u16, ..body };
-    let lit = Style::default().fg(map.colour).bg(theme::bg_val());
-    let frames = pcm.frames();
-    super::wave::picture(buf, rows.intersection(body), pcm, |columns| region_paint(region, frames, columns, lit, theme::dim()));
+    super::wave::layer_picture(buf, rows.intersection(body), map);
 }
 
 /// The strip, for a pane `width` by `height`.

@@ -32,7 +32,7 @@ pub(super) fn render_audio_setup(frame: &mut Frame, nav: &NavState) {
     let x = area.width.saturating_sub(width) / 2;
     let y = area.height.saturating_sub(height) / 2;
     let card = Rect::new(x, y, width, height);
-    frame.render_widget(Clear, card);
+    clear(frame, card);
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
         .borders(ratatui::widgets::Borders::ALL)
