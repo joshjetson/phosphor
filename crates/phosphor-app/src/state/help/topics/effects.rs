@@ -38,7 +38,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("drive, space, pitch, MIDI, audio processing, plugins,"),
         Note("with your recent and starred ones on top."),
         Key("h / l", "sections \u{00b7} the list (l on Plugins opens them)"),
-        Key("l \u{00b7} h", "on an effect: open its presets \u{00b7} fold"),
+        Key("w", "on an effect: open its presets, or fold"),
         Key("j / k \u{00b7} enter", "move \u{00b7} add it at its place in the chain"),
         Key("/ \u{00b7} * \u{00b7} 1-4", "search \u{00b7} star \u{00b7} add a recent"),
         Note("A row this strip cannot take is dimmed and says why."),

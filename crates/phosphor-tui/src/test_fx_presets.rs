@@ -178,7 +178,7 @@ mod tests {
         assert_eq!(bank.presets.len(), 1);
     }
 
-    /// `l` on the reverb in the effects browser opens its presets under it;
+    /// `w` on the reverb in the effects browser opens its presets under it;
     /// Enter on one adds the reverb already set to it, as one undo step.
     #[test]
     fn the_browser_adds_an_effect_with_a_preset() {
@@ -189,8 +189,11 @@ mod tests {
             press(&mut app, KeyCode::Char('a'));
         }
         pick_fx(&mut app, Entry::Fx(FxType::Reverb));
+        // `l` keeps its meaning: the column, never the presets.
         press(&mut app, KeyCode::Char('l'));
-        assert!(app.nav.fx_menu.unfolded.is_some(), "l opened no presets");
+        assert!(app.nav.fx_menu.unfolded.is_none(), "l opened the presets");
+        press(&mut app, KeyCode::Char('w'));
+        assert!(app.nav.fx_menu.unfolded.is_some(), "w opened no presets");
         press(&mut app, KeyCode::Char('j'));
         assert_eq!(app.nav.fx_menu.preset().map(|p| p.0.clone()).as_deref(), Some("big hall"));
         let shown = screen(&app, 140, 40);
@@ -202,11 +205,12 @@ mod tests {
         assert_eq!(app.nav.undo_stack.done().len(), steps + 1, "not one undo step");
         app.perform_undo();
         assert!(app.nav.tracks[0].fx_chain.is_empty());
-        // h folds; walking off the effect folds it too.
+        // w again folds them, the cursor back on the reverb.
         press(&mut app, KeyCode::Char('a'));
         pick_fx(&mut app, Entry::Fx(FxType::Reverb));
-        press(&mut app, KeyCode::Char('l'));
-        press(&mut app, KeyCode::Char('h'));
+        press(&mut app, KeyCode::Char('w'));
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Char('w'));
         assert!(app.nav.fx_menu.unfolded.is_none());
         assert_eq!(app.nav.fx_menu.entry(), Entry::Fx(FxType::Reverb));
     }

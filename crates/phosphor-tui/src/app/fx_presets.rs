@@ -187,17 +187,18 @@ impl App {
         }
         let shown = phosphor_app::state::elide_right(&name, 20);
         let on = phosphor_app::state::elide_right(&fx.label(), 16);
-        Some(match mix {
-            Some(_) if on_return => format!("{shown} on {on} \u{00b7} mix kept all wet (return)"),
-            Some(_) => format!("{shown} on {on} \u{00b7} mix kept (saved on a return)"),
-            None => format!("{shown} on {on}, slot {} \u{00b7} u undoes", slot + 1),
-        })
+        let said = match mix {
+            Some(_) if on_return => "mix kept all wet (return)",
+            Some(_) => "mix kept (saved on a return)",
+            None => "u undoes",
+        };
+        Some(format!("{shown} on {on}, slot {} \u{00b7} {said}", slot + 1))
     }
 
     /// An effect's sound from the library or the favourites onto the
-    /// cursor track: onto that effect where the track has one — the slot
-    /// whose panel is showing, else the first — or onto a new one put where
-    /// the effect menu puts it, as one undo step. `add` makes a new one
+    /// cursor track: onto the effect the player is on when it is that kind,
+    /// else onto a new one put where the effect menu puts it, as one undo
+    /// step; the bar names the slot either way. `add` makes a new one
     /// whatever is there.
     pub(crate) fn load_effect_sound(&mut self, sound: &Resolved, add: bool) -> super::favourites::Opened {
         use super::favourites::Opened;
@@ -207,8 +208,15 @@ impl App {
             self.flash("no track here for an effect \u{00b7} Space a adds one");
             return Opened::Nothing;
         };
-        let showing = self.nav.clip_view.fx.slot.filter(|&s| chain.get(s).is_some_and(|i| i.fx_type == fx));
-        let existing = if add { None } else { showing.or_else(|| chain.iter().position(|i| i.fx_type == fx)) };
+        // Only the effect the player is on — its panel open, or its row
+        // under the rack's cursor — is loaded over: any other is a slot
+        // they are not looking at, so a new one is added, as the browser
+        // adds one.
+        let focused = self.nav.clip_view.fx.slot.or_else(|| match self.nav.rack_slot_at(self.nav.clip_view.fx_cursor) {
+            Some(crate::state::RackSlot::Audio(slot)) if self.nav.clip_view.focus == ClipViewFocus::FxPanel => Some(slot),
+            _ => None,
+        });
+        let existing = focused.filter(|&s| !add && chain.get(s).is_some_and(|i| i.fx_type == fx));
         // A frozen track's inserts rest under its frozen audio: an effect
         // put on now would not be heard, so it asks to be unfrozen first.
         if self.ask_unfreeze_to_edit(track_idx) {

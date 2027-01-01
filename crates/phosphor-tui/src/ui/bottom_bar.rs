@@ -278,7 +278,7 @@ pub(super) fn render_bottom_bar(
         vec![("\u{2191}\u{2193}","move"),("enter","add"),("esc","clear"),("\u{2190}\u{2192}","column")]
     } else if nav.fx_menu.open {
         // The way out early, so 60 columns keep it to click.
-        vec![("jk","move"),("enter","add"),("esc","close"),("hl","section"),("/","filter"),
+        vec![("jk","move"),("enter","add"),("esc","close"),("hl","section"),("w","presets"),("/","filter"),
              ("*","favourite"),("1-4","recent")]
     } else if let Some([span, octave_keys, octave, velocity_keys, velocity]) = &computer_keys {
         if nav.computer_keys.learning.is_some() {

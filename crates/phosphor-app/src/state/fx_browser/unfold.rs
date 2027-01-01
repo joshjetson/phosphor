@@ -1,5 +1,6 @@
 //! An effect's presets, opened under its row in the effects browser with
-//! `l` and folded with `h` — the player's first, then the factory ones —
+//! `w` — the presets' key everywhere — and folded with it again, the
+//! player's first, then the factory ones —
 //! so adding `reverb · big hall` is one step, as a device opens onto its
 //! presets in Live's browser.
 //!
@@ -55,7 +56,7 @@ impl FxMenu {
         }
     }
 
-    /// `h` on an open effect or one of its presets: fold it, the cursor on
+    /// `w` on an open effect or one of its presets: fold it, the cursor on
     /// the effect's own row. Answers whether it folded.
     pub fn fold(&mut self) -> bool {
         let on_it = self.unfolded.as_ref().is_some_and(|u| self.entry() == Entry::Fx(u.fx));
@@ -106,9 +107,9 @@ mod tests {
         menu
     }
 
-    /// `l` opens the reverb's presets, the player's first; j/k walk them,
+    /// `w` opens the reverb's presets, the player's first; j/k walk them,
     /// the effect's own row and on past them, and they stay open below
-    /// until `h` folds them.
+    /// until `w` on them folds them.
     #[test]
     fn open_walk_and_fold() {
         let mut menu = on_reverb();
@@ -130,7 +131,7 @@ mod tests {
         assert_ne!(menu.entry(), Entry::Fx(FxType::Reverb), "j past the last preset stayed on the reverb");
         assert_eq!(menu.row(), Some(row + count + 1));
         assert!(menu.unfolded.is_some());
-        assert!(!menu.fold(), "h off the reverb folded it");
+        assert!(!menu.fold(), "w off the reverb folded it");
         menu.step(-1);
         assert_eq!(menu.preset().map(|p| p.0.as_str()), Some("spring"), "k back lands on the last preset");
         assert!(menu.fold());

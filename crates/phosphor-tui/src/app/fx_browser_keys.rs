@@ -1,8 +1,8 @@
 //! App methods: the effects browser's keys (`-- FX --`, and `-- FX ·
 //! FILTER --` while `/` has a search going) — the add browser's grammar.
 //!
-//! Browsing: j/k move, h/l walk the columns (sections · list) — and `l` on
-//! an effect opens its presets under it, `h` folds them — Enter adds,
+//! Browsing: j/k move, h/l walk the columns (sections · list), `w` on an
+//! effect opens its presets under it and folds them again, Enter adds,
 //! `1`–`4` add a recent, `*` stars, `/` searches, Esc closes. Searching:
 //! every letter types, so the arrows and Ctrl+J/K move, Enter adds, Esc
 //! clears the text and a second Esc closes. On the Plugins section, l or
@@ -25,11 +25,7 @@ impl App {
             KeyCode::Up => menu.step(-1),
             KeyCode::Char('j' | 'n') if ctrl => menu.step(1),
             KeyCode::Char('k' | 'p') if ctrl => menu.step(-1),
-            KeyCode::Left => {
-                if !menu.fold() {
-                    menu.left();
-                }
-            }
+            KeyCode::Left => menu.left(),
             KeyCode::Right | KeyCode::Tab => self.fx_browser_right(),
             KeyCode::Enter => self.fx_browser_enter(),
             KeyCode::Backspace if searching => {
@@ -41,12 +37,9 @@ impl App {
             KeyCode::Char(ch) if searching => menu.type_letter(ch),
             KeyCode::Char('j') => menu.step(1),
             KeyCode::Char('k') => menu.step(-1),
-            KeyCode::Char('h') => {
-                if !menu.fold() {
-                    menu.left();
-                }
-            }
+            KeyCode::Char('h') => menu.left(),
             KeyCode::Char('l') => self.fx_browser_right(),
+            KeyCode::Char('w') => self.fx_browser_presets(),
             KeyCode::Char('/') => menu.start_filter(),
             KeyCode::Char('*') => self.fx_browser_favourite(),
             KeyCode::Char('q') => self.nav.fx_menu.close(),
@@ -64,18 +57,29 @@ impl App {
         }
     }
 
-    /// l, →, Tab: into the list — or, on the Plugins section, into the
-    /// plugins' own list; on an effect in the list, its presets opened
-    /// under it (a track's chain only: a circle's takes none).
-    fn fx_browser_right(&mut self) {
-        if let Some(fx) = self.nav.fx_menu.can_unfold().filter(|_| self.nav.loop_fx().is_none()) {
-            let own = match self.preset_dir.as_deref() {
-                Some(dir) => self.nav.library.preset_names.names(dir, fx).map(<[String]>::to_vec).unwrap_or_default(),
-                None => Vec::new(),
-            };
-            self.nav.fx_menu.unfold(fx, rows_of(fx, own));
+    /// `w`, the presets' key everywhere: on an effect in the list, its
+    /// presets opened under it — or folded, when they are open and the
+    /// cursor is on it or them. A track's chain only: a circle's takes none.
+    fn fx_browser_presets(&mut self) {
+        if self.nav.fx_menu.fold() {
             return;
         }
+        let Some(fx) = self.nav.fx_menu.can_unfold() else {
+            return self.flash("w opens an effect's presets \u{b7} move onto one in the list");
+        };
+        if self.nav.loop_fx().is_some() {
+            return self.flash("presets are for a track's effects");
+        }
+        let own = match self.preset_dir.as_deref() {
+            Some(dir) => self.nav.library.preset_names.names(dir, fx).map(<[String]>::to_vec).unwrap_or_default(),
+            None => Vec::new(),
+        };
+        self.nav.fx_menu.unfold(fx, rows_of(fx, own));
+    }
+
+    /// l, →, Tab: into the list — or, on the Plugins section, into the
+    /// plugins' own list.
+    fn fx_browser_right(&mut self) {
         let menu = &mut self.nav.fx_menu;
         menu.right();
         if menu.section == Section::Plugins {

@@ -161,17 +161,33 @@ mod tests {
         assert_eq!(app.nav.undo_stack.done().len(), steps + 1, "adding with a sound took more than one step");
         assert!(!app.nav.library.open, "an effect added left the library up");
 
+        // Not on that effect — no panel open, the rack's cursor elsewhere —
+        // a second one is added rather than the first changed unseen, and
+        // the bar names the slot it landed on.
+        app.nav.clip_view.fx.close();
+        app.nav.clip_view.focus = ClipViewFocus::PianoRoll;
         library(&mut app, "vibrato");
         cursor_onto(&mut app, |e| matches!(e.target, Resolved::EffectFactory(FxType::TimeProcessor, _)));
         press(&mut app, KeyCode::Enter);
-        assert_eq!(app.nav.tracks[0].fx_chain.len(), 1, "a second time processor");
+        assert_eq!(app.nav.tracks[0].fx_chain.len(), 2, "the time processor nobody was on was changed");
         let vibrato = phosphor_dsp::fx::time_processor::SOUNDS.iter().position(|s| s.name == "vibrato").unwrap();
-        assert_eq!(app.nav.tracks[0].fx_chain[0].params[0], vibrato as f32);
+        assert_eq!(app.nav.tracks[0].fx_chain[0].params[0], flange as f32);
+        assert_eq!(app.nav.tracks[0].fx_chain[1].params[0], vibrato as f32);
+        assert!(flash(&app).contains("slot 2"), "{}", flash(&app));
+        // On its panel, a sound loads onto it, and the library stays up.
+        app.open_fx_panel(1);
+        library(&mut app, "flange");
+        cursor_onto(&mut app, |e| e.kind == Kind::Effect && e.name == "flange");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.tracks[0].fx_chain.len(), 2, "a sound onto the open effect added one");
+        assert_eq!(app.nav.tracks[0].fx_chain[1].params[0], flange as f32);
+        assert!(flash(&app).contains("slot 2"), "{}", flash(&app));
         assert!(app.nav.library.open, "a sound onto the effect there closed the library");
         press(&mut app, KeyCode::Esc);
         press(&mut app, KeyCode::Esc);
         app.perform_undo();
-        assert_eq!(app.nav.tracks[0].fx_chain[0].params[0], flange as f32);
+        assert_eq!(app.nav.tracks[0].fx_chain[1].params[0], vibrato as f32);
+        app.perform_undo();
         app.perform_undo();
         assert!(app.nav.tracks[0].fx_chain.is_empty());
     }

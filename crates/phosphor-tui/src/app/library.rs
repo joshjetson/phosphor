@@ -4,9 +4,9 @@
 //! The list is [`phosphor_app::state::library_view`]'s; here is what it is
 //! opened on, what its keys do, and what Enter puts on the track. Enter
 //! does what it does in the favourites — the same code, [`App::open_sound`]
-//! — and an effect's setting or preset goes onto that effect on the track,
-//! or onto a new one put where the effect menu puts it
-//! ([`App::load_effect_sound`]). Ctrl+T always makes a new
+//! — and an effect's setting or preset goes onto the effect the player is
+//! on when it is that kind, else onto a new one put where the effect menu
+//! puts it ([`App::load_effect_sound`]). Ctrl+T always makes a new
 //! track (or a new effect). `*` stars; it never types, as no sound has a
 //! star in its name.
 

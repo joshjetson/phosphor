@@ -78,9 +78,10 @@ its face, or its row in the rack — press `w`. The preset window opens:
   Starred presets show in your favourites (`Space` then capital `F`), under
   the effect's name, and every preset — yours and the factory ones — is in
   the library (`Space` then capital `L`): type `big hall` and `Enter` puts it
-  on that effect on the track, or adds one.
-- **Straight from the effects browser:** `l` on an effect opens its presets
-  under it, `h` folds them. `Enter` on `big hall` adds a reverb already set
+  on the reverb you have open, or adds a new reverb — the bar says which
+  slot it landed on.
+- **Straight from the effects browser:** `w` on an effect opens its presets
+  under it, and `w` again folds them. `Enter` on `big hall` adds a reverb already set
   to it — one step, one `u`.
 
 The tile for the effect, along the top of its page, names the preset it was
@@ -93,7 +94,7 @@ Good to know:
   keeps its mix at 100%, and a preset you saved on a return keeps the mix of
   the effect it lands on — so it never drowns a track in its own echo.
 - **Not part of a preset:** the bypass switch and the sidechain key stay
-  with the slot. Automation on a knob keeps playing after a load.
+  with the slot. A lane or LFO on a knob keeps playing over the preset.
 - **Copying a whole effect** to another strip is still `y` and `p` in the
   rack — settings and all.
 - **Plugins** keep their own presets in their own window, so `w` on a plugin

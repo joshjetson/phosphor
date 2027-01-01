@@ -34,7 +34,9 @@ use thiserror::Error;
 use crate::session::SessionSelector;
 use crate::state::InstrumentType;
 
+mod edit;
 mod owner;
+pub use edit::{edit_bank, BankEdit};
 pub use owner::Owner;
 
 // ── Limits ──

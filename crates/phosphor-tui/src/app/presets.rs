@@ -13,7 +13,7 @@
 
 use super::*;
 use crate::state::undo::StateSlice;
-use phosphor_app::preset::{self, LoadedPreset, PresetError, StoreOutcome};
+use phosphor_app::preset::{self, BankEdit, LoadedPreset, PresetError, StoreOutcome};
 use phosphor_app::sound_ref::SoundRef;
 
 impl App {
@@ -147,26 +147,12 @@ impl App {
         // Re-read rather than trusting the list the modal is showing: the
         // modal only kept names, and the bank is a file another instance of
         // the application could have written since it was opened.
-        let mut bank = match preset::load_bank(&dir, owner) {
-            Ok(b) => b,
-            Err(e) => {
-                self.flash(format!("preset save failed: {e}"));
-                return;
-            }
+        let edited = preset::edit_bank(&dir, owner, |bank| bank.store_with(name, owner, &params, extra));
+        let (outcome, bank) = match edited {
+            Ok(done) => done,
+            Err(BankEdit::Refused(e)) => return self.flash(format!("preset not saved: {e}")),
+            Err(BankEdit::Read(e) | BankEdit::Write(e)) => return self.flash(format!("preset save failed: {e}")),
         };
-
-        let outcome = match bank.store_with(name, owner, &params, extra) {
-            Ok(o) => o,
-            Err(e) => {
-                self.flash(format!("preset not saved: {e}"));
-                return;
-            }
-        };
-
-        if let Err(e) = preset::save_bank(&dir, owner, &bank) {
-            self.flash(format!("preset save failed: {e}"));
-            return;
-        }
 
         let name = name.trim();
         // The panel is that preset now: its name reads on the patch
@@ -476,24 +462,12 @@ impl App {
         let Some(owner) = self.nav.preset_modal.owner() else { return };
         let Some(dir) = self.preset_dir().map(std::path::Path::to_path_buf) else { return };
 
-        let mut bank = match preset::load_bank(&dir, owner) {
-            Ok(b) => b,
-            Err(e) => {
-                self.flash(format!("preset delete failed: {e}"));
-                return;
-            }
+        let edited = preset::edit_bank(&dir, owner, |bank| bank.find(&name).map(|at| bank.remove(at)).ok_or(()));
+        let bank = match edited {
+            Ok((_, bank)) => bank,
+            Err(BankEdit::Refused(())) => return self.flash(format!("preset '{name}' is already gone")),
+            Err(BankEdit::Read(e) | BankEdit::Write(e)) => return self.flash(format!("preset delete failed: {e}")),
         };
-
-        let Some(index) = bank.find(&name) else {
-            self.flash(format!("preset '{name}' is already gone"));
-            return;
-        };
-        bank.remove(index);
-
-        if let Err(e) = preset::save_bank(&dir, owner, &bank) {
-            self.flash(format!("preset delete failed: {e}"));
-            return;
-        }
 
         self.nav.preset_modal.set_entries(bank.sorted_names());
         dbg::system(&format!("preset deleted: '{name}'"));
@@ -523,16 +497,11 @@ impl App {
         let from = std::mem::take(&mut self.nav.preset_modal.pending_name);
         let Some(owner) = self.nav.preset_modal.owner() else { return };
         let Some(dir) = self.preset_dir().map(std::path::Path::to_path_buf) else { return };
-        let mut bank = match preset::load_bank(&dir, owner) {
-            Ok(b) => b,
-            Err(e) => return self.flash(format!("preset rename failed: {e}")),
+        let bank = match preset::edit_bank(&dir, owner, |bank| bank.rename(&from, to)) {
+            Ok((_, bank)) => bank,
+            Err(BankEdit::Refused(e)) => return self.flash(format!("not renamed: {e}")),
+            Err(BankEdit::Read(e) | BankEdit::Write(e)) => return self.flash(format!("preset rename failed: {e}")),
         };
-        if let Err(e) = bank.rename(&from, to) {
-            return self.flash(format!("not renamed: {e}"));
-        }
-        if let Err(e) = preset::save_bank(&dir, owner, &bank) {
-            return self.flash(format!("preset rename failed: {e}"));
-        }
         let to = to.trim();
         match owner {
             preset::Owner::Instrument(instrument) => {
