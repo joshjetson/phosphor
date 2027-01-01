@@ -24,11 +24,16 @@
 //!
 //! Some work needs the loop's full pace with nothing to draw: a MIDI
 //! controller's learned knobs and the deck are acted on by the loop, a
-//! CLAP plugin is owed its main-thread pass, and a computer key held
-//! without key-up has its end timed by the loop.
+//! CLAP plugin is owed its main-thread pass, a computer key held without
+//! key-up has its end timed by the loop, an armed audio track's or an
+//! open interface's input meter can light at any moment, and a version being
+//! written says so when it is done. The loop's own timers (a version due,
+//! the overrun warning ending, the MIDI ports read again) wake it on the
+//! moment rather than at the end of a rest's wait.
 
 use std::time::Instant;
 
+use phosphor_app::state::meter_hold::Reading;
 use phosphor_core::transport::TransportSnapshot;
 
 use super::pace::{Pace, Signs};
@@ -57,9 +62,9 @@ pub(crate) struct Redraw {
 
 impl App {
     /// This pass's signs at `now`: `input` when an event or a MIDI message
-    /// was handled since the last pass, `showing` when a meter shows
-    /// something (`MeterHolds::update`).
-    pub(crate) fn pace_signs(&mut self, snapshot: &TransportSnapshot, input: bool, showing: bool, now: Instant) -> Signs {
+    /// was handled since the last pass, `meters` what the meters' pass
+    /// read (`MeterHolds::update`).
+    pub(crate) fn pace_signs(&mut self, snapshot: &TransportSnapshot, input: bool, meters: Reading, now: Instant) -> Signs {
         let watched = Watched {
             transport: Some(*snapshot),
             status: self.status_message.as_ref().map(|(_, at)| *at),
@@ -72,16 +77,36 @@ impl App {
         let changed = std::mem::replace(&mut self.redraw.watched, watched) != watched;
         let transport = snapshot.playing || snapshot.recording || snapshot.count_in_remaining > 0;
         let moving = transport
-            || showing
+            || meters.showing
             || self.value_flash.heat(now) > 0
             || self.work_under_way()
             || self.live_screen_up();
         let busy = self.midi_inputs.as_ref().is_some_and(crate::midi_in::MidiInputs::any)
             || phosphor_app::plugins::host::live::has_plugins()
-            || self.nav.computer_keys.holding();
+            || self.nav.computer_keys.holding()
+            // An input that can light a meter at any moment — an armed
+            // audio track's, or the open interface the audio panel reads —
+            // and a version being written whose notice comes when done.
+            || meters.listening
+            || self.nav.audio_setup.input.is_some()
+            || self.versions.busy();
         // The bottom bar's message goes at a known moment.
         let due = self.status_message.as_ref().map(|(_, at)| *at + Self::STATUS_TIMEOUT);
-        Signs { input, moving, changed, busy, due }
+        Signs { input, moving, changed, busy, due, wake: self.next_timer() }
+    }
+
+    /// The next moment the loop's own timers act, each of which can put
+    /// something on the screen: a version kept, the overrun warning going
+    /// off, the MIDI ports read again.
+    fn next_timer(&self) -> Option<Instant> {
+        [
+            self.versions.next_due(self.nav.undo_stack.edit_id()),
+            self.audio_warn_until,
+            self.midi_inputs.as_ref().map(crate::midi_in::MidiInputs::next_scan),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     /// Work under way whose progress or result the screen follows.

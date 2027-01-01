@@ -158,6 +158,12 @@ impl MidiInputs {
         inputs
     }
 
+    /// When the port list is next read: a controller plugged in is said
+    /// then.
+    pub(crate) fn next_scan(&self) -> Instant {
+        self.last_scan + RESCAN
+    }
+
     /// Whether any port is open.
     pub(crate) fn any(&self) -> bool {
         !self.open.is_empty()

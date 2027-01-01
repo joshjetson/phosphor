@@ -1453,8 +1453,9 @@ impl App {
             self.follow_roll(&snapshot);
             // The meters' peak ticks, peak numbers and clip lights, read off
             // the strips once for the frame about to be drawn — and whether
-            // any of them shows something, so the screen follows the fall.
-            let showing =
+            // any of them shows something, so the screen follows the fall,
+            // or an armed input may light one at any moment.
+            let meters =
                 self.nav.meters.update(&self.nav.tracks, snapshot.playing, phosphor_midi::clock::now_micros() / 1_000);
             // ...and motion's sparks, readouts and scope, the same way.
             self.follow_motion(&snapshot, frame_ms);
@@ -1474,7 +1475,7 @@ impl App {
             // Drawn only when something on the screen can have changed —
             // see `pace`. The rest of the pass above runs either way.
             let now = terminal.backend().now();
-            let signs = self.pace_signs(&snapshot, std::mem::take(&mut input), showing, now);
+            let signs = self.pace_signs(&snapshot, std::mem::take(&mut input), meters, now);
             if self.redraw.pace.wants_frame(now, signs) {
                 self.draw_frame(terminal, &snapshot, now, frame_ms)?;
                 frame_ms = frame_start.elapsed().as_millis() as u64;

@@ -48,8 +48,10 @@ pub(crate) const SAFETY: Duration = Duration::from_secs(1);
 
 /// The longest a pass waits for input at rest. What needs the loop sooner
 /// asks for fast passes instead (`Signs::busy`: a MIDI port open, a
-/// plugin loaded); what is left — a device coming or going, a file's
-/// notice, a hangup — is news whenever it comes, seen within this.
+/// plugin loaded, an input listened to), and a timer of the loop's own
+/// wakes it on its moment (`Signs::wake`); what is left — a device coming
+/// or going, a damaged file's notice, a hangup — is news whenever it
+/// comes, seen within this.
 pub(crate) const IDLE_TURN: Duration = Duration::from_millis(250);
 
 /// What one pass of the loop saw, for the decision.
@@ -65,6 +67,9 @@ pub(crate) struct Signs {
     pub busy: bool,
     /// A moment something on the screen is due to change.
     pub due: Option<Instant>,
+    /// A moment the loop's own work is due — a timer that may put news on
+    /// the screen: a pass then, and a frame only if something changed.
+    pub wake: Option<Instant>,
 }
 
 /// The decision's memory between passes.
@@ -78,6 +83,8 @@ pub(crate) struct Pace {
     busy: bool,
     /// The next moment something is due, not yet drawn.
     due: Option<Instant>,
+    /// The next moment the loop's own work is due.
+    wake: Option<Instant>,
     /// Frames drawn since the run began.
     pub(crate) drawn: u64,
 }
@@ -89,6 +96,8 @@ impl Pace {
             self.heat(now);
         }
         self.busy = signs.busy;
+        // A timer already run out is the pass's own business, not a wake.
+        self.wake = signs.wake.filter(|w| *w > now);
         // A due moment counts until a frame has been drawn at or after it.
         self.due = signs.due.filter(|d| self.last_drawn.is_none_or(|drawn| drawn < *d));
         let hot = self.hot_until.is_some_and(|until| now < until);
@@ -112,14 +121,16 @@ impl Pace {
 
     /// How long the pass after this one may wait for input at `now`: a
     /// frame's time while the screen moves or work is busy, else until the
-    /// next due moment or safety frame, and never more than [`IDLE_TURN`].
+    /// next due moment, wake or safety frame, and never more than
+    /// [`IDLE_TURN`].
     pub(crate) fn wait(&self, now: Instant) -> Duration {
         if self.busy || self.hot_until.is_some_and(|until| now < until) {
             return FRAME;
         }
         let safety = self.last_drawn.map_or(Duration::ZERO, |drawn| (drawn + SAFETY).saturating_duration_since(now));
         let due = self.due.map_or(IDLE_TURN, |d| d.saturating_duration_since(now));
-        IDLE_TURN.min(safety).min(due)
+        let wake = self.wake.map_or(IDLE_TURN, |w| w.saturating_duration_since(now));
+        IDLE_TURN.min(safety).min(due).min(wake)
     }
 
     fn heat(&mut self, now: Instant) {

@@ -114,6 +114,21 @@ fn busy_work_gets_fast_passes_without_frames() {
 }
 
 #[test]
+fn a_timer_wakes_the_loop_on_its_moment_without_a_frame() {
+    let t0 = Instant::now();
+    let mut pace = resting(t0);
+    let rest = t0 + HOT_FOR + 10 * MS;
+    pace.drew(rest, false);
+    let wake = rest + 40 * MS;
+    let signs = Signs { wake: Some(wake), ..Signs::default() };
+    assert!(!pace.wants_frame(rest + 10 * MS, signs), "a timer drew a frame by itself");
+    assert_eq!(pace.wait(rest + 10 * MS), 30 * MS, "the rest's wait overshot the timer");
+    // Run out and not yet acted on: no wait of nothing, no spinning.
+    assert!(!pace.wants_frame(wake + 5 * MS, signs));
+    assert_eq!(pace.wait(wake + 5 * MS), IDLE_TURN);
+}
+
+#[test]
 fn a_due_moment_gets_one_frame() {
     let t0 = Instant::now();
     let mut pace = resting(t0);

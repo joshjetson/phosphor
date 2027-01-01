@@ -213,6 +213,43 @@ fn playing_draws_every_frame() {
     app.engine.transport.stop();
 }
 
+/// An armed audio track's input can light its meter with nothing
+/// pressed: the loop keeps a frame's pace watching it, and still draws
+/// only the safety frame while the input is quiet.
+#[test]
+fn an_armed_input_is_watched_at_a_frames_pace() {
+    let mut app = new_app();
+    app.create_audio_track();
+    let audio = app.nav.tracks.iter_mut().find(|t| t.kind == phosphor_core::project::TrackKind::Audio).expect("an audio track");
+    audio.armed = true;
+    let frames = run_for(&mut app, Duration::from_secs(20), Vec::new());
+    let slow = WAITS.with(|w| {
+        w.borrow().iter().filter(|(at, wait)| *at >= Duration::from_secs(5) && *wait > Duration::from_millis(16)).count()
+    });
+    assert_eq!(slow, 0, "the loop rested {slow} times past a frame's wait with an input armed");
+    assert!(frames < 125 + 20 + 20, "a quiet armed input drew {frames} frames in 20 s");
+}
+
+/// A version due on the clock is seen on its moment, not at the end of a
+/// rest's wait.
+#[test]
+fn a_timer_wakes_the_loop_on_its_moment() {
+    let dir = folder("timer");
+    let (mut app, _) = changed_song(&dir);
+    reset(u32::MAX, u32::MAX, Duration::from_secs(12));
+    // Due at a moment between two of a rest's waits, in made-up time: the
+    // clock started at the save, a little before the window's.
+    let edit = app.nav.undo_stack.edit_id();
+    let since = app.versions.next_due(edit).expect("a version due") - app.versions.interval;
+    let at = Duration::from_millis(7_109);
+    app.versions.interval = (START.with(Cell::get).unwrap() + at).duration_since(since);
+    app.status_message = None;
+    run_terminal(&mut app);
+    let woke = WAITS.with(|w| w.borrow().iter().any(|(pass, _)| *pass >= at && *pass <= at + Duration::from_millis(2)));
+    assert!(woke, "no pass on the version's moment ({at:?} in)");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// After a sound, the meters fall at the full rate until they show
 /// nothing, and then the screen rests and stays at rest.
 #[test]
