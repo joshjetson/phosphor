@@ -151,6 +151,9 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
+- **0.3.195 — Pattern lanes.** Type a rhythm like `bd*2 [~ sn] hh*8` and it
+  plays as a clip; change it while the song plays.
+  [More…](docs/pattern-lanes.md)
 - **0.3.194 — Follow a drum machine's clock.** Phosphor plays in time with
   your gear: tempo, start, stop and song position from any MIDI input.
   [More…](docs/live-performance.md#following-a-clock--play-in-time-with-your-gear)
@@ -160,8 +163,6 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
   and hold. [More…](docs/mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w)
 - **0.3.188 — Auto chop.** `C` on any clip cuts it onto a sampler's keys by
   the hits it hears. [More…](docs/sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads)
-- **0.3.186 — Sample from your browser.** Record what the computer plays
-  straight onto a track. [More…](docs/recording.md#sample-from-your-browser--record-what-the-computer-plays)
 
 Every release is in the [CHANGELOG](CHANGELOG.md); older highlights are in
 [Earlier highlights](docs/whats-new.md).

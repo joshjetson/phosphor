@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.195 — Pattern lanes, and Phosphor's icon
+
+Type a rhythm and it plays. On a drum or instrument track, " opens a pattern field: write bd*2 [~ sn] hh*8, or c3 e3 g3 <b3 a3> on a synth, in the mini-notation TidalCycles and Strudel use, and Enter makes a looping clip from it. Change the text while the song plays and the new pattern comes in on the next bar. A mistake is shown in plain words at its column and nothing changes until it's right; c in the piano roll prints the pattern into ordinary notes you can edit. Rests, groups, one-per-bar alternation, speed-ups and slow-downs, repeats, holds, random drops that are the same every play, chords, a kit's second kick or snare, and Euclidean rhythms that match Strudel's exactly are all in; a pattern pasted from Strudel as s("…") works as it is.
+
+The window version now shows Phosphor's icon: in the Dock and the app switcher on a Mac, on the program, the taskbar and Alt+Tab on Windows, and on the window on Linux, with a desktop file to add it to the menus. On a Mac, assets/macos/make-app.sh makes a Phosphor app for your Applications folder that opens the window version, so it can live in the Dock.
+
 ## 0.3.194 — Follow a drum machine's clock
 
 Phosphor can now play in time with your gear. On the MIDI tab of Space+G, f picks the input that sends clock — a drum machine, a hardware sequencer or another program — and Phosphor follows its tempo, start, stop, continue and song position; the top bar reads ext:121.4. Its tempo settles in a second or two and stays within about a millisecond of the master for as long as you play, through jittery USB and Bluetooth timing. Your own stop sits Phosphor out while the master keeps running, and play brings it back in on the next bar; R arms recording for the master's start. If the cable comes out, the bar says lost and Phosphor keeps playing at that tempo until it's back. [ and ] set a small delay to match your cable, F goes back to Phosphor's own tempo, and when you do, Phosphor offers to keep the master's tempo for the song.
