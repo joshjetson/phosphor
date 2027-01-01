@@ -268,6 +268,13 @@ impl ComputerKeys {
         edges
     }
 
+    /// Whether a note is down: without key-up its end is timed by
+    /// [`Self::tick`], which must then come round often.
+    #[must_use]
+    pub fn holding(&self) -> bool {
+        !self.down.is_empty()
+    }
+
     /// Every note down, ended.
     pub fn release_all(&mut self) -> Vec<Edge> {
         self.down.drain(..).map(|d| Edge::Off(d.note)).collect()

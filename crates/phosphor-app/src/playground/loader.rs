@@ -101,6 +101,12 @@ impl Loader {
         self.worker().pending.contains(&id)
     }
 
+    /// Whether any read is under way.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        !self.worker().pending.is_empty()
+    }
+
     /// The reads that have finished, taken.
     pub fn poll(&self) -> Vec<Answer> {
         let mut worker = self.worker();

@@ -57,7 +57,7 @@ const LEFT: [char; 8] = [' ', '\u{258F}', '\u{258E}', '\u{258D}', '\u{258C}', '\
 
 /// Whether keys are held now, or were within [`LIVE_LINGER`] — kept by the
 /// keys themselves in the app's state, not by the drawing.
-fn keys_recently_held(nav: &NavState) -> bool {
+pub(crate) fn keys_recently_held(nav: &NavState) -> bool {
     nav.live_keys.recently_held(LIVE_LINGER)
 }
 

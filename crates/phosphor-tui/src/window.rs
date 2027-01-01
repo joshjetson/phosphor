@@ -12,7 +12,7 @@
 //! the ones the loop used to ask crossterm for directly.
 
 use std::io;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use crossterm::event::{self, Event};
@@ -22,7 +22,15 @@ use ratatui::backend::{Backend, CrosstermBackend};
 /// A screen the app can run on: a ratatui backend plus its input.
 pub trait Host: Backend {
     /// The next event, waiting up to `wait` for one; `None` when none came.
+    /// At rest the loop asks with a long wait, so a window answers its
+    /// system meanwhile and comes back as soon as it has an event.
     fn next_event(&mut self, wait: Duration) -> io::Result<Option<Event>>;
+
+    /// The time the loop paces its frames by. The clock, but for a test's
+    /// screen, which makes its time up.
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
 
     /// Let `time` go by during the splash. A window keeps answering its
     /// system meanwhile, and keeps what was typed for the app.

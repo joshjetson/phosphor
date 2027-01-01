@@ -164,6 +164,18 @@ pub fn of(pcm: &Arc<SamplePcm>) -> Option<Arc<Peaks>> {
     None
 }
 
+/// Whether a take drawn on this thread is still waiting for its pyramid:
+/// its placeholder turns into a waveform when the worker is done. Takes
+/// that have gone since no longer count.
+#[must_use]
+pub fn pending() -> bool {
+    ASKED.with(|asked| {
+        let mut asked = asked.borrow_mut();
+        asked.retain(|held| held.strong_count() > 0);
+        !asked.is_empty()
+    })
+}
+
 /// Whether this thread's cache holds a pyramid for the take `held` names.
 fn is_cached(held: &Weak<SamplePcm>) -> bool {
     CACHE.with(|cache| cache.borrow().iter().any(|(c, _)| Weak::ptr_eq(c, held)))

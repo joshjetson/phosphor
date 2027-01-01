@@ -57,6 +57,7 @@ mod key_glow;
 mod note_card;
 mod note_inspector;
 mod note_lanes;
+pub(crate) use note_lanes::keys_recently_held;
 // The tests measure the roll against it; the layout reads it through
 // `roll_grid_cells`.
 #[cfg(test)]

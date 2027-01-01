@@ -55,6 +55,14 @@ impl PlaygroundMeter {
         PlayerId::ALL.map(|p| self.view(p))
     }
 
+    /// Whether anything is going on the screen must follow: a player
+    /// playing or waiting for its quantum, or the automatic mix running.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        let active = |m: &MeterSlot| m.slot.load(Ordering::Relaxed) != 0 || m.queued.load(Ordering::Relaxed) != 0;
+        self.players.iter().any(active) || f32::from_bits(self.mix.load(Ordering::Relaxed)) >= 0.0
+    }
+
     #[must_use]
     pub fn view(&self, player: PlayerId) -> PlayerView {
         let m = &self.players[player.index()];
