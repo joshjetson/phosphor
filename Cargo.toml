@@ -154,8 +154,10 @@ description = "A terminal-native DAW: built-in synthesizers, VST3 and CLAP plugi
 readme = "README.md"
 keywords = ["daw", "audio", "vst3", "clap", "tui"]
 categories = ["multimedia::audio", "command-line-utilities"]
-# The deck's circuit board is for building one, not for running Phosphor.
-exclude = ["hardware/"]
+# The deck's circuit board is for building one, not for running Phosphor;
+# the Mac app, the Linux desktop entry and their icons are made from a copy
+# of the source (docs/setup.md). The Windows icon stays: `build.rs` uses it.
+exclude = ["hardware/", "assets/macos/", "assets/linux/", "assets/icon/phosphor.icns", "assets/icon/phosphor-256.png"]
 
 [[bin]]
 name = "phosphor"
@@ -176,6 +178,13 @@ tracing-subscriber.workspace = true
 # the signal. Elsewhere Ctrl+C ends the process the ordinary way.
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3.18"
+
+# Builds the icon into phosphor.exe (`build.rs`) for a Windows build with the
+# window, so Explorer, the taskbar and Alt+Tab show it. Only on Windows,
+# where the release is built: nothing of it is built anywhere else. MIT;
+# without its default `toml` feature, whose settings table is not used.
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
 
 [features]
 # `phosphor --gui`: the same interface in a window of its own, for desktops.

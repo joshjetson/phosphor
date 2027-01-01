@@ -38,9 +38,9 @@ unicode-width = "0.2"
 windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Shutdown"] }
 
 # The macOS menu bar and the application's quit request: winit's own would
-# quit without asking about unsaved changes. The versions winit itself uses,
-# so nothing more is built.
+# quit without asking about unsaved changes. The Dock icon (`icon`) too.
+# The versions winit itself uses, so nothing more is built.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.5.2"
-objc2-foundation = { version = "0.2.2", features = ["NSString"] }
-objc2-app-kit = { version = "0.2.2", features = ["NSApplication", "NSMenu", "NSMenuItem", "NSEvent", "NSResponder"] }
+objc2-foundation = { version = "0.2.2", features = ["NSString", "NSData"] }
+objc2-app-kit = { version = "0.2.2", features = ["NSApplication", "NSMenu", "NSMenuItem", "NSEvent", "NSResponder", "NSImage"] }

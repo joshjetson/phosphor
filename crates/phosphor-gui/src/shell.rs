@@ -109,11 +109,13 @@ impl Shell {
         let size = prefs::window_size()
             .map_or(PhysicalSize::new(first.0, first.1).to_logical::<f64>(scale), |(w, h)| LogicalSize::new(w, h));
         let min = grid::min_inner(cell);
-        let attributes = Window::default_attributes()
-            .with_title("Phosphor")
-            .with_inner_size(size)
-            .with_min_inner_size(PhysicalSize::new(min.0, min.1).to_logical::<f64>(scale))
-            .with_theme(Some(winit::window::Theme::Dark));
+        let attributes = crate::icon::attributes(
+            Window::default_attributes()
+                .with_title("Phosphor")
+                .with_inner_size(size)
+                .with_min_inner_size(PhysicalSize::new(min.0, min.1).to_logical::<f64>(scale))
+                .with_theme(Some(winit::window::Theme::Dark)),
+        );
         let window = Arc::new(event_loop.create_window(attributes)?);
         let renderer = Renderer::new(window.clone(), fonts, grid::pixels(self.points, window.scale_factor()))?;
         self.clipboard = arboard::Clipboard::new().ok();
@@ -122,7 +124,10 @@ impl Shell {
         self.renderer = Some(renderer);
         self.fit();
         #[cfg(target_os = "macos")]
-        crate::menu::install();
+        {
+            crate::menu::install();
+            crate::icon::show_in_dock();
+        }
         Ok(())
     }
 

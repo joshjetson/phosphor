@@ -20,6 +20,7 @@ mod glyphs;
 mod gpu;
 mod grid;
 mod host;
+mod icon;
 mod keys;
 mod lines;
 #[cfg(target_os = "macos")]
