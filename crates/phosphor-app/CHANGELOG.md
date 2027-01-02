@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.198 — The window glows
+
+The optional window (phosphor --gui) now glows like a phosphor screen: notes, curves, waveforms, knob arcs, meters and coloured words give off a soft neon light in their own colour while the background stays dark and the letters stay sharp. Whatever you're changing glows brightest — the knob you're turning, the notes under the cursor, the playhead. The transport lights up too: the bar·beat counter as a dot-matrix display, the beat lamps flaring on each beat, PLAY in green and REC in red, pulsing with the beat. Cmd+G (Ctrl+Shift+G on Windows and Linux) steps the glow between full, soft and off; light themes get only a faint ink bleed.
+
+Also new: each oscillator page shows the oscillator's real wave — "saw+pulse 30%", "tri · not heard" — in the window and, as a braille picture, in the terminal; sparks are soft embers with trails; the DX7's tile shows its carrier envelopes; the CS-80's ribbon and keys, the vocoder's bands, the pitch shifter, the time processor and the limiter have pictures; the envelope's moving dot follows keys you play live as well; and a Mac set to Reduce Motion opens the window with motion off.
+
 ## 0.3.197 — The window's synth faces come alive
 
 In the optional window (phosphor --gui), the synth and effect faces are drawn properly now: envelopes as shaded curves with handles, the stage you're on lit and a dot riding the newest note's envelope while the song plays; filters as their real response curve, a Juno's or CS-80's high-pass and low-pass as one; smooth LFO waves; the DX7's algorithm as operator keys with its feedback loop; wavetable frames stacked in depth; the compressor's curve with the live input and gain reduction; the EQ's curve; delay repeats, tape loops and reverb decays; knobs with faces, drawbars you can see pulled, and panels with a little depth. Motion is on in the window by default — sparks as soft lights, sounding notes lit from inside, the playing clip pulsing on the beat — and it keeps its own setting (Space then * in the window), separate from the terminal's. In the terminal, the envelope's moving dot now shows too while playing with motion on; nothing else there changes.
