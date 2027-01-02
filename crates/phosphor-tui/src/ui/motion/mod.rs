@@ -1,9 +1,11 @@
 //! Drawing motion: the roll's sparks and glowing notes ([`sparks`]), the
-//! transport's sounding notes and activity bars ([`readout`]), and the
-//! scope ([`scope`]). What moves is worked out in `phosphor_app::motion`
-//! before the frame; everything here reads it, takes its colours from the
-//! theme's roles and draws straight into the buffer, allocating nothing.
+//! transport's sounding notes and activity bars ([`readout`]), the scope
+//! ([`scope`]), and, in a window, lines drawn as lit rods ([`beam`]).
+//! What moves is worked out in `phosphor_app::motion` before the frame;
+//! everything here reads it, takes its colours from the theme's roles and
+//! draws straight into the buffer, allocating nothing.
 
+pub(super) mod beam;
 pub(super) mod readout;
 pub(super) mod scope;
 pub(super) mod sparks;

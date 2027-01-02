@@ -10,7 +10,7 @@ use phosphor_tui::pixels::{Ink, Overlays, Shape, Span4, GAP};
 
 use crate::colour;
 use crate::grid::CellSize;
-use crate::scene::{Quad, ARC, BOX, GLOW, GRADIENT, INK_LIGHT, SEGMENT};
+use crate::scene::{Quad, ARC, BOX, GLOW, GRADIENT, INK_LIGHT, ROD, SEGMENT, SLANT};
 
 /// Device pixels, left, top, right, bottom.
 type Px = [f32; 4];
@@ -140,6 +140,14 @@ impl Pen {
                 let bounds = [rect[0] - 1.0, rect[1] - 1.0, rect[2] + 1.0, rect[3] + 1.0];
                 push_two(out, clip, bounds, rect, GRADIENT, [r, 0.0], [rgba(top), rgba(bottom)]);
             }
+            Shape::Slant { y, top, bottom, shade, round } => {
+                let (w, h) = (self.cell.w as f32, self.cell.h as f32);
+                let xs = [top[0] * w, top[1] * w, bottom[0] * w, bottom[1] * w];
+                let (y0, y1) = (y[0] * h, y[1] * h);
+                let bounds = [xs[0].min(xs[2]) - 1.0, y0 - 1.0, xs[1].max(xs[3]) + 1.0, y1 + 1.0];
+                let mode = if round { ROD } else { SLANT };
+                push_two(out, clip, bounds, xs, mode, [y0, y1], [rgba(shade[0]), rgba(shade[1])]);
+            }
         }
     }
 
@@ -222,10 +230,13 @@ fn push_two(out: &mut Vec<Quad>, clip: Px, bounds: Px, shape: Px, mode: u32, par
 /// How much light a shape gives off for the glow: lines, rings and dots as
 /// text does; a shaded body or a panel, which covers far more of the
 /// screen, less, so the glow stays round the lines rather than fogging the
-/// whole picture; a soft light, which is a glow already, a little less.
+/// whole picture; a soft light, which is a glow already, a little less; a
+/// slanted body between — the road under it too dim to give off anything,
+/// a note or a beam on it glowing in its colour without fogging its lane.
 fn emit(mode: u32) -> f32 {
     match mode {
         GRADIENT => 0.15,
+        SLANT | ROD => 0.45,
         GLOW => 0.7,
         _ => INK_LIGHT,
     }
@@ -347,6 +358,21 @@ mod tests {
         let q = frame(vec![Shape::Disc { at: [0.0, 0.0, 6.0, 3.0], inset: 1.0, top: RED, bottom: other }], vec![]);
         assert_eq!(q[0].shape, [48.0 - 46.0, 54.0 - 46.0, 48.0 + 46.0, 54.0 + 46.0]);
         assert_eq!(q[0].uv, [46.0, 0.0], "round all the way");
+    }
+
+    /// A slanted shape carries its top's and bottom's sides and heights in
+    /// pixels, its quad over both with a pixel to spare; shaded down, or
+    /// round across as a rod.
+    #[test]
+    fn a_slant_carries_its_sides_and_a_rod_is_round() {
+        let other = Ink::solid(Color::Rgb(0, 0, 200));
+        let slant = |round| Shape::Slant { y: [1.0, 3.0], top: [2.0, 3.0], bottom: [1.0, 5.0], shade: [RED, other], round };
+        let q = frame(vec![slant(false)], vec![]);
+        assert_eq!(q.len(), 1);
+        assert_eq!((q[0].mode, q[0].shape, q[0].uv), (SLANT, [32.0, 48.0, 16.0, 80.0], [36.0, 108.0]));
+        assert_eq!((q[0].pos, q[0].size), ([15.0, 35.0], [66.0, 74.0]));
+        assert_eq!((q[0].colour, q[0].colour2), ([200, 0, 0, 255], [0, 0, 200, 255]));
+        assert_eq!(frame(vec![slant(true)], vec![])[0].mode, ROD);
     }
 
     /// A waveform is a column a pixel wide each, at least a pixel tall,

@@ -8,6 +8,7 @@
 //! notes sit on, each note's place and style — so everything here is what
 //! the cells were drawn from, never worked out again.
 
+use super::motion::beam::{self, Beam, Lighting};
 use super::*;
 use crate::pixels::{self, Ink, Pen, Shape, Takes};
 use ratatui::buffer::Buffer;
@@ -42,6 +43,20 @@ pub(super) struct Marks<'a> {
     pub sparks: &'a [super::motion::sparks::Flying],
     /// Whether motion lights the playhead: while it plays, with motion on.
     pub glow: bool,
+    /// What moves the playhead's light: the travelling highlight, the beat.
+    pub light: Lighting,
+    /// How many milliseconds of the song a column is, for how long ago the
+    /// playhead reached a note it is in.
+    pub ms_per_col: f32,
+}
+
+/// How many milliseconds of the song at the playhead a column of the roll
+/// is, the roll showing `share` of a clip `clip_len` ticks long across
+/// `cols` columns.
+pub(super) fn ms_per_column(nav: &NavState, snap: &TransportSnapshot, clip_len: i64, share: f64, cols: usize) -> f32 {
+    let ticks = clip_len as f64 * share / cols.max(1) as f64;
+    let ppq = phosphor_core::transport::Transport::PPQ as f64;
+    (ticks / ppq * 60_000.0 / nav.tempo.bpm_at(snap.position_ticks)) as f32
 }
 
 impl Roll {
@@ -90,10 +105,16 @@ pub(super) fn add(buf: &Buffer, grid: Rect, roll: &Roll, marks: &Marks) {
         // The playhead's light, under the notes so it never blurs an edge.
         if let Some(x) = marks.playhead.filter(|_| marks.glow) {
             let x = left + x as f32;
-            pen.shape(Shape::Glow { at: [x, top, x, bottom], soft: 7.0, ink: Ink::faded(theme::playhead_fg(), 70) });
+            let lift = 1.0 + marks.light.pulse * 2.0;
+            pen.shape(Shape::Glow { at: [x, top, x, bottom], soft: 7.0, ink: Ink::faded(theme::playhead_fg(), (70.0 * lift) as u8) });
         }
         for note in &roll.notes {
             draw_note(pen, span(note.row, note.place), note);
+        }
+        if let Some(x) = marks.playhead.filter(|_| marks.glow) {
+            for note in roll.notes.iter().filter(|n| n.sounding) {
+                contact(pen, (left + x as f32, top + note.row as f32 + 0.5), (x - note.place.0) as f32 * marks.ms_per_col, &marks.light);
+            }
         }
         if let Some((x0, x1)) = marks.highlight.filter(|(a, b)| b > a) {
             let at = [left + x0 as f32, top, left + x1 as f32, bottom];
@@ -102,7 +123,7 @@ pub(super) fn add(buf: &Buffer, grid: Rect, roll: &Roll, marks: &Marks) {
         for spark in marks.sparks {
             sparkle(pen, spark);
         }
-        playhead(pen, left, (top, bottom), marks.playhead);
+        playhead(pen, left, (top, bottom), marks.playhead, marks.glow.then_some(&marks.light));
     });
     // The window's glow brighter on the notes the cursor holds and down the
     // playhead's column.
@@ -138,11 +159,29 @@ fn sparkle(pen: &mut Pen, s: &super::motion::sparks::Flying) {
     pen.shape(Shape::Dot { x: hx, y: hy, size: 2.5, ink: Ink::solid(theme::lighten(s.colour, 40)) });
 }
 
-fn playhead(pen: &mut Pen, left: f32, (top, bottom): (f32, f32), at: Option<f64>) {
-    if let Some(x) = at {
-        let x = left + x as f32;
-        pen.shape(Shape::Line { at: [x, top, x, bottom], width: 2.0, ink: Ink::solid(theme::playhead_fg()) });
-    }
+/// How wide the playhead's lit body is, in cells: three or four device
+/// pixels round a one-pixel core.
+const PLAYHEAD_WIDTH: f32 = 0.25;
+
+/// The playhead as a lit rod down `top..bottom`: a body in its colour and
+/// a thin core nearly white, and while motion lights it the highlight
+/// travelling up it (its soft light is laid under the notes, in [`add`]).
+/// Without `light`, the body and core alone.
+fn playhead(pen: &mut Pen, left: f32, (top, bottom): (f32, f32), at: Option<f64>, light: Option<&Lighting>) {
+    let Some(x) = at else { return };
+    let x = left + x as f32;
+    let rod = Beam { foot: (x, bottom), top: (x, top), width: [PLAYHEAD_WIDTH; 2], colour: theme::playhead_fg(), bright: 1.0, fades: false };
+    beam::draw(pen, &rod, light.unwrap_or(&Lighting::still()));
+}
+
+/// Where the playhead crosses a note it is sounding, `since_ms` after it
+/// reached the note's start: a small steady pool of light, and a brief
+/// flare at the very moment it arrives.
+fn contact(pen: &mut Pen, at: (f32, f32), since_ms: f32, light: &Lighting) {
+    let flare = light.level.flare(since_ms);
+    let colour = beam::whiter(theme::playhead_fg(), 30 + (flare * 40.0) as u16);
+    let bright = 0.35 + flare * light.level.flare_gain() * 2.0;
+    beam::floor(pen, at, 0.5 + flare * 0.5, colour, bright, light);
 }
 
 /// The lane under the notes in full resolution: each velocity a stem at
@@ -178,7 +217,7 @@ pub(super) fn lane(buf: &Buffer, lane: &super::roll_lane::LanePicture, at: Optio
                 }
             }
         }
-        playhead(pen, left, (top, bottom), at);
+        playhead(pen, left, (top, bottom), at, None);
     });
 }
 

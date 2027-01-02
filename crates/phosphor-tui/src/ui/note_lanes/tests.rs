@@ -194,6 +194,30 @@ fn the_loop_brings_its_start_round_behind_its_end() {
     assert!(!froms.iter().any(|&f| f > Transport::PPQ && f < BAR), "notes past the loop's end: {froms:?}");
 }
 
+/// In a terminal the lanes' picture for a window is never worked out:
+/// once the first frame has made the note order's room, drawing the lanes
+/// while a note sounds reaches the allocator not once, and keeps no
+/// picture.
+#[test]
+fn a_terminal_works_out_no_lane_picture_and_allocates_nothing() {
+    use crate::test_fx_eq::tests::alloc_count::allocations_during;
+    assert!(!crate::pixels::on());
+    let (mut app, ti) = app_with(InstrumentType::Synth);
+    clip_of(&mut app, ti, &[60, 62, 64, 65]);
+    app.engine.transport.play();
+    app.engine.transport.set_position(Transport::PPQ / 4);
+    let snap = app.engine.transport.snapshot();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(30, 30)).unwrap();
+    let area = ratatui::layout::Rect::new(1, 1, 28, 28);
+    let mut counts = Vec::new();
+    for _ in 0..2 {
+        terminal.draw(|f| counts.push(allocations_during(|| super::render(f, area, &app.nav, &snap, None)))).unwrap();
+    }
+    assert!(terminal.backend().buffer().content.iter().any(|c| c.symbol() == "\u{2501}"), "the lanes were not drawn");
+    assert_eq!(counts[1], 0, "the lanes reached the allocator in a terminal: {counts:?}");
+    assert!(crate::pixels::tests::sink_untouched(), "the terminal kept a picture");
+}
+
 /// Every theme draws the lanes in its own colours, and a lit label reads.
 #[test]
 fn a_lit_label_reads_in_every_theme() {

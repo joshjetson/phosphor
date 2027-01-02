@@ -341,7 +341,14 @@ as always. A build without the window says so and tells you how to get it.
   window on full. On a Mac set to reduce motion (System Settings,
   Accessibility, Display) the window starts off until you choose otherwise
   with Space+*.
-  Sparks there are small glowing embers with fading trails.
+  Sparks there are small glowing embers with fading trails. The playhead
+  is a lit rod with a white-hot core, a highlight running up it, and a
+  flash where it meets each note it starts. The live lanes beside the
+  roll (on a window 150 columns or wider) are a smooth road: notes come
+  down it as lit bars, a beam of light rises up a lane while its note
+  sounds and fades after, each note flares briefly as it lands, and the
+  hit line pulses gently on the beat. On calm all of it is quieter, with
+  no running highlight; nothing moves while the song is stopped.
 - **The glow:** everything drawn glows softly, like a phosphor screen or
   neon — text, lines, knobs, meters — and the thing you are changing glows
   brightest: the knob or setting under the cursor (more while it is held),
