@@ -14,7 +14,7 @@ use phosphor_app::state::elide_right;
 /// The card's width: room for a device name, never wider than the screen.
 const WIDTH: u16 = 60;
 
-pub(super) fn render_audio_setup(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_audio_setup(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let area = frame.area();
     let width = WIDTH.min(area.width.saturating_sub(2)).max(20);
     let text = usize::from(width.saturating_sub(4));
@@ -23,11 +23,21 @@ pub(super) fn render_audio_setup(frame: &mut Frame, nav: &NavState) {
     // The MIDI tab's port rows: what the screen holds less the border, the
     // tabs, the sync line, the heading and the two lines under the list.
     let room = usize::from(area.height.saturating_sub(8)).max(1);
-    lines.extend(match nav.audio_setup.picker.as_ref() {
-        _ if midi => midi_lines(nav, text, room),
-        Some(picker) => device_lines(picker, text, room),
+    // Which line each clickable row took, for the clicks laid over them.
+    let (body, marks) = match nav.audio_setup.picker.as_ref() {
+        _ if midi => {
+            let shown = kit::choices::shown(nav.midi_out.setup_ports().len(), nav.midi_out.setup_row, room);
+            let marks = shown.clone().enumerate().map(|(k, i)| (3 + k, Target::Row(List::SetupPorts, i))).collect();
+            (midi_lines(nav, text, room), marks)
+        }
+        Some(picker) => {
+            let shown = kit::choices::shown(picker.rows.len(), picker.cursor, room.saturating_sub(1));
+            let marks = shown.clone().enumerate().map(|(k, i)| (2 + k, Target::Row(List::SetupDevices, i))).collect();
+            (device_lines(picker, text, room), marks)
+        }
         None => card_lines(nav, text),
-    });
+    };
+    lines.extend(body);
     let height = (lines.len() as u16 + 2).min(area.height);
     let x = area.width.saturating_sub(width) / 2;
     let y = area.height.saturating_sub(height) / 2;
@@ -41,6 +51,13 @@ pub(super) fn render_audio_setup(frame: &mut Frame, nav: &NavState) {
     let inner = block.inner(card);
     frame.render_widget(block, card);
     frame.render_widget(Paragraph::new(lines), inner);
+    // The two tabs, as Tab steps between them; then each row, a click the
+    // cursor walking there, a double click Enter on it.
+    hits.add(Rect::new(inner.x, inner.y, 7, 1).intersection(inner), Target::Row(List::SetupTabs, 0));
+    hits.add(Rect::new(inner.x + 8, inner.y, 6, 1).intersection(inner), Target::Row(List::SetupTabs, 1));
+    for (line, target) in marks {
+        hits.line(inner, line, target);
+    }
 }
 
 /// The two tabs along the top, the one showing lit: Tab moves between them.
@@ -134,9 +151,15 @@ fn device_lines(picker: &DevicePicker, width: usize, room: usize) -> Vec<Line<'s
 const METERED: usize = 4;
 
 /// The card's rows, `width` columns wide. The most useful first, so a short
-/// terminal cuts the least useful.
-fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
+/// terminal cuts the least useful. Answers with them the line each row the
+/// cursor stops on took, under the tabs' line, for its click.
+fn card_lines(nav: &NavState, width: usize) -> (Vec<Line<'static>>, Vec<(usize, Target)>) {
     let setup: &AudioSetup = &nav.audio_setup;
+    let mut marks = Vec::new();
+    let mut mark = |lines: &Vec<Line<'static>>, at: CardRow| {
+        let row = CardRow::ALL.iter().position(|&r| r == at).unwrap_or(0);
+        marks.push((lines.len() + 1, Target::Row(List::Setup, row)));
+    };
     // A row, lit when it is the one under the cursor — `at` names it, for
     // the rows the cursor stops on.
     let row = |at: Option<CardRow>, label: &str, value: String| {
@@ -163,6 +186,7 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     match &setup.input {
         Some(input) => {
+            mark(&lines, CardRow::Input);
             lines.push(row(Some(CardRow::Input), "input", format!("{} \u{b7} {} in", input.name, input.channels)));
             lines.extend(note(Side::Input));
             let clipped = setup.clipped(INTERFACE);
@@ -189,10 +213,12 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
         }
         None => {
             let why = setup.no_input.clone().unwrap_or_else(|| "arming an audio track opens it".into());
+            mark(&lines, CardRow::Input);
             lines.push(row(Some(CardRow::Input), "input", format!("none \u{b7} {why}")));
             lines.extend(note(Side::Input));
         }
     }
+    mark(&lines, CardRow::Output);
     lines.push(row(
         Some(CardRow::Output),
         "output",
@@ -200,13 +226,18 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
     ));
     lines.extend(note(Side::Output));
     let measured = setup.measured_ms().map_or_else(|| "not measured yet".to_string(), |ms| format!("{ms:.1} ms"));
+    mark(&lines, CardRow::Latency);
     lines.push(row(Some(CardRow::Latency), "latency", format!("{measured} \u{b7} nudge {:+} ms", setup.nudge_ms)));
     if setup.plugin_delay > 0 {
         lines.push(row(None, "delay", format!("{:.1} ms \u{b7} every track kept in time", setup.plugin_delay_ms())));
     }
+    mark(&lines, CardRow::Tone);
     lines.push(row(Some(CardRow::Tone), "tone", if setup.test_tone { "on \u{b7} 440 Hz".into() } else { "off".into() }));
+    mark(&lines, CardRow::Cue);
     lines.push(row(Some(CardRow::Cue), "cue", setup.cue_words()));
+    mark(&lines, CardRow::Computer);
     lines.push(row(Some(CardRow::Computer), phosphor_app::audio_track::computer::LABEL, setup.computer.card_words()));
+    mark(&lines, CardRow::Plugins);
     lines.push(row(Some(CardRow::Plugins), "plugins", nav.plugin_scan.line()));
     if setup.input.is_some() && cfg!(target_os = "macos") {
         lines.push(Line::from(Span::styled(
@@ -218,5 +249,5 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
         elide_right("j/k row \u{b7} enter picks \u{b7} h/l nudge \u{b7} i in \u{b7} O out \u{b7} esc", width),
         theme::muted(),
     )));
-    lines
+    (lines, marks)
 }

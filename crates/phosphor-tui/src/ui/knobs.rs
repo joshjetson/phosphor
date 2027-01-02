@@ -202,13 +202,19 @@ pub(super) struct Spot {
 /// A knob on a row past the bottom, or cut off at the right, is clipped
 /// to what shows.
 pub(super) fn register(hits: &mut HitMap, area: Rect, spots: &[Spot], target: impl Fn(usize) -> Control) {
+    register_targets(hits, area, spots, |index| Target::Control(target(index)));
+}
+
+/// [`register`], each spot made whatever `target` makes of it — a panel
+/// whose spots are not all knobs (the pad panel's sound list).
+pub(super) fn register_targets(hits: &mut HitMap, area: Rect, spots: &[Spot], target: impl Fn(usize) -> Target) {
     for spot in spots {
         let (Ok(row), Ok(x), Ok(width)) = (u16::try_from(spot.row), u16::try_from(spot.x), u16::try_from(spot.width)) else {
             continue;
         };
         if row < area.height {
             let rect = Rect::new(area.x.saturating_add(x), area.y + row, width, 1).intersection(area);
-            hits.add(rect, Target::Control(target(spot.index)));
+            hits.add(rect, target(spot.index));
         }
     }
 }

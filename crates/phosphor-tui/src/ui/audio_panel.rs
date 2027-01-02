@@ -11,7 +11,7 @@ use phosphor_app::state::audio_fade;
 /// Rows the waveform takes when there is room for it.
 const WAVE_ROWS: usize = 4;
 
-pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
+pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) {
     let (w, h) = (area.width as usize, area.height as usize);
     if w == 0 || h == 0 {
         return;
@@ -63,7 +63,7 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
                         "\u{b7} take {} of {} \u{b7} gain {} \u{b7} {} beats",
                         audio.active + 1,
                         audio.takes.len(),
-                        gain_label(audio.gain),
+                        super::clip_gain::gain_label(audio.gain),
                         clip.length_ticks / phosphor_core::transport::Transport::PPQ,
                     ),
                     theme::normal(),
@@ -120,15 +120,23 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
         ))),
     }
 
-    // The keys this view answers, at the bottom when there is room.
-    if lines.len() < h {
+    // The keys this view answers, at the bottom when there is room: each a
+    // button for its key on this tab.
+    let keys_at = (lines.len() < h).then(|| {
         lines.push(Line::from(Span::styled(
             " [ ] take \u{b7} j/k gain \u{b7} r arm \u{b7} R record \u{b7} i monitoring \u{b7} spc+g audio setup \u{b7} w sync \u{b7} < > bpm",
             theme::muted(),
         )));
-    }
+        lines.len() - 1
+    });
     lines.truncate(h);
     frame.render_widget(Paragraph::new(lines), area);
+    if let Some(y) = keys_at.map(|y| area.y + y as u16) {
+        // Where each key sits in the line above, one cell each.
+        for (x, key) in [(1, '['), (3, ']'), (12, 'j'), (14, 'k'), (23, 'r'), (31, 'R'), (42, 'i'), (77, 'w'), (86, '<'), (88, '>')] {
+            hits.add(Rect::new(area.x + x, y, 1, 1).intersection(area), Target::TabKey(ClipTab::PianoRoll, key));
+        }
+    }
     if let Some((rect, window, fades, clip, audio)) = waveform {
         super::lane_pixels::audio_clip(frame.buffer_mut(), rect.intersection(area), &window, clip, audio, &nav.tempo, &fades, tc);
     }
@@ -165,14 +173,6 @@ fn fades_words(clips: &[Clip], idx: usize, nav: &NavState) -> String {
     format!("{} \u{b7} {}", part(FadeEnd::In), part(FadeEnd::Out))
 }
 
-/// A clip gain as the panel says it.
-fn gain_label(gain: f32) -> String {
-    match phosphor_dsp::meter::db_of(gain) {
-        Some(db) if db.round() == 0.0 => "0 dB".to_string(),
-        Some(db) => format!("{:+.0} dB", db),
-        None => "off".to_string(),
-    }
-}
 
 /// The track's input level, as wide as the panel allows, red after a clip.
 /// With no input to read, why not, in words.

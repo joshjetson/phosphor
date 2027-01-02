@@ -165,7 +165,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
         at += sounding_w + 1;
     }
     if middle_w > at {
-        super::minimap::render(frame.buffer_mut(), Rect::new(x + at, y0 + 1, middle_w - at, 1), nav, snap);
+        super::minimap::render_clickable(frame.buffer_mut(), Rect::new(x + at, y0 + 1, middle_w - at, 1), nav, snap, hits);
     }
 }
 

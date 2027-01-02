@@ -219,7 +219,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
                 PARAM_FROM => played::from_missing(nav, here(nav), params),
                 _ => false,
             },
-            picture: Some(&|buf, r| picture(buf, r, nav, slot, ink)),
+            picture: Some(&|buf, r, _hits| picture(buf, r, nav, slot, ink)),
             meter: None,
             order: TUNE_LIST_ORDER,
         },

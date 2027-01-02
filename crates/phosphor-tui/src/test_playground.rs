@@ -63,7 +63,7 @@ fn first_synth(app: &App) -> usize {
 
 /// What the decks hold, which are cued, the crossfader and the mix: what
 /// a key and a click must leave alike.
-fn decks(app: &App) -> String {
+pub(crate) fn decks(app: &App) -> String {
     let pg = &app.nav.playground;
     format!(
         "{:?} {:?} {:?} {:?} {:?} {:.3} {}",

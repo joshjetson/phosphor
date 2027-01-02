@@ -10,7 +10,7 @@ use phosphor_app::midi_learn::Target;
 
 use super::*;
 
-pub(super) fn render_midi_map(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_midi_map(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let learn = &nav.midi_learn;
     let rows = learn.rows();
     let area = frame.area();
@@ -32,8 +32,11 @@ pub(super) fn render_midi_map(frame: &mut Frame, nav: &NavState) {
 
     let inner = Rect::new(mx + 2, my + 1, mw.saturating_sub(4), mh.saturating_sub(2));
     let list_rows = inner.height.saturating_sub(2).max(1) as usize;
-    let first = learn.list_cursor.saturating_sub(list_rows.saturating_sub(1));
+    let shown = super::kit::choices::shown(rows.len(), learn.list_cursor, list_rows);
+    let first = shown.start;
     let name_w = 26usize;
+    // A click on a row walks the cursor there, a double click learns it.
+    super::hit::rows(hits, inner, 0, shown.clone(), super::hit::List::MidiMap);
 
     let mut lines: Vec<Line> = Vec::new();
     for (i, target) in rows.iter().enumerate().skip(first).take(list_rows) {
@@ -50,18 +53,22 @@ pub(super) fn render_midi_map(frame: &mut Frame, nav: &NavState) {
     }
 
     lines.push(Line::from(""));
-    lines.push(Line::from(vec![
-        Span::styled("  j/k", theme::dim()),
-        Span::styled(" nav  ", theme::muted()),
-        Span::styled("enter", theme::dim()),
-        Span::styled(" learn  ", theme::muted()),
-        Span::styled("d", theme::dim()),
-        Span::styled(" forget  ", theme::muted()),
-        Span::styled("esc", theme::dim()),
-        Span::styled(" close  ", theme::muted()),
-        Span::styled("M learns a control", theme::dim()),
-    ]));
+    // The footer's keys, each a button where it is drawn.
+    let foot: [(&str, &str); 4] = [("jk", " nav  "), ("enter", " learn  "), ("d", " forget  "), ("esc", " close  ")];
+    let mut spans = vec![Span::raw("  ")];
+    for (key, words) in foot {
+        spans.push(Span::styled(key, theme::dim()));
+        spans.push(Span::styled(words, theme::muted()));
+    }
+    spans.push(Span::styled("M learns a control", theme::dim()));
+    let foot_y = lines.len();
+    lines.push(Line::from(spans));
     frame.render_widget(Paragraph::new(lines), inner);
+    if let Ok(y) = u16::try_from(foot_y) {
+        if y < inner.height {
+            super::hit::footer_keys(hits, Rect { x: inner.x + 2, y: inner.y + y, height: 1, width: inner.width.saturating_sub(2) }, &foot);
+        }
+    }
 }
 
 /// What a row is learned from: the waiting learn, the control that does it,

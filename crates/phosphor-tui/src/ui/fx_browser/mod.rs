@@ -151,7 +151,7 @@ fn list(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, hits: &mut Hit
                 .iter()
                 .map(|&e| (e.label(), section_colour(phosphor_app::state::fx_browser::catalog::section_of(e)), true))
                 .collect();
-            browser::recent_strip(buf, Rect { y: body.bottom() - 3, height: 3, ..body }, &recent);
+            browser::recent_strip(buf, Rect { y: body.bottom() - 3, height: 3, ..body }, &recent, hits);
             body.height -= 4;
         }
     }
@@ -171,6 +171,9 @@ fn list(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, hits: &mut Hit
     let height = usize::from(body.height);
     let first = (cursor.unwrap_or(0) + 1).saturating_sub(height);
     let wanted = menu.filter.as_deref().unwrap_or_default().to_lowercase();
+    // A star is a button of its own — not while finding, where the key it
+    // presses is a letter of the find.
+    let stars = menu.filter.is_none();
     // Each entry, and an open effect's presets under it.
     let open = menu.unfolded.as_ref();
     let rows = menu.rows();
@@ -179,7 +182,9 @@ fn list(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, hits: &mut Hit
         if let (Some(p), Some(open)) = (preset, open) {
             preset_row(buf, r, nav, &open.rows[p], cursor == Some(i), &wanted);
             hits.add(r, Target::Row(List::FxMenu, i));
-            hits.add(Rect::new(r.x + 1, r.y, 1, 1).intersection(r), Target::RowKey(List::FxMenu, i, '*'));
+            if stars {
+                hits.add(Rect::new(r.x + 1, r.y, 1, 1).intersection(r), Target::RowKey(List::FxMenu, i, '*'));
+            }
             continue;
         }
         let refused = nav.fx_entry_refusal(entry);
@@ -206,7 +211,7 @@ fn list(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, hits: &mut Hit
         };
         browser::item_row(buf, r, &row);
         hits.add(r, Target::Row(List::FxMenu, i));
-        if entry != Entry::Plugins {
+        if entry != Entry::Plugins && stars {
             hits.add(Rect::new(r.x + 1, r.y, 1, 1).intersection(r), Target::RowKey(List::FxMenu, i, '*'));
         }
     }

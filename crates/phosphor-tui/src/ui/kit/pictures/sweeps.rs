@@ -32,9 +32,10 @@ pub(crate) struct Sweep {
 /// Both lines on the axis, A over B, each sweep a bar with its letter at its
 /// knob and a limit light (`◀`, `▶`) in the warning colour at an end it is
 /// held against. On a single row — a chain tile — the two share it.
-pub(crate) fn sweeps(buf: &mut Buffer, area: Rect, lines: &[Sweep; 2], ink: Color) {
+/// Answers each letter's cell, where a hand takes hold of that line.
+pub(crate) fn sweeps(buf: &mut Buffer, area: Rect, lines: &[Sweep; 2], ink: Color) -> Option<[(u16, u16); 2]> {
     if too_small(area, 6, 1) {
-        return;
+        return None;
     }
     let width = f64::from(area.width - 1);
     let column = |ms: f64| area.x + ((ms / SHORTEST_MS).max(1.0).ln() / SPAN.ln() * width).round().min(width) as u16;
@@ -79,6 +80,7 @@ pub(crate) fn sweeps(buf: &mut Buffer, area: Rect, lines: &[Sweep; 2], ink: Colo
             put_str(buf, x, y, label, theme::dim());
         }
     }
+    Some([0, 1].map(|line| (column(lines[line].at), rows[line])))
 }
 
 /// One line's sweep in full resolution, for a window, at the cells'

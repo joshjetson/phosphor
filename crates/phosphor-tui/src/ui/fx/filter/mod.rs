@@ -17,6 +17,7 @@ mod panel;
 use super::{render_knob_list, trim_number, KnobList};
 use super::*;
 
+use crate::ui::hit::{Handle, Pull};
 use crate::ui::kit::pictures::signal::Behind;
 use phosphor_app::sidechain::KeyAt;
 use phosphor_app::state::FxInstance;
@@ -112,12 +113,28 @@ fn live_cutoff(slot: &FxInstance) -> f64 {
 }
 
 /// The picture, at any size: a chain tile's one row or a panel's curve.
-pub(super) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance, sample_rate: u32, ink: Color, behind: Option<Behind<'_>>) {
+/// Answers where its corner's handle is, on a labelled one.
+pub(super) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance, sample_rate: u32, ink: Color, behind: Option<Behind<'_>>) -> Option<(u16, u16)> {
     let params = &slot.params;
     let (kind, res) = (kind_of(params), f64::from(at(params, PARAM_RESONANCE)) / 100.0);
     let corner = live_cutoff(slot);
     let rate = 2.0 * f64::from(sample_rate.max(8_000));
-    crate::ui::kit::pictures::filter(buf, area, (corner, &|hz| response_db(kind, corner, res, hz, rate)), ink, false, behind);
+    crate::ui::kit::pictures::filter(buf, area, (corner, &|hz| response_db(kind, corner, res, hz, rate)), ink, false, behind)
+}
+
+/// The picture on the panel, its corner a handle: across the cutoff, up the
+/// resonance, a step a cell each — the corner rides the LFO and the
+/// envelope, so it is no fixed mark to follow.
+pub(super) fn picture_held(buf: &mut Buffer, area: Rect, slot: &FxInstance, sample_rate: u32, ink: Color, behind: Option<Behind<'_>>, hits: &mut HitMap) {
+    if let Some(corner) = picture(buf, area, slot, sample_rate, ink, behind) {
+        let handle = Handle {
+            across: Some(Pull::step(Control::Fx(PARAM_CUTOFF))),
+            up: Some(Pull::step(Control::Fx(PARAM_RESONANCE))),
+            wheel: None,
+        };
+        let rows = area.y..area.bottom().saturating_sub(1);
+        crate::ui::hit::handles(hits, area, &crate::ui::hit::along_rule(corner, rows, handle));
+    }
 }
 
 /// Whether a ring should light up in the warning colour: a resonance that
@@ -191,7 +208,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|row| value(nav, params, row),
             live: &|row| filter_row_live(nav, params, row),
             alarm: &|row| alarming(params, row),
-            picture: Some(&|buf, r| picture(buf, r, slot, nav.sample_rate, ink, super::signal::behind(nav, index))),
+            picture: Some(&|buf, r, hits| picture_held(buf, r, slot, nav.sample_rate, ink, super::signal::behind(nav, index), hits)),
             meter: None,
             order: FILTER_LIST_ORDER,
         },

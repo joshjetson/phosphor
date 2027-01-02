@@ -144,8 +144,9 @@ cell per send, each under its return's letter — a small bar for how much,
 `··` when it is off. `h`/`l` to a send cell and its number shows (`A35`),
 and the bar at the bottom says which return it feeds. `Enter` holds it,
 then `h`/`l` turns it 1% at a time and `H`/`L` 10%. Or type the amount
-while it is held — `35` and `Enter` is 35%, and lets the cell go — or
-double-click the cell and type it. Drag the cell with the mouse to turn it. Sends read in percent:
+while it is held — `35` and `Enter` is 35%, and lets the cell go. Drag
+the cell with the mouse to turn it; double-click it to put it off, as a
+double-click puts a track's level and pan back. Sends read in percent:
 100% is the whole track and 50% is about −12 dB. A track that also sends
 to returns past B shows `+2` (or however many) at the end of the line:
 `Enter` or a click on it opens all its sends. A send follows the track's

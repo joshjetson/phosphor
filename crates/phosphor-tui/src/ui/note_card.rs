@@ -80,6 +80,10 @@ pub(super) fn render_note_card(frame: &mut Frame, nav: &NavState, open: &OpenCar
     };
     let lines: Vec<Line> = lines.into_iter().map(on_ground).collect();
     let foot_line = on_ground(foot_line);
+    // The rows under the target's line: a click walks there, the arrows
+    // step them, a double click on apply keeps it, as Enter.
+    let rows_area = Rect { y: inner.y + 1, height: (body as u16).saturating_sub(1), ..inner };
+    super::hit::stepped_rows(hits, rows_area, lines.get(1..).unwrap_or(&[]), List::Card);
     frame.render_widget(Paragraph::new(lines).style(ground), inner);
     if inner.height > 0 {
         let line = Rect::new(inner.x, inner.bottom() - 1, inner.width, 1);

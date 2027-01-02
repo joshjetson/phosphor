@@ -112,7 +112,9 @@ impl App {
     /// the fader at its default, the switch as it starts.
     pub(crate) fn reset_mix(&mut self) {
         let row = self.nav.track_cursor;
-        let Some(track) = self.nav.tracks.get(row) else { return };
+        if self.nav.tracks.get(row).is_none() {
+            return;
+        }
         match self.nav.mix_control() {
             MixControl::Eq(knob) => {
                 self.edit_eq(row, Some(knob), |eq| knob.reset(eq));
@@ -123,14 +125,8 @@ impl App {
                     self.set_send(row, slot, 0.0);
                 }
             }
-            MixControl::Pan => {
-                let steps = -(track.pan / phosphor_app::state::TrackState::PAN_STEP).round() as i32;
-                self.step_mix(row, Mix::Pan, steps);
-            }
-            MixControl::Fader => {
-                self.nav.reset_fader(row);
-                self.flash(format!("fader back to {} dB", phosphor_app::format::fader_db(self.nav.tracks[row].volume)));
-            }
+            MixControl::Pan => self.centre_pan(row),
+            MixControl::Fader => self.reset_level(row),
             // Each switch as a new strip has it: EQ in, the rest off.
             control => {
                 let starts_on = control == MixControl::EqIn;
@@ -139,6 +135,24 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Strip `row`'s pan back to the middle, in the pan's own steps — the
+    /// mixer's reset, and a double click on a track header's pan.
+    pub(crate) fn centre_pan(&mut self, row: usize) {
+        let Some(track) = self.nav.tracks.get(row) else { return };
+        let steps = -(track.pan / phosphor_app::state::TrackState::PAN_STEP).round() as i32;
+        self.step_mix(row, Mix::Pan, steps);
+    }
+
+    /// Strip `row`'s fader back to where a new track has it, said — the
+    /// mixer's reset, and a double click on a track header's level.
+    pub(crate) fn reset_level(&mut self, row: usize) {
+        if self.nav.tracks.get(row).is_none() {
+            return;
+        }
+        self.nav.reset_fader(row);
+        self.flash(format!("fader back to {} dB", phosphor_app::format::fader_db(self.nav.tracks[row].volume)));
     }
 
     /// `steps` presses of EQ knob `knob` on strip `row`, said in words.

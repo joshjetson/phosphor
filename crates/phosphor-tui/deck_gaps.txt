@@ -84,6 +84,11 @@ handle_clip_view_keys	Char('9')	jump shortcut: the arrows reach the same place
 handle_clip_view_keys	Char('q')	alias of Esc: BACK does the same
 handle_clip_view_keys	Char('f')	piano roll fold to the song key: a view, the deck plays and edits without it
 handle_clip_view_keys	Char('#')	piano roll snap on or off: for edges dragged with the mouse, which needs the mouse anyway; also the snap row of [settings]
+handle_clip_view_keys	Backspace	an audio clip's gain back to 0 dB: j/k on the deck reach 0 dB a step at a time
+handle_clip_view_keys	Delete	alias of Backspace on an audio clip's gain: j/k reach 0 dB
+handle_section_row_key	Char('v')	a section's start carried alone: J/K on the deck move a section with its music; the mouse drags the start
+press_strip	Char('v')	the mouse's own press on a section's start, the v key pressed for it
+lane_edit_key	Char('0')	a lane segment straightened: , and . on the deck bend it back a step at a time
 only_moves_here	Char('(')	frozen-track check for the roll's previous clip: the deck steps clips on the lanes
 only_moves_here	Char('G')	frozen-track check for the roll's go-to-bar: typing a bar needs a keyboard
 only_moves_here	Char('Z')	frozen-track check for the roll's zoom out: z and w on the deck zoom in and show the whole clip
@@ -268,4 +273,5 @@ dream_keys	Char('U')	the library's newer version into the song: a desk decision,
 dream_keys	Char('W')	the song's patch over the library's: asks y/n, a desk decision made at the keyboard
 dream_keys	Char('v')	the stage view: a screen to look at, not a control; the deck's own lights and pads step the set list
 dream_hardware_keys	Char('q')	alias of Esc: BACK does the same
+run_device_item	Backspace	the automation lane's right-click menu pressing the lane's own Backspace: a mouse menu, not a key; the lane's Backspace is listed where the lane answers it
 source_picker_key	Backspace	typing a find in the computer-audio app list: needs the on-screen keyboard; the deck walks the list without one

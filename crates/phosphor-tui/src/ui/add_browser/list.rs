@@ -48,7 +48,7 @@ pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, h
         body = Rect { y: area.y + 2, height: area.height.saturating_sub(2), ..area };
         let strip = modal.target == InstrumentPick::NewTrack && modal.filter.is_none() && body.height >= 10;
         if strip {
-            recent_strip(buf, nav, Rect { y: body.bottom() - 3, height: 3, ..body });
+            recent_strip(buf, nav, Rect { y: body.bottom() - 3, height: 3, ..body }, hits);
             body.height -= 4;
         }
     }
@@ -84,8 +84,9 @@ pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, h
                 let r = Rect::new(body.x, y, body.width, 1);
                 item_row(buf, nav, r, items[i], i == cursor, focused, &wanted);
                 hits.add(r, Target::Row(List::Items, i));
-                // The star's cell stars the row, as `f` does.
-                if items[i].pick().is_some() {
+                // The star's cell stars the row, as `f` does — not while
+                // finding, where the key it presses is a letter of the find.
+                if items[i].pick().is_some() && modal.filter.is_none() {
                     hits.add(Rect::new(r.x + 1, y, 1, 1).intersection(r), Target::RowKey(List::Items, i, '*'));
                 }
             }
@@ -240,7 +241,7 @@ fn patches(buf: &mut Buffer, nav: &NavState, area: Rect, hits: &mut HitMap) {
 }
 
 /// The last four adds, one key each, at the foot of the column.
-fn recent_strip(buf: &mut Buffer, nav: &NavState, r: Rect) {
+fn recent_strip(buf: &mut Buffer, nav: &NavState, r: Rect, hits: &mut HitMap) {
     let recent: Vec<(String, ratatui::style::Color, bool)> = nav
         .instrument_modal
         .prefs
@@ -248,5 +249,5 @@ fn recent_strip(buf: &mut Buffer, nav: &NavState, r: Rect) {
         .iter()
         .map(|&pick| (pick.label(), family_colour(pick.family()), pick.is_available()))
         .collect();
-    browser::recent_strip(buf, r, &recent);
+    browser::recent_strip(buf, r, &recent, hits);
 }

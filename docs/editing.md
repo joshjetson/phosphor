@@ -189,8 +189,10 @@ There is no key to hold for a one-off free drag: your terminal keeps
 ## Right-click menu — what you can do here (`?`)
 
 Right-click a clip, several selected clips, an empty stretch of lane, a
-track's name, or the bar numbers over the lanes. A small menu opens at the
-pointer with what you can do there. Each item shows its key, and does
+track's name, the bar numbers over the lanes, a knob or a number or a
+picture's handle on an instrument or an effect, an effect's slot, or an
+automation lane. A small menu opens at the pointer with what you can do
+there. Each item shows its key, and does
 exactly what that key does — same rules, same questions, one `u` to undo.
 `?` opens the same menu from the keys, whatever your terminal does with
 the mouse.
@@ -212,13 +214,13 @@ see [Right-click does nothing](troubleshooting.md#right-click-does-nothing-iterm
 
 | Right-click on | The menu |
 |---|---|
-| A clip | cut `^X`, copy `y`, paste after `p`, duplicate `d`, linked copy `D`, split here `t`, split at playhead `S`, loop `o`, unlink `c`, fades `f`, fade to playhead `F`, open in clip view `Space 3`, snap `#`, grid ▸ `` ` ``, delete… `Space d` |
+| A clip | cut `^X`, copy `y`, paste after `p`, duplicate `d`, linked copy `D`, split here `t`, split at playhead `S`, join with next `g`, loop `o`, unlink `c`, fades `f`, fade to playhead `F`, chop to sampler… `C` (audio), pattern… `"` (notes), open in clip view `Space 3`, snap `#`, grid ▸ `` ` ``, delete… `Space d` |
 | Several clips | cut, copy, duplicate, join clips `g`, snap, grid ▸, delete clips… |
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
-| A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, bounce to audio `b`, bounce in place… `B`, group `g`, delete track… `Space d` |
-| A return's name | rename `n`, effects `Space 3`, mute `m`, pre-fader sends (`Enter` on `pst`), add return `a`, delete return… `Space d` |
-| The master's name | effects `Space 3`, mute `m`, mono check (`Enter` on `mono`), add return `a`, open the mixer `Space 4` |
-| A strip in the mixer (`Space 4`) | back to default `⌫`, EQ in or out `e`, low cut `LC`, copy EQ `y`, paste EQ `p`, mute `m`, solo `s`, arm `r`, effects `Space 3` |
+| A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, bounce to audio `b`, bounce in place… `B`, group `g`, ungroup… `G` and fold `f` (a group's), effects (`Enter` on `fx`), delete track… `Space d` |
+| A return's name | rename `n`, effects (`Enter` on `fx`), mute `m`, pre-fader sends (`Enter` on `pst`), add return `a`, delete return… `Space d` |
+| The master's name | effects (`Enter` on `fx`), mute `m`, mono check (`Enter` on `mono`), add return `a`, open the mixer `Space 4` |
+| A strip in the mixer (`Space 4`) | back to default `⌫`, EQ in or out `e`, low cut `LC`, copy EQ `y`, paste EQ `p`, mute `m`, solo `s`, arm `r`, rename `n`, effects (`Enter` on `fx`) |
 | The bar numbers | loop this bar `Space l` (small l), paste section here `p`, add section here `a`, song ends here `e`, snap `#`, grid ▸ `` ` `` |
 | The loop brace on the bar numbers | copy section `y`, cut section `x`, paste here `p`, paste layered `P`, duplicate after `D`, loop on/off `enter`, brace on clip `c`, whole song `a`, zoom to brace `z`, marker grid `g` |
 | The ruler's tempo row (`Space t`) | tempo here… `a`, ramp to the next `r`, delete change… `d` |
@@ -228,6 +230,19 @@ see [Right-click does nothing](troubleshooting.md#right-click-does-nothing-iterm
 | The strip over the piano roll | zoom in `z`, zoom out `Z`, whole clip or highlight `w`, go to bar… `G`, go to playhead `g`, previous clip `(`, next clip `)` |
 | The piano roll's empty grid (or `?` in the roll) | quantize `Q`, quantize… `Space q`, played timing back, groove… `;`, octave up `}`, octave down `{`, fit to scale `F`, invert…, duplicate `D`, chop `t`, glue, legato `E`, reverse, strum…, overlaps…, humanize…, velocity…, select by… — see [Note tools](#note-tools--quantize-swing-groove-legato-strum-q--) |
 | A take's row in the take lanes (`e`) | this take whole `w`, swipe from here `enter`, this take over the brace `t`, hear it alone `s`, print the comp `c`, delete take… `d` |
+| An effect's slot in `[trk fx]` | open `enter`, bypass `b`, presets… `w`, save as preset… `W`, favourite on/off `*`, move earlier `[`, move later `]`, copy `y`, paste after `p`, delete… `d` |
+| A knob, a number or a handle on an open effect | type a value… (double-click), learn a controller `M`, lfo on it `~`, presets… `w`, save as preset… `W`, favourite on/off `*`, bypass `b`, signal view `i`, face or panel `v` |
+| An EQ band — its dot, its chip, one of its numbers | band on/off `o`, type a value… (double-click), learn a controller `M`, presets… `w`, save as preset… `W`, favourite on/off `*`, bypass `b`, signal view `i`, face or panel `v` |
+| A knob, a row or a handle on an instrument | type a value… (double-click), learn a controller `M`, lfo on it `~`, presets… `w`, save as preset… `W`, favourite on/off `*`, face or panel `v` |
+
+**An automation lane.** Right-click its empty ground (a right-click on a
+point still deletes the point) or its name for the lane's own keys, at the
+place you clicked:
+
+- add a point here `a`, bend down `,`, bend up `.`, straighten `0`, hold to the next `` | ``
+- copy points `y`, paste points `p`
+- pick the control… `c`, lane before `[`, lane after `]`, play it again `⌫`
+- clear the lane… `D` (asks)
 
 Right-clicking a clip that isn't selected selects it. Right-clicking one of
 several selected clips keeps them all. **Split here** cuts at the pointer,

@@ -301,18 +301,23 @@ impl App {
 
     /// An item of the roll's menu, run as its key on the roll.
     pub(crate) fn run_roll_item(&mut self, action: MenuAction) {
-        let key = match action {
-            MenuAction::ZoomIn => 'z',
-            MenuAction::ZoomOut => 'Z',
-            MenuAction::WholeClip => 'w',
-            MenuAction::GoToBar => 'G',
-            MenuAction::GoToPlayhead => 'g',
-            MenuAction::PrevClip => '(',
-            MenuAction::NextClip => ')',
-            _ => return,
-        };
+        let Some(key) = roll_key(action) else { return };
         if self.take_roll_for(false) {
             self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
         }
     }
+}
+
+/// The roll's key an item of its overview's menu presses.
+pub(crate) fn roll_key(action: MenuAction) -> Option<char> {
+    Some(match action {
+        MenuAction::ZoomIn => 'z',
+        MenuAction::ZoomOut => 'Z',
+        MenuAction::WholeClip => 'w',
+        MenuAction::GoToBar => 'G',
+        MenuAction::GoToPlayhead => 'g',
+        MenuAction::PrevClip => '(',
+        MenuAction::NextClip => ')',
+        _ => return None,
+    })
 }

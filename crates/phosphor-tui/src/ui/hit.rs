@@ -18,7 +18,6 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
-use phosphor_midi::note::note_name;
 
 use crate::state::{ClipTab, FxPanelTab, NavState, Pane, SeqBand, SpaceAction, TrackElement, TransportElement};
 
@@ -47,6 +46,10 @@ pub(crate) enum Target {
     TablePlot,
     /// A key from the hint bar, pressed as typed.
     Key(KeyCode, KeyModifiers),
+    /// A key written on a clip-view tab's own line — an audio clip's `[ ]`
+    /// takes, `j/k` gain: the tab reached as a click reaches it, then the
+    /// key pressed there.
+    TabKey(ClipTab, char),
     /// A button the top bar draws for a key — `menu` for Space, `undo`
     /// for u, `redo` for Ctrl+R — pressed through the keys' own door, so
     /// it is never a note of the computer keyboard.
@@ -62,6 +65,14 @@ pub(crate) enum Target {
     Transport(TransportElement),
     /// The play state: Space Space.
     PlayStop,
+    /// The time signature, the section or the chord the transport reads at
+    /// the playhead: a click opens the ruler (Space T) on that row, its
+    /// cursor at the playhead.
+    RulerField(phosphor_app::state::ruler::RulerRow),
+    /// The song strip in the transport, the whole song across it: a click
+    /// puts the playhead on the bar under it, as a click on the bar numbers
+    /// does.
+    SongStrip,
     /// A cell of a track's row, by track index: its name, a header
     /// switch, or one of its clips.
     Track(usize, TrackElement),
@@ -83,6 +94,12 @@ pub(crate) enum Target {
     /// `RollWindow`). The map hands out the cell under the pointer instead
     /// — see [`Target::RollCell`].
     RollRow { pitch: u8, first: u16, cols: u16 },
+    /// The numbers over the roll's grid, drawn as one row like a pitch
+    /// row; the map hands out the column under the pointer instead.
+    RollHeader { first: u16, cols: u16 },
+    /// A column of the roll's number row: a click puts the column cursor
+    /// there, as its number typed does.
+    RollColumn(u16),
     /// A cell of the piano roll's grid: the column and the pitch the roll's
     /// cursor walks to with h/l and j/k.
     RollCell { col: u16, pitch: u8 },
@@ -125,13 +142,24 @@ pub(crate) enum Target {
     Step(usize, usize),
     /// A lane's name at the left of the step grid.
     SeqLane(usize),
+    /// The sampler's zone rule under its keyboard, drawn from key `lo`: a
+    /// press near a zone's end takes hold of that edge and a drag moves it
+    /// a key at a time, as h/l and H/L on a held span.
+    ZoneRule { lo: u8 },
+    /// A step's number on the grid's ruler: a click puts the grid's cursor
+    /// on that step, as its number typed does.
+    SeqStep(usize),
     /// A clip's first or last column on its lane, by track and clip: the
     /// edge a drag trims or stretches.
     ClipEdge(usize, usize, Edge),
     /// An audio clip's fade handle on its top row, by track and clip: the
     /// fade-in's (`Left`) or the fade-out's (`Right`), at the fade's knee —
-    /// or, on a crossfade, the seam. A drag sets the fade's length.
+    /// or, on a crossfade, the seam. A drag sets the fade's length, or up
+    /// and down its shape.
     FadeHandle(usize, usize, Edge),
+    /// An audio clip's gain tag on its top row, by track and clip: a drag
+    /// up or down turns the gain, a double click puts it back to 0 dB.
+    ClipGain(usize, usize),
     /// A track's automation lane, by the track's index: a click adds a
     /// point on the line, a press on a point picks it up and a drag moves
     /// it, a drag from empty lane draws a ramp, a right-click deletes a
@@ -171,6 +199,12 @@ pub(crate) enum Target {
     /// A control: a click picks it as j/k would, a drag turns it as h/l
     /// do, a double click types a value into it as Enter does.
     Control(Control),
+    /// A handle a picture draws on itself — see [`Handle`].
+    Handle(Handle),
+    /// An arrow beside a control's value — `◂` or `‹` (`false`), `▸` or
+    /// `›` (`true`): a click picks the control and steps it once, as h or
+    /// l would.
+    Nudge(Control, bool),
     /// A cell of one of the organ's drawbars: its control, and the position
     /// a click there pulls it to — the bar's footage pushes it in, the
     /// cells under it are 1 to 8. A drag along the bar pulls it to the cell
@@ -305,8 +339,13 @@ pub(crate) enum Control {
     Fx(usize),
     /// Knob `n` of the EQ's face.
     EqKnob(usize),
-    /// Band `n` of the EQ: its chip, its number on the curve.
+    /// Band `n` of the EQ: its chip under the curve.
     EqBand(usize),
+    /// Control `c` of the EQ's band `n` — shape, frequency, gain, Q,
+    /// slope, switch — wherever it is drawn: a number on the readout, and
+    /// each way a band's dot on the curve drags. Reached without holding
+    /// the band first.
+    EqParam(usize, usize),
     /// Control `n` of the EQ band held on its panel — shape, frequency,
     /// gain, Q, slope, switch — on the line under the chips.
     EqHeld(usize),
@@ -322,6 +361,15 @@ pub(crate) enum Control {
     /// The send into the return in this slot, a row of the rack's sends
     /// block.
     Send(phosphor_core::fx::ReturnSlot),
+    /// Row `n` of an external synth's settings: port, channel, bank,
+    /// program, latency — picked as j/k walk, turned as h/l.
+    Ext(usize),
+    /// A Dream Synth's bank or patch row, turned as h/l step it; its
+    /// "+ layer" row.
+    DreamRow(phosphor_app::state::dream_panel::Row),
+    /// A cell of a Dream Synth's layer table: layer `n`'s column, picked
+    /// as j/k and h/l walk, turned held as Enter holds it.
+    DreamCell(usize, phosphor_app::dream::column::Column),
 }
 
 impl Control {
@@ -331,13 +379,24 @@ impl Control {
     /// LFO and the rest of the pads' and the step grid's knobs only turn.
     pub(crate) fn types(self, nav: &NavState) -> bool {
         match self {
-            Self::Inst(_) | Self::Bank(_) | Self::EqKnob(_) | Self::EqHeld(_) | Self::Send(_) => true,
+            Self::Inst(_) | Self::Bank(_) | Self::EqKnob(_) | Self::EqHeld(_) | Self::EqParam(..) | Self::Send(_) => true,
             Self::Fx(_) => nav.clip_view.fx.midi_slot.is_none(),
             Self::Pad(knob) => knob == phosphor_app::sampler::knobs::PadKnob::BPM_SLOT,
-            Self::Strip(_) | Self::StripBank(_) | Self::EqBand(_) | Self::Lfo(_) | Self::Seq(..) | Self::Chip(_) => false,
+            Self::Strip(_)
+            | Self::StripBank(_)
+            | Self::EqBand(_)
+            | Self::Lfo(_)
+            | Self::Seq(..)
+            | Self::Chip(_)
+            | Self::Ext(_)
+            | Self::DreamRow(_)
+            | Self::DreamCell(..) => false,
         }
     }
 }
+
+mod drawn;
+pub(crate) use drawn::{along_rule, handles, rows, spans, stepped_rows, stepper, Handle, Pull};
 
 /// A list a click walks, by the keys that walk it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -371,6 +430,32 @@ pub(crate) enum List {
     Patches,
     /// The practice room's drills.
     Drills,
+    /// The export panel's rows, and a note tool's card's.
+    Export,
+    Card,
+    /// The setup card's (Space G) two tabs, as Tab steps them; its rows,
+    /// its device list, its MIDI tab's ports.
+    SetupTabs,
+    Setup,
+    SetupDevices,
+    SetupPorts,
+    /// The controller map's rows.
+    MidiMap,
+    /// The sampler's pad list or zone list, each row by the pad it picks.
+    Kit,
+    /// The chop screen's settings.
+    Chop,
+    /// The sounds of the pad or zone on the pads tab, as `[` `]` walk them.
+    Layers,
+    /// The wavetable synth's source list (`a`) and routings list (`A`).
+    ModSources,
+    Routings,
+    /// The progression editor's chords.
+    Chords,
+    /// An external synth's port list.
+    Ports,
+    /// The step grid's pattern slots.
+    Slots,
 }
 
 impl Target {
@@ -386,13 +471,19 @@ impl Target {
             | Self::Ruler
             | Self::Strip(_)
             | Self::RollRow { .. }
+            | Self::RollHeader { .. }
             | Self::LaneRow { .. }
             | Self::Envelope(_)
             | Self::TakeLane(..)
             | Self::Overview
             | Self::Mixer(MixHit::Room) => false,
             Self::Mixer(_) => true,
-            Self::Track(_, TrackElement::Clip(_)) | Self::ClipEdge(..) | Self::FadeHandle(..) | Self::PianoKey(..) | Self::Control(_) => true,
+            Self::Track(_, TrackElement::Clip(_))
+            | Self::ClipEdge(..)
+            | Self::FadeHandle(..)
+            | Self::ClipGain(..)
+            | Self::PianoKey(..)
+            | Self::Control(_) => true,
             Self::Playground(Spot::Circle(_) | Spot::Add) => true,
             _ => rect.height == 1,
         }
@@ -403,7 +494,7 @@ impl Target {
     /// cell's rect. Everything else is what it was drawn as.
     fn at_cell(self, rect: Rect, x: u16) -> (Rect, Target) {
         let (first, cols) = match self {
-            Self::RollRow { first, cols, .. } | Self::LaneRow { first, cols, .. } => (first, cols),
+            Self::RollRow { first, cols, .. } | Self::LaneRow { first, cols, .. } | Self::RollHeader { first, cols } => (first, cols),
             _ => return (rect, self),
         };
         // The roll's own mapping, so a click lands on the column drawn
@@ -416,6 +507,7 @@ impl Target {
         match self {
             Self::LaneRow { value, .. } => (cell, Self::LaneCell { col, value }),
             Self::RollRow { pitch, .. } => (cell, Self::RollCell { col, pitch }),
+            Self::RollHeader { .. } => (cell, Self::RollColumn(col)),
             _ => (rect, self),
         }
     }
@@ -428,13 +520,17 @@ pub(crate) struct HitMap {
     /// hint bar's line about it; `None` until the mouse moves, and again
     /// after a key.
     hover: Option<(Rect, Target)>,
+    /// How many frames have been drawn: a handle a drag is pulling toward
+    /// the pointer is read where the newest frame put it, and not pulled
+    /// again until a frame has shown where the last pull left it.
+    pub(crate) drawn: u64,
 }
 
 impl Default for HitMap {
     fn default() -> Self {
         // A busy screen registers a few hundred places. Past this the list
         // grows once and keeps the room, since a frame only clears it.
-        Self { spots: Vec::with_capacity(512), hover: None }
+        Self { spots: Vec::with_capacity(512), hover: None, drawn: 0 }
     }
 }
 
@@ -500,6 +596,12 @@ impl HitMap {
         self.spots.iter().rev().filter(|(_, t)| wanted(*t)).min_by_key(|(r, _)| off(r)).copied()
     }
 
+    /// Every place of the frame, in draw order, for a test to look through.
+    #[cfg(test)]
+    pub(crate) fn spots(&self) -> impl Iterator<Item = (Rect, Target)> + '_ {
+        self.spots.iter().copied()
+    }
+
     /// Where `target` was drawn last — the topmost place it took.
     pub(crate) fn find(&self, target: Target) -> Option<Rect> {
         self.spots.iter().rev().find(|(_, t)| *t == target).map(|(r, _)| *r)
@@ -521,12 +623,16 @@ impl HitMap {
     /// buffer just drawn. The ring is an underline along the thing's top
     /// row — dim enough never to be taken for the cursor.
     pub(crate) fn settle(&mut self, buf: &mut Buffer, at: Option<(u16, u16)>) {
+        self.drawn += 1;
         self.hover = at.and_then(|(x, y)| self.at(x, y));
         if let Some((rect, target)) = self.hovered() {
             // A clip's handle, and a note's, sits inside the clip's tint or
             // the note's colour, where an underline is hard to see: it is
             // lit whole instead, so the pointer shows which edge it holds.
-            let handle = matches!(target, Target::ClipEdge(..) | Target::FadeHandle(..) | Target::NoteStart(_) | Target::NoteEnd(_));
+            let handle = matches!(
+                target,
+                Target::ClipEdge(..) | Target::FadeHandle(..) | Target::ClipGain(..) | Target::NoteStart(_) | Target::NoteEnd(_)
+            );
             let ring = if handle { Modifier::REVERSED } else { Modifier::UNDERLINED };
             let area = rect.intersection(buf.area);
             for x in area.left()..area.right() {
@@ -538,244 +644,11 @@ impl HitMap {
     }
 }
 
-/// The keys a hint's label names, each with where it sits in the label
-/// (`offset`, `width` in cells): `enter` is one key across the word, `jk`
-/// is `j` then `k`, `H/L` is `H` and `L`, `u/^R` is `u` and Ctrl+R. A
-/// label that names a range or a family of keys — `1-9`, `letter` — names
-/// none, and is not clickable.
-pub(crate) fn hint_keys(label: &str, mut each: impl FnMut(u16, u16, KeyCode, KeyModifiers)) {
-    if let Some(code) = named_key(label) {
-        return each(0, label.chars().count() as u16, code, KeyModifiers::NONE);
-    }
-    if label.contains('/') {
-        let mut offset = 0;
-        for part in label.split('/') {
-            let width = part.chars().count() as u16;
-            if let Some((code, mods)) = one_key(part) {
-                each(offset, width, code, mods);
-            }
-            offset += width + 1;
-        }
-        return;
-    }
-    if let Some((code, mods)) = one_key(label) {
-        return each(0, label.chars().count() as u16, code, mods);
-    }
-    // A pair written together — jk, hl, [], ↑↓ — is two keys, a cell each.
-    let count = label.chars().count();
-    if count == 2 && label.chars().all(|c| one_key(c.encode_utf8(&mut [0; 4])).is_some()) {
-        for (i, c) in label.chars().enumerate() {
-            if let Some((code, mods)) = one_key(c.encode_utf8(&mut [0; 4])) {
-                each(i as u16, 1, code, mods);
-            }
-        }
-    }
-}
+mod hints;
+pub(crate) use hints::{footer_keys, hint_keys};
 
-/// A box's own line of keys and their words, drawn from the left of
-/// `line`: each key a button for itself where it sits, as the hint bar's
-/// are — so a card or a picker can be answered where the eye already is.
-pub(crate) fn footer_keys(hits: &mut HitMap, line: Rect, pairs: &[(&str, &str)]) {
-    let mut x = line.x;
-    for (key, words) in pairs {
-        hint_keys(key, |offset, width, code, mods| {
-            hits.add(Rect::new(x.saturating_add(offset), line.y, width, 1).intersection(line), Target::Key(code, mods));
-        });
-        x = x.saturating_add((key.chars().count() + words.chars().count()) as u16);
-    }
-}
-
-/// A key written as a word.
-fn named_key(word: &str) -> Option<KeyCode> {
-    Some(match word {
-        "enter" => KeyCode::Enter,
-        "esc" => KeyCode::Esc,
-        "tab" => KeyCode::Tab,
-        "spc" => KeyCode::Char(' '),
-        "\u{232b}" => KeyCode::Backspace,
-        _ => return None,
-    })
-}
-
-/// A single key: a printable character, an arrow, or `^x` for Ctrl+x.
-fn one_key(text: &str) -> Option<(KeyCode, KeyModifiers)> {
-    if let Some(code) = named_key(text) {
-        return Some((code, KeyModifiers::NONE));
-    }
-    let mut chars = text.chars();
-    let (first, second) = (chars.next()?, chars.next());
-    if chars.next().is_some() {
-        return None;
-    }
-    match (first, second) {
-        ('^', Some(c)) => Some((KeyCode::Char(c.to_ascii_lowercase()), KeyModifiers::CONTROL)),
-        ('\u{2191}', None) => Some((KeyCode::Up, KeyModifiers::NONE)),
-        ('\u{2193}', None) => Some((KeyCode::Down, KeyModifiers::NONE)),
-        ('\u{2190}', None) => Some((KeyCode::Left, KeyModifiers::NONE)),
-        ('\u{2192}', None) => Some((KeyCode::Right, KeyModifiers::NONE)),
-        // A capital is typed with Shift, and the terminal says so.
-        (c, None) if c.is_ascii_uppercase() => Some((KeyCode::Char(c), KeyModifiers::SHIFT)),
-        (c, None) if c.is_ascii_graphic() => Some((KeyCode::Char(c), KeyModifiers::NONE)),
-        _ => None,
-    }
-}
-
-/// The hint bar's line about what the pointer rests on: the thing, what a
-/// click does, and the key that does the same — the key is the lesson.
-/// `None` where the thing says itself: a hint, a menu row, a cover.
-pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
-    let d = "\u{00b7}";
-    let select = |what: &str, double: &str, key: &str| format!("{what} {d} click selects {d} dbl-click {double} {d} key {key}");
-    let toggle = |what: &str, key: &str| format!("{what} {d} click toggles {d} key {key}");
-    let turn = |what: &str| format!("{what} {d} drag turns {d} dbl-click holds {d} key enter");
-    Some(match target {
-        Target::Cover
-        | Target::Dismiss
-        | Target::Sheet
-        | Target::Pane(_)
-        | Target::Key(..)
-        | Target::MenuRow(_)
-        | Target::ContextRow(_)
-        | Target::SideRow(_)
-        | Target::PickRow(_)
-        | Target::SourceRow(_) => {
-            return None;
-        }
-        Target::Control(_)
-        | Target::Row(..)
-        | Target::RowKey(..)
-        | Target::Page(_)
-        | Target::Answer(_)
-        | Target::Drawbar { .. }
-        | Target::CurvePlot
-        | Target::TablePlot
-        | Target::Envelope(_)
-        | Target::EnvelopeHead(_)
-        | Target::TakeLane(..)
-        | Target::TakeHead(..)
-        | Target::Action(SpaceAction::ReenableAutomation) => {
-            return super::hit_tips::tip(target, nav);
-        }
-        // The waveform is a whole panel, not a thing to ring: its own row
-        // of keys says what moves the markers.
-        Target::Ruler | Target::RollRow { .. } | Target::LaneRow { .. } | Target::Wave => return None,
-        Target::MasterReading => format!("loudness {d} click measures again from now {d} key enter"),
-        Target::Track(track, TrackElement::Clip(_)) | Target::ClipEdge(track, ..) | Target::FadeHandle(track, ..) if nav.razor.on => {
-            return super::hit_tips::razor_tip(track, nav);
-        }
-        Target::LaneCell { value, .. } => format!("{value} {d} click sets it {d} drag draws a line {d} key kj"),
-        Target::RollCell { .. } => format!("empty {d} click draws a note {d} ctrl+drag selects {d} n"),
-        Target::Overview => format!("whole clip {d} click goes there {d} drag an end zooms {d} z/Z"),
-        Target::RollClip(false) => format!("previous clip on the track {d} click opens it {d} key ("),
-        Target::RollClip(true) => format!("next clip on the track {d} click opens it {d} key )"),
-        Target::Note(i) => {
-            let name = nav.active_clip().and_then(|c| c.notes.get(i)).map_or(String::new(), |n| note_name(n.note));
-            format!("{name} {d} drag moves {d} right-click deletes {d} d")
-        }
-        Target::NoteEnd(_) => format!("note end {d} drag stretches it {d} key H/L held"),
-        Target::NoteStart(_) => format!("note start {d} drag trims it {d} key h/l held"),
-        Target::PianoKey(KeyRoom::Pads, note) => format!("pad {} {d} click plays and selects it", note_name(note)),
-        Target::PianoKey(KeyRoom::Face, note) => format!("{} {d} click plays it {d} drag a key up for after touch", note_name(note)),
-        Target::PianoKey(_, note) => format!("{} {d} click plays it", note_name(note)),
-        Target::Ribbon => format!("ribbon {d} drag the ribbon to bend {d} lets go: back at once"),
-        Target::Triangle(index) => super::tonnetz_panel::tip(nav, index)?,
-        Target::PadTriangle(notes) => super::tonnetz_panel::pad_tip(nav, notes)?,
-        Target::GridKey(key) => super::tonnetz_panel::grid_tip(nav, key)?,
-        Target::Step(_, step) => format!("step {} {d} click toggles {d} drag paints {d} n", step + 1),
-        Target::SeqLane(_) => format!("lane {d} click selects it {d} key [ ]"),
-        Target::ClipEdge(_, _, Edge::Left) => format!("clip start {d} drag trims it {d} key ctrl+h/l held"),
-        Target::ClipEdge(_, _, Edge::Right) => format!("clip end {d} drag stretches it {d} key H/L held"),
-        Target::FadeHandle(track, clip, edge) => {
-            let crossing = edge == Edge::Left
-                && nav.tracks.get(track).is_some_and(|t| phosphor_app::state::audio_fade::crossing_in(&t.clips, clip));
-            let what = match (crossing, edge) {
-                (true, _) => "crossfade",
-                (false, Edge::Left) => "fade in",
-                (false, Edge::Right) => "fade out",
-            };
-            format!("{what} {d} drag sets its length {d} key f held")
-        }
-        Target::Brace(BracePart::Start) => format!("loop start {d} drag moves it {d} key h/l"),
-        Target::Brace(BracePart::End) => format!("loop end {d} drag moves it {d} key H/L"),
-        Target::Brace(BracePart::Body) => format!("loop {d} drag slides it {d} key j/k"),
-        Target::Strip(row) => format!("{} {d} click moves here {d} dbl-click a {d} right-click menu", row.label()),
-        Target::Section(i) => {
-            // Cut to leave the line its 60 columns, however long the name.
-            let name = nav.tempo.sections().get(i).map_or("section", |p| &*p.name);
-            let name = phosphor_app::state::elide_right(name, 30);
-            format!("{name} {d} click jumps there {d} key ' {}", (i + 1) % 10)
-        }
-        Target::Tab(tab) => {
-            let label = match tab {
-                ViewTab::Side(t) => t.label(),
-                ViewTab::Main(t) => t.label(),
-            };
-            format!("{label} tab {d} click opens {d} key tab")
-        }
-        Target::PlayStop => format!("play/stop {d} click plays or stops {d} key spc spc"),
-        Target::Razor => format!("razor {d} click cuts clips {d} again stops {d} key t"),
-        Target::Playground(spot) => return super::playground::tip(spot, nav),
-        Target::Mixer(place) => return super::mixer::tip(place, nav),
-        Target::Action(SpaceAction::Playground) => format!("playground {d} launch loops, mix decks {d} key spc x"),
-        Target::Action(SpaceAction::Mixer) => format!("mixer {d} every strip side by side {d} key spc 4"),
-        // The buttons say what they are; the line teaches their key.
-        Target::Press(KeyCode::Char(' '), _) => format!("menu {d} every action and the help {d} key spc"),
-        Target::Press(KeyCode::Char('u'), _) => format!("undo {d} takes back the last change {d} key u"),
-        Target::Press(KeyCode::Char('r'), _) => format!("redo {d} puts back what undo took {d} key ^R"),
-        Target::Press(..) => return None,
-        Target::Action(SpaceAction::AddInstrument) => format!("add a track {d} instruments, kits, audio {d} key spc a"),
-        Target::Action(SpaceAction::ToggleSnap) => format!("snap off {d} clips move freely {d} click snaps {d} key #"),
-        Target::Action(SpaceAction::LaneGrid) => {
-            let grid = phosphor_app::state::lane_grid::grid_words(nav.lane_grid);
-            format!("grid {grid} {d} click for the list {d} key `")
-        }
-        Target::Action(_) => return None,
-        Target::Transport(el) => match el {
-            TransportElement::Bpm => turn("tempo"),
-            TransportElement::Key => select("song key", "holds it", "enter"),
-            TransportElement::Loop => format!("loop brace {d} click edits it {d} key spc l"),
-            TransportElement::Keep => format!("keep {d} click keeps what you played {d} key spc K"),
-            TransportElement::Record => toggle("record", "enter"),
-            TransportElement::Punch => format!("punch {d} click steps it, right-click back {d} key spc |"),
-            TransportElement::Write => format!("write automation {d} click arms it {d} key spc A"),
-            TransportElement::Metronome => toggle("metronome", "enter"),
-            TransportElement::CountIn => format!("count-in {d} click steps it, right-click back {d} key spc C"),
-            TransportElement::RecordMode => toggle("take mode", "enter"),
-        },
-        Target::Track(track, el) => {
-            let name = nav.tracks.get(track).map_or("", |t| t.name.as_str());
-            match el {
-                TrackElement::Label => format!("{name} {d} click selects {d} key enter"),
-                TrackElement::Clip(i) => format!("clip {} {d} drag moves, any track {d} ctrl copies {d} dbl opens", i + 1),
-                TrackElement::Mute => toggle("mute", "m"),
-                TrackElement::Solo => toggle("solo", "s"),
-                TrackElement::RecordArm => toggle("arm", "r"),
-                TrackElement::Fx => select("effects", "opens them", "enter"),
-                TrackElement::Volume => turn("fader"),
-                TrackElement::Pan => turn("pan"),
-                TrackElement::SendA | TrackElement::SendB => {
-                    let place = usize::from(el == TrackElement::SendB);
-                    match nav.return_at_place(place) {
-                        Some(slot) => {
-                            let amount = nav.tracks.get(track).map_or(0.0, |t| t.send(slot));
-                            format!(
-                                "{} {} {d} drag turns {d} dbl-click types",
-                                nav.send_label(slot),
-                                phosphor_app::sends::words(amount)
-                            )
-                        }
-                        None => format!("no return here {d} spc a adds one"),
-                    }
-                }
-                TrackElement::Input => select("input", "steps it", "enter"),
-                TrackElement::Follow => select("chord follow", "steps it", "enter"),
-                TrackElement::MoreSends => format!("sends past B {d} click opens every send {d} key enter"),
-                TrackElement::PrePost => toggle("pre/post sends", "enter"),
-                TrackElement::Mono => toggle("mono check", "enter"),
-            }
-        }
-    })
-}
+mod tip;
+pub(crate) use tip::tip;
 
 #[cfg(test)]
 mod tests;

@@ -93,10 +93,14 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
         FxType::PitchShifter => pitch::picture(buf, area, fx, ink),
         FxType::Limiter => limiter::picture(buf, area, fx, ink),
         FxType::Vocoder => vocoder::picture(buf, area, fx, ink),
-        FxType::Filter => filter::picture(buf, area, fx, nav.sample_rate, ink, None),
+        FxType::Filter => {
+            filter::picture(buf, area, fx, nav.sample_rate, ink, None);
+        }
         FxType::Saturator => saturator::picture(buf, area, params, ink, None),
         FxType::Gate => gate::picture(buf, area, fx, ink),
-        FxType::Utility => utility::picture(buf, area, params, ink),
+        FxType::Utility => {
+            utility::picture(buf, area, params, ink);
+        }
         FxType::Tune => tune::picture(buf, area, nav, fx, ink),
         FxType::Plugin(_) => {}
     }
@@ -330,8 +334,9 @@ pub(crate) fn trim_number(value: f32) -> String {
 
 // ── The panels that are a column of knobs ──
 
-/// An effect's picture, drawn into the room it is given.
-pub(in crate::ui) type Picture<'a> = &'a dyn Fn(&mut Buffer, Rect);
+/// An effect's picture, drawn into the room it is given, its handles put
+/// on the hit map (see `hit::Handle`).
+pub(in crate::ui) type Picture<'a> = &'a dyn Fn(&mut Buffer, Rect, &mut HitMap);
 
 /// What a column-of-knobs panel needs from its effect: the reverb's, the
 /// delay's, the tape's, the vintage sampler's and the compressor's are all
@@ -517,7 +522,7 @@ pub(in crate::ui) fn render_knob_list(frame: &mut Frame, area: Rect, nav: &NavSt
     frame.render_widget(Paragraph::new(readout), Rect { height: 1, ..area });
     frame.render_widget(Paragraph::new(lines), Rect { y: list_area.y + 1, height: list_area.height.saturating_sub(1), ..list_area });
     if let (Some(draw), Some(r)) = (picture, picture_area) {
-        draw(frame.buffer_mut(), r);
+        draw(frame.buffer_mut(), r, hits);
     }
 }
 
@@ -544,7 +549,7 @@ pub(in crate::ui) struct ListFace<'a> {
     pub live: &'a dyn Fn(usize) -> bool,
     /// Where the row's knob points, 0..1, and whether it is centred.
     pub position: &'a dyn Fn(usize) -> (f32, bool),
-    pub picture: &'a dyn Fn(&mut Buffer, Rect),
+    pub picture: Picture<'a>,
     /// The order the knobs come in, as the panel lists them.
     pub order: ListOrder<'a>,
 }
@@ -596,6 +601,8 @@ pub(in crate::ui) fn render_list_face(frame: &mut Frame, area: Rect, nav: &NavSt
             readout,
             ink,
             picture: f.picture,
+            // The selected knob's value, spelled out, drags as the knob does.
+            readout_controls: &[(1, Control::Fx(cursor))],
         },
         panel_focused(nav),
         hits,

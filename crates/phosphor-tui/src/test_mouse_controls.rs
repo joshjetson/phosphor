@@ -12,7 +12,7 @@ use crate::test_support::{press, press_shift};
 use crate::ui::hit::{Control, List, Target};
 
 /// A track playing `instrument`, its `[inst]` tab in front with the keys.
-fn inst_app(instrument: InstrumentType) -> App {
+pub(crate) fn inst_app(instrument: InstrumentType) -> App {
     let mut app = app();
     app.create_instrument_track(instrument);
     app.nav.clip_view_visible = true;

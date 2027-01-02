@@ -228,7 +228,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|row| value(nav, params, row),
             live: &|row| voc_row_live(nav, params, row),
             alarm: &|_| false,
-            picture: Some(&|buf, r| picture(buf, r, slot, ink)),
+            picture: Some(&|buf, r, _| picture(buf, r, slot, ink)),
             meter: None,
             order: VOC_LIST_ORDER,
         },

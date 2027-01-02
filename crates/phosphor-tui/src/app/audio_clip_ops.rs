@@ -82,6 +82,11 @@ impl App {
     /// `j` / `k` on an audio clip: its gain, a decibel a press, one undo
     /// step a ride.
     pub(crate) fn step_clip_gain(&mut self, clip_idx: usize, steps: i32) {
+        // Asked first on a frozen track: the lanes' gain tag comes here
+        // without the clip view's gate in front of it.
+        if self.audio_clip(clip_idx).is_none() || self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+            return;
+        }
         let Some(audio) = self.audio_clip(clip_idx) else { return };
         let db = phosphor_dsp::meter::db_of(audio.gain).map_or(-40.0, f32::round);
         let top = 20.0 * AudioClip::MAX_GAIN.log10();
@@ -92,6 +97,21 @@ impl App {
             a.gain = gain;
         });
         self.flash(format!("clip gain {db:+.0} dB"));
+    }
+
+    /// Backspace in the clip's view, and a double click on its gain tag on
+    /// the lanes: the clip's gain back to 0 dB, as the mixer's faders go
+    /// back to their default.
+    pub(crate) fn reset_clip_gain(&mut self, clip_idx: usize) {
+        // Asked first on a frozen track, from the keys or the mouse alike.
+        if self.audio_clip(clip_idx).is_none() || self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+            return;
+        }
+        let track_idx = self.nav.track_cursor;
+        self.edit_audio_clip(clip_idx, "clip gain", Some(UndoGesture::ClipGain { track_idx, clip_idx }), |a| {
+            a.gain = 1.0;
+        });
+        self.flash("clip gain 0 dB");
     }
 
     /// The keys an audio clip answers about following the tempo, on the

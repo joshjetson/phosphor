@@ -43,6 +43,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("[ / ]", "the take before / after"),
         Key("e", "the take lanes: comp the best of each"),
         Key("j / k", "clip gain, a dB a press"),
+        Key("\u{232b}", "clip gain back to 0 dB"),
         Key("u, recording", "throw the pass away, keep rolling"),
         Gap,
         Heading("fades and crossfades"),

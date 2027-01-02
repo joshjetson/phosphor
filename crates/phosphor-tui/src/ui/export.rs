@@ -11,14 +11,17 @@ use phosphor_app::state::{elide_left, elide_right};
 /// The panel's width: wide enough for a path, never wider than the screen.
 const WIDTH: u16 = 64;
 
-pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_export(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let area = frame.area();
     let width = WIDTH.min(area.width.saturating_sub(4)).max(20);
     let text_width = usize::from(width.saturating_sub(4));
     let footer = |text: &str| Line::from(Span::styled(text.to_string(), theme::dim()));
+    // The rows' lines, for the clicks laid on them once the panel is placed.
+    let mut rows: Vec<Line<'static>> = Vec::new();
     let lines = match &nav.export.phase {
         Phase::Settings => {
             let mut lines = settings_lines(nav, text_width);
+            rows = lines.iter().take(nav.export.rows().len()).cloned().collect();
             lines.push(Line::from(""));
             lines.push(footer(&format!(
                 "j/k row \u{00b7} h/l change \u{00b7} enter {} \u{00b7} esc close",
@@ -76,6 +79,7 @@ pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
     );
     let inner = Rect::new(x + 2, y + 1, width.saturating_sub(4), height.saturating_sub(2));
     frame.render_widget(Paragraph::new(lines), inner);
+    super::hit::stepped_rows(hits, inner, &rows, List::Export);
 }
 
 /// The rows, the cursor's marked, and the mute/solo warning under them.

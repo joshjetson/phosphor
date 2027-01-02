@@ -88,7 +88,13 @@ impl App {
     /// `z`/`Z` in the tracks pane: the lanes one zoom level closer or
     /// further out, about the clip under the cursor.
     pub(crate) fn zoom_lanes(&mut self, closer: bool) {
-        let anchor = self.nav.zoom_anchor();
+        self.zoom_lanes_about(closer, self.nav.zoom_anchor());
+    }
+
+    /// The lanes' zoom a step, keeping `anchor` where it is on screen: the
+    /// cursor's place for `z`/`Z`, the pointer's for the wheel over the
+    /// ruler.
+    pub(crate) fn zoom_lanes_about(&mut self, closer: bool, anchor: i64) {
         if closer {
             self.nav.timeline.zoom_in(anchor, &self.nav.tempo);
         } else {

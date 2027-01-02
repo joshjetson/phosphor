@@ -335,7 +335,7 @@ pub(super) fn render(
         let under = if pad_keys > 0 { 0 } else { strips::height(&live, right.height) };
         let grid = Rect { height: right.height - under, ..right };
         draw(frame, grid, hits);
-        strips::draw(frame, Rect { y: grid.bottom(), height: under, ..right }, &live, tc);
+        strips::draw(frame, Rect { y: grid.bottom(), height: under, ..right }, &live, tc, hits);
         draw_side(frame, side, nav, instance, &live, tc, hits);
     } else {
         // Narrow: the knobs keep a column, since they are what is being

@@ -29,6 +29,7 @@ use phosphor_app::fx::eq_from_natural_params;
 use phosphor_dsp::fx::eq::{natural_param, q_to_octaves, BandType, ParametricEq, Slope, PARAM_COUNT};
 
 use crate::ui::device::face::{self, Face, FaceKnob};
+use crate::ui::hit::{Handle, Pull};
 use crate::ui::kit::pictures::signal::Behind;
 use crate::ui::kit::plot::{hz_at, hz_frac, plot, Dots};
 
@@ -77,37 +78,44 @@ fn trim_of(params: &[f32]) -> f32 {
 }
 
 /// The line that always survives: what the band under the cursor is doing,
-/// spelled out.
-fn eq_readout(params: &[f32], view: &FxView, slot_index: usize) -> Line<'static> {
+/// spelled out — and which of its spans are numbers a drag turns: the
+/// band's shape, frequency, gain, Q and slope, or the trim.
+fn eq_readout(params: &[f32], view: &FxView, slot_index: usize) -> (Line<'static>, Vec<(usize, Control)>) {
     let mut spans = vec![
         Span::styled(" eq ", theme::amber_bright().add_modifier(Modifier::BOLD)),
         Span::styled(format!("slot {} ", slot_index + 1), theme::dim()),
     ];
+    let mut numbers = Vec::new();
     if view.band >= FxView::TRIM {
         spans.push(Span::styled("\u{00b7} output trim ", theme::muted()));
+        numbers.push((spans.len(), Control::EqParam(FxView::TRIM, 0)));
         spans.push(Span::styled(format!("{:+.1} dB", trim_of(params)), theme::normal()));
-        return Line::from(spans);
+        return (Line::from(spans), numbers);
     }
-    let at = |control: usize| params.get(view.band * FxView::CONTROLS + control).copied().unwrap_or(0.0);
+    let band = view.band;
+    let at = |control: usize| params.get(band * FxView::CONTROLS + control).copied().unwrap_or(0.0);
     let ty = BandType::from_index(at(0) as usize);
     let on = at(5) >= 0.5;
-    spans.push(Span::styled(format!("\u{00b7} band {} ", view.band + 1), theme::muted()));
+    spans.push(Span::styled(format!("\u{00b7} band {} ", band + 1), theme::muted()));
     // The type in words: "hpf" is a label for a chip, not a name anyone
     // knows a high-pass by.
-    spans.push(Span::styled(
-        format!("{} {} ", ty.name(), hz_label(at(1))),
-        if on { theme::normal().add_modifier(Modifier::BOLD) } else { theme::dim() },
-    ));
+    let lit = if on { theme::normal().add_modifier(Modifier::BOLD) } else { theme::dim() };
+    let mut number = |spans: &mut Vec<Span<'static>>, control: usize, text: String, style: Style| {
+        numbers.push((spans.len(), Control::EqParam(band, control)));
+        spans.push(Span::styled(text, style));
+    };
+    number(&mut spans, 0, format!("{} ", ty.name()), lit);
+    number(&mut spans, FxView::FREQ, format!("{} ", hz_label(at(1))), lit);
     if ty.uses_gain() {
-        spans.push(Span::styled(format!("{:+.1} dB ", at(2)), theme::normal()));
+        number(&mut spans, FxView::GAIN, format!("{:+.1} dB ", at(2)), theme::normal());
     }
     if ty.uses_q() {
         // Q means nothing to most people and octaves mean something to
         // everyone who has ever swept one.
-        spans.push(Span::styled(format!("Q {:.2} ({:.1} oct) ", at(3), q_to_octaves(f64::from(at(3)))), theme::muted()));
+        number(&mut spans, FxView::Q, format!("Q {:.2} ({:.1} oct) ", at(3), q_to_octaves(f64::from(at(3)))), theme::muted());
     }
     if ty.uses_slope() {
-        spans.push(Span::styled(format!("{:.0} dB/oct ", at(4)), theme::muted()));
+        number(&mut spans, 4, format!("{:.0} dB/oct ", at(4)), theme::muted());
     }
     if !ty.uses_gain() {
         // Said where the gain would be, so a player looking for it learns
@@ -117,7 +125,7 @@ fn eq_readout(params: &[f32], view: &FxView, slot_index: usize) -> Line<'static>
     if !on {
         spans.push(Span::styled("\u{00b7} OFF \u{2014} o or any turn switches it on", theme::amber()));
     }
-    Line::from(spans)
+    (Line::from(spans), numbers)
 }
 
 /// The response curve, in braille, `rows` tall with a row of decade ticks
@@ -314,9 +322,9 @@ fn then_solo(params: &[f32], band: usize, sample_rate: f64) -> Option<Parametric
 }
 
 /// The curve drawn into `area`, every row of it, the signal through the EQ
-/// behind it while it plays — and, on the panel, each band's number a
-/// handle a click picks and a drag moves.
-fn curve(buf: &mut Buffer, area: Rect, (params, rate): (&[f32], f64), view: &FxView, behind: Option<Behind<'_>>, hits: Option<&mut HitMap>) {
+/// behind it while it plays — and each band's number a handle a click
+/// picks and a drag moves, on the panel and the face alike.
+fn curve(buf: &mut Buffer, area: Rect, (params, rate): (&[f32], f64), view: &FxView, behind: Option<Behind<'_>>, hits: &mut HitMap) {
     let (lines, handles) = curve_lines(params, rate, view, usize::from(area.width), usize::from(area.height.saturating_sub(1)));
     for (row, line) in lines.iter().enumerate() {
         buf.set_line(area.x, area.y + row as u16, line, area.width);
@@ -327,14 +335,24 @@ fn curve(buf: &mut Buffer, area: Rect, (params, rate): (&[f32], f64), view: &FxV
         }
         curve_picture(buf, area, (params, rate), view, &handles, behind);
     }
-    if let Some(hits) = hits {
-        for (band, at) in handles.iter().enumerate() {
-            if let Some((x, y)) = at {
-                let spot = Rect::new(area.x + *x as u16, area.y + *y as u16, 1, 1).intersection(area);
-                hits.add(spot, Target::Control(Control::EqBand(band)));
-            }
-        }
-    }
+    let dots: Vec<((u16, u16), Handle)> = handles
+        .iter()
+        .enumerate()
+        .filter_map(|(band, at)| {
+            let (x, y) = (*at)?;
+            Some(((area.x + x as u16, area.y + y as u16), dot(band, BandType::from_index(params.get(band * FxView::CONTROLS).copied().unwrap_or(0.0) as usize).uses_gain())))
+        })
+        .collect();
+    crate::ui::hit::handles(hits, plot_of(area), &dots);
+}
+
+/// The handle of band `band`'s dot: across its frequency and up its gain,
+/// each following the pointer on the curve's fixed scale — or, on a cut or
+/// a pass, which have no gain, up its Q a step a row — and its Q on the
+/// wheel. Drawn here and dragged by `mouse_handles`, so the two agree.
+pub(crate) fn dot(band: usize, gain: bool) -> Handle {
+    let up = if gain { Pull::follow(Control::EqParam(band, FxView::GAIN)) } else { Pull::step(Control::EqParam(band, FxView::Q)) };
+    Handle { across: Some(Pull::follow(Control::EqParam(band, FxView::FREQ))), up: Some(up), wheel: Some(Control::EqParam(band, FxView::Q)) }
 }
 
 /// The plot inside a curve's `area`: right of the decibel labels, above
@@ -407,7 +425,10 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
     let params = &slot.params;
     let rate = f64::from(nav.sample_rate.max(8_000));
 
-    let mut top: Vec<Line> = vec![fit_line(eq_readout(params, view, index), w)];
+    let (readout, numbers) = eq_readout(params, view, index);
+    let readout = fit_line(readout, w);
+    crate::ui::hit::spans(hits, Rect { height: 1, ..area }, &readout, &numbers);
+    let mut top: Vec<Line> = vec![readout];
     if slot.bypass {
         top.push(Line::from(Span::styled("  bypassed \u{2014} b puts it back in the signal path", theme::dim())));
     }
@@ -421,7 +442,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
     let spare = area.height.saturating_sub(used + STRIP);
     if usize::from(spare) > CURVE_MIN_ROWS {
         let behind = super::signal::behind(nav, index);
-        curve(buf, Rect { y: area.y + used, height: spare, ..area }, (params, rate), view, behind, Some(hits));
+        curve(buf, Rect { y: area.y + used, height: spare, ..area }, (params, rate), view, behind, hits);
     } else if let Some(behind) = super::signal::behind(nav, index).filter(|_| spare >= 2) {
         // Too short for the curve: the signal alone, under the chips.
         let rows = Rect { y: area.y + used + STRIP, height: spare, ..area };
@@ -595,10 +616,11 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
     ];
     let chain = crate::ui::device::chain::render(frame.buffer_mut(), area, nav, hits);
     let rest = Rect { y: area.y + chain, height: area.height.saturating_sub(chain), ..area };
-    let readout = eq_readout(params, &FxView { band, ..view.clone() }, nav.clip_view.fx.slot.unwrap_or(0));
-    // The face's curve is a picture: its bands are turned by the knobs.
+    let (readout, numbers) = eq_readout(params, &FxView { band, ..view.clone() }, nav.clip_view.fx.slot.unwrap_or(0));
+    // The face's curve is the panel's: its bands' dots drag, as the knobs
+    // under it turn them.
     let behind = nav.clip_view.fx.slot.and_then(|slot| super::signal::behind(nav, slot));
-    let picture = |buf: &mut Buffer, r: Rect| curve(buf, r, (params, rate), &FxView { band, ..view.clone() }, behind, None);
+    let picture = |buf: &mut Buffer, r: Rect, hits: &mut HitMap| curve(buf, r, (params, rate), &FxView { band, ..view.clone() }, behind, hits);
     face::draw(
         frame.buffer_mut(),
         rest,
@@ -611,6 +633,7 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
             readout,
             ink,
             picture: &picture,
+            readout_controls: &numbers,
         },
         panel_focused(nav),
         hits,

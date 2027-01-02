@@ -24,7 +24,7 @@ use phosphor_dsp::fx::pitch::{
     PARAM_FEEDBACK, PARAM_FORMANT, PARAM_GLIDE, PARAM_MIX, PARAM_SEMI, PARAM_SOUND,
 };
 
-pub(super) use strip::picture;
+pub(super) use strip::{picture, picture_held};
 
 fn at(params: &[f32], control: usize) -> f32 {
     params.get(control).copied().or_else(|| natural_param(control).map(|p| p.default)).unwrap_or(0.0)
@@ -60,7 +60,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|control| value(params, control),
             live: &|control| uses(params, control),
             alarm: &|_| false,
-            picture: Some(&|buf, r| picture(buf, r, slot, ink)),
+            picture: Some(&|buf, r, hits| picture_held(buf, r, slot, ink, hits)),
             meter: None,
             order: ListOrder::PLAIN,
         },

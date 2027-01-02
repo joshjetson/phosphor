@@ -35,6 +35,16 @@ pub enum MenuAction {
     Duplicate,
     /// The clips selected joined into one, as `g` joins them.
     Join,
+    /// The clip joined with the one after it, as `g` on the held clip.
+    JoinNext,
+    /// The clip chopped across a sampler's keys, as `C` on it.
+    Chop,
+    /// The clip's pattern opened to type in, as `"` on it.
+    Pattern,
+    /// A group's own: taken away (it asks), and folded, as `G` and `f` on
+    /// its row.
+    Ungroup,
+    Fold,
     LinkedCopy,
     SplitHere,
     SplitAtPlayhead,
@@ -129,6 +139,18 @@ pub enum MenuAction {
     NoteCard(super::note_card::Card),
     /// A note tool with no settings, run at once.
     NoteTool(super::note_card::Direct),
+    /// A key of the effects rack, pressed with its cursor on the slot
+    /// right-clicked — `\n` for Enter.
+    RackKey(char),
+    /// A key of the open device's panel or face, pressed with the control
+    /// right-clicked picked.
+    PanelKey(char),
+    /// The control right-clicked, a value typed into it, as its double
+    /// click asks.
+    TypeValue,
+    /// A key of an automation lane, pressed with the lane's cursor at the
+    /// place right-clicked — `\u{8}` for Backspace.
+    LaneKey(char),
 }
 
 /// One line of a menu: an item, or the rule between two groups of them.
@@ -154,11 +176,14 @@ pub const CLIP: &[Line] = &[
     Line::Rule,
     item(A::SplitHere, "split here", "t"),
     item(A::SplitAtPlayhead, "split at playhead", "S"),
+    item(A::JoinNext, "join with next", "g"),
     Line::Rule,
     item(A::Loop, "loop", "o"),
     item(A::Unlink, "unlink", "c"),
     item(A::Fades, "fades", "f"),
     item(A::FadeToPlayhead, "fade to playhead", "F"),
+    item(A::Chop, "chop to sampler\u{2026}", "C"),
+    item(A::Pattern, "pattern\u{2026}", "\""),
     Line::Rule,
     item(A::Open, "open in clip view", "spc 3"),
     Line::Rule,
@@ -219,6 +244,9 @@ pub const TRACK: &[Line] = &[
     item(A::Bounce, "bounce to audio", "b"),
     item(A::BounceInPlace, "bounce in place\u{2026}", "B"),
     item(A::Group, "group", "g"),
+    item(A::Ungroup, "ungroup\u{2026}", "G"),
+    item(A::Fold, "fold", "f"),
+    item(A::Effects, "effects", "fx"),
     Line::Rule,
     item(A::Delete, "delete track\u{2026}", "spc d"),
 ];
@@ -227,7 +255,7 @@ pub const TRACK: &[Line] = &[
 /// holds no clips and plays into the master, not a group.
 pub const RETURN: &[Line] = &[
     item(A::Rename, "rename", "n"),
-    item(A::Effects, "effects", "spc 3"),
+    item(A::Effects, "effects", "fx"),
     Line::Rule,
     item(A::Mute, "mute", "m"),
     item(A::PreFader, "pre-fader sends", "pst"),
@@ -238,7 +266,7 @@ pub const RETURN: &[Line] = &[
 
 /// The master's menu.
 pub const MASTER: &[Line] = &[
-    item(A::Effects, "effects", "spc 3"),
+    item(A::Effects, "effects", "fx"),
     Line::Rule,
     item(A::Mute, "mute", "m"),
     item(A::Mono, "mono check", "mono"),
@@ -260,7 +288,8 @@ pub const MIXER: &[Line] = &[
     item(A::Solo, "solo", "s"),
     item(A::Arm, "arm", "r"),
     Line::Rule,
-    item(A::Effects, "effects", "spc 3"),
+    item(A::Rename, "rename", "n"),
+    item(A::Effects, "effects", "fx"),
 ];
 
 /// The bar numbers' menu, about the bar right-clicked. The section and
@@ -389,9 +418,33 @@ pub const NOTES: &[Line] = &[
 
 use super::note_card::{Card, Direct};
 
+mod devices;
+pub use devices::{AUTOMATION, BAND, EFFECT, INSTRUMENT, PANEL};
+
 /// Every menu, for the help card and the tests to read.
-pub const ALL: [&[Line]; 16] =
-    [CLIP, CLIPS, LANE, TRACK, RETURN, MASTER, MIXER, RULER, BRACE, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL, TAKE, NOTES];
+pub const ALL: [&[Line]; 21] = [
+    CLIP,
+    CLIPS,
+    LANE,
+    TRACK,
+    RETURN,
+    MASTER,
+    MIXER,
+    RULER,
+    BRACE,
+    TEMPO_ROW,
+    SIGNATURE_ROW,
+    CHORD_ROW,
+    PROGRAM,
+    ROLL,
+    TAKE,
+    NOTES,
+    EFFECT,
+    PANEL,
+    BAND,
+    INSTRUMENT,
+    AUTOMATION,
+];
 
 /// Which menu: what was right-clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -424,6 +477,16 @@ pub enum Scope {
     Take,
     /// The piano roll's notes.
     Notes,
+    /// A slot in a track's effects rack.
+    Effect,
+    /// A control on an open effect.
+    Panel,
+    /// An EQ band.
+    Band,
+    /// A control on an instrument's panel or face.
+    Instrument,
+    /// An automation lane.
+    Automation,
 }
 
 impl Scope {
@@ -448,6 +511,11 @@ impl Scope {
             Self::Roll => ROLL,
             Self::Take => TAKE,
             Self::Notes => NOTES,
+            Self::Effect => EFFECT,
+            Self::Panel => PANEL,
+            Self::Band => BAND,
+            Self::Instrument => INSTRUMENT,
+            Self::Automation => AUTOMATION,
         }
     }
 }

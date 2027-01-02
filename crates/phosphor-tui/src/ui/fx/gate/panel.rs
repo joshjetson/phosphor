@@ -47,7 +47,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index
 
     let width = rack::boxes_width(&SECTIONS).min(area.width);
     let meter = Rect::new(area.x + (area.width - width) / 2, area.y + 2, width, PICTURE_H);
-    super::picture(frame.buffer_mut(), meter, slot, ink);
+    super::picture_held(frame.buffer_mut(), meter, slot, ink, hits);
     let boxes_y = meter.bottom() + 1;
 
     let face = Face {
@@ -80,7 +80,7 @@ fn title(buf: &mut Buffer, area: Rect, nav: &NavState, params: &[f32], (slot, he
     let style = if here { theme::amber_bright() } else { theme::bright() }.add_modifier(Modifier::BOLD);
     let start = x + 2;
     let mut end = put_str(buf, start, area.y, &format!("\u{25C2} {name} \u{25B8}"), style);
-    hits.add(Rect::new(start, area.y, end - start, 1).intersection(area), Target::Control(Control::Fx(PARAM_SOUND)));
+    crate::ui::hit::stepper(hits, area, (start, end), area.y, Control::Fx(PARAM_SOUND));
     if !matches_sound(params) {
         end = put_str(buf, end + 1, area.y, "\u{00b7}edited", theme::dim());
     }

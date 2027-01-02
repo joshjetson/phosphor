@@ -16,7 +16,10 @@
 //!
 //! On the strip, a click puts the cursor on that row at that bar, a double
 //! click is `a` there, and a click on the bar numbers under the strip moves
-//! the cursor along its row. The right-click's menus are `context_menu`'s.
+//! the cursor along its row. A press on a point that moves — a tempo or
+//! signature change past bar 1, a chord, a section's boundary — holds it
+//! as Enter does (`v` on the sections row), a drag carries it with h/l,
+//! and letting go puts it down: one undo step, as the keys' carry is. The right-click's menus are `context_menu`'s.
 //!
 //! Every click moves the same cursor or brace the keys move, so the keys
 //! carry on from wherever the pointer put it.
@@ -25,9 +28,13 @@ use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
 use super::mouse_drag::Grab;
 use super::*;
-use crate::state::ruler::RulerRow;
+use crate::state::ruler::{self, RulerRow};
 use crate::state::MIN_LOOP_TICKS;
 use crate::ui::hit::{BracePart, Target};
+
+/// The most h/l presses a drag along the strip walks in one move: a screen
+/// of bars, with room to spare.
+const WALK_STEPS: usize = 512;
 
 impl App {
     /// The cursor's tick for a click at column `x` on `row`: the bar under
@@ -55,6 +62,60 @@ impl App {
         self.ruler_on(row, tick);
         if double {
             self.press_code(KeyCode::Char('a'), KeyModifiers::NONE);
+        }
+    }
+
+    /// A press on `row` of the strip: the click's cursor there, and — on a
+    /// point that moves (not bar 1's tempo or signature) — the point held
+    /// as Enter holds it (`v` on the sections row), for the drag to carry.
+    pub(super) fn press_strip(&mut self, target: Target, event: &MouseEvent, row: RulerRow, double: bool) {
+        if !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
+            return;
+        }
+        self.click_strip(row, double);
+        if double || !self.nav.ruler.open || self.nav.ruler.row != row {
+            return;
+        }
+        let (map, at) = (&self.nav.tempo, self.nav.ruler.cursor);
+        let point = match row {
+            RulerRow::Chords => ruler::chord_index_at(&self.nav.chords, at),
+            _ => ruler::point_at(map, row, at),
+        };
+        // Bar 1's tempo and signature are the song's own and stay put.
+        let moves = !matches!((row, point), (_, None) | (RulerRow::Tempo | RulerRow::Signature, Some(0)));
+        if moves {
+            let key = if row == RulerRow::Section { KeyCode::Char('v') } else { KeyCode::Enter };
+            self.press_code(key, KeyModifiers::NONE);
+        }
+        self.mouse.hold_view = true;
+        self.take_hold(target, event, (at, 0)).opened = self.nav.ruler.held;
+    }
+
+    /// A held point dragged along its row: the cursor walked to the bar
+    /// under the pointer by h and l, which carry it, stopping where a
+    /// neighbour blocks the way.
+    pub(super) fn drag_strip(&mut self, grab: &mut Grab) {
+        let Target::Strip(row) = grab.target else { return };
+        if !grab.opened || !self.nav.ruler.held {
+            return;
+        }
+        let Some(to) = self.strip_tick(row, grab.at.0) else { return };
+        for _ in 0..WALK_STEPS {
+            let now = self.nav.ruler.cursor;
+            if now == to {
+                break;
+            }
+            self.press_code(KeyCode::Char(if to > now { 'l' } else { 'h' }), KeyModifiers::NONE);
+            if self.nav.ruler.cursor == now {
+                break;
+            }
+        }
+    }
+
+    /// The button up over a held point: put down, as Enter puts it down.
+    pub(super) fn put_down_strip(&mut self, grab: &Grab) {
+        if grab.opened && self.nav.ruler.held {
+            self.press_code(KeyCode::Enter, KeyModifiers::NONE);
         }
     }
 
@@ -159,6 +220,19 @@ impl App {
         }
         let at = self.brace_place(grab.origin.0, grab.free);
         let words = phosphor_app::state::position_words(&self.nav.tempo, at);
+        self.jump_playhead(at, &words, &format!("bar {words}"));
+    }
+
+    /// A click on the song strip in the transport: the playhead onto the
+    /// bar under the pointer, the strip spanning the song as it draws it —
+    /// the bar numbers' click, from where the whole song shows.
+    pub(super) fn click_song_strip(&mut self) {
+        let (Some((x, _)), Some(strip)) = (self.mouse.at, self.mouse.hits.find(Target::SongStrip)) else { return };
+        let end = crate::ui::transport::minimap::span_end(&self.nav, &self.engine.transport.snapshot());
+        let tick = i64::from(x.saturating_sub(strip.x)) * end / i64::from(strip.width.max(1));
+        let map = std::sync::Arc::clone(&self.nav.tempo);
+        let at = map.bar_start(map.bar_at(tick));
+        let words = phosphor_app::state::position_words(&map, at);
         self.jump_playhead(at, &words, &format!("bar {words}"));
     }
 

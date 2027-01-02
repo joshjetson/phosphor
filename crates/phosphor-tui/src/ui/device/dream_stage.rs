@@ -10,7 +10,7 @@ use phosphor_app::dream::snapshot::DreamTrack;
 use phosphor_app::state::elide_right;
 
 /// The stage view for track `dream`.
-pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream: &DreamTrack) {
+pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream: &DreamTrack, hits: &mut HitMap) {
     let (w, h) = (area.width as usize, area.height as usize);
     if w < 8 || h == 0 {
         return;
@@ -52,6 +52,20 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream
     let after = neighbour(1).map(|n| format!("{n} \u{25B8}")).unwrap_or_default();
     let gap = w.saturating_sub(before.chars().count() + after.chars().count() + 4).max(1);
     let either_side = if tall { format!("  {before}{}{after}", " ".repeat(gap)) } else { format!("  next: {}", neighbour(1).unwrap_or_else(|| "\u{2014}".into())) };
+    // The patch before and after: a click steps to it, as h and l do on
+    // the stage.
+    if let Ok(y) = u16::try_from(lines.len()).map(|y| area.y + y) {
+        let patch_row = Control::DreamRow(phosphor_app::state::dream_panel::Row::Patch);
+        let (b, a) = (before.chars().count() as u16, after.chars().count() as u16);
+        if tall && b > 0 {
+            hits.add(Rect::new(area.x + 2, y, b, 1).intersection(area), Target::Nudge(patch_row, false));
+        }
+        if a > 0 || !tall {
+            let x = if tall { area.x + 2 + b + gap as u16 } else { area.x + 2 };
+            let width = if tall { a } else { either_side.chars().count() as u16 };
+            hits.add(Rect::new(x, y, width, 1).intersection(area), Target::Nudge(patch_row, true));
+        }
+    }
     lines.push(Line::from(Span::styled(elide_right(&either_side, w), theme::normal())));
     if let Some(p) = patch.filter(|p| !p.layers.is_empty()) {
         if h > lines.len() + 2 {

@@ -85,7 +85,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
     let params = &slot.params;
     let algorithm = reverb_algorithm(params);
     let cursor = nav.clip_view.fx.band.min(REVERB_PARAMS - 1);
-    let sketch = |buf: &mut Buffer, r: Rect| picture(buf, r, params, ink);
+    let sketch = |buf: &mut Buffer, r: Rect, _: &mut HitMap| picture(buf, r, params, ink);
     render_knob_list(
         frame,
         area,
@@ -112,7 +112,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
 pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
     let algorithm = reverb_algorithm(params);
-    let sketch = |buf: &mut Buffer, r: Rect| picture(buf, r, params, ink);
+    let sketch = |buf: &mut Buffer, r: Rect, _: &mut HitMap| picture(buf, r, params, ink);
     render_list_face(
         frame,
         area,

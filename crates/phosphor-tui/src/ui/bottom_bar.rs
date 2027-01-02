@@ -270,6 +270,12 @@ pub(super) fn render_bottom_bar(
         vec![("y","yes"),("n","no"),("esc","no")]
     } else if nav.input_modal.open {
         vec![("enter","ok"),("esc","cancel")]
+    // A card of text takes the keys while it is up: the pane's hints left
+    // under it would be buttons that do nothing.
+    } else if nav.whats_new.open {
+        vec![("jk","read"),("enter","close"),("esc","close")]
+    } else if nav.space_menu.open && nav.space_menu.topic.is_some() {
+        vec![("jk","read"),("esc","back"),("spc","close")]
     // So does a box over the panes: the pane's hints left under it would be
     // buttons typing into the box. A picker's keys are its own footer's.
     } else if nav.file_picker.open {
@@ -289,8 +295,19 @@ pub(super) fn render_bottom_bar(
             keys.insert(2, ("c", "write in"));
         }
         keys
+    } else if nav.practice.open && !nav.space_menu.open && !nav.export.open {
+        // The room's own keys: the song's behind it would act out of sight.
+        let mut keys = vec![("esc","back"),("enter", if nav.practice.run.is_some() { "stop" } else { "start" })];
+        if nav.practice.run.is_none() {
+            keys.push(("jk","drill"));
+        }
+        keys.extend([("[]","tempo"),("w","mode"),("c","click"),("<>","key"),("h","hands"),("spc","menu")]);
+        keys
+    } else if nav.prog_editor.open && !nav.space_menu.open {
+        // The editor's own keys, each a button.
+        vec![("esc","close"),("enter","use it"),("jk","chord"),("tab","column"),("hl","turn"),("a","add"),("d","remove"),("[]","library"),("n","name"),("s","save"),("r","learn")]
     } else if !nav.space_menu.open
-        && (nav.prog_editor.open || nav.midi_learn.list_open || nav.plugin_browser().is_some())
+        && (nav.midi_learn.list_open || nav.plugin_browser().is_some())
     {
         vec![("esc","close")]
     } else if nav.fx_menu.open && nav.fx_menu.filter.is_some() {
@@ -404,7 +421,7 @@ pub(super) fn render_bottom_bar(
         }
     } else if nav.ruler.open && nav.ruler.row == phosphor_app::state::ruler::RulerRow::Section {
         vec![("hl","bar"),("jk","row"),("a","add"),("n","name"),("d","delete"),("esc","close"),
-             ("enter","brace"),("J/K","move"),("y/p","copy/stamp"),("e","end")]
+             ("enter","brace"),("J/K","move"),("v","hold start"),("y/p","copy/stamp"),("e","end")]
     } else if nav.ruler.open {
         use phosphor_app::state::ruler::RulerRow;
         // What `a` types on this row, and the way out early, so a narrow

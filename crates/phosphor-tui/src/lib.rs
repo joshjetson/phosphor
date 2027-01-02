@@ -262,6 +262,24 @@ mod test_mouse_controls;
 #[cfg(test)]
 mod test_eq_bands;
 #[cfg(test)]
+mod test_picture_handles;
+#[cfg(test)]
+mod test_fx_handles;
+#[cfg(test)]
+mod test_menu_keys;
+#[cfg(test)]
+mod test_frozen_handles;
+#[cfg(test)]
+mod test_modal_rows;
+#[cfg(test)]
+mod test_more_handles;
+#[cfg(test)]
+mod test_more_rows;
+#[cfg(test)]
+mod test_lane_drags;
+#[cfg(test)]
+mod test_editor_drags;
+#[cfg(test)]
 mod test_analyser;
 #[cfg(test)]
 mod test_program_banks;

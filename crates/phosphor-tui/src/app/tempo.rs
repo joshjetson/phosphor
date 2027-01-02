@@ -143,7 +143,8 @@ impl App {
         if self.nav.ruler.held && !carrying {
             return self.flash("holding \u{00b7} h/l move it \u{00b7} enter puts it down first");
         }
-        if self.nav.ruler.row == RulerRow::Section && self.handle_section_row_key(key) {
+        // A boundary held takes Enter and Esc to put it down, not to loop.
+        if self.nav.ruler.row == RulerRow::Section && !self.nav.ruler.held && self.handle_section_row_key(key) {
             return;
         }
         match key.code {
@@ -226,14 +227,16 @@ impl App {
 
     /// Enter on a point: pick it up, so h/l carry it. The map as it is now
     /// is the carry's one undo step, whatever it takes to get there.
-    fn hold_ruler_point(&mut self) {
+    pub(super) fn hold_ruler_point(&mut self) {
         let ruler = &self.nav.ruler;
         let map = &self.nav.tempo;
         let chords = ruler.row == RulerRow::Chords;
         let here = if chords { ruler::chord_index_at(&self.nav.chords, ruler.cursor) } else { ruler.point_here(map) };
         match here {
             None => self.flash(format!("no {} here \u{00b7} a adds one", ruler.row.noun())),
-            Some(0) if !chords => {
+            // The first section is a boundary like the rest; bar 1's tempo
+            // and signature are the song's own.
+            Some(0) if !chords && ruler.row != RulerRow::Section => {
                 self.flash(format!("bar 1's {} stays at bar 1 \u{00b7} a changes it", ruler.row.first_noun()))
             }
             Some(_) => {
@@ -257,10 +260,17 @@ impl App {
         let map = &self.nav.tempo;
         let cursor = self.nav.ruler.cursor;
         // A chord is put down by name: "Cm7 at bar 3".
-        let words = match ruler::chord_index_at(&self.nav.chords, cursor) {
+        let mut words = match ruler::chord_index_at(&self.nav.chords, cursor) {
             Some(i) if self.nav.ruler.row == RulerRow::Chords => ruler::chord_words(map, &self.nav.chords.points()[i]),
             _ => format!("{} at {}", self.nav.ruler.row.noun(), ruler::at_words(map, cursor)),
         };
+        // The first section's start carried past bar 1 leaves bars before
+        // it in no section — allowed, as markers move freely in Ableton and
+        // Bitwig, and said, so it is never a surprise.
+        let first = self.nav.ruler.row == RulerRow::Section && ruler::point_at(map, RulerRow::Section, cursor) == Some(0);
+        if first && map.bar_at(cursor) > 0 {
+            words = format!("{words} \u{00b7} bars 1\u{2013}{} are in no section", map.bar_at(cursor));
+        }
         self.flash(words);
     }
 

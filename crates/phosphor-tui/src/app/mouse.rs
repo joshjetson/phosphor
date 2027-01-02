@@ -54,7 +54,7 @@ pub(crate) struct Mouse {
     /// pointer left resting on the screen rings nothing.
     pub(crate) at: Option<(u16, u16)>,
     /// The last click, for telling a double one.
-    last: Option<(Instant, Target)>,
+    pub(crate) last: Option<(Instant, Target)>,
     /// When the last press was, on anything: a question that has just
     /// come up does not take the second half of a double click as its
     /// answer.
@@ -76,6 +76,9 @@ pub(crate) struct Mouse {
     /// does — see `phosphor_app::right_click`): the first press of the run
     /// says where its setting is, and that `?` opens the menu anyway.
     pub(crate) right_click_tip: bool,
+    /// The control a device's right-click menu is about, for its "type a
+    /// value" — the menu itself names no control (see `panel_menu`).
+    pub(crate) menu_for: Option<Target>,
 }
 
 impl Mouse {
@@ -317,6 +320,11 @@ impl App {
             Target::Dismiss => self.press_code(KeyCode::Esc, KeyModifiers::NONE),
             Target::MasterReading => self.reset_master_reading(),
             Target::Key(code, modifiers) => self.press_typed(code, modifiers),
+            Target::TabKey(tab, key) => {
+                if self.reach_tab(ViewTab::Main(tab)) {
+                    self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
+                }
+            }
             Target::Press(code, modifiers) => self.press_code(code, modifiers),
             Target::Action(action) => self.handle_space_action(action),
             Target::Pane(pane) => {
@@ -325,6 +333,13 @@ impl App {
             Target::Tab(tab) => self.open_tab(tab),
             Target::Transport(element) => self.click_transport(element, double),
             Target::PlayStop => self.handle_space_action(SpaceAction::PlayPause),
+            Target::SongStrip => self.click_song_strip(),
+            // The ruler on that row at the playhead, as Space T and j/k
+            // reach it.
+            Target::RulerField(row) => {
+                let here = self.engine.transport.position_ticks();
+                self.ruler_on(row, here);
+            }
             Target::Track(track, element) => self.click_track(track, element, double),
             Target::MenuRow(row) => {
                 self.nav.space_menu.cursor = row;
@@ -342,6 +357,14 @@ impl App {
             Target::TakeLane(..) => {}
             Target::TakeHead(track, take) => self.click_take_head(track, take),
             Target::Control(control) => self.click_control(control, double),
+            Target::Handle(handle) => self.click_handle(handle, double),
+            // An arrow beside a value: the control picked, then a step, as
+            // h or l — held first where the keys must hold it. A quick
+            // second click is a second step, not a double click.
+            Target::Nudge(control, up) => {
+                self.click_control(control, false);
+                self.turn(Target::Control(control), if up { 1 } else { -1 }, false);
+            }
             Target::Row(list, row) => self.click_row(list, row, double),
             Target::RowKey(list, row, key) => self.click_row_key(list, row, key),
             Target::Page(page) => self.click_page(page),
@@ -361,12 +384,26 @@ impl App {
             }
             // The ruler's strip, and the bar numbers under it while it is
             // up: its cursor to the bar clicked (see `ruler_mouse`).
-            Target::Strip(row) => self.click_strip(row, double),
+            // The strip is answered on the press (`press_strip`).
+            Target::Strip(_) | Target::RollHeader { .. } | Target::ZoneRule { .. } => {}
+            // A column's number over the roll: the column cursor there, as
+            // typing the number does.
+            Target::RollColumn(col) => {
+                if self.take_roll_for(false) {
+                    let roll = &mut self.nav.clip_view.piano_roll;
+                    roll.column = usize::from(col).min(roll.column_count.saturating_sub(1));
+                }
+            }
             Target::Ruler if self.nav.ruler.open => self.click_strip(self.nav.ruler.row, false),
             // A drawbar is pulled on the press (`press_drawbar`); a double
             // click let go there types the set, as Enter does.
-            Target::Drawbar { .. } if double => self.ask_control_value(),
+            Target::Drawbar { .. } if double && !self.clip_view_edit_refused() => self.ask_control_value(),
             Target::Drawbar { .. } => {}
+            // A fade handle's double click: its fades mode (`mouse_fades`).
+            Target::FadeHandle(_, clip, edge) if double => self.open_fades_at(clip, edge),
+            // A gain tag's: back to 0 dB, as Backspace in the clip's view.
+            Target::ClipGain(_, clip) if double => self.reset_clip_gain(clip),
+            Target::ClipGain(..) => {}
             // The editors' places, answered on the press — see
             // `App::press_editor`.
             Target::RollRow { .. }
@@ -383,6 +420,7 @@ impl App {
             | Target::GridKey(_)
             | Target::Step(..)
             | Target::SeqLane(_)
+            | Target::SeqStep(_)
             | Target::ClipEdge(..)
             | Target::FadeHandle(..)
             | Target::Ruler
@@ -414,7 +452,23 @@ impl App {
             }
             Target::Playground(spot) => self.wheel_playground(spot, down, sideways),
             _ if self.mode_has_the_keys() => {}
+            // The ruler over the lanes zooms them about the bar under the
+            // pointer, as z and Z do about the cursor; sideways, along the
+            // song as the lanes scroll.
+            Target::Ruler | Target::Brace(_) | Target::Section(_) | Target::Strip(_) if !sideways => {
+                if let Some(at) = self.mouse.at.and_then(|(x, _)| self.lane_tick(x)) {
+                    self.zoom_lanes_about(!down, at);
+                }
+            }
+            Target::Ruler | Target::Brace(_) | Target::Section(_) | Target::Strip(_) => {
+                self.nav.timeline.scroll_halves(if down { 1 } else { -1 });
+            }
+            // The lane under the notes: that column a step, as k and j.
+            Target::LaneCell { col, .. } if !sideways => self.lane_key_at(col, if down { 'j' } else { 'k' }),
             Target::Drawbar { param, .. } if !sideways => self.wheel_drawbar(param, down),
+            // The song's key, once picked: its tonic a semitone a notch, as
+            // h/l step it held.
+            Target::Transport(TransportElement::Key) if !sideways && self.is_picked(target) => self.wheel_song_key(!down),
             // A control the keys are on turns with it; see `wheel_turns`.
             _ if !sideways && self.wheel_turns(target, !down) => {}
             Target::Mixer(_) => self.wheel_mixer(down),
@@ -624,11 +678,14 @@ impl App {
             None if matches!(element, TrackElement::PrePost | TrackElement::Mono | TrackElement::MoreSends) => {
                 self.press_code(KeyCode::Enter, KeyModifiers::NONE);
             }
-            // A double click on a send types its amount, as on every other
-            // number a click can type into.
+            // One rule across the header, the mixer's: a double click puts
+            // a level, a pan or a send back where a new track has it — 0 dB,
+            // the centre, off. Typing a value stays on Enter.
+            None if double && element == TrackElement::Volume => self.reset_level(track),
+            None if double && element == TrackElement::Pan => self.centre_pan(track),
             None if double && matches!(element, TrackElement::SendA | TrackElement::SendB) => {
                 if let Some(phosphor_app::midi_learn::Mix::Send(slot)) = self.mix_of(element) {
-                    self.ask_send_amount(track, slot, None);
+                    self.set_send(track, slot, 0.0);
                 }
             }
             None if double => self.press_code(KeyCode::Enter, KeyModifiers::NONE),

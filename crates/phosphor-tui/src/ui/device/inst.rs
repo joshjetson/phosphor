@@ -30,6 +30,7 @@ use ratatui::buffer::Buffer;
 use super::face::{Face, FaceKnob};
 use super::inst_pictures::{self as pictures, Sound};
 use super::modulation;
+use crate::ui::hit::Handle;
 use crate::ui::kit::meter::fader;
 use crate::ui::kit::{put_char, put_str};
 
@@ -219,7 +220,7 @@ fn panel(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mu
     frame.render_widget(Paragraph::new(lines), Rect { height: top.min(h), ..area });
     let buf = frame.buffer_mut();
     if strip > 0 {
-        picture_strip(buf, Rect { y: area.y + top, height: strip, ..area }, ctx);
+        picture_strip(buf, Rect { y: area.y + top, height: strip, ..area }, ctx, hits);
     }
     if chips > 0 {
         modulation::chip_strip(buf, Rect { y: area.y + top + strip, height: 1, ..area }, ctx.nav, ctx.focused, hits);
@@ -274,8 +275,9 @@ fn header(ctx: &Ctx, track: &TrackState, page: usize, pages: usize) -> Line<'sta
 /// The pictures over the boxes: the envelope, the filter and the LFO, side
 /// by side, the one the cursor's section changes lit — on the organ, the
 /// drawbars of the set the cursor is in (the upper manual's playing set
-/// elsewhere), which are its sound.
-fn picture_strip(buf: &mut Buffer, area: Rect, ctx: &Ctx) {
+/// elsewhere), which are its sound. Their handles and drawbars drag, as
+/// the face's do: the strip never pages, so each stays where it is drawn.
+fn picture_strip(buf: &mut Buffer, area: Rect, ctx: &Ctx, hits: &mut HitMap) {
     if ctx.instrument == InstrumentType::B3 {
         use phosphor_dsp::organ::Set;
         let playing = if Set::UpperB.in_use(ctx.values) { Set::UpperB } else { Set::UpperA };
@@ -284,7 +286,7 @@ fn picture_strip(buf: &mut Buffer, area: Rect, ctx: &Ctx) {
         title_rule(buf, area, &format!("{}  {}", set.name(), set.registration(ctx.values)), lit && ctx.focused);
         let inner = Rect { y: area.y + 1, height: area.height - 1, width: area.width.min(set.bars() as u16 * 4), ..area };
         let selected = ctx.cursor.checked_sub(set.first()).filter(|&i| i < set.bars());
-        super::organ_face::bars(buf, inner, ctx.values, set, selected, ctx.focused, None);
+        super::organ_face::bars(buf, inner, ctx.values, set, selected, ctx.focused, Some(hits));
         return;
     }
     let (hot, stage) = ctx.hot();
@@ -295,19 +297,21 @@ fn picture_strip(buf: &mut Buffer, area: Rect, ctx: &Ctx) {
     for (kind, width) in [env, Picture::Filter, Picture::Lfo].into_iter().zip(widths) {
         let cell = Rect { x, width: width.saturating_sub(1), ..area };
         let lit = hot == Some(kind);
-        framed_picture(buf, cell, ctx, kind, lit, stage);
+        let handles = framed_picture(buf, cell, ctx, kind, lit, stage);
+        crate::ui::hit::handles(hits, cell, &handles);
         x += width;
     }
 }
 
 /// A picture under a title rule — `─ FILTER  1.9k Hz ──` — lit when hot.
-fn framed_picture(buf: &mut Buffer, area: Rect, ctx: &Ctx, kind: Picture, hot: bool, stage: Option<crate::ui::kit::pictures::Stage>) {
+/// Answers its handles, for a caller that lets them drag.
+fn framed_picture(buf: &mut Buffer, area: Rect, ctx: &Ctx, kind: Picture, hot: bool, stage: Option<crate::ui::kit::pictures::Stage>) -> Vec<((u16, u16), Handle)> {
     if area.width < 6 || area.height < 3 {
-        return;
+        return Vec::new();
     }
     title_rule(buf, area, &pictures::caption(ctx.sound(), kind), hot);
     let inner = Rect { y: area.y + 1, height: area.height - 1, ..area };
-    pictures::draw(buf, inner, ctx.sound(), kind, ctx.ink, hot, stage);
+    pictures::draw(buf, inner, ctx.sound(), kind, ctx.ink, hot, stage)
 }
 
 /// A rule across the top row of `area` with a title in it — `─ FILTER ──`
@@ -553,8 +557,13 @@ fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut
         Span::styled(reading, theme::bright()),
         Span::styled(format!("  \u{00B7} {} {}/{}", section.name, at + 1, rows.len()), theme::dim()),
     ]);
+    // The reading spelled out drags as its knob does.
+    let reading_control = match ctx.cursor_row() {
+        Row::Bank(program) => Control::Bank(program),
+        Row::Control(i) => Control::Inst(i),
+    };
     let (hot, stage) = ctx.hot();
-    let picture = |buf: &mut Buffer, r: Rect| face_picture(buf, r, ctx, hot, stage);
+    let picture = |buf: &mut Buffer, r: Rect, hits: &mut HitMap| face_picture(buf, r, ctx, (hot, stage), hits);
     let names: Vec<&str> = ctx.sections.iter().map(|s| s.name).collect();
     super::face::draw(
         frame.buffer_mut(),
@@ -568,6 +577,7 @@ fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut
             readout,
             ink: ctx.ink,
             picture: &picture,
+            readout_controls: &[(1, reading_control)],
         },
         ctx.focused,
         hits,
@@ -580,17 +590,20 @@ fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut
 }
 
 /// The face's picture: the one the page changes, big, with the filter (or,
-/// on the filter's own page, the envelope that sweeps it) beside it.
-fn face_picture(buf: &mut Buffer, area: Rect, ctx: &Ctx, hot: Option<Picture>, stage: Option<crate::ui::kit::pictures::Stage>) {
+/// on the filter's own page, the envelope that sweeps it) beside it. The
+/// big one's handles drag: they are the page's own controls, so a drag
+/// keeps the page — one on the picture beside would turn the face to that
+/// picture's page under the hand.
+fn face_picture(buf: &mut Buffer, area: Rect, ctx: &Ctx, (hot, stage): (Option<Picture>, Option<crate::ui::kit::pictures::Stage>), hits: &mut HitMap) {
     let main = hot.unwrap_or(Picture::Filter);
     let side = if main == Picture::Filter { Picture::FilterEnv } else { Picture::Filter };
-    if area.width < 48 {
-        framed_picture(buf, area, ctx, main, hot.is_some(), stage);
-        return;
+    let big = if area.width < 48 { area } else { Rect { width: area.width * 2 / 3 - 1, ..area } };
+    let handles = framed_picture(buf, big, ctx, main, hot.is_some(), stage);
+    crate::ui::hit::handles(hits, big, &handles);
+    if area.width >= 48 {
+        let x = area.x + area.width * 2 / 3 + 1;
+        framed_picture(buf, Rect { x, width: area.right() - x, ..area }, ctx, side, false, None);
     }
-    let big = area.width * 2 / 3;
-    framed_picture(buf, Rect { width: big - 1, ..area }, ctx, main, hot.is_some(), stage);
-    framed_picture(buf, Rect { x: area.x + big + 1, width: area.width - big - 1, ..area }, ctx, side, false, None);
 }
 
 // ── The index ──

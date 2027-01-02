@@ -2429,7 +2429,8 @@ mod bank;
 // curves the voice runs. A module of its own for the bank's reason.
 pub use shapes::{
     amp_env, filter_corner_hz, filter_db, filter_env, ladder_db, ladder_response_db, lfo_picture, one_pole_db,
-    shelf_db, svf_db, svf_response, Attack, EnvCurve, EnvShape, Fall, LfoPicture, Wave, RC_CURVE,
+    picture_controls, shelf_db, svf_db, svf_response, Attack, EnvCurve, EnvShape, Fall, LfoPicture,
+    PictureControls, Wave, RC_CURVE,
 };
 
 pub(crate) mod shapes;

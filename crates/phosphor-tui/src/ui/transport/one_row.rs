@@ -89,7 +89,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
         }
         let strip_w = (middle.right()).saturating_sub(x + 1);
         if strip_w >= STRIP_MIN {
-            super::minimap::render(frame.buffer_mut(), Rect::new(x, area.y, strip_w, 1), nav, snap);
+            super::minimap::render_clickable(frame.buffer_mut(), Rect::new(x, area.y, strip_w, 1), nav, snap, hits);
         }
     } else {
         // Centred the way the paragraph centres a line: the spare cells

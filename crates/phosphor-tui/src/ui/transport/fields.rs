@@ -382,7 +382,11 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
         Span::styled(bpm_label, theme::normal()),
         Span::styled(bpm, Style::default().fg(bpm_fg).bg(bg(bpm_sel))),
     ], cell(TransportElement::Bpm)));
-    fields.push(field(Keep::Song, vec![Span::styled(map.signature_at(here).to_string(), theme::normal())], None));
+    // The signature, the section and the chord each open the ruler on
+    // their row, as Space T does.
+    let ruler = |row| Some(Target::RulerField(row));
+    use phosphor_app::state::ruler::RulerRow;
+    fields.push(field(Keep::Song, vec![Span::styled(map.signature_at(here).to_string(), theme::normal())], ruler(RulerRow::Signature)));
     fields.push(field(sel(key_sel, if song_key.is_some() { Keep::Here } else { Keep::Rest }), key_cell, cell(TransportElement::Key)));
     // The section the playhead is in — or, while a jump waits for its bar
     // line, where the song is about to go.
@@ -397,14 +401,14 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
             if let Some(i) = map.section_at(here) {
                 let colour = theme::section_color(&map.sections()[i].name);
                 let label = Span::styled(section_label(map, i), Style::default().fg(colour).add_modifier(Modifier::BOLD));
-                fields.push(field(Keep::Here, padded(label, HERE_W), None));
+                fields.push(field(Keep::Here, padded(label, HERE_W), ruler(RulerRow::Section)));
             }
         }
     }
     // The chord at the playhead, beside the tempo and signature it shares
     // the ruler with — only once the song has a chord track.
     if let Some(point) = nav.chords.in_force(here) {
-        fields.push(field(Keep::Here, padded(Span::styled(point.name(), theme::amber()), HERE_W), None));
+        fields.push(field(Keep::Here, padded(Span::styled(point.name(), theme::amber()), HERE_W), ruler(RulerRow::Chords)));
     }
     fields.push(field(sel(rec_sel, if snap.recording { Keep::Live } else { Keep::Switch }), vec![rec], cell(TransportElement::Record)));
     if let Some((punch, short)) = punch {

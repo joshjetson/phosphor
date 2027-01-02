@@ -1,4 +1,4 @@
-//! The Juno-106 panel's pictures: the five every pictured instrument
+//! The Juno-106 panel's pictures: the six every pictured instrument
 //! answers (see `synth::shapes`), read through the same laws the firmware
 //! and the voices run.
 
@@ -51,6 +51,14 @@ pub fn amp_env(params: &[f32]) -> EnvShape {
 #[must_use]
 pub fn filter_corner_hz(params: &[f32]) -> f64 {
     param_hz(P_CUTOFF, knob(params, P_CUTOFF)).unwrap_or(0.0)
+}
+
+/// The controls behind the pictures: the one envelope's four sliders behind
+/// both envelope pictures.
+#[must_use]
+pub fn picture_controls(_params: &[f32]) -> crate::synth::PictureControls {
+    let env = crate::synth::PictureControls::adsr([P_ATTACK, P_DECAY, P_SUSTAIN, P_RELEASE]);
+    crate::synth::PictureControls { cutoff: Some(P_CUTOFF), resonance: Some(P_RESO), filter_env: env, amp_env: env }
 }
 
 /// A voice's filtering at `hz`, then the high-pass after the voice sum: the

@@ -289,13 +289,17 @@ anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
   there — a track is selected the way `Enter` selects it.
 - **Click** `m` `s` or the arm dot on a track to mute, solo or arm it.
 - **Click** a transport switch (rec, loop, click, count, take) to press it,
-  or `PLAY` / `STOP` to start and stop.
+  or `PLAY` / `STOP` to start and stop. Click the song strip beside the
+  clock to put the playhead on that bar, or the time signature, section
+  or chord to open the ruler on that row (`Space` `t`). With the song key
+  picked, the wheel steps its tonic.
 - **Click a hint** on the bottom bar — `enter·open`, `esc·back` — and its
   key is pressed. A good way to learn the keys.
 - **Click** a row of the Space menu or a help topic to run it; click
   outside the menu to close it.
-- **Double-click** is `Enter`: a clip opens in the piano roll, a fader or
-  the tempo holds for `h`/`l`. On an empty stretch of a track's lane it
+- **Double-click** is `Enter`: a clip opens in the piano roll, the tempo
+  holds for `h`/`l`. On a track's level, pan or send it puts it back
+  — 0 dB, the centre, off — as in the mixer. On an empty stretch of a track's lane it
   makes a new four-bar clip there (shorter if the next clip comes
   sooner), ready for notes.
 - **Click** off the what's-new card to close it, or its `esc`. The tour's
@@ -303,6 +307,12 @@ anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
 - **Wheel** moves through the tracks, the piano roll's notes, or a list.
   `Shift` + wheel moves along the song.
 - **Drag** a knob or a fader to turn it — see below.
+- **Click** a row of the audio setup (`Space` `G`), the MIDI map, the
+  progression editor or an external synth's port list to pick it; a pad
+  or zone in the sampler's kit list or a pattern slot on the step grid
+  picks it too. The keys written on an audio clip's panel (`[ ]` take,
+  `j`/`k` gain) press when clicked, and a chip on a browser's recent strip
+  adds that sound again, as its digit.
 - Rest the pointer on something and it is underlined, and the bottom bar
   says what a click does and which key does the same. Any key puts the
   hints back.
@@ -324,12 +334,45 @@ a track's fader, pan and sends. Double-click a knob on
 an instrument's panel or face, or an effect's, to type a value (on a
 sampled loop's `bpm` it holds the knob so you can type the tempo).
 
-**The EQ.** Click a band's number on the curve (or its chip under it) to
-pick it, drag across to move its frequency and up or down for its gain
-(a low or high cut has no gain, so up and down is its Q). The wheel on
-the picked band turns its Q. Double-click a band to hold it: its type,
-frequency, gain, Q, slope and on switch come up under the chips, and each
-clicks, drags and double-clicks like any other knob.
+**Numbers.** A number spelled out on a readout line — an EQ band's
+`1.2k +3.0 dB Q 0.71`, the reading under a face's knobs — drags like its
+knob: up or right for more. Double-click it to type a value.
+
+**Pictures — drag the dots.** A dot or a mark on a picture is a handle:
+
+| Drag | Across | Up |
+|---|---|---|
+| An EQ band's number on the curve | frequency | gain (a low or high cut: its Q) |
+| A synth's filter corner | cutoff | resonance |
+| An envelope's corners | attack (its top), decay (its corner), release (its end) | sustain |
+| A compressor's knee | threshold | a gentler ratio |
+| A gate's threshold line | threshold | — |
+| An effect filter's corner | cutoff | resonance |
+| A delay's first repeat | its time (the division when synced) | feedback |
+| A time unit's `A` or `B` | that line's delay | its depth |
+| A pitch shifter's ▼ | the semitones | — |
+| A utility's image bar | the width | — |
+| A saturator's curve | — | the drive |
+
+The `◀ ▶` beside an effect's sound name, and the ends of a value row on
+the Dream Synth, step it back or on, as `h`/`l`.
+
+Where the picture's scale stays put — an EQ's or a filter's frequency, an
+EQ's decibels — the handle follows the pointer, so it stays under your
+hand at any screen size. Where the picture redraws to fit (an envelope is
+drawn to its own length), each cell is one `h`/`l` step. The wheel on a
+picked EQ dot turns its Q, and a double-click switches the band on or off.
+Drawbars drag on the instrument panel's strip as on the organ's face.
+Each drag is one `u`.
+
+**The EQ's chips.** Click a band's chip under the curve to pick it, drag
+across for its frequency and up for its gain. Double-click a chip to hold
+the band: its type, frequency, gain, Q, slope and on switch come up under
+the chips, and each clicks, drags and double-clicks like any other knob.
+
+**Cards.** On the export panel and a note tool's card, click a row to put
+the cursor there, click its `◀` or `▶` to step it, and double-click `apply`
+or `Export` to run it. The wheel walks the rows.
 
 **Lists and buttons.** Click any row of a list — the effect rack, the
 add-instrument browser, presets, the file picker, saved versions, the undo
@@ -375,10 +418,31 @@ ends the drag and keeps it.
 - **The lane under the notes** (`A`). Click a column to set it — the top
   row is loudest — and drag across to draw a line through every column
   you cross. In the velocity lane, only highlighted notes change while
-  some are highlighted.
+  some are highlighted. The wheel on a column nudges it (as `k`/`j`), a
+  right-click puts it back (as `d`). Click a column's number over the roll
+  to put the cursor there, as typing the number does.
 - **Step grid.** Click a step to write or clear it (as `n`); drag along the
   row to paint the rest the same way. Right-click clears (as `x`). Click a
-  lane's name to pick it.
+  lane's name to pick it, or a step's number over the grid to put the
+  cursor on that step.
+- **Audio clips and automation.** Drag a fade's handle sideways for its
+  length or up and down for its shape; double-click it for the fades mode.
+  An audio clip you hold, or whose gain is not 0 dB, wears a small dB tag
+  on its top row: drag it up or down for the gain, double-click it for
+  0 dB (`Backspace` in the clip's view). On an automation lane, a drag up
+  or down that starts on the line between two points bends it (`,` and
+  `.`; `0` straightens it).
+- **The ruler.** The wheel over the bar numbers zooms the lanes about the
+  bar under the pointer; `Shift` and the wheel scroll along. On the ruler's
+  strip (`Space` `t`), press a tempo change, a signature, a chord or a
+  section's start and drag it along its row. A section's start moves on its
+  own, the music staying put — from the keys, `v` on the sections row holds
+  it for `h`/`l`.
+- **Sampler and synths.** Drag a zone's end on the rule under the sampler's
+  keys; click a sound in a pad's list or a chop setting (drag a chop setting
+  to turn it). On the wavetable synth, drag the frame that is playing
+  through the table; on the chordulator, drag the ▼ over the split along
+  the keys; on the Tonnetz, click a key's chip to play it.
 - **Clips.** Press anywhere on a clip and drag to move it: an outline
   follows the pointer, past any other clip, and it lands where you let go,
   covering what is there (see
@@ -396,8 +460,10 @@ ends the drag and keeps it.
   of lane draws a box that selects every clip it meets. A dragged edge near
   another clip, the playhead or the loop brace snaps onto it (see
   [Snap](editing.md#snap--clips-on-the-grid-or-free-)).
-- **Right-click** a clip, a lane, a track's name or the bar numbers for a
-  menu of what you can do there, each item with its key (on a Mac,
+- **Right-click** a clip, a lane, a track's name, the bar numbers, a knob
+  or a number or a handle on an instrument or an effect, an effect's slot
+  or an automation lane for a menu of what you can do there, each item
+  with its key (on a Mac,
   `Ctrl`+click too, if your terminal passes it through; see
   [Right-click menu](editing.md#right-click-menu--what-you-can-do-here-)).
   `?` opens the same menu from the keys. In iTerm2, right-clicks reach

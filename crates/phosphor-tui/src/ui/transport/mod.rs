@@ -7,7 +7,7 @@
 mod beat;
 mod buttons;
 mod fields;
-mod minimap;
+pub(crate) mod minimap;
 mod one_row;
 mod two_row;
 

@@ -14,11 +14,10 @@ use super::*;
 
 use phosphor_dsp::fx::eq::{natural_param, BandType, Slope};
 
-/// The control a band is turned for most, reached without holding it.
-const FREQ: usize = 1;
-
-/// A band's on switch, among its controls.
-const ON: usize = 5;
+/// The control a band is turned for most, reached without holding it, and
+/// its switch.
+const FREQ: usize = FxView::FREQ;
+const ON: usize = FxView::ON;
 
 impl App {
     /// One key, in the EQ's panel.
@@ -192,6 +191,34 @@ impl App {
             self.wake_eq_band(slot, view_band);
         }
         self.set_fx_param_here(slot, index, next);
+    }
+
+    /// Control `control` of band `band` turned `delta` steps — on the panel
+    /// or the face, held or not — through the steps its keys take (`coarse`
+    /// the capitals' strides), the band left under the cursor: what a
+    /// band's number or dot does when it is dragged. On the face the knob
+    /// turned is the one lit; a held band on the panel keeps the control it
+    /// was held on.
+    pub(crate) fn turn_eq_band(&mut self, band: usize, control: usize, delta: i32, coarse: bool) {
+        // The keys' gate, as the clip view's keys meet it: a frozen track
+        // asks to unfreeze first, and nothing turns.
+        if delta == 0 || self.nav.question_is_up() || self.clip_view_edit_refused() {
+            return;
+        }
+        let knob = if band >= FxView::TRIM { crate::ui::fx::EQ_FACE_KNOBS.len() - 1 } else { control + 1 };
+        let view = &mut self.nav.clip_view.fx;
+        let held = view.locked.then_some(view.control);
+        view.band = band;
+        if self.nav.face_here().is_some() {
+            self.nav.clip_view.fx.face_knob = knob;
+        }
+        // A step at a time: the Q's step is a factor, taken once a call.
+        for _ in 0..delta.unsigned_abs() {
+            self.turn_eq_face_knob(knob, delta.signum(), coarse);
+        }
+        if let Some(control) = held {
+            self.nav.clip_view.fx.control = control;
+        }
     }
 
     /// Turn knob `knob` of the EQ's face — band, type, freq, gain, q, slope,

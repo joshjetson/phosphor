@@ -16,6 +16,7 @@ use crate::theme;
 mod add_browser;
 mod fx_browser;
 mod audio_panel;
+mod clip_gain;
 use audio_panel::*;
 mod audio_setup;
 mod bottom_bar;
@@ -84,7 +85,7 @@ mod history;
 mod practice;
 pub(crate) mod playground;
 mod sampler;
-pub(crate) use sampler::{wave_column, wave_frame};
+pub(crate) use sampler::{band_pad_at, wave_column, wave_frame};
 pub(crate) use params::{selector_label, value_text};
 pub(crate) mod meters;
 mod params;
@@ -98,7 +99,7 @@ use sequencer::*;
 pub(crate) use sequencer_labels::lane_label;
 mod ruler;
 use ruler::*;
-mod transport;
+pub(crate) mod transport;
 use transport::{render_top_bar, transport_rows};
 mod master_panel;
 pub(crate) mod mixer;
@@ -404,10 +405,10 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         hits.cover(area, Target::Cover);
     }
     if nav.export.open && !nav.whats_new.open {
-        export::render_export(frame, nav);
+        export::render_export(frame, nav, hits);
     }
     if nav.audio_setup.open && !nav.whats_new.open {
-        audio_setup::render_audio_setup(frame, nav);
+        audio_setup::render_audio_setup(frame, nav, hits);
     }
     // The LFO panel, under the questions it raises.
     if let Some(open) = nav.lfo.open.filter(|_| !nav.whats_new.open) {
@@ -415,8 +416,8 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
     }
     // The wavetable synth's source list and routings list, over its panel.
     if !nav.whats_new.open {
-        device::modulation::render_sources(frame, nav);
-        device::modulation::render_routings(frame, nav);
+        device::modulation::render_sources(frame, nav, hits);
+        device::modulation::render_routings(frame, nav, hits);
         device::curve::render_editor(frame, nav, hits);
         device::table_editor::render_editor(frame, nav, hits);
     }
@@ -452,7 +453,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         render_file_picker(frame, nav, hits);
     } else if nav.prog_editor.open {
         cover(hits);
-        render_prog_editor(frame, nav);
+        render_prog_editor(frame, nav, hits);
     } else if let Some(pick) = nav.ruler.stamp.as_ref() {
         cover(hits);
         render_stamp_list(frame, pick);
@@ -475,7 +476,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         library::render(frame, nav, hits);
     } else if nav.midi_learn.list_open {
         cover(hits);
-        render_midi_map(frame, nav);
+        render_midi_map(frame, nav, hits);
     } else if nav.space_menu.open {
         render_space_menu(frame, nav, hits);
     } else if nav.versions.open {

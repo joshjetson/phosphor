@@ -5,6 +5,14 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.201 — Tune, and drag anything that looks draggable
+
+Tune is a new auto-tune effect, in the effects browser under Pitch & voice. It follows your song with no setup — the chord track first, then the song's key, then every note — and pulls each sung note to the right one within a couple of cents while you sing through it live (its delay is a few milliseconds and the other tracks stay lined up). Speed sets how hard it snaps: at zero you get the hard, stepped robot sound, with the warble on or off as you choose; Natural keeps your vibrato and scoops. Flex, human, vibrato, a reference A and a note strip (each note followed, left free, or left out — n reaches it) shape it, and eight sounds start you off (w). Its face shows your pitch as a live curve against the lit notes. Breaths and consonants pass through untouched, and a chord played into it passes through with a word saying it follows one voice.
+
+Anything that looks draggable now drags: an EQ band's dot (across for frequency, up for gain, the wheel for Q once picked, double-click to switch it on or off) and every number in its readout; a synth's filter corner (cutoff across, resonance up) and envelope corners; drawbars; the compressor's knee, the gate's threshold, the delay's first repeat and the small pictures of the other effects; fades (up and down for shape), a clip's gain tag, automation lines (bend a segment; 0 straightens it), tempo, signature, chord and section marks on the ruler, sample zone ends, chop settings, the wavetable's frame and more. Rows in setup, the MIDI map, the progression editor, the Dream Synth and the sampler lists click. Every drag is one undo step, asks before changing a frozen track, and does what a key already does. The right-click menus list exactly what the keys can do there, with the key beside each, and there are new menus on effect slots and controls, EQ bands, instrument controls and automation lanes. Double-clicking a track's level, pan or send resets it, as in the mixer. The wheel over the bar numbers zooms the arrangement.
+
+Fixed: keys and clicks in the practice room no longer reach the song behind it, and double-clicking a loop-launch circle no longer launches it twice.
+
 ## 0.3.200 — Join clips, and loop a sixteenth
 
 Join clips: select two or more clips on one track and press g, or right-click and choose join clips — on a held clip, g joins the next one, so g g g keeps going. Clips of notes join at once with every note where it played; recordings are rendered into one new recording of exactly what played, with a progress line and Esc to cancel.

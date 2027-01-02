@@ -44,7 +44,7 @@ impl App {
     }
 
     /// The control under the cursor as it reads now.
-    fn reading_here(&self) -> Option<String> {
+    pub(super) fn reading_here(&self) -> Option<String> {
         if let Some(registration) = self.organ_reading_here() {
             return Some(registration);
         }

@@ -60,6 +60,22 @@ impl App {
             // Only drawn while the band is held: walked to as j and k walk
             // the held band's controls, below.
             Control::EqHeld(_) => {}
+            // A band's number on the readout, or one way its dot drags: the
+            // band under the cursor, and on the face the knob for it lit.
+            // A double click types into it, the band held on it as Enter
+            // and j/k would hold it.
+            Control::EqParam(band, control) => {
+                if view.fx.band != band {
+                    view.fx.locked = false;
+                }
+                view.fx.band = band;
+                if self.nav.face_here().is_some() {
+                    self.nav.clip_view.fx.face_knob = control + 1;
+                } else if double || self.nav.clip_view.fx.locked {
+                    self.nav.clip_view.fx.locked = true;
+                    self.nav.clip_view.fx.control = control;
+                }
+            }
             Control::EqKnob(knob) => view.fx.face_knob = knob,
             Control::Lfo(row) => {
                 let row = phosphor_app::lfo::panel::Row::ALL.get(row).copied();
@@ -83,6 +99,21 @@ impl App {
             }
             // The cursor onto the strip, on the chip, as k and h/l walk it.
             Control::Chip(chip) => self.nav.wavetable_mod.chip = Some(chip),
+            // An external synth's row, as j/k walk to it.
+            Control::Ext(row) => self.nav.midi_out.row = row,
+            // A Dream Synth's row or cell, as j/k and h/l walk there; moving
+            // off a held cell lets go of it.
+            Control::DreamRow(row) => {
+                let dream = &mut self.nav.dream;
+                dream.held &= dream.row == row;
+                dream.row = row;
+            }
+            Control::DreamCell(layer, column) => {
+                let dream = &mut self.nav.dream;
+                let row = phosphor_app::state::dream_panel::Row::Layer(layer);
+                dream.held &= dream.row == row && dream.column == column;
+                (dream.row, dream.column) = (row, column);
+            }
             // The rack's cursor onto the send's row.
             Control::Send(slot) => {
                 let place = self.nav.return_place(slot).unwrap_or(0);
@@ -94,9 +125,12 @@ impl App {
                 self.walk_band_control(control);
             }
         }
-        // A band's double click holds it, as Enter does, and its controls
-        // come up under the chips to be clicked and dragged in turn.
-        if double && matches!(control, Control::EqBand(band) if band < phosphor_app::state::FxView::TRIM) {
+        // A band's double click, and a row's of an external synth or a
+        // Dream Synth, are Enter there: the band held, the port list, a
+        // layer's picker, its pedal switched.
+        let enters = matches!(control, Control::EqBand(band) if band < phosphor_app::state::FxView::TRIM)
+            || matches!(control, Control::Ext(_) | Control::DreamRow(_) | Control::DreamCell(..));
+        if double && enters {
             self.press_code(KeyCode::Enter, KeyModifiers::NONE);
         } else if double && control.types(&self.nav) {
             match control {
@@ -104,6 +138,11 @@ impl App {
                 // it and says so; a send types its amount, as Enter on its
                 // row does.
                 Control::Pad(_) | Control::Send(_) => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
+                // Behind the keys' gate, as Enter's typing is.
+                _ if self.clip_view_edit_refused() => {}
+                // A switch with no number to type — a listen or key row —
+                // throws, as Enter on it does.
+                _ if self.reading_here().is_none() => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
                 _ => self.ask_control_value(),
             }
         }
@@ -114,12 +153,15 @@ impl App {
         match control {
             Control::Inst(_) | Control::Bank(_) | Control::Chip(_) => Some(ViewTab::Main(ClipTab::InstConfig)),
             Control::Strip(_) | Control::StripBank(_) => Some(ViewTab::Side(FxPanelTab::Synth)),
-            Control::Fx(_) | Control::EqKnob(_) | Control::EqBand(_) | Control::EqHeld(_) => Some(ViewTab::Main(ClipTab::Fx)),
+            Control::Fx(_) | Control::EqKnob(_) | Control::EqBand(_) | Control::EqHeld(_) | Control::EqParam(..) => {
+                Some(ViewTab::Main(ClipTab::Fx))
+            }
             Control::Pad(_) => Some(ViewTab::Main(ClipTab::Pads)),
             Control::Seq(..) => Some(ViewTab::Main(ClipTab::Sequencer)),
             // The LFO's panel lies over the screen, its keys already up.
             Control::Lfo(_) => None,
             Control::Send(_) => Some(ViewTab::Side(FxPanelTab::TrackFx)),
+            Control::Ext(_) | Control::DreamRow(_) | Control::DreamCell(..) => Some(ViewTab::Main(ClipTab::InstConfig)),
         }
     }
 
@@ -168,7 +210,7 @@ impl App {
                 let cursor_on = match control {
                     Control::Inst(i) | Control::Strip(i) => cv.synth_param_cursor == i && !nav.on_bank_row(),
                     Control::Bank(i) | Control::StripBank(i) => cv.synth_param_cursor == i && nav.on_bank_row(),
-                    Control::Fx(i) | Control::EqBand(i) => cv.fx.band == i,
+                    Control::Fx(i) | Control::EqBand(i) | Control::EqParam(i, _) => cv.fx.band == i,
                     Control::EqHeld(control) => cv.fx.locked && cv.fx.control == control,
                     Control::EqKnob(knob) => cv.fx.face_knob == knob,
                     Control::Lfo(row) => {
@@ -179,9 +221,15 @@ impl App {
                     Control::Seq(band, knob) => (cv.sequencer.band, cv.sequencer.knob) == (band, knob),
                     Control::Chip(chip) => nav.wavetable_mod.chip == Some(chip),
                     Control::Send(slot) => nav.rack_slot_at(cv.fx_cursor) == Some(crate::state::RackSlot::Send(slot)),
+                    Control::Ext(row) => nav.midi_out.row == row && nav.midi_out.chooser.is_none(),
+                    Control::DreamRow(row) => nav.dream.row == row,
+                    Control::DreamCell(layer, column) => {
+                        nav.dream.row == phosphor_app::state::dream_panel::Row::Layer(layer) && nav.dream.column == column
+                    }
                 };
                 cursor_on && Self::tab_of(control).is_none_or(|tab| self.on_tab(tab))
             }
+            Target::Handle(handle) => self.handle_picked(handle),
             // The strip or the chop screen the keys are in: a press on it
             // keeps them there.
             Target::Wave => self.on_tab(ViewTab::Main(ClipTab::Pads)),
@@ -193,7 +241,9 @@ impl App {
             }
             // A fade handle of the clip the keys are on — held, its handles
             // are what a press there is for, and the hold stays.
-            Target::FadeHandle(track, clip, _) => self.is_picked(Target::Track(track, TrackElement::Clip(clip))),
+            Target::FadeHandle(track, clip, _) | Target::ClipGain(track, clip) => {
+                self.is_picked(Target::Track(track, TrackElement::Clip(clip)))
+            }
             Target::Transport(element) => {
                 nav.focused_pane == Pane::Transport && nav.transport_ui.element == element
             }
@@ -205,7 +255,18 @@ impl App {
     /// Whether `target` is a value the wheel or a drag turns. A source
     /// chip is not a value: a drag carries it to a knob (`drop_chip`).
     pub(super) fn turns(target: Target) -> bool {
-        matches!(target, Target::Control(control) if !matches!(control, Control::Chip(_)))
+        use phosphor_app::dream::column::Column;
+        use phosphor_app::state::dream_panel::Row;
+        // Not a value: a source chip, carried to a knob; a Dream layer's
+        // sound, switches and effects, which Enter opens or throws; the
+        // "+ layer" row.
+        let turns_not = |control: Control| match control {
+            Control::Chip(_) | Control::DreamRow(Row::Layer(_)) => true,
+            Control::DreamCell(_, column) => matches!(column, Column::Sound | Column::Ped | Column::Hold | Column::Fx),
+            _ => false,
+        };
+        matches!(target, Target::Control(control) if !turns_not(control))
+            || matches!(target, Target::Handle(_))
             || Self::mixer_turns(target)
             || matches!(
                 target,
@@ -240,11 +301,12 @@ impl App {
     pub(super) fn holds(&self, target: Target) -> bool {
         let cv = &self.nav.clip_view;
         match target {
-            Target::Track(..) | Target::ClipEdge(..) | Target::FadeHandle(..) => self.nav.element_locked,
+            Target::Track(..) | Target::ClipEdge(..) | Target::FadeHandle(..) | Target::ClipGain(..) => self.nav.element_locked,
             Target::Transport(_) => self.nav.transport_ui.editing,
             Target::Control(Control::Pad(_)) => cv.sampler.locked,
             Target::Control(Control::Seq(..)) => cv.sequencer.locked,
             Target::Control(Control::EqHeld(_)) => cv.fx.locked,
+            Target::Control(Control::DreamCell(..)) => self.nav.dream.held,
             Target::Mixer(_) => self.nav.mixer.held,
             _ => true,
         }
@@ -290,7 +352,7 @@ impl App {
     /// Whether a press on `target` takes hold of a control for a drag:
     /// the values a drag turns, and a slot the rack moves.
     pub(super) fn drags_control(target: Target) -> bool {
-        Self::turns(target) || matches!(target, Target::Row(List::Rack, _))
+        Self::turns(target) || matches!(target, Target::Row(List::Rack | List::Chop, _))
     }
 
     /// A press on a control: the click it is, and hold of it for a drag.
@@ -330,78 +392,47 @@ impl App {
                 self.drag_eq_band(band, 0, along);
             }
             Target::Control(Control::EqBand(band)) => self.drag_eq_band(band, across, up),
+            Target::Control(Control::EqParam(band, control)) => self.turn_eq_band(band, control, along, false),
             target @ (Target::Control(_) | Target::Transport(_) | Target::Track(..) | Target::Mixer(_)) => {
                 grab.opened |= self.turn(target, along, true);
             }
             // A slot dragged down the rack moves later in the chain.
             Target::Row(List::Rack, _) => self.drag_rack(-up),
+            // A chop setting turns as its row's h/l do, a key a cell.
+            Target::Row(List::Chop, _) => {
+                let key = if along > 0 { 'l' } else { 'h' };
+                for _ in 0..along.unsigned_abs() {
+                    self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
+                }
+            }
             _ => {}
         }
     }
 
-    /// An EQ band's number dragged on the curve: across is its frequency,
-    /// as h and l move it; up is its gain, three decibels a row, as the
-    /// band held on its gain strides it. A cut or a pass has no gain, so
-    /// up is its Q a notch a row instead, as the wheel turns it — the
-    /// resonance of the slope, as a cut's dot drags in Ableton's EQ.
+    /// An EQ band's chip dragged: across is its frequency, as h and l move
+    /// it; up is its gain, three decibels a row, as the band held on its
+    /// gain strides it. A cut or a pass has no gain, so up is its Q a notch
+    /// a row instead, as the wheel turns it — the resonance of the slope,
+    /// as a cut's dot drags in Ableton's EQ.
     pub(super) fn drag_eq_band(&mut self, band: usize, across: i32, up: i32) {
         if !self.is_picked(Target::Control(Control::EqBand(band))) {
             return;
         }
         // The trim has no frequency: it is all gain.
         if band < phosphor_app::state::FxView::TRIM {
-            for _ in 0..across.unsigned_abs() {
-                self.press_code(lh(across > 0), KeyModifiers::NONE);
-            }
+            self.turn_eq_band(band, EQ_FREQ, across, false);
         }
-        if up == 0 {
-            return;
-        }
-        let (control, press, mods) = if self.eq_band_has_gain(band) {
-            (EQ_GAIN, KeyCode::Char(if up > 0 { 'L' } else { 'H' }), KeyModifiers::SHIFT)
-        } else {
-            (EQ_Q, lh(up > 0), KeyModifiers::NONE)
-        };
-        self.on_band_control(control, |app| {
-            for _ in 0..up.unsigned_abs() {
-                app.press_code(press, mods);
-            }
-        });
+        let gain = self.eq_band_has_gain(band);
+        self.turn_eq_band(band, if gain { EQ_GAIN } else { EQ_Q }, up, gain);
     }
 
     /// Whether the open EQ's `band` has a gain to turn: the trim does, and
     /// a band whose shape lifts or cuts — not a cut or a pass.
-    fn eq_band_has_gain(&self, band: usize) -> bool {
+    pub(super) fn eq_band_has_gain(&self, band: usize) -> bool {
         use phosphor_app::state::FxView;
         let slot = self.nav.clip_view.fx.slot;
         let shape = slot.and_then(|s| self.nav.fx_chain_here().get(s)?.params.get(band * FxView::CONTROLS).copied());
         band >= FxView::TRIM || shape.is_none_or(|s| phosphor_dsp::fx::eq::BandType::from_index(s as usize).uses_gain())
-    }
-
-    /// The wheel on the picked EQ band: its Q, a notch a step.
-    fn wheel_eq_band(&mut self, up: bool) {
-        self.on_band_control(EQ_Q, |app| app.press_code(lh(up), KeyModifiers::NONE));
-    }
-
-    /// Hold the EQ's band under the cursor, walk to its control `control`
-    /// as j and k do, do `turn`, and leave the band as it was: let go as
-    /// Esc lets go, or, if it was held already, back on the control it was
-    /// held on — the keys' way to a band's gain and Q.
-    fn on_band_control(&mut self, control: usize, turn: impl FnOnce(&mut Self)) {
-        let (held, was) = (self.nav.clip_view.fx.locked, self.nav.clip_view.fx.control);
-        if !held {
-            self.press_code(KeyCode::Enter, KeyModifiers::NONE);
-            if !self.nav.clip_view.fx.locked {
-                return;
-            }
-        }
-        self.walk_band_control(control);
-        turn(self);
-        if held {
-            self.walk_band_control(was);
-        } else {
-            self.press_code(KeyCode::Esc, KeyModifiers::NONE);
-        }
     }
 
     /// The held band's cursor walked onto its control `control`, j or k a
@@ -446,14 +477,34 @@ impl App {
             return false;
         }
         if picked {
+            let step = if up { 1 } else { -1 };
             match target {
-                Target::Control(Control::EqBand(_)) => self.wheel_eq_band(up),
+                // A band's chip: its Q, a notch a step.
+                Target::Control(Control::EqBand(band)) => self.turn_eq_band(band, EQ_Q, step, false),
+                Target::Control(Control::EqParam(band, control)) => self.turn_eq_band(band, control, step, false),
+                Target::Handle(handle) => self.wheel_handle(handle, step),
                 _ => {
-                    self.turn(target, if up { 1 } else { -1 }, false);
+                    self.turn(target, step, false);
                 }
             }
         }
         true
+    }
+
+    /// The wheel on the picked song key: its tonic a semitone, as `l` and
+    /// `h` step it while Enter holds it — held for the step and let go
+    /// after, as the wheel turns every held control.
+    pub(super) fn wheel_song_key(&mut self, up: bool) {
+        let held = self.nav.transport_ui.editing;
+        if !held {
+            self.press_code(KeyCode::Enter, KeyModifiers::NONE);
+        }
+        if self.nav.transport_ui.editing {
+            self.press_code(lh(up), KeyModifiers::NONE);
+            if !held {
+                self.press_code(KeyCode::Esc, KeyModifiers::NONE);
+            }
+        }
     }
 
     /// Face page `page`: `[` or `]` pressed until it is the page shown.
@@ -489,9 +540,10 @@ impl App {
     }
 }
 
-/// A band's gain and its Q, in the order its held controls go.
-const EQ_GAIN: usize = 2;
-const EQ_Q: usize = 3;
+/// A band's frequency, gain and Q, in the order its held controls go.
+const EQ_FREQ: usize = phosphor_app::state::FxView::FREQ;
+const EQ_GAIN: usize = phosphor_app::state::FxView::GAIN;
+const EQ_Q: usize = phosphor_app::state::FxView::Q;
 
 /// The key that turns a control one step: `l` for more, `h` for less.
 fn lh(more: bool) -> KeyCode {

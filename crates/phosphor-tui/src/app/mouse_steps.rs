@@ -29,6 +29,7 @@ impl App {
         self.nav.clip_view.sequencer.focus_band(SeqBand::Grid);
         match target {
             Target::SeqLane(lane) => self.sequencer_op(SeqOp::SelectLane(lane as u8)),
+            Target::SeqStep(step) => self.sequencer_op(SeqOp::SelectStep(step as u8)),
             Target::Step(lane, step) => {
                 self.sequencer_op(SeqOp::SelectLane(lane as u8));
                 self.sequencer_op(SeqOp::SelectStep(step as u8));

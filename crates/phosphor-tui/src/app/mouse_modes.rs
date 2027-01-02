@@ -81,6 +81,9 @@ impl App {
                 | Target::ContextRow(_)
                 | Target::SideRow(_)
                 | Target::SourceRow(_)
+                // The wavetable's source and routings lists lie over the
+                // screen as a menu does, and hold the keys while they are up.
+                | Target::Row(crate::ui::hit::List::ModSources | crate::ui::hit::List::Routings, _)
                 | Target::Answer(_)
                 | Target::Section(_)
                 | Target::PlayStop

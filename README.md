@@ -152,6 +152,10 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
+- **0.3.201 — Tune, and drag anything that looks draggable.** An auto-tune
+  that follows your song's key and chords, from natural to robot; and EQ
+  dots, filter corners, envelope points, fades and more now drag.
+  [More…](docs/mixing-and-effects.md#tune--auto-tune-that-follows-your-song)
 - **0.3.200 — Join clips, and loop a sixteenth.** `g` joins selected clips;
   drag the loop on the bar numbers down to a sixteenth and copy it across
   every track to build a fill.
@@ -164,9 +168,6 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 - **0.3.196 — Song tools on the command line.** `phosphor --stems`,
   `--loudness`, `--diff` and `--info` work on a song without opening it.
   [More…](docs/command-line.md)
-- **0.3.195 — Pattern lanes.** Type a rhythm like `bd*2 [~ sn] hh*8` and it
-  plays as a clip; change it while the song plays.
-  [More…](docs/pattern-lanes.md)
 
 Every release is in the [CHANGELOG](CHANGELOG.md); older highlights are in
 [Earlier highlights](docs/whats-new.md).
@@ -179,7 +180,7 @@ Each page is one topic, in plain words, with a list of its sections at the top.
 
 | Page | What's in it |
 |------|--------------|
-| [Getting started](docs/getting-started.md) | Installing, the main screen, the Space menu, copy and paste, the mouse, a beat with the mouse, adding a track, staying up to date |
+| [Getting started](docs/getting-started.md) | Installing, the main screen, the Space menu, copy and paste, the mouse (drag an EQ's dots, a filter's corner, an envelope's corners), a beat with the mouse, adding a track, staying up to date |
 | [Setup](docs/setup.md) | MIDI gear, playing your computer keyboard, poly aftertouch, MIDI learn, themes, settings and command-line options |
 | [Window version](docs/setup.md#window-version-optional) | Optional: the same terminal screen in a window of its own (`phosphor --gui`) |
 | [Instruments](docs/instruments.md) | Every synth and its patches, patch highlights, CLAP and VST3 plugins |

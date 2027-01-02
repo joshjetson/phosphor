@@ -298,14 +298,16 @@ impl App {
         }
 
         // Quantize modal — j/k navigate, h/l adjust, Enter applies
-        // The practice room's keys, when it is open. Unclaimed keys fall
-        // through, so the space menu and the transport stay reachable.
+        // The practice room's keys, when it is open. Only Space falls
+        // through, so the space menu — and the transport through it — stays
+        // reachable; any other key would act on the song hidden behind the
+        // room, a track muted or a clip deleted out of sight.
         if self.nav.practice.open
             && !self.nav.input_modal.open
             && !self.nav.file_picker.open
             && !self.nav.export.open
             && !self.nav.space_menu.open
-            && self.handle_practice_keys(key)
+            && (self.handle_practice_keys(key) || key.code != KeyCode::Char(' '))
         {
             return;
         }
@@ -1518,6 +1520,7 @@ impl App {
                 (KeyCode::Char(']'), Some(clip)) => self.step_take(clip, 1),
                 (KeyCode::Char('j') | KeyCode::Down, Some(clip)) => self.step_clip_gain(clip, -1),
                 (KeyCode::Char('k') | KeyCode::Up, Some(clip)) => self.step_clip_gain(clip, 1),
+                (KeyCode::Backspace | KeyCode::Delete, Some(clip)) => self.reset_clip_gain(clip),
                 (KeyCode::Char('h') | KeyCode::Left, _) => self.nav.move_left(),
                 (KeyCode::Char('i'), _) => self.toggle_monitoring(),
                 // What the panel offers when there is no clip yet, for the

@@ -565,7 +565,7 @@ pub(super) fn keys_line(hits: &mut HitMap, inner: Rect, row: usize, pairs: &[(&'
 
 /// The progression editor: one row per chord — root, quality, slash bass —
 /// with the cursor's column underlined and the working name in the title.
-pub(super) fn render_prog_editor(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_prog_editor(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     use phosphor_core::midi_fx::{NOTE_NAMES, QUALITIES};
     let ed = &nav.prog_editor;
     let area = frame.area();
@@ -645,6 +645,16 @@ pub(super) fn render_prog_editor(frame: &mut Frame, nav: &NavState) {
     )));
     lines.truncate(inner.height as usize);
     frame.render_widget(Paragraph::new(lines), inner);
+    // Each chord's row a click walks to, and each of its cells — root,
+    // quality, bass — the column Tab steps to; the wheel walks the rows.
+    super::hit::rows(hits, inner, 1, 0..ed.chords.len(), super::hit::List::Chords);
+    for i in 0..ed.chords.len() {
+        let y = inner.y + 1 + i as u16;
+        for (col, (x, w)) in [(8u16, 6u16), (14, 9), (23, 4)].into_iter().enumerate() {
+            let cell = Rect::new(inner.x + x, y, w, 1).intersection(inner);
+            hits.add(cell, Target::RowKey(super::hit::List::Chords, i, char::from(b'0' + col as u8)));
+        }
+    }
 }
 
 // ── Separator + Helpers ──

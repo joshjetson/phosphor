@@ -157,6 +157,8 @@ impl App {
             KeyCode::Char(',') => self.bend_lane(-1),
             KeyCode::Char('.') => self.bend_lane(1),
             KeyCode::Char('|') => self.hold_lane_segment(),
+            // `0`: the bend back to zero (`=` is the tempo's everywhere).
+            KeyCode::Char('0') => self.straighten_lane(),
             KeyCode::Char('d') => self.delete_lane_point(),
             KeyCode::Char('D') => self.ask_clear_lane(None),
             KeyCode::Char('y') => self.copy_lane_points(),
@@ -371,6 +373,22 @@ impl App {
         let gesture = Some(UndoGesture::Lane { track_idx: self.nav.track_cursor, tick });
         match self.edit_lane("bend automation", gesture, |lane| lane.bend(i, steps)).flatten() {
             Some(bend) => self.flash(format!("bend {:+.1} \u{00b7} , and . bend \u{00b7} | steps", bend)),
+            None => self.flash("mute only steps \u{00b7} no bend on a switch"),
+        }
+    }
+
+    /// `0`: the segment from the point under the cursor straight again —
+    /// its bend, and any step, taken off.
+    fn straighten_lane(&mut self) {
+        let Some(i) = self.segment_here() else { return self.flash("no segment here \u{00b7} draw two points") };
+        let Some(point) = self.held_point(i) else { return };
+        let steps = -(point.bend / phosphor_app::envelope::edit::BEND_STEP).round() as i32;
+        if steps == 0 && !point.hold {
+            return self.flash("already straight \u{00b7} , and . bend");
+        }
+        let gesture = Some(UndoGesture::Lane { track_idx: self.nav.track_cursor, tick: point.tick });
+        match self.edit_lane("straighten automation", gesture, |lane| lane.bend(i, steps)).flatten() {
+            Some(_) => self.flash("straight \u{00b7} , and . bend"),
             None => self.flash("mute only steps \u{00b7} no bend on a switch"),
         }
     }

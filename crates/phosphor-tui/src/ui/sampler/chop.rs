@@ -199,6 +199,19 @@ pub(super) fn picture(buf: &Buffer, body: Rect, map: &Map, chop: &ChopScreen) {
     super::wave::picture(buf, rows.intersection(body), chop.plan.pcm(), |columns| lighting(map, chop, columns));
 }
 
+/// Where the settings sit on a screen `height` tall: the line the first
+/// shown one is on, and which of them are shown. On a short pane they
+/// scroll, the cursor's row always among them: header, landing, a row of
+/// picture, the ruler and the keys come first. The drawing and the clicks
+/// laid over it both read it.
+pub(super) fn control_spots(chop: &ChopScreen, height: usize) -> (usize, std::ops::Range<usize>) {
+    let count = chop.rows().len();
+    let room = height.saturating_sub(5).max(1);
+    let here = chop.rows().iter().position(|&r| r == chop.current()).unwrap_or(0);
+    let first = if count > room { (here + 1).saturating_sub(room) } else { 0 };
+    (3 + picture_rows(chop, height), first..count.min(first + room))
+}
+
 /// The screen, for a pane `width` by `height`. `None` when no chop is open
 /// on this track.
 pub(super) fn chop_lines(map: &Map, width: usize, height: usize) -> Option<Vec<Line<'static>>> {
@@ -210,16 +223,8 @@ pub(super) fn chop_lines(map: &Map, width: usize, height: usize) -> Option<Vec<L
     let pcm = plan.pcm();
     let frames = pcm.frames();
 
-    // On a short pane the settings scroll, the cursor's row always among
-    // them: header, landing, a row of picture, the ruler and the keys
-    // come first.
-    let mut controls = control_rows(map, chop, width);
-    let room = height.saturating_sub(5).max(1);
-    if controls.len() > room {
-        let here = chop.rows().iter().position(|&r| r == chop.current()).unwrap_or(0);
-        let first = (here + 1).saturating_sub(room);
-        controls = controls.into_iter().skip(first).take(room).collect();
-    }
+    let (_, shown) = control_spots(chop, height);
+    let controls: Vec<Line<'static>> = control_rows(map, chop, width).into_iter().skip(shown.start).take(shown.len()).collect();
     let wave = picture_rows(chop, height);
 
     let mut lines = vec![header(map, chop, width), landing_line(map, chop, width)];

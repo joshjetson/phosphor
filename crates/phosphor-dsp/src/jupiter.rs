@@ -279,7 +279,7 @@ pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
 
 // ── The panel's pictures ──
 //
-// The five every pictured instrument answers — see `synth::shapes`. Both
+// The six every pictured instrument answers — see `synth::shapes`. Both
 // envelopes run the shared capacitor curve, and the IR3109 is four of the
 // shared one-poles round a loop closed through the last one's state, so each
 // picture is the shared arithmetic fed this panel's tapers.
@@ -304,6 +304,18 @@ pub fn amp_env(params: &[f32]) -> crate::synth::EnvShape {
 #[must_use]
 pub fn filter_corner_hz(params: &[f32]) -> f64 {
     cutoff_hz(knob(params, P_CUTOFF))
+}
+
+/// The controls behind the pictures.
+#[must_use]
+pub fn picture_controls(_params: &[f32]) -> crate::synth::PictureControls {
+    use crate::synth::PictureControls;
+    PictureControls {
+        cutoff: Some(P_CUTOFF),
+        resonance: Some(P_RESO),
+        filter_env: PictureControls::adsr([P_ENV1_A, P_ENV1_D, P_ENV1_S, P_ENV1_R]),
+        amp_env: PictureControls::adsr([P_ENV2_A, P_ENV2_D, P_ENV2_S, P_ENV2_R]),
+    }
 }
 
 /// The voice's filtering at `hz`: the high-pass unless its slider is fully

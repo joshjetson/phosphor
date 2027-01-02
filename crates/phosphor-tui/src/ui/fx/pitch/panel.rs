@@ -63,7 +63,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index
     let per = (rack::boxes_width(&SECTIONS) - 1) / 26;
     let width = 26 * per + 1;
     let strip = Rect::new(area.x + (area.width - width) / 2, area.y + 2, width, STRIP_H);
-    picture(frame.buffer_mut(), strip, slot, ink);
+    picture_held(frame.buffer_mut(), strip, slot, ink, hits);
     let boxes_y = strip.bottom();
 
     let face = Face {
@@ -90,7 +90,7 @@ fn title(buf: &mut Buffer, area: Rect, nav: &NavState, params: &[f32], (slot, cu
         let style = if here { theme::amber_bright() } else { theme::bright() }.add_modifier(Modifier::BOLD);
         let start = x + 2;
         let end = put_str(buf, start, area.y, &format!("\u{25C2} {name} \u{25B8}"), style);
-        hits.add(Rect::new(start, area.y, end - start, 1).intersection(area), Target::Control(Control::Fx(control)));
+        crate::ui::hit::stepper(hits, area, (start, end), area.y, Control::Fx(control));
         x = end;
         if control == PARAM_SOUND && !matches_sound(params) {
             x = put_str(buf, x + 1, area.y, "\u{00b7}edited", theme::dim());

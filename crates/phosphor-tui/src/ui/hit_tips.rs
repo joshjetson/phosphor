@@ -6,7 +6,7 @@
 
 use phosphor_app::sampler::knobs::PadKnob;
 
-use super::hit::{Control, List, Target};
+use super::hit::{Control, List, Pull, Target};
 use super::*;
 
 /// The line for `target`, or `None` where the thing says itself.
@@ -34,6 +34,19 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 _ => format!("{name} {d} drag turns {d} {then}"),
             }
         }
+        // A band's dot: where it is and what its drag and its double
+        // click do. Any other handle: its two controls, a way each.
+        Target::Handle(handle) => match handle.first() {
+            Some(Control::EqParam(band, _)) => format!("band {} {d} drag moves it {d} wheel Q {d} dbl-click on/off", band + 1),
+            _ => {
+                // Each name cut so the two and the words fit 60 columns.
+                let way = |pull: Option<Pull>, arrow: &str| {
+                    pull.map(|p| format!("{} {arrow}", phosphor_app::state::elide_right(&control_name(p.control, nav), 16)))
+                };
+                let ways: Vec<String> = [way(handle.across, "\u{2194}"), way(handle.up, "\u{2195}")].into_iter().flatten().collect();
+                format!("{} {d} drag moves it", ways.join(" "))
+            }
+        },
         Target::Row(list, _) => {
             let (what, double) = match list {
                 List::Sections => return Some(format!("section {d} click jumps to it {d} key j/k")),
@@ -51,11 +64,31 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 List::Plugins => ("plugin", "picks it"),
                 List::Items | List::Patches => ("sound", "adds it"),
                 List::Drills => ("drill", "starts it"),
+                List::Export | List::Card => ("setting", "steps it"),
+                List::SetupTabs => return Some(format!("tab {d} click turns to it {d} key tab")),
+                List::Setup => ("row", "does its job"),
+                List::SetupDevices | List::Ports => ("device", "picks it"),
+                List::SetupPorts => ("port", "steps its clock"),
+                List::MidiMap => ("control", "learns it"),
+                List::Chords => ("chord", "uses the progression"),
+                List::ModSources => ("source", "routes it"),
+                List::Routings => ("routing", "holds it"),
+                List::Layers => return Some(format!("sound {d} click picks it {d} key [ ] or its digit")),
+                List::Chop => return Some(format!("chop setting {d} click picks it {d} drag turns it {d} key j/k, h/l")),
+                List::Kit => return Some(format!("pad {d} click picks it {d} key: play its note")),
+                List::Slots => return Some(format!("pattern slot {d} click picks it {d} dbl-click queues it {d} key h/l")),
             };
             format!("{what} {d} click picks {d} dbl-click {double} {d} key enter")
         }
         Target::RowKey(_, _, '*') => format!("star {d} click stars it {d} key *"),
         Target::RowKey(_, _, 'd') => format!("star {d} click takes it off {d} key d"),
+        Target::Nudge(control, up) => {
+            let (arrow, key) = if up { ("\u{25b8}", "l") } else { ("\u{25c2}", "h") };
+            format!("{arrow} {} {d} click steps it {d} key {key}", control_name(control, nav))
+        }
+        Target::RowKey(List::Chords, _, _) => format!("chord's cell {d} click picks it {d} key tab"),
+        Target::RowKey(_, _, 'h') => format!("\u{25c0} {d} click steps it back {d} key h"),
+        Target::RowKey(_, _, 'l') => format!("\u{25b6} {d} click steps it on {d} key l"),
         Target::RowKey(..) => format!("bypass {d} click switches it {d} key b"),
         Target::Page(_) => format!("page {d} click turns to it {d} key [ ]"),
         Target::Drawbar { .. } => format!("drawbar {d} click or drag pulls it there {d} wheel steps {d} key j/k"),
@@ -104,6 +137,7 @@ fn control_name(control: Control, nav: &NavState) -> String {
         Control::EqHeld(control) => fx::CONTROL_NAMES.get(control).copied().unwrap_or("knob").into(),
         Control::EqBand(band) if band >= phosphor_app::state::FxView::TRIM => "trim".into(),
         Control::EqBand(band) => format!("band {}", band + 1),
+        Control::EqParam(band, control) => format!("band {} {}", band + 1, fx::CONTROL_NAMES.get(control).copied().unwrap_or("knob")),
         Control::Lfo(row) => phosphor_app::lfo::panel::Row::ALL.get(row).map_or("", |r| r.label()).into(),
         Control::Chip(chip) => {
             use phosphor_app::wavetable::routing::{source_name, CHIPS};
@@ -121,6 +155,11 @@ fn control_name(control: Control, nav: &NavState) -> String {
         }
         // `send A → rvb`, as the hint bar says it.
         Control::Send(slot) => nav.send_label(slot),
+        Control::Ext(row) => phosphor_app::midi_out::Field::ALL.get(row).map_or("row", |f| f.label()).into(),
+        Control::DreamRow(phosphor_app::state::dream_panel::Row::Bank) => "bank".into(),
+        Control::DreamRow(phosphor_app::state::dream_panel::Row::Patch) => "patch".into(),
+        Control::DreamRow(_) => "+ layer".into(),
+        Control::DreamCell(layer, column) => format!("layer {} {}", layer + 1, column.label()),
     };
     phosphor_app::state::elide_right(&name, NAME_ROOM)
 }

@@ -32,14 +32,14 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
 
     match nav.clip_view.clip_tab {
         ClipTab::InstConfig => match (nav.current_track().and_then(|t| t.external_out()), nav.current_track().and_then(|t| t.dream_track())) {
-            (Some(ext), _) => super::device::external::render(frame, cols[2], nav, ext),
-            (_, Some(dream)) => super::device::dream::render(frame, cols[2], nav, dream),
+            (Some(ext), _) => super::device::external::render(frame, cols[2], nav, ext, hits),
+            (_, Some(dream)) => super::device::dream::render(frame, cols[2], nav, dream, hits),
             (None, None) => super::device::inst::render(frame, cols[2], nav, hits),
         },
         ClipTab::Settings => render_settings(frame, cols[2], nav),
         // An audio track has no notes: its clip view is the recording's.
         ClipTab::PianoRoll if nav.clip_view_is_audio() => {
-            render_audio_panel(frame, cols[2], nav);
+            render_audio_panel(frame, cols[2], nav, hits);
         }
         ClipTab::PianoRoll => {
             // The note inspector, on a screen wide enough to spare it.

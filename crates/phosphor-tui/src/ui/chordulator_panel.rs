@@ -321,6 +321,15 @@ fn draw_hands(frame: &mut Frame, area: Rect, nav: &NavState, live: &Live, inks: 
     let lo = shape.window_lo(LOWEST, HIGHEST, width, from, to);
 
     put(frame, area, y, split_marks(shape, lo, live.split, width, tc));
+    // The ▼ over the split is a handle for the split knob: dragged along
+    // the keys it follows the pointer a semitone at a time, as h/l on it.
+    let at = shape.column_of(lo, live.split);
+    if live.split >= lo && at < width {
+        use super::hit::{Control, Handle, Pull};
+        let split = Control::Fx(CHORDULATOR_SPLIT_PARAM);
+        let handle = Handle { across: Some(Pull::follow(split)), up: None, wheel: Some(split) };
+        super::hit::handles(hits, area, &[((area.x + at as u16, area.y + y), handle)]);
+    }
     y += 1;
     shape.register(lo, HIGHEST, Rect { y: area.y + y, height: rows, ..area }, hits, chord_key);
     for line in shape.draw(lo, HIGHEST, width, |n| inks.paint(live, n)) {

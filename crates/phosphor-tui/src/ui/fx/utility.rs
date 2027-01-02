@@ -98,10 +98,11 @@ fn short(params: &[f32], control: usize) -> String {
 
 /// Where the two channels sit and how wide the image is: each channel's
 /// gain as a bar (0 dB two thirds along, +12 at the end), then the image's
-/// width about its centre.
-pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color) {
+/// width about its centre. Answers the image's row — the span drawn and
+/// the cell of its right edge — where a hand takes hold of the width.
+pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color) -> Option<(Rect, (u16, u16))> {
     if area.width < 24 || area.height == 0 {
-        return;
+        return None;
     }
     let (l, r) = channel_db(params);
     let half = (area.width - 2) / 2;
@@ -118,7 +119,7 @@ pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color) 
         put_str(buf, x + bar, area.y, &words, theme::muted());
     }
     if area.height < 2 {
-        return;
+        return None;
     }
     let width = f64::from(at(params, PARAM_WIDTH)) / 200.0;
     let x = put_str(buf, area.x, area.y + 1, "image ", theme::dim());
@@ -132,6 +133,19 @@ pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color) 
     }
     let mono = if is_on(params, PARAM_BASS_MONO) { format!(" \u{00b7} mono < {}", hz_label(at(params, PARAM_BASS_HZ))) } else { String::new() };
     put_str(buf, x + span + 1, area.y + 1, &format!("{:.0}%{mono}", width * 200.0), theme::muted());
+    Some((Rect::new(x, area.y + 1, span, 1), ((centre + reach).min(x + span.saturating_sub(1)), area.y + 1)))
+}
+
+/// The picture on the panel, the image's bar a handle for the width: its
+/// right edge follows the pointer along the bar's fixed scale; held
+/// anywhere else on the bar, a cell is a key's step, so a press left of
+/// the centre never throws the image to mono.
+fn picture_held(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color, hits: &mut HitMap) {
+    use crate::ui::hit::{Handle, Pull};
+    let Some((span, edge)) = picture(buf, area, params, ink) else { return };
+    let width = Control::Fx(PARAM_WIDTH);
+    hits.add(span, Target::Handle(Handle { across: Some(Pull::step(width)), up: None, wheel: None }));
+    crate::ui::hit::handles(hits, span, &[(edge, Handle { across: Some(Pull::follow(width)), up: None, wheel: None })]);
 }
 
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color, hits: &mut HitMap) {
@@ -154,7 +168,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|row| value(params, row),
             live: &|row| uses(params, row),
             alarm: &|_| false,
-            picture: Some(&|buf, r| picture(buf, Rect { height: r.height.min(PICTURE_H), ..r }, params, ink)),
+            picture: Some(&|buf, r, hits| picture_held(buf, Rect { height: r.height.min(PICTURE_H), ..r }, params, ink, hits)),
             meter: None,
             order: ListOrder::PLAIN,
         },
@@ -175,7 +189,7 @@ fn panel(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index): (&FxInsta
     frame.render_widget(Paragraph::new(readout_line), Rect { y: area.y + 1, height: 1, ..area });
     let width = rack::boxes_width(&SECTIONS).min(area.width);
     let image = Rect::new(area.x + (area.width - width) / 2, area.y + 2, width, PICTURE_H);
-    picture(frame.buffer_mut(), image, params, ink);
+    picture_held(frame.buffer_mut(), image, params, ink, hits);
     let boxes_y = image.bottom();
     let face = Face {
         name: &utility_row_name,

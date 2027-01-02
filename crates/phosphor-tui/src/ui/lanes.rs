@@ -147,11 +147,9 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
                 // from nothing. The fade-in's in the left half, the
                 // fade-out's in the right; a crossfade is the clip
                 // after's alone.
+                let held =
+                    nav.track_cursor == index && nav.track_selected && nav.element_locked && nav.track_element == TrackElement::Clip(ci);
                 if let Some(own) = clip.audio.as_ref().map(|a| a.fades) {
-                    let held = nav.track_cursor == index
-                        && nav.track_selected
-                        && nav.element_locked
-                        && nav.track_element == TrackElement::Clip(ci);
                     let top = |x: usize| Rect::new(area.x + x as u16, area.y, 1, 1);
                     let mid = a + (b - a) / 2;
                     let crossing_in = audio_fade::crossing_in(&track.clips, ci);
@@ -172,6 +170,9 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
                         let at_out = if own.fade_out.is_on() { knee(clip.end_tick() - own.fade_out.ticks).max(mid) } else { b - 1 };
                         hits.add(top(at_out), Target::FadeHandle(index, ci, Edge::Right));
                     }
+                }
+                if let Some(audio) = clip.audio.as_ref() {
+                    super::clip_gain::tag(&mut grid, hits, area, (index, ci), audio, (a, b), held);
                 }
             }
             // Narrower than that, the curve would be noise: the taper says it.

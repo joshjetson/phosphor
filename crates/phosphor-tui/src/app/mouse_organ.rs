@@ -51,11 +51,17 @@ impl App {
             return;
         }
         self.nav.clip_view.synth_param_cursor = param;
-        self.turn_synth(if down { 1 } else { -1 });
+        if !self.clip_view_edit_refused() {
+            self.turn_synth(if down { 1 } else { -1 });
+        }
     }
 
-    /// Drawbar `param` pulled to `position` (0-8), heard at once.
+    /// Drawbar `param` pulled to `position` (0-8), heard at once — behind
+    /// the keys' gate: a frozen track asks to unfreeze first.
     pub(crate) fn pull_drawbar(&mut self, param: usize, position: u8) {
+        if self.clip_view_edit_refused() {
+            return;
+        }
         // A place on the drawbar, not a turn: off its lane, where it is put.
         let lane = phosphor_app::envelope::Param::Control(phosphor_app::lfo::Target::Instrument(param));
         self.nav.take_over_lane(self.nav.track_cursor, lane);
