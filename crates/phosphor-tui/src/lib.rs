@@ -174,6 +174,8 @@ mod test_join_audio;
 #[cfg(test)]
 mod test_loop_line;
 #[cfg(test)]
+mod test_ruler_clicks;
+#[cfg(test)]
 mod test_song_key;
 #[cfg(test)]
 mod test_standard_keys;

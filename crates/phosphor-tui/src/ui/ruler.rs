@@ -193,6 +193,18 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
                 let x = if b - a >= n + 2 { Some(a + 1) } else if b + 1 + n <= w { Some(b + 1) } else { a.checked_sub(n + 1) };
                 if let Some(x) = x {
                     put(&mut cells, x, &words, theme::amber_bright().add_modifier(Modifier::BOLD));
+                    // A bar or beat number the words cut into goes whole,
+                    // either side: "3.2" and a "5" after it read "3.25".
+                    let mut after = x + n;
+                    while after < w && cells[after].0.is_ascii_digit() {
+                        cells[after].0 = ' ';
+                        after += 1;
+                    }
+                    let mut before = x;
+                    while before > 0 && cells[before - 1].0.is_ascii_digit() {
+                        cells[before - 1].0 = ' ';
+                        before -= 1;
+                    }
                 }
             }
         }

@@ -123,6 +123,24 @@ impl App {
         (ruler.x..ruler.right()).contains(&x).then(|| self.lane_tick(x)).flatten()
     }
 
+    /// The tick in the middle of column `x` of the lanes. What a click on
+    /// the bar numbers means: a label is drawn in the cell its line falls
+    /// in, anywhere in it, so the cell's first tick is as likely to be
+    /// nearer the grid line before the label as the label's own — its
+    /// middle is never more than half a cell from the line drawn there.
+    pub(crate) fn lane_tick_mid(&self, x: u16) -> Option<i64> {
+        self.lane_column_span(x).map(|(start, end)| (start + end) / 2)
+    }
+
+    /// The ticks column `x` of the lanes covers, its end excluded.
+    pub(crate) fn lane_column_span(&self, x: u16) -> Option<(i64, i64)> {
+        let (ruler, view) = self.lane_view()?;
+        let width = usize::from(ruler.width.max(1));
+        let column = usize::from(x.saturating_sub(ruler.x).min(ruler.width.saturating_sub(1)));
+        let end = if column + 1 >= width { view.end_tick() } else { view.tick_at(column + 1, width) };
+        Some((view.tick_at(column, width), end))
+    }
+
     /// The tick under column `x` of the lanes, which the bar numbers span.
     pub(crate) fn lane_tick(&self, x: u16) -> Option<i64> {
         let (ruler, view) = self.lane_view()?;

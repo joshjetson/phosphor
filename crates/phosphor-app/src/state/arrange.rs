@@ -24,7 +24,7 @@ use std::sync::Arc;
 use phosphor_core::tempo_map::{MeterPoint, SectionPoint, TempoMap, TempoPoint};
 
 use super::ruler::{index_at, RowPoint};
-use super::{NavState, SectionClipboard};
+use super::{Edges, NavState, SectionClipboard};
 
 /// What a new section is called, by how many there are already — the
 /// order a song usually meets them in, then "section N". Typing replaces
@@ -255,7 +255,8 @@ impl NavState {
         let next = lay_all(&map, (s, e), &[(s, &b), (s + e - m, &a)], self.goes_on_past(e), false);
 
         let whole = self.lift_for_swap((s, m, e));
-        let (music_a, music_b) = (self.yank_section(s, m), self.yank_section(m, e));
+        // Sections are musical units: their notes travel whole.
+        let (music_a, music_b) = (self.yank_section_with(s, m, Edges::Whole), self.yank_section_with(m, e, Edges::Whole));
         let mut touched = self.clear_span(s, e);
         for (music, at) in [(&music_b, s), (&music_a, s + e - m)] {
             for track in self.paste_section(music, at, false) {
@@ -326,7 +327,7 @@ impl NavState {
         Ok(SectionCopy {
             name: point.name.clone(),
             len: end - start,
-            music: self.yank_section(start, end),
+            music: self.yank_section_with(start, end, Edges::Whole),
             points: Points::lift(&self.tempo, start, end),
         })
     }
@@ -370,7 +371,7 @@ impl NavState {
             .iter()
             .map(|t| t.clips.iter().filter(|c| holds_nothing(c)).map(|c| c.start_tick).collect())
             .collect();
-        let touched = self.remove_section(start, end);
+        let touched = self.remove_section_with(start, end, Edges::Whole);
         for &i in &touched {
             let was_empty = &empty_before[i];
             self.tracks[i].clips.retain(|c| {

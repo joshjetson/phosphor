@@ -79,7 +79,7 @@ impl App {
             // The press's tick, and the edge a drag moves from: the end
             // for the end, the start for the start and the middle.
             Target::Brace(part) => {
-                let Some(tick) = self.lane_tick(event.column) else { return };
+                let Some(tick) = self.lane_tick_mid(event.column) else { return };
                 self.focus_brace();
                 let le = &self.nav.loop_editor;
                 let edge = if part == BracePart::End { le.end } else { le.start };
@@ -88,7 +88,7 @@ impl App {
             // The press's tick, and whether the loop was on — Esc on the
             // drag turns it back off (see `cancel_grab`).
             Target::Ruler => {
-                let Some(tick) = self.lane_tick_within(event.column) else { return };
+                let Some(tick) = self.lane_tick_within(event.column).and(self.lane_tick_mid(event.column)) else { return };
                 let on = i64::from(self.nav.loop_editor.enabled);
                 self.take_hold(target, event, (tick, on)).free = free;
             }
@@ -104,17 +104,9 @@ impl App {
         }
     }
 
-    /// The tick where column `x` of the lanes ends — the next column's
-    /// first, or the window's end past the last.
-    fn cell_end_tick(&self, x: u16) -> Option<i64> {
-        let (ruler, view) = self.lane_view()?;
-        let column = usize::from(x.saturating_sub(ruler.x)) + 1;
-        let width = usize::from(ruler.width);
-        Some(if column >= width { view.end_tick() } else { view.tick_at(column, width) })
-    }
-
-    /// Where the brace's edge goes for the pointer at `tick`: on the
-    /// lanes' grid line nearest it, or — snap off, or Alt held — there.
+    /// Where the brace's edge goes for the pointer at `tick` (a cell's
+    /// middle, see `lane_tick_mid`): on the lanes' grid line nearest it, or
+    /// — snap off, or Alt held — there.
     fn brace_place(&self, tick: i64, free: bool) -> i64 {
         if free { tick } else { self.grid_place(tick) }.max(0)
     }
@@ -123,7 +115,7 @@ impl App {
     /// whole brace, moved by as far as the pointer has come, onto the grid.
     pub(super) fn drag_brace(&mut self, grab: &mut Grab) {
         let Target::Brace(part) = grab.target else { return };
-        let Some(tick) = self.lane_tick(grab.at.0) else { return };
+        let Some(tick) = self.lane_tick_mid(grab.at.0) else { return };
         let (start, end) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
         let at = self.brace_place(grab.origin.1 + tick - grab.origin.0, grab.free);
         let region = match part {
@@ -139,13 +131,12 @@ impl App {
     }
 
     /// The pointer moved with the bar numbers pressed off the brace: a new
-    /// brace from where the press was to the pointer, on the grid, the loop
-    /// on and its editor on it — at the least one grid step, the one under
-    /// the press.
+    /// brace from the grid line in the pressed cell to the one in the
+    /// pointer's, the loop on and its editor on it — at the least one grid
+    /// step, the one after the press's line.
     pub(super) fn draw_brace(&mut self, grab: &mut Grab) {
-        // The cells from the press to the pointer, both taken.
         let (from, to) = (grab.pressed.0.min(grab.at.0), grab.pressed.0.max(grab.at.0));
-        let (Some(a), Some(b)) = (self.lane_tick(from), self.cell_end_tick(to)) else { return };
+        let (Some(a), Some(b)) = (self.lane_tick_mid(from), self.lane_tick_mid(to)) else { return };
         let (a, b) = (self.brace_place(a, grab.free), self.brace_place(b, grab.free));
         let b = if b > a { b } else { self.key_place(a, 1) }.max(a + MIN_LOOP_TICKS);
         self.focus_brace();

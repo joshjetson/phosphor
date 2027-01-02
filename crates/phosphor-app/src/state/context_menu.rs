@@ -475,6 +475,9 @@ pub struct ContextMenu {
     pub track: usize,
     pub clip: Option<(usize, i64)>,
     pub tick: Option<i64>,
+    /// On the bar numbers, the grid line the pointer was at — where
+    /// "paste section here" stamps — while `tick` is the bar's start.
+    pub place: Option<i64>,
     /// The screen cell it opened from.
     pub at: (u16, u16),
     /// Each line's standing, in the order of `scope.lines()`.
@@ -488,7 +491,7 @@ impl ContextMenu {
     /// run — or the first item, when none can.
     #[must_use]
     pub fn new(scope: Scope, title: String, track: usize, at: (u16, u16), standing: Vec<Standing>) -> Self {
-        let mut menu = Self { scope, title, track, clip: None, tick: None, at, standing, cursor: 0 };
+        let mut menu = Self { scope, title, track, clip: None, tick: None, place: None, at, standing, cursor: 0 };
         menu.cursor = (0..menu.lines().len()).find(|&i| menu.runs(i)).or_else(|| menu.first_item()).unwrap_or(0);
         menu
     }

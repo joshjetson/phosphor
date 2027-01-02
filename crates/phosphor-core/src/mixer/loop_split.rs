@@ -10,7 +10,9 @@
 //! playhead is moved round (`Transport::advance_ahead`), and the second
 //! part starts at the loop's start, its notes on their own frames. Audio
 //! clips already split at the wrap inside a block, on the same frame, so
-//! they play exactly as before.
+//! they play exactly as before. A loop shorter than the buffer — a
+//! thirty-second at a fast tempo, a 4096-frame device — goes round more
+//! than once in one block, and is cut at every wrap.
 //!
 //! Not while a section jump waits (its window ends the block where it
 //! lands) or a MIDI clock is followed (the follower moves the playhead).

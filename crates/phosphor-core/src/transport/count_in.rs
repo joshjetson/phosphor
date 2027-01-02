@@ -167,9 +167,15 @@ impl Transport {
     /// second starting on the very frame the playhead wraps, so what starts
     /// the loop is heard there and not a block late. Audio thread: no
     /// allocation.
+    ///
+    /// Called again for a loop shorter than the rest of the block: the
+    /// frames already played ahead are set aside while it moves, so each
+    /// part moves the playhead by its own frames, and all of them are kept
+    /// off the callback's advance.
     pub fn advance_ahead(&self, frames: u32, sample_rate: u32, map: &crate::tempo_map::TempoMap) {
+        let ahead = self.played_ahead.swap(0, ORD);
         self.advance_on(frames, sample_rate, map);
-        self.played_ahead.fetch_add(frames, ORD);
+        self.played_ahead.store(ahead + frames, ORD);
     }
 }
 

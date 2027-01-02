@@ -128,9 +128,15 @@ impl Mixer {
             Between::Wrap => transport.advance_ahead(lead as u32, self.sample_rate, &self.tempo_map),
             Between::Count => {}
         }
-        self.callback.at = lead;
-        self.process_block(rolled, second, transport);
-        self.callback.at = 0;
+        self.callback.at += lead;
+        // A loop shorter than what is left of the block goes round again
+        // in it: cut there too. The parts shrink each time, so this goes no
+        // deeper than the block holds loops, plus one; nothing allocates.
+        match (between, self.loop_wrap_in(transport, frames - lead)) {
+            (Between::Wrap, Some(again)) => self.process_split(rolled, second, transport, again, Between::Wrap),
+            _ => self.process_block(rolled, second, transport),
+        }
+        self.callback.at -= lead;
     }
 
     /// The count's click over the stopped transport, and the count burned

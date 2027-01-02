@@ -26,7 +26,11 @@ impl App {
     /// them, the loop brace on them or a section's name. Answers whether
     /// the press was the menu's.
     pub(super) fn open_ruler_menu(&mut self, target: Target, at: (u16, u16)) -> bool {
-        let Some(tick) = self.lane_tick_within(at.0) else { return false };
+        // The cell's middle: the grid line whose label is drawn in it (see
+        // `lane_tick_mid`). The bar is the one the cell ends in: a bar's
+        // number is drawn in the cell its line falls in.
+        let Some(tick) = self.lane_tick_within(at.0).and(self.lane_tick_mid(at.0)) else { return false };
+        let Some((_, cell_end)) = self.lane_column_span(at.0) else { return false };
         if self.make_way(target, false) {
             return true;
         }
@@ -42,7 +46,7 @@ impl App {
         // items take the bar it is in.
         let here = self.grid_place(tick).max(0);
         let map = &self.nav.tempo;
-        let start = map.bar_start(map.bar_at(tick.max(0)));
+        let start = map.bar_start(map.bar_at(cell_end - 1));
         let title = ruler::at_words(map, start);
         let begun = ruler::point_at(map, RulerRow::Section, start).is_some();
         let lifted = self.nav.section_clip.is_some();
@@ -52,7 +56,7 @@ impl App {
             _ => (false, None),
         });
         let mut menu = ContextMenu::new(Scope::Ruler, title, self.nav.track_cursor, at, standing);
-        menu.tick = Some(here);
+        (menu.tick, menu.place) = (Some(start), Some(here));
         self.nav.context_menu = Some(menu);
         true
     }
@@ -134,8 +138,9 @@ impl App {
             // right-clicked: the brace there first, as long as the
             // section, then `p` — the brace leapfrogs on, ready for more.
             MenuAction::PasteSection => {
+                let at = menu.place.unwrap_or(here);
                 if let Some(len) = self.nav.section_clip.as_ref().map(|s| s.len_ticks) {
-                    self.edit_loop_range(|l, _| l.set_region(here, here + len));
+                    self.edit_loop_range(|l, _| l.set_region(at, at + len));
                 }
                 self.nav.loop_editor.focus();
                 self.press_code(KeyCode::Char('p'), KeyModifiers::NONE);

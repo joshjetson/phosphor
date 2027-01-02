@@ -2,7 +2,7 @@
 //! strikes its note on every pass, on time, at any tempo, and a recording
 //! looped that small goes round without a click.
 
-use super::tests::{apply_all, setup_mixer};
+use super::tests::apply_all;
 use super::tests_audio::{mono, Rig, BEAT_FRAMES, RATE as AUDIO_RATE};
 use super::*;
 use crate::clip::ClipEvent;
@@ -10,13 +10,21 @@ use phosphor_midi::out::{ring, OutKind};
 
 const SIXTEENTH: i64 = Transport::PPQ / 4;
 const RATE: u32 = 44_100;
-const FRAMES: usize = 256;
 
 /// The note-ons a track routed to a hardware port plays while the
 /// transport loops `loop_range` at `bpm` for `seconds`, with a note struck
-/// at `note_at`: when each went, in microseconds.
+/// at `note_at`, in blocks of 256 frames: when each went, in microseconds.
 fn strikes(bpm: f64, loop_range: (i64, i64), note_at: i64, seconds: f64) -> Vec<u64> {
-    let (mut mixer, tx, _takes, transport) = setup_mixer();
+    strikes_in(256, bpm, loop_range, note_at, seconds)
+}
+
+/// [`strikes`] in blocks of `frames`.
+fn strikes_in(frames: usize, bpm: f64, loop_range: (i64, i64), note_at: i64, seconds: f64) -> Vec<u64> {
+    const FRAMES: usize = 4096;
+    let (tx, rx) = mixer_command_channel();
+    let (clip_tx, _takes) = clip_snapshot_channel();
+    let mut mixer = Mixer::new(rx, Arc::new(VuLevels::new()), clip_tx, RATE, FRAMES);
+    let transport = Transport::new(120.0);
     let (out, mut rx) = ring();
     tx.send(MixerCommand::SetMidiOut(out)).unwrap();
     let handle = Arc::new(TrackHandle::new(0, TrackKind::Instrument));
@@ -31,13 +39,13 @@ fn strikes(bpm: f64, loop_range: (i64, i64), note_at: i64, seconds: f64) -> Vec<
     transport.toggle_loop();
     transport.set_position(loop_range.0);
     transport.play();
-    let block_us = FRAMES as f64 * 1e6 / f64::from(RATE);
-    let mut output = vec![0.0f32; FRAMES * 2];
+    let block_us = frames as f64 * 1e6 / f64::from(RATE);
+    let mut output = vec![0.0f32; frames * 2];
     let mut ons = Vec::new();
-    let blocks = (seconds * f64::from(RATE) / FRAMES as f64) as usize;
+    let blocks = (seconds * f64::from(RATE) / frames as f64) as usize;
     for i in 0..blocks {
         mixer.process_at(&mut output, &[], &transport, 1_000_000 + (i as f64 * block_us) as u64);
-        transport.advance_on(FRAMES as u32, RATE, mixer.tempo_map());
+        transport.advance_on(frames as u32, RATE, mixer.tempo_map());
         while let Some(e) = rx.pop() {
             if let OutKind::Bytes { len: 3, bytes } = e.kind {
                 if bytes[0] == 0x90 && bytes[2] > 0 {
@@ -74,6 +82,29 @@ fn a_sixteenth_loop_strikes_every_pass_at_any_tempo() {
             // And nothing drifts: the last strike is where the first says.
             let drift = (ons[ons.len() - 1] - ons[0]) as f64 - pass_us * (ons.len() - 1) as f64;
             assert!(drift.abs() <= slack, "{bpm} bpm: the loop drifted {drift} us over {} passes", ons.len() - 1);
+        }
+    }
+}
+
+/// A thirty-second looped with a buffer longer than the loop — 2048 and
+/// 4096 frames, at 120 and 240 bpm — goes round several times in one
+/// block, and every time round strikes, on time: each wrap in the block
+/// is a cut of its own.
+#[test]
+fn a_loop_shorter_than_the_buffer_strikes_every_pass() {
+    let thirty_second = Transport::PPQ / 8;
+    for frames in [2048, 4096] {
+        for bpm in [120.0, 240.0] {
+            let seconds = 4.0;
+            let ons = strikes_in(frames, bpm, (0, thirty_second), 0, seconds);
+            let pass_us = 60e6 / bpm / 8.0;
+            let expected = (seconds * 1e6 / pass_us) as usize;
+            assert!(ons.len().abs_diff(expected) <= 2, "{frames} frames, {bpm} bpm: {} strikes, not {expected}", ons.len());
+            let slack = 1e6 / f64::from(RATE) + 60e6 / bpm / Transport::PPQ as f64 + 1.0;
+            for pair in ons.windows(2) {
+                let gap = (pair[1] - pair[0]) as f64;
+                assert!((gap - pass_us).abs() <= slack, "{frames} frames, {bpm} bpm: strikes {gap} us apart, not {pass_us}");
+            }
         }
     }
 }
