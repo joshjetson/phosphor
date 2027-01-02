@@ -34,7 +34,7 @@ pub use aim::{notes_for, Aim, Follow};
 pub use latency::{latency, most_latency, range_latency};
 pub use params::*;
 pub use sounds::{matches_sound, recall, Sound, SOUNDS};
-pub use target::Notes;
+pub use target::{nearest, Notes};
 
 use crate::glide::{Ramp, SMOOTH_SECONDS};
 use crate::pitch::PitchTracker;

@@ -137,32 +137,39 @@ impl Front {
     /// `window` samples from back index `start`, at lags `from..=to`, its
     /// floor, and a parabola through the floor and its two neighbours:
     /// the period to a fraction of a sample.
-    pub fn refine(&self, (from, to): (usize, usize), window: usize, start: usize) -> f64 {
-        let d = |tau: usize| {
+    pub fn refine(&self, lags: (usize, usize), window: usize, start: usize) -> f64 {
+        floor_between(lags, |tau| {
             let mut sum = 0.0;
             for j in 0..window {
                 let e = self.full_at(start - j) - self.full_at(start - j - tau);
                 sum += e * e;
             }
             sum
-        };
-        let (mut best, mut best_d) = (from, f64::MAX);
-        for tau in from..=to {
-            let v = d(tau);
-            if v < best_d {
-                (best, best_d) = (tau, v);
-            }
-        }
-        if best <= from || best >= to {
-            return best as f64;
-        }
-        let (a, b, c) = (d(best - 1), best_d, d(best + 1));
-        let denominator = a - 2.0 * b + c;
-        if denominator.abs() < 1.0e-12 {
-            return best as f64;
-        }
-        best as f64 + 0.5 * (a - c) / denominator
+        })
     }
+}
+
+/// The lag in `from..=to` where the difference function `d` is least, and
+/// a parabola through it and its two neighbours: the period to a fraction
+/// of a sample. Shared by the live refinement and the offline analysis,
+/// which read their windows differently but find the floor the same way.
+pub(super) fn floor_between((from, to): (usize, usize), d: impl Fn(usize) -> f64) -> f64 {
+    let (mut best, mut best_d) = (from, f64::MAX);
+    for tau in from..=to {
+        let v = d(tau);
+        if v < best_d {
+            (best, best_d) = (tau, v);
+        }
+    }
+    if best <= from || best >= to {
+        return best as f64;
+    }
+    let (a, b, c) = (d(best - 1), best_d, d(best + 1));
+    let denominator = a - 2.0 * b + c;
+    if denominator.abs() < 1.0e-12 {
+        return best as f64;
+    }
+    best as f64 + 0.5 * (a - c) / denominator
 }
 
 #[cfg(test)]

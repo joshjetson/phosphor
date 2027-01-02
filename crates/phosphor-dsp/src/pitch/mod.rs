@@ -1,10 +1,10 @@
 //! The pitch of a voice, as it sings: one detector for everything in the
-//! crate that needs a voice's pitch — the vocoder's following carriers and
-//! Tune.
+//! crate that needs a voice's pitch — the vocoder's following carriers,
+//! Tune, and the take editor ([`crate::retune`]).
 //!
-//! # Two ways of listening, one front end
+//! # Three ways of listening, one front end
 //!
-//! Both low-pass the voice, decimate it to a coarse rate and search there,
+//! All low-pass the voice, decimate it to a coarse rate and search there,
 //! then refine the period at the full rate — the difference function over
 //! a few lags round the coarse period and a parabola through its floor —
 //! so a 1 kHz tone, a handful of coarse samples long, is told to within a
@@ -26,11 +26,18 @@
 //!   high voice: 14.7 % of a female /a/ around E4 read an octave low with
 //!   the plain first-dip rule, 0.1 % with the preference (measured on the
 //!   synthetic voices the tests sing).
+//! * **A whole take** ([`offline`]), the take editor's: the tracker's rate,
+//!   hop and front, but every hop heard on a window centred on it, every
+//!   plausible period kept, and the path through them chosen afterwards
+//!   with the whole take as look-ahead ([`path`]). Offline, allocating.
 //!
-//! Every buffer is made when the tracker is; a sample's work is fixed.
+//! The live two make every buffer when the tracker is made; a sample's
+//! work is fixed.
 
 mod cycle;
 mod front;
+pub(crate) mod offline;
+mod path;
 #[cfg(test)]
 mod tests;
 mod yin;

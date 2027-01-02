@@ -15,7 +15,7 @@ use std::f64::consts::{PI, TAU};
 
 /// One sung note.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Note {
+pub struct Note {
     /// When, and for how long, seconds.
     pub start: f64,
     pub dur: f64,
@@ -36,7 +36,7 @@ pub(crate) struct Note {
 
 /// A singer's voice.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Voice {
+pub struct Voice {
     /// The formants, as a multiple of a man's.
     pub formants: f64,
     /// Breath noise beside the pulse: 0 clean, 0.3 breathy.
@@ -48,11 +48,11 @@ pub(crate) struct Voice {
     pub shimmer: f64,
 }
 
-pub(crate) const CLEAN: Voice = Voice { formants: 1.0, breath: 0.02, rough: 0.0, jitter: 0.004, shimmer: 0.03 };
+pub const CLEAN: Voice = Voice { formants: 1.0, breath: 0.02, rough: 0.0, jitter: 0.004, shimmer: 0.03 };
 
 /// What was sung: the sound, and the pitch meant at every sample (hertz, 0
 /// where unvoiced).
-pub(crate) struct Sung {
+pub struct Sung {
     pub x: Vec<f32>,
     pub f0: Vec<f64>,
 }
@@ -84,17 +84,17 @@ impl Dice {
     }
 }
 
-pub(crate) fn midi_hz(m: f64) -> f64 {
+pub fn midi_hz(m: f64) -> f64 {
     440.0 * ((m - 69.0) / 12.0).exp2()
 }
 
-pub(crate) fn hz_midi(hz: f64) -> f64 {
+pub fn hz_midi(hz: f64) -> f64 {
     69.0 + 12.0 * (hz / 440.0).log2()
 }
 
 /// A phrase in a register from `base` (a MIDI number): twelve notes with
 /// a singer's errors, in C major when `base` is a C.
-pub(crate) fn melody(base: f64) -> Vec<Note> {
+pub fn melody(base: f64) -> Vec<Note> {
     /// Semitones, seconds, off, scoop, vibrato, vowel, fricative, glide.
     type Spec = (f64, f64, f64, f64, f64, usize, f64, f64);
     const PHRASE: [Spec; 12] = [
@@ -122,7 +122,7 @@ pub(crate) fn melody(base: f64) -> Vec<Note> {
 }
 
 /// The notes sung by `voice` at `fs`, from `seed`.
-pub(crate) fn sing(notes: &[Note], voice: Voice, fs: f64, seed: u64) -> Sung {
+pub fn sing(notes: &[Note], voice: Voice, fs: f64, seed: u64) -> Sung {
     let n = ((notes.iter().map(|n| n.start + n.dur).fold(0.0, f64::max) + 0.2) * fs) as usize;
     let mut dice = Dice(seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407) | 1);
     let (f0, vowel) = contour(notes, n, fs, &mut dice);
