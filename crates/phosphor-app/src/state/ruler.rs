@@ -479,6 +479,9 @@ pub fn move_point(map: &TempoMap, row: RulerRow, from: i64, to: i64) -> Result<T
         // A boundary alone, the music staying where it is: the section
         // before it grows or shrinks, as a marker dragged in Logic's
         // arrangement track. J/K move a section with its music.
+        // Never onto or past the song's end mark: a section there would
+        // start where the song has stopped.
+        RulerRow::Section if map.end().is_some_and(|end| to >= end) => Err("past the end of the song".to_string()),
         RulerRow::Section => carry::<SectionPoint>(map, map, from, to),
         RulerRow::Tempo => carry::<TempoPoint>(map, map, from, to),
         RulerRow::Signature => carry::<MeterPoint>(map, map, from, to),

@@ -761,7 +761,7 @@
       "d": "delete the boundary under the cursor (y/n): its bars join the section before",
       "Enter": "the loop brace round the section, loop on — so the loop editor's y/x/p work on it",
       "J/K": "swap the section with the next / previous one: its notes, tempo changes, signatures, chords and name travel together, each keeping its own tempo and signature (one undo step)",
-      "v": "hold the section's start (Enter is its loop): h/l move the boundary along the bars, the music staying where it is — the section before grows or shrinks, a neighbour stops it — and Enter or Esc puts it down, one undo step; a press and drag on it on the strip does the same",
+      "v": "hold the section's start (Enter is its loop): h/l move the boundary along the bars, the music staying where it is — the section before grows or shrinks, a neighbour or the song's end mark stops it (\"past the end of the song\"), and the first section moved off bar 1 says which bars it leaves in no section — and Enter or Esc puts it down, one undo step; a press and drag on it on the strip does the same",
       "y": "copy the section with its music",
       "p": "stamp the copied section at the cursor, replacing what is there (asks when it lands on music or another section); a section it lands inside carries on after it; one that runs past the song's end mark moves the mark to its end (one undo step)",
       "e": "the song ends on this bar — export, freeze and the loop editor's whole-song brace stop there; e again on the same bar takes the mark away",

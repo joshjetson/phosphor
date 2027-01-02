@@ -260,10 +260,17 @@ impl App {
         let map = &self.nav.tempo;
         let cursor = self.nav.ruler.cursor;
         // A chord is put down by name: "Cm7 at bar 3".
-        let words = match ruler::chord_index_at(&self.nav.chords, cursor) {
+        let mut words = match ruler::chord_index_at(&self.nav.chords, cursor) {
             Some(i) if self.nav.ruler.row == RulerRow::Chords => ruler::chord_words(map, &self.nav.chords.points()[i]),
             _ => format!("{} at {}", self.nav.ruler.row.noun(), ruler::at_words(map, cursor)),
         };
+        // The first section's start carried past bar 1 leaves bars before
+        // it in no section — allowed, as markers move freely in Ableton and
+        // Bitwig, and said, so it is never a surprise.
+        let first = self.nav.ruler.row == RulerRow::Section && ruler::point_at(map, RulerRow::Section, cursor) == Some(0);
+        if first && map.bar_at(cursor) > 0 {
+            words = format!("{words} \u{00b7} bars 1\u{2013}{} are in no section", map.bar_at(cursor));
+        }
         self.flash(words);
     }
 

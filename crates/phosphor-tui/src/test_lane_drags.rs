@@ -247,6 +247,46 @@ fn points_on_the_ruler_strip_drag_along_their_rows() {
     assert_eq!(after, clips, "moving a section's start moved its music");
 }
 
+/// On a frozen track the gain tag asks to unfreeze first and the gain
+/// stays where it was.
+#[test]
+fn the_gain_tag_asks_first_on_a_frozen_track() {
+    let (mut app, track) = audio_app();
+    crate::test_frozen_handles::freeze(&mut app);
+    let at = cells(&app, Target::ClipGain(track, 0))[0];
+    drag(&mut app, BIG, at, (at.0, at.1.saturating_sub(2)));
+    assert!(app.nav.confirm_modal.open, "the gain tag did not ask");
+    assert!((audio(&app, track).gain - 1.0).abs() < 1e-4, "a frozen clip's gain moved");
+}
+
+/// A section's start stops short of the song's end mark, saying why; the
+/// first section carried off bar 1 says the bars before it are in no
+/// section.
+#[test]
+fn a_section_start_stops_at_the_songs_end_and_says_what_it_leaves() {
+    let mut app = crate::test_mouse::app();
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('t'));
+    app.nav.ruler.row = RulerRow::Section;
+    app.nav.ruler.cursor = 0;
+    press(&mut app, KeyCode::Char('a'));
+    press(&mut app, KeyCode::Enter);
+    app.nav.ruler.cursor = app.nav.tempo.bar_start(3);
+    press(&mut app, KeyCode::Char('e'));
+    assert_eq!(app.nav.tempo.end(), Some(app.nav.tempo.bar_start(3)), "no end mark");
+    app.nav.ruler.cursor = 0;
+    press(&mut app, KeyCode::Char('v'));
+    for _ in 0..5 {
+        press(&mut app, KeyCode::Char('l'));
+    }
+    let said = app.live_status().unwrap_or_default().to_string();
+    assert_eq!(app.nav.tempo.bar_at(app.nav.tempo.sections()[0].tick), 2, "the start went onto or past the end");
+    assert!(said.contains("past the end of the song"), "it did not say why: {said}");
+    press(&mut app, KeyCode::Enter);
+    let said = app.live_status().unwrap_or_default().to_string();
+    assert!(said.contains("bars 1\u{2013}2 are in no section"), "it did not say what it left: {said}");
+}
+
 /// Every cell of the number row over the piano roll puts the column
 /// cursor on the column under it; every step number over the step grid
 /// puts the grid's cursor on that step.
