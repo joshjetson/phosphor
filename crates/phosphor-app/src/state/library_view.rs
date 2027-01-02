@@ -482,8 +482,10 @@ mod tests {
 
     /// The owner's bound: under two milliseconds a keystroke, built once.
     /// Measured in a release build; a debug build is held to a looser
-    /// bound, as every timing test here is.
+    /// bound. A loaded machine can't promise either, so it runs on purpose:
+    /// `cargo test --release -p phosphor-app a_keystroke_is_quick -- --ignored --nocapture`.
     #[test]
+    #[ignore = "wall-clock bound; run alone on a quiet machine"]
     fn a_keystroke_is_quick() {
         let favs = Favourites::load(None);
         // The first open builds the library, when nothing else in this run

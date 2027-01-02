@@ -48,17 +48,7 @@ mod tests {
         dir
     }
 
-    /// As the main loop would: poll until the bounce is done.
-    fn wait(app: &mut App) {
-        for _ in 0..4000 {
-            app.poll_bounce();
-            if app.bounce_job.is_none() {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        panic!("the bounce never finished");
-    }
+    use crate::test_support::finish_bounce as wait;
 
     /// b: a new audio track right under the synth, on its strip, with a
     /// clip for each clip; the synth muted. u takes both back in one step;

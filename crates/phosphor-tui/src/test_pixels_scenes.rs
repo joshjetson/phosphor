@@ -46,13 +46,7 @@ pub(crate) mod tests {
 
     /// Wait for the take's pyramid, made on a worker of its own.
     fn settle_peaks(pcm: &Arc<SamplePcm>) {
-        for _ in 0..400 {
-            if phosphor_app::audio_track::peaks::of(pcm).is_some() {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        panic!("the take's peaks were never made");
+        crate::test_support::wait_until("the take's peaks were never made", || phosphor_app::audio_track::peaks::of(pcm).is_some());
     }
 
     fn notes(clip_beats: i64) -> Vec<NoteSnapshot> {

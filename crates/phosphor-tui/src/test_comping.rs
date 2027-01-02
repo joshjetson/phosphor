@@ -210,14 +210,10 @@ mod tests {
 
     /// The print's thread run out, as the frame loop polls it.
     fn finish_print(app: &mut App) {
-        for _ in 0..2000 {
+        crate::test_support::wait_until("the print never finished", || {
             app.poll_print();
-            if app.print_job.is_none() {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        panic!("the print never finished");
+            app.print_job.is_none()
+        });
     }
 
     /// Esc while it renders: nothing lands and no file is left; a frozen

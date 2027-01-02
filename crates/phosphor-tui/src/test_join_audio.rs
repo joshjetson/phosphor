@@ -59,16 +59,7 @@ fn song_to(dir: Option<&std::path::Path>, bar: i64) -> (App, usize) {
     (app, track)
 }
 
-fn wait(app: &mut App) {
-    for _ in 0..4000 {
-        app.poll_bounce();
-        if app.bounce_job.is_none() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    panic!("the join never finished");
-}
+use crate::test_support::finish_bounce as wait;
 
 fn spans(app: &App, track: usize) -> Vec<(i64, i64)> {
     app.nav.tracks[track].clips.iter().map(|c| (c.start_tick, c.length_ticks)).collect()

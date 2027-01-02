@@ -23,16 +23,7 @@ fn scratch(tag: &str) -> std::path::PathBuf {
     dir
 }
 
-fn wait(app: &mut App) {
-    for _ in 0..4000 {
-        app.poll_freeze();
-        if app.freeze_job.is_none() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    panic!("the freeze never finished");
-}
+use crate::test_support::finish_freeze as wait;
 
 /// A synth through a vocoder keyed to a second synth, "voice", each with a
 /// chord in bar 1; the synth frozen, the song saved at `dir/song.phos`.

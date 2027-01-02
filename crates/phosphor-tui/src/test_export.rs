@@ -50,17 +50,7 @@ mod tests {
         }
     }
 
-    /// Wait for the render the panel started, as the main loop would.
-    fn wait_for_export(app: &mut App) {
-        for _ in 0..4000 {
-            app.poll_export();
-            if app.export_job.is_none() {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        panic!("the export never finished");
-    }
+    use crate::test_support::finish_export as wait_for_export;
 
     fn walk_to(app: &mut App, row: Row) {
         for _ in 0..10 {

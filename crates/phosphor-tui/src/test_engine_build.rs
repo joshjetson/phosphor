@@ -1153,13 +1153,7 @@ pub(crate) mod tests {
         assert!(source.do_save(&session.display().to_string()));
         source.nav.track_cursor = index_of(source, InstrumentType::DX7);
         source.freeze_or_unfreeze();
-        for _ in 0..4000 {
-            source.poll_freeze();
-            if source.freeze_job.is_none() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        crate::test_support::finish_freeze(source);
         let dx7 = &source.nav.tracks[source.nav.track_cursor];
         assert!(dx7.frozen.as_ref().is_some_and(|f| f.pcm.is_some()), "the DX7 did not freeze");
     }

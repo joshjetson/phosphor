@@ -112,14 +112,12 @@ mod tests {
     /// The listening's thread, waited on: polled as the frame loop polls it
     /// until the band is handed over.
     fn settle(app: &mut App) {
-        for _ in 0..4_000 {
-            if app.chop_listening.is_none() {
-                return;
+        crate::test_support::wait_until("the listening never finished", || {
+            if app.chop_listening.is_some() {
+                app.poll_chop_listening();
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            app.poll_chop_listening();
-        }
-        panic!("the listening never finished");
+            app.chop_listening.is_none()
+        });
     }
 
     /// `seconds` of a hit every quarter second — far past what is read on

@@ -446,13 +446,7 @@ pub(crate) mod tests {
         app.nav.track_selected = false;
         app.nav.track_cursor = 0;
         crate::test_support::press_shift(&mut app, 'F');
-        for _ in 0..4000 {
-            app.poll_freeze();
-            if app.freeze_job.is_none() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        crate::test_support::finish_freeze(&mut app);
         let frozen = app.nav.tracks[0].frozen.clone().expect("the track froze");
         let peak = frozen.pcm.expect("its audio").data.iter().fold(0.0f32, |p, s| p.max(s.abs()));
         // One voice at full velocity is a quarter of the level: 0.025 at

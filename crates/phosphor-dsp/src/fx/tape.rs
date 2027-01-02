@@ -1957,6 +1957,12 @@ mod tests {
     /// goes slow and stays slow.
     #[test]
     fn a_burst_leaves_no_tail_and_no_denormals() {
+        let _ = burst_then_silence();
+    }
+
+    /// A tape driven hard by a burst and left in silence until its tail has
+    /// gone to exactly zero.
+    fn burst_then_silence() -> Tape {
         let mut tape = tape();
         set(&mut tape, PARAM_DRIVE, 100.0);
         tape.snap();
@@ -1978,9 +1984,17 @@ mod tests {
         let (tail, tail_r) = render(&mut tape, &vec![0.0f32; (4.0 * FS) as usize]);
         assert_eq!(peak(&tail), 0.0, "the tail never reached zero");
         assert_eq!(peak(&tail_r), 0.0);
+        tape
+    }
 
-        // ...and the arithmetic did not slow down on the way there, which is
-        // what a denormal tail costs.
+    /// ...and the arithmetic did not slow down on the way there, which is
+    /// what a denormal tail costs. Timed, which a loaded machine can't
+    /// promise, so it runs on purpose:
+    /// `cargo test --release -p phosphor-dsp silence_costs_no_more_than_signal -- --ignored`.
+    #[test]
+    #[ignore = "timing: run alone in a release build"]
+    fn silence_costs_no_more_than_signal() {
+        let mut tape = burst_then_silence();
         let mut left = vec![0.0f32; 512];
         let mut right = vec![0.0f32; 512];
         let started = std::time::Instant::now();
