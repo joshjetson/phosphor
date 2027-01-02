@@ -152,6 +152,10 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
+- **0.3.201 — Tune, and drag anything that looks draggable.** An auto-tune
+  that follows your song's key and chords, from natural to robot; and EQ
+  dots, filter corners, envelope points, fades and more now drag.
+  [More…](docs/mixing-and-effects.md#tune--auto-tune-that-follows-your-song)
 - **0.3.200 — Join clips, and loop a sixteenth.** `g` joins selected clips;
   drag the loop on the bar numbers down to a sixteenth and copy it across
   every track to build a fill.
@@ -164,9 +168,6 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 - **0.3.196 — Song tools on the command line.** `phosphor --stems`,
   `--loudness`, `--diff` and `--info` work on a song without opening it.
   [More…](docs/command-line.md)
-- **0.3.195 — Pattern lanes.** Type a rhythm like `bd*2 [~ sn] hh*8` and it
-  plays as a clip; change it while the song plays.
-  [More…](docs/pattern-lanes.md)
 
 Every release is in the [CHANGELOG](CHANGELOG.md); older highlights are in
 [Earlier highlights](docs/whats-new.md).

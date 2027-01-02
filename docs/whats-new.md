@@ -14,8 +14,11 @@ curious about what came when. The full list of every change is in
 
 ## What's new
 
-**0.3.182 to 0.3.194.**
+**0.3.182 to 0.3.195.**
 
+- **0.3.195 — Pattern lanes.** Type a rhythm like `bd*2 [~ sn] hh*8` and it
+  plays as a clip; change it while the song plays.
+  [More…](pattern-lanes.md)
 - **0.3.194 — Follow a drum machine's clock.** Phosphor plays in time with
   your gear: tempo, start, stop and song position from any MIDI input.
   [More…](live-performance.md#following-a-clock--play-in-time-with-your-gear)
