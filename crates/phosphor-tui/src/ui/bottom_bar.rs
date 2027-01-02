@@ -474,8 +474,14 @@ pub(super) fn render_bottom_bar(
                 vec![("hl","level"),("H/L","fives"),("esc","let go")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.master_page_shown() =>
                 vec![("jk","pick"),("enter","hold/switch"),("m","mute"),("a","add fx"),("h","rack")],
+            // The take editor over it: its card, a cut, or its notes.
+            Pane::ClipView if nav.pitch_has_keys() => match nav.pitch.open.as_ref() {
+                Some(o) if o.card.is_some() => vec![("jk","row"),("hl","change"),("HL","more"),("enter","keep"),("esc","back")],
+                Some(o) if o.cut.is_some() => vec![("hl","move cut"),("HL","a beat"),("enter","cut"),("esc","keep whole")],
+                _ => vec![("hl","note"),("jk","move"),("Q","correct"),("~","drift"),("t","cut"),("g","join"),("HL","widen"),("{}","octave"),(",.","5c"),("o","formant"),("f","fold"),("F","fit"),("yp","copy"),("bksp","reset"),("r","key"),("esc","back")],
+            },
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
-                vec![("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("r","arm"),("R","rec"),("i","monitor"),("esc","back")],
+                vec![("[]","take"),("jk","gain"),("enter","pitch"),("w","sync"),("<>","bpm"),("r","arm"),("R","rec"),("i","monitor"),("esc","back")],
             // A send's row in the rack's sends block.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx

@@ -30,6 +30,7 @@ pub mod magnet;
 mod automation;
 pub mod groove;
 pub mod note_card;
+pub mod pitch_view;
 mod velocity;
 pub mod groups;
 mod midi_fx;
@@ -257,6 +258,8 @@ pub struct NavState {
     /// the run. See [`note_card`].
     pub note_card: Option<note_card::OpenCard>,
     pub card_settings: note_card::CardSettings,
+    /// The take editor's view, `-- PITCH --`, on an audio clip.
+    pub pitch: pitch_view::PitchView,
     /// The export panel (Space+B) and the export it may be running.
     pub export: export_panel::ExportPanel,
     /// User preset browser for the track under the cursor.
@@ -545,6 +548,7 @@ impl NavState {
             undo_stack: undo::UndoStack::new(),
             note_card: None,
             card_settings: note_card::CardSettings::default(),
+            pitch: pitch_view::PitchView::default(),
             export: export_panel::ExportPanel::default(),
             preset_modal: PresetModal::new(),
             favourites_view: favourites_view::FavouritesView::default(),

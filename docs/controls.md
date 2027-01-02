@@ -26,6 +26,7 @@ Every key on every screen, grouped by where you are: the Space menu, the pickers
   - [Piano Roll — Row Mode (Single Note)](#piano-roll--row-mode-single-note)
   - [Piano Roll — Edit Mode (Space+e)](#piano-roll--edit-mode-spacee)
   - [Quantize (Space+q)](#quantize-spaceq)
+  - [Pitch editing — -- PITCH -- (Enter on an audio clip's panel)](#pitch-editing----pitch----enter-on-an-audio-clips-panel)
   - [Export panel — Space then small b](#export-panel--space-then-small-b)
   - [Loop Editor (Space then small l)](#loop-editor-space-then-small-l)
   - [Ruler (Space+t)](#ruler-spacet)
@@ -789,6 +790,25 @@ Opens the quantize card over the right of the roll, for the highlighted notes or
 | `Space` | Play or stop, to hear it |
 
 Strength runs from 0% to 100%. At 100% notes land exactly on the grid; below that they move part of the way, so you can tighten a performance without flattening its feel. Each note remembers where it was played, so quantizing again at another strength works from your playing, and 0% gives the take back. Quantize is a single undoable action — `u` restores the original positions.
+
+### Pitch editing — `-- PITCH --` (Enter on an audio clip's panel)
+
+A recorded take's notes on the key grid. See [Pitch editing](mixing-and-effects.md#pitch-editing--fix-a-recorded-vocal-note-by-note).
+
+| Key | Action |
+|-----|--------|
+| `h` / `l` · `H` / `L` | The note before / after · widen the notes picked |
+| `j` / `k` | Move the notes picked a semitone (folded with `f`: to the song's next note) |
+| `{` / `}` · `,` / `.` · `<` / `>` | An octave · 5 cents · 25 cents |
+| `f` · `F` | Fold `j`/`k` to the song's notes · fit the notes picked onto them |
+| `Q` | The correct card: aim (chords, key, semitones), amount, drift; `Enter` keeps, `Esc` puts back |
+| `~` · `o` | Drift kept → half → flat · formant kept or moving with the pitch |
+| `t` · `g` | Cut the note (`h`/`l` place the cut, `H`/`L` a beat, `Enter` cuts) · join notes |
+| `y` · `p` · `P` | Copy a note's treatment · paste it · paste with its move |
+| `Backspace` · `X` | The notes picked back as sung · every note (asks) |
+| `r` | Set the song key to the key the take sounds in (asks) |
+| `Esc` / `q` | Back to the clip's panel |
+| mouse | Click a note to pick it (Shift widens); drag it up or down a semitone a row |
 
 ### Export panel — Space then small b
 

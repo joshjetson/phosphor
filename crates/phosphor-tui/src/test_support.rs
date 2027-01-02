@@ -180,7 +180,9 @@ pub(crate) fn settle_stretch(app: &mut App) {
         let layers = || app.nav.tracks.iter().filter_map(|t| t.sampler.as_deref()).flat_map(|s| s.all_layers());
         let clips = || app.nav.tracks.iter().flat_map(|t| t.clips.iter());
         let map = &app.nav.tempo;
-        if !layers().any(|l| follow::is_pending(l, song)) && !clips().any(|c| follow::clip_is_pending(c, map)) {
+        // A clip's take sung with its moved notes waits the same way.
+        let sung = || clips().filter_map(|c| c.audio.as_ref()).any(follow::pitch_is_pending);
+        if !layers().any(|l| follow::is_pending(l, song)) && !clips().any(|c| follow::clip_is_pending(c, map)) && !sung() {
             for layer in layers().filter(|l| l.sync != SyncMode::Off && l.bpm.is_some_and(|b| (b - song).abs() > 0.005)) {
                 assert!(layer.follow.is_some(), "{} settled on its recording", layer.name);
             }

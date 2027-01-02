@@ -672,6 +672,14 @@ phrase's controls are `vel`, `mute` and `keytrk` and nothing else; `[`/`]`,
 `1`–`8`, `m` and `d` reach its row the same as any other. See
 [Phrases](sampler-and-drums.md#phrases--the-performance-instead-of-the-audio).
 
+**Pitch-edit a recorded vocal (move its notes)** — Select the audio track,
+`Space+3`, `Tab` to `[piano roll]`, `Enter`: `-- PITCH --`. `h`/`l` picks
+a note (`H`/`L` a run), `j`/`k` moves it a semitone (`,`/`.` 5 cents), `Q`
+corrects every note toward the chords by an amount, `~` flattens a
+vibrato, `t` cuts a note, `g` joins, `Backspace` puts it back, `Esc`
+leaves. The take itself never changes; `u` undoes. Full section:
+[Pitch editing](mixing-and-effects.md#pitch-editing--fix-a-recorded-vocal-note-by-note).
+
 **Pitch a track up or down** — Select the track, `h`/`l` to its `fx` cell,
 `Enter`, `j`/`k` to *pitch shifter 1*, `Enter`. `Enter` on its slot opens
 the panel; `j`/`k` to `semi`, `h`/`l` a semitone at a time. Full section:

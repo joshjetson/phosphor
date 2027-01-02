@@ -24,6 +24,7 @@ one section apiece.
 - [Gate — cut the spill and the hum, or key a snare off the kick](#gate--cut-the-spill-and-the-hum-or-key-a-snare-off-the-kick)
 - [Utility — gain, width, mono bass and phase](#utility--gain-width-mono-bass-and-phase)
 - [Tune — auto-tune that follows your song](#tune--auto-tune-that-follows-your-song)
+- [Pitch editing — fix a recorded vocal note by note](#pitch-editing--fix-a-recorded-vocal-note-by-note)
 
 ---
 
@@ -869,6 +870,57 @@ passing through · Tune hears one voice`.
 
 Settings save with the song and export exactly as you hear them, and
 every change undoes with `u`.
+
+## Pitch editing — fix a recorded vocal note by note
+
+Tune corrects a voice as it plays. To fix a take you have already
+recorded — one note flat, a vibrato too wide, a line you want a third
+higher — open the take itself and move its notes.
+
+**Open it.** Select the vocal's audio track, `Space+3`, `Tab` to
+`[piano roll]` (an audio track shows its clip there), then press `Enter`.
+The first time, Phosphor listens to the take (`listening to the take ·
+40% · esc stops`); after that it opens at once. The take's notes stand on
+the piano roll's key grid as blobs. The pitch you sang runs through them
+as a faint line, and the pitch each note sings at now as a bright one. The
+rows of your chord track's notes are tinted, so a note off its chord is
+easy to see.
+
+**Move notes.**
+
+- `h`/`l` picks the note before or after; `H`/`L` picks a run of notes.
+- `j`/`k` moves them a semitone; `{`/`}` an octave; `,`/`.` 5 cents and
+  `<`/`>` 25 cents. Or drag a note up or down with the mouse.
+- `f` folds the rows to your song's notes: then `j`/`k` steps to the
+  chord's next note instead of the next semitone.
+- `F` puts the notes picked right on the song's nearest note.
+
+**Correct them all at once** with `Q`, the correct card. Pick what to aim
+at (the chords, the key or plain semitones), the **amount** (how far of
+the way from where each note was sung to its note: at 80 % a note sung 30
+cents flat ends 6 cents flat, still human) and the **drift** (how much of
+the wandering and vibrato round each note to keep: 100 % as sung, 0 %
+flat). The clip plays the result while the card is up; `Enter` keeps it,
+`Esc` puts the notes back.
+
+**The rest.** `~` flattens a note's drift and vibrato in steps (kept,
+half, flat). `o` lets its formant move with the pitch, for a chipmunk or a
+giant on purpose; by default the voice keeps its own size. `t` cuts a note
+in two where its pitch jumps (`h`/`l` to place the cut, `Enter`), `g`
+joins notes. `y` copies a note's treatment and `p` pastes it (`P` with its
+move too). `Backspace` puts the notes picked back as sung, `X` every note
+(it asks). `r` offers the key the take sounds in as the song's key.
+
+**Nothing is lost.** Your recording is never changed: the clip plays a
+copy with the notes moved, made in the background, and plays the take as
+it was until that is ready. Every change undoes with `u`. A clip with
+moved notes shows `≈` after its number on the tracks pane. The edits save
+with the song, and export, freeze and bounce play them exactly as you hear
+them.
+
+**One voice at a time.** It follows a single voice or a lead line. A take
+of chords can only be moved up or down whole, with `j`/`k`: its notes
+can't be pulled apart.
 
 ---
 

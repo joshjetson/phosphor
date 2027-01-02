@@ -413,6 +413,7 @@ impl App {
             | Target::Note(_)
             | Target::NoteStart(_)
             | Target::NoteEnd(_)
+            | Target::PitchNote(_)
             | Target::PianoKey(..)
             | Target::Ribbon
             | Target::Triangle(_)

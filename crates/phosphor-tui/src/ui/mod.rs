@@ -59,6 +59,7 @@ mod keyboard_px;
 mod key_glow;
 mod note_card;
 mod note_inspector;
+mod pitch_view;
 mod note_lanes;
 pub(crate) use note_lanes::keys_recently_held;
 // The tests measure the roll against it; the layout reads it through

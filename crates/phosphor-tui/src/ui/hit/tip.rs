@@ -66,6 +66,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             format!("{name} {d} drag moves {d} right-click deletes {d} d")
         }
         Target::NoteEnd(_) => format!("note end {d} drag stretches it {d} key H/L held"),
+        Target::PitchNote(_) => format!("sung note {d} click picks it {d} drag up or down moves it {d} key j/k"),
         Target::NoteStart(_) => format!("note start {d} drag trims it {d} key h/l held"),
         Target::PianoKey(KeyRoom::Pads, note) => format!("pad {} {d} click plays and selects it", note_name(note)),
         Target::PianoKey(KeyRoom::Face, note) => format!("{} {d} click plays it {d} drag a key up for after touch", note_name(note)),

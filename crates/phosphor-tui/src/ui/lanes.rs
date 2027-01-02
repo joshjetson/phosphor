@@ -463,8 +463,14 @@ fn draw_clip(
             format!("t{}", take + 1)
         } else if missing {
             format!("{} missing", clip.number)
-        } else if phosphor_app::stretch::follow::clip_is_pending(clip, map) {
+        } else if phosphor_app::stretch::follow::clip_is_pending(clip, map)
+            || clip.audio.as_ref().is_some_and(phosphor_app::stretch::follow::pitch_is_pending)
+        {
             format!("{} \u{2026}", clip.number)
+        } else if clip.audio.as_ref().is_some_and(phosphor_app::state::AudioClip::is_tuned) {
+            // Its take's notes moved in the take editor: the wavy mark a
+            // pitch-edited take wears, after the number 1-9 still find.
+            format!("{}\u{2248}", clip.number)
         } else if let Some(id) = look.link {
             // The number first, so 1-9 still finds it, when there is room;
             // the group's letters alone when there is not.

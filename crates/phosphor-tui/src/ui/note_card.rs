@@ -1,16 +1,35 @@
-//! UI rendering: a note tool's card — quantize, groove, invert, strum,
-//! humanize, velocity, overlaps, select by — over the right of the piano
-//! roll, so the notes it is moving stay in sight on the left.
+//! UI rendering: a tool's card — the roll's note tools (quantize, groove,
+//! invert, strum, humanize, velocity, overlaps, select by) and the take
+//! editor's correct card — over the right of the pane, so the notes it is
+//! moving stay in sight on the left.
 
 use super::*;
-use phosphor_app::state::note_card::{Card, OpenCard};
+use phosphor_app::state::note_card::{Card, OpenCard, Row};
 
 /// The card's width, whole on the smallest screen.
 const WIDTH: u16 = 36;
 
 pub(super) fn render_note_card(frame: &mut Frame, nav: &NavState, open: &OpenCard, hits: &mut HitMap) {
-    let area = frame.area();
     let rows = nav.card_settings.rows(open.card, &open.ctx);
+    let target = if open.card == Card::Groove {
+        "the whole clip plays it".to_string()
+    } else if open.whole {
+        format!("whole clip \u{b7} {} notes", open.target.len())
+    } else {
+        format!("{} note{}", open.target.len(), if open.target.len() == 1 { "" } else { "s" })
+    };
+    let foot: &[(&'static str, &'static str)] = if open.card == Card::Groove {
+        &[("c", " write in  "), ("enter", " keep  "), ("esc", " back")]
+    } else {
+        &[("hl", " change  "), ("enter", " keep  "), ("esc", " back")]
+    };
+    render_card(frame, open.card.title(), &target, &rows, open.row, foot, hits);
+}
+
+/// A card: its frame and `title`, a line saying what it acts on, its
+/// `rows` with the cursor on `row`, and the `foot`'s keys — a button each.
+pub(super) fn render_card(frame: &mut Frame, title: &str, target: &str, rows: &[Row], row: usize, foot: &[(&'static str, &'static str)], hits: &mut HitMap) {
+    let area = frame.area();
     // A frame, a line naming the target, the rows, the foot line.
     let height = (rows.len() as u16 + 4).min(area.height.saturating_sub(2));
     let width = WIDTH.min(area.width.saturating_sub(2));
@@ -20,49 +39,36 @@ pub(super) fn render_note_card(frame: &mut Frame, nav: &NavState, open: &OpenCar
     let y = area.bottom().saturating_sub(height + 1).max(area.y);
     let rect = Rect::new(x, y, width, height);
     clear(frame, rect);
-    let title = format!(" {} ", open.card.title());
     frame.render_widget(
         Block::default()
             .style(Style::default().bg(theme::overlay_bg()))
             .borders(ratatui::widgets::Borders::ALL)
             .border_style(theme::border_style())
-            .title(Span::styled(title, theme::amber_bright().add_modifier(Modifier::BOLD))),
+            .title(Span::styled(format!(" {title} "), theme::amber_bright().add_modifier(Modifier::BOLD))),
         rect,
     );
     let inner = Rect::new(x + 1, y + 1, width.saturating_sub(2), height.saturating_sub(2));
-    let target = if open.card == Card::Groove {
-        "the whole clip plays it".to_string()
-    } else if open.whole {
-        format!("whole clip \u{b7} {} notes", open.target.len())
-    } else {
-        format!("{} note{}", open.target.len(), if open.target.len() == 1 { "" } else { "s" })
-    };
     let mut lines = vec![Line::from(Span::styled(format!(" {target}"), theme::muted()))];
-    for (i, row) in rows.iter().enumerate() {
-        let here = i == open.row;
+    for (i, r) in rows.iter().enumerate() {
+        let here = i == row;
         let (mark, style) = if here {
             ("\u{25b8}", theme::amber_bright().add_modifier(Modifier::BOLD))
         } else {
             (" ", theme::normal())
         };
-        let value = if row.label == "apply" {
+        let value = if r.label == "apply" {
             Span::styled("[ enter ]", style)
-        } else if row.live {
-            Span::styled(format!("\u{25c0} {} \u{25b6}", row.value), style)
+        } else if r.live {
+            Span::styled(format!("\u{25c0} {} \u{25b6}", r.value), style)
         } else {
-            Span::styled(row.value.clone(), theme::dim())
+            Span::styled(r.value.clone(), theme::dim())
         };
         lines.push(Line::from(vec![
-            Span::styled(format!("{mark} {:<10}", row.label), if row.live { theme::dim() } else { theme::muted() }),
+            Span::styled(format!("{mark} {:<10}", r.label), if r.live { theme::dim() } else { theme::muted() }),
             value,
         ]));
     }
     // The foot's keys, a button each; the longest is whole inside WIDTH.
-    let foot: &[(&str, &str)] = if open.card == Card::Groove {
-        &[("c", " write in  "), ("enter", " keep  "), ("esc", " back")]
-    } else {
-        &[("hl", " change  "), ("enter", " keep  "), ("esc", " back")]
-    };
     let mut foot_spans = vec![Span::raw(" ")];
     for (k, w) in foot {
         foot_spans.push(Span::styled(*k, theme::amber()));

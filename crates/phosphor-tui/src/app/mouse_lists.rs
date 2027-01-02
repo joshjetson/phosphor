@@ -187,7 +187,11 @@ impl App {
             List::Patches => nav.instrument_modal.patch_cursor,
             List::Drills => nav.practice.cursor,
             List::Export => nav.export.cursor,
-            List::Card => nav.note_card.as_ref()?.row,
+            // The roll's card, or the take editor's correct card.
+            List::Card => match &nav.note_card {
+                Some(card) => card.row,
+                None => nav.pitch.open.as_ref()?.card.as_ref()?.row,
+            },
             List::SetupTabs => usize::from(nav.midi_out.setup_midi),
             List::Setup => nav.audio_setup.row,
             List::SetupDevices => nav.audio_setup.picker.as_ref()?.cursor,

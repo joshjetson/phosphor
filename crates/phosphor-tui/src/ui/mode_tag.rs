@@ -74,6 +74,10 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     } else if let Some(open) = nav.note_card.as_ref() {
         // A note tool's card has the keys, and plays what it would do.
         (open.card.tag(), theme::amber_bright())
+    } else if let Some(open) = nav.pitch.open.as_ref().filter(|_| nav.pitch_has_keys()) {
+        // The take editor, a cut in it, or its correct card, over an audio
+        // clip's panel.
+        (open.tag(), theme::amber_bright())
     } else if nav.computer_keys_play() {
         // The letters are notes, whatever is on the screen behind them —
         // or, learning, the taps of a new map, in a name the tag's sixteen

@@ -112,6 +112,9 @@ pub(crate) enum Target {
     /// A note's last cells, the end a drag stretches — or, on a note too
     /// short to spare one, the empty cell just after it.
     NoteEnd(usize),
+    /// A note of the take editor's take, by its place among the take's
+    /// notes: a click picks it, a drag up or down moves it by semitones.
+    PitchNote(usize),
     /// A row of the lane under the notes as drawn: the column at its left
     /// edge, how many columns its width holds, and the value a click on
     /// the row sets. The map hands out the cell — see [`Target::LaneCell`].

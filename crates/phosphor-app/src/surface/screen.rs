@@ -56,6 +56,8 @@ pub enum Screen {
     Practice,
     /// The progression editor.
     Progressions,
+    /// The take editor, `-- PITCH --`, on an audio clip.
+    Pitch,
 }
 
 /// Which way NAVIGATE turns on a screen: down a list (`j`/`k`) or along a
@@ -68,7 +70,7 @@ pub enum Axis {
 
 impl Screen {
     /// Every screen, for the audits that have to visit each.
-    pub const ALL: [Screen; 22] = [
+    pub const ALL: [Screen; 23] = [
         Self::Prompt,
         Self::Transport,
         Self::Loop,
@@ -91,6 +93,7 @@ impl Screen {
         Self::Settings,
         Self::Practice,
         Self::Progressions,
+        Self::Pitch,
     ];
 
     /// The screen's name, for the line that says what is locked.
@@ -118,6 +121,7 @@ impl Screen {
             Self::Settings => "Clip settings",
             Self::Practice => "Practice",
             Self::Progressions => "Progressions",
+            Self::Pitch => "Pitch",
         }
     }
 
@@ -133,7 +137,8 @@ impl Screen {
             | Self::Trim
             | Self::Notes
             | Self::EditMode
-            | Self::Lane => Axis::Row,
+            | Self::Lane
+            | Self::Pitch => Axis::Row,
             _ => Axis::List,
         }
     }
@@ -186,6 +191,9 @@ fn clip_view_screen(nav: &NavState) -> Screen {
             FxPanelTab::TrackFx => Screen::FxChain,
             FxPanelTab::Synth => Screen::Instrument,
         };
+    }
+    if nav.pitch_has_keys() {
+        return Screen::Pitch;
     }
     match view.clip_tab {
         ClipTab::Fx if view.fx.midi_slot.is_some() => Screen::MidiEffect,

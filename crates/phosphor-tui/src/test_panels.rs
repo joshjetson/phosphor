@@ -654,6 +654,7 @@ mod help {
                 "export",
                 "audio tracks",
                 "comping and punch",
+                "pitch editing",
                 "midi files",
                 "tempo & ruler",
                 "time-stretch",
