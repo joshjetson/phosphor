@@ -14,7 +14,38 @@ pub struct Patch {
     /// Duophonic or monophonic: a single note is this instrument's worst
     /// case rather than a chord, so a sweep plays it both ways.
     pub few_voices: bool,
-    pub make: Box<dyn Fn() -> Box<dyn Plugin>>,
+    pub make: Box<dyn Fn() -> Box<dyn Plugin> + Send + Sync>,
+}
+
+/// `measure` on every patch, the patches shared out over every core, the
+/// answers handed back in bank order.
+///
+/// A sweep of the whole bank is thousands of renders and its binary has
+/// nothing else to run beside it, so on one thread it left the machine
+/// idle for minutes. Each patch is still built fresh and measured alone;
+/// only the order the renders happen in changes, and the caller checks
+/// the answers in bank order, so a failure names the same patch first.
+pub fn measure_each<T: Send>(patches: &[Patch], measure: impl Fn(&Patch) -> T + Sync) -> Vec<T> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let next = AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(patches.len().max(1));
+    let mut answers: Vec<(usize, T)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(patch) = patches.get(index) else { break mine };
+                        mine.push((index, measure(patch)));
+                    }
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().expect("a sweep worker panicked")).collect()
+    });
+    answers.sort_by_key(|&(index, _)| index);
+    answers.into_iter().map(|(_, answer)| answer).collect()
 }
 
 /// Point a DX7 at one of the 256 factory voices by number. The instrument has

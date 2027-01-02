@@ -4179,6 +4179,9 @@ mod tests {
         const PROBE: &[u8] = &[36, 37, 38, 39, 41, 42, 45, 46, 48, 49, 51, 56, 64, 70, 75];
         for (kit, machine_name) in kits() {
             let machine = DrumKit::from_index(kit);
+            // The untouched strikes, once per machine: every knob is held
+            // against the same ones.
+            let plain: Vec<_> = PROBE.iter().map(|&note| strike(kit, note, 127, 0.3, &[])).collect();
             for (index, name) in PARAM_NAMES.iter().enumerate() {
                 if machine.is_live(index) {
                     continue;
@@ -4188,11 +4191,10 @@ mod tests {
                     P_CP_LEVEL, P_CB_LEVEL, P_CY_LEVEL, P_RD_LEVEL, P_OH_LEVEL, P_CH_LEVEL,
                 ];
                 let value = if FADERS.contains(&index) { 0.0 } else { 1.0 };
-                for &note in PROBE {
-                    let plain = strike(kit, note, 127, 0.3, &[]);
+                for (&note, plain) in PROBE.iter().zip(&plain) {
                     let moved = strike(kit, note, 127, 0.3, &[(index, value)]);
                     assert_eq!(
-                        plain, moved,
+                        *plain, moved,
                         "{machine_name}: {name} moved note {note} on a machine that has no \
                          such control",
                     );

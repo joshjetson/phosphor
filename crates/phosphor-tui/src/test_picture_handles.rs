@@ -19,14 +19,24 @@ pub(crate) const BIG: (u16, u16) = (140, 42);
 pub(crate) const SMALL: (u16, u16) = (60, 16);
 
 /// Events through the loop the app runs — a pass, then a frame — until
-/// they are all read, then a few more passes for a drag still on its way.
+/// they are all read, then more passes while a click still waits for its
+/// frame or a drag is still held on its way, up to twelve.
+///
+/// The passes stop once nothing is left for one to do: each draws a whole
+/// frame, and the every-cell sweeps run this for thousands of clicks, so
+/// twelve idle frames a click were most of the suite's time. One more
+/// pass and frame always follows the last event, as the main loop would
+/// draw it.
 pub(crate) fn run(app: &mut App, size: (u16, u16), events: Vec<Event>) {
     let mut queue = events.into_iter().peekable();
     while queue.peek().is_some() {
         app.drain_input(size, || queue.next());
         frame_at(app, size.0, size.1);
     }
-    for _ in 0..12 {
+    for pass in 0..12 {
+        if pass > 0 && app.mouse.waiting.is_none() && app.mouse.grab.is_none() {
+            break;
+        }
         app.drain_input(size, || None);
         frame_at(app, size.0, size.1);
     }

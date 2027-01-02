@@ -141,6 +141,19 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.rustfft]
 opt-level = 3
+# Drawing a frame is mostly the terminal library laying out text: cells,
+# grapheme breaks and character widths. At debug speed that is most of
+# what the mouse tests spend, since they draw a whole frame after every
+# click on every cell. Our own UI code stays at debug level; only these
+# libraries, built once and cached, are optimized.
+[profile.dev.package.ratatui]
+opt-level = 3
+[profile.dev.package.unicode-segmentation]
+opt-level = 3
+[profile.dev.package.unicode-width]
+opt-level = 3
+[profile.dev.package.compact_str]
+opt-level = 3
 
 # Root binary
 [package]

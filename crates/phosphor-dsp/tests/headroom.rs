@@ -41,7 +41,7 @@ use phosphor_dsp::{
 use phosphor_plugin::{MidiEvent, Plugin};
 
 mod banks;
-use banks::{dx7_voice, every_patch, p6_program, teo5_program, wavetable_patch};
+use banks::{dx7_voice, every_patch, measure_each, p6_program, teo5_program, wavetable_patch};
 
 const SAMPLE_RATE: f64 = 44_100.0;
 const BLOCK: usize = 256;
@@ -366,14 +366,17 @@ fn no_patch_in_any_bank_exceeds_the_target() {
 
     let mut worst = (0.0f32, String::new());
 
-    for patch in every_patch() {
+    let patches = every_patch();
+    let measured = measure_each(&patches, |patch| {
         // The duophonic Odyssey and the monophonic Phatty play a chord as
         // one or two notes, and a single low one is their worst case rather
         // than a high one, so they are checked on both.
         let voicings: &[&[u8]] = if patch.few_voices { &[SINGLE, TWO_HAND_EIGHT] } else { &[TWO_HAND_EIGHT] };
-        for notes in voicings {
-            let m = render((patch.make)().as_mut(), notes, 127, SWEEP_BLOCKS);
-            check_patch(&m, patch.instrument, patch.name, &mut worst);
+        voicings.iter().map(|notes| render((patch.make)().as_mut(), notes, 127, SWEEP_BLOCKS)).collect::<Vec<_>>()
+    });
+    for (patch, renders) in patches.iter().zip(&measured) {
+        for m in renders {
+            check_patch(m, patch.instrument, patch.name, &mut worst);
         }
     }
 
