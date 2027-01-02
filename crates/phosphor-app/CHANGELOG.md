@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.203 — Fix a vocal note by note
+
+Press Enter on a recorded vocal's clip panel and its notes appear on the piano roll's key grid, the pitch as sung drawn faint through them and the pitch they'll sing at now drawn bright, with your chord track lighting the rows. Pick notes with h and l, move them a semitone with j and k (finer steps down to five cents), or let f land every move on the song's notes. Q opens a card that pulls the whole take toward your chords or key by an amount you set while you listen. ~ flattens a vibrato, o keeps the voice's character on big moves, t cuts a note and g joins two, y and p copy a note's treatment, Backspace puts a note back as sung. Click a note to pick it and drag it up or down. The recording itself is never changed: the clip plays a corrected copy, a ≈ marks a clip with moved notes, exports always use the corrected copy, and every edit undoes. A take of chords can be moved as a whole.
+
+Also: the test suite runs in about a third of the time, and the README and guides are up to date with everything since 0.3.186, including how to get the optional window.
+
 ## 0.3.202 — Tune plays your notes
 
 Tune can now follow notes you play instead of the key: its new from row takes them from the keyboard — a controller or the computer keyboard, even with a vocal track selected — or from any instrument track, such as the lead synth playing the melody. The voice snaps to whichever held note is nearest the moment it starts, reaching up to six semitones, with a short grace after you let go so a legato line doesn't drop out. When nothing is held, rest decides whether the voice passes through untouched or goes back to the song's key and chords. Held notes light up on the note strip. r learns the scale from what you play, and a click on a note of the strip cycles it. Following a lead synth in a test song, the voice landed on the played note 95% of the time with Natural and 99% with Robot.

@@ -187,6 +187,10 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
+- **0.3.203 — Fix a vocal note by note.** Enter on a recorded vocal shows
+  its notes on the key grid: move them, snap them to your chords by an
+  amount, flatten a vibrato. The recording itself is never changed.
+  [More…](docs/mixing-and-effects.md#pitch-editing--fix-a-recorded-vocal-note-by-note)
 - **0.3.202 — Tune plays your notes.** Tune can follow the notes you play
   instead of the key — from a controller, the computer keyboard or a lead
   synth's track — and the voice snaps to the nearest held note. `r` learns
@@ -200,11 +204,6 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
   drag the loop on the bar numbers down to a sixteenth and copy it across
   every track to build a fill.
   [More…](docs/arranging.md#loop-a-small-part-copy-it-make-a-fill)
-- **0.3.199 — See the sound go through an effect.** Play the song with an
-  effect open: in and out meters on every effect, and the spectrum behind
-  the EQ's curve, so a boost or a cut is something you can see. `i` steps
-  it. The EQ's high-pass and low-pass now switch on when you turn them.
-  [More…](docs/mixing-and-effects.md#see-the-sound-go-through-an-effect-i)
 
 Every release is in the [CHANGELOG](CHANGELOG.md); older highlights are in
 [Earlier highlights](docs/whats-new.md).

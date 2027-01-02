@@ -14,8 +14,13 @@ curious about what came when. The full list of every change is in
 
 ## What's new
 
-**0.3.182 to 0.3.198.**
+**0.3.182 to 0.3.199.**
 
+- **0.3.199 — See the sound go through an effect.** Play the song with an
+  effect open: in and out meters on every effect, and the spectrum behind
+  the EQ's curve, so a boost or a cut is something you can see. `i` steps
+  it. The EQ's high-pass and low-pass now switch on when you turn them.
+  [More…](mixing-and-effects.md#see-the-sound-go-through-an-effect-i)
 - **0.3.198 — The window glows.** In the optional window, notes, curves,
   meters and knob arcs give off a soft neon light, and the transport glows
   with the beat. `Cmd+G` (`Ctrl+Shift+G` on Windows and Linux) steps it
