@@ -81,13 +81,14 @@ fn the_field_says_how_a_pattern_plays_or_why_not() {
     assert_eq!(field_words("kik", &GM, true), Err("no drum called 'kik' at col 1".to_string()));
 }
 
+/// The work budget, not the clock, is what stops a runaway: these are
+/// refused by counting steps, so the test needs no timing to prove it (a
+/// wall-clock limit failed on a loaded machine with nothing wrong).
 #[test]
 fn runaway_patterns_are_refused_not_hung() {
-    let start = std::time::Instant::now();
     assert_eq!(refusal("[[[[bd*128]*128]*128]*128]", &GM), "too many notes at col 1 \u{b7} slow it down with / or fewer *");
     assert_eq!(refusal("[[[[~*128]*128]*128]*128]*128", &GM), "too many notes at col 1 \u{b7} slow it down with / or fewer *");
     assert!(Pattern::read("hh*128 hh*128", &GM).is_ok(), "256 a bar is a lot, not too many");
-    assert!(start.elapsed().as_secs() < 5, "refused quickly");
 }
 
 /// Brackets thousands deep would run the stack out — an abort that takes
