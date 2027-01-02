@@ -82,7 +82,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|control| value(params, control),
             live: &|control| uses(params, control),
             alarm: &|control| alarming(params, control),
-            picture: Some(&|buf, r| picture(buf, r, slot, ink)),
+            picture: Some(&|buf, r, _| picture(buf, r, slot, ink)),
             meter: None,
             order: ListOrder::PLAIN,
         },

@@ -154,7 +154,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|row| value(params, row),
             live: &|row| uses(params, row),
             alarm: &|_| false,
-            picture: Some(&|buf, r| picture(buf, Rect { height: r.height.min(PICTURE_H), ..r }, params, ink)),
+            picture: Some(&|buf, r, _| picture(buf, Rect { height: r.height.min(PICTURE_H), ..r }, params, ink)),
             meter: None,
             order: ListOrder::PLAIN,
         },

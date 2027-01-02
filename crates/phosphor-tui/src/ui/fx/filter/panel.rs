@@ -59,7 +59,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index
     // The curve as wide as the boxes, kept together with them from the top.
     let width = rack::boxes_width(&SECTIONS).min(area.width);
     let curve = Rect::new(area.x + (area.width - width) / 2, area.y + 2, width, PICTURE_H);
-    super::picture(frame.buffer_mut(), curve, slot, nav.sample_rate, ink, super::super::signal::behind(nav, index));
+    super::picture_held(frame.buffer_mut(), curve, slot, nav.sample_rate, ink, super::super::signal::behind(nav, index), hits);
     let boxes_y = curve.bottom();
 
     let face = Face {

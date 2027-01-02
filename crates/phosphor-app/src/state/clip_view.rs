@@ -285,6 +285,12 @@ impl FxView {
     pub const TRIM: usize = 8;
     /// How many controls a band has.
     pub const CONTROLS: usize = 6;
+    /// A band's frequency, gain, Q and switch, among its controls: the ones
+    /// reached without holding the band — by `h`/`l`, `o`, and a drag.
+    pub const FREQ: usize = 1;
+    pub const GAIN: usize = 2;
+    pub const Q: usize = 3;
+    pub const ON: usize = 5;
 
     #[must_use]
     pub fn new() -> Self {

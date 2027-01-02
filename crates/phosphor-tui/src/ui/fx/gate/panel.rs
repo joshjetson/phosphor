@@ -47,7 +47,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index
 
     let width = rack::boxes_width(&SECTIONS).min(area.width);
     let meter = Rect::new(area.x + (area.width - width) / 2, area.y + 2, width, PICTURE_H);
-    super::picture(frame.buffer_mut(), meter, slot, ink);
+    super::picture_held(frame.buffer_mut(), meter, slot, ink, hits);
     let boxes_y = meter.bottom() + 1;
 
     let face = Face {

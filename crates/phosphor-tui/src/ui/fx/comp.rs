@@ -30,6 +30,7 @@ use phosphor_dsp::fx::compressor::{
     PARAM_THRESHOLD_DB, SC_HPF_MIN_HZ,
 };
 
+use crate::ui::hit::{Handle, Pull};
 use crate::ui::kit::meter::{meter_h, Level};
 use crate::ui::kit::pictures::fx::{gr_history, transfer};
 use crate::ui::kit::put_str;
@@ -293,8 +294,9 @@ pub(super) fn thumb(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color, k
 
 /// The whole picture: the curve with its dot on the left, square where the
 /// room allows; beside it the reduction now and the levels in and out; under
-/// those the trail.
-fn picture(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color, hot: bool, keyed: bool) {
+/// those the trail. The knee is the threshold's handle: across it, up the
+/// ratio — up gentler, as the line above the knee steepens toward 1:1.
+fn picture(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color, (hot, keyed): (bool, bool), hits: &mut HitMap) {
     if area.width < 12 || area.height < 4 {
         return;
     }
@@ -303,7 +305,14 @@ fn picture(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color, hot: bool,
     // A cell is about twice as tall as it is wide, so twice the rows across
     // makes the curve's 1:1 line run at 45°.
     let curve_w = (area.height * 2 + 4).min(area.width / 2);
-    transfer(buf, Rect { width: curve_w, ..area }, params, input, ink, hot, keyed);
+    let curve_area = Rect { width: curve_w, ..area };
+    if let Some(knee) = transfer(buf, curve_area, params, input, ink, hot, keyed) {
+        let ratio = Pull { reversed: true, ..Pull::step(Control::Fx(PARAM_RATIO)) };
+        let handle = Handle { across: Some(Pull::follow(Control::Fx(PARAM_THRESHOLD_DB))), up: Some(ratio), wheel: None };
+        // Held anywhere on the threshold's rule, as a terminal shows it.
+        let rows = curve_area.y..curve_area.bottom().saturating_sub(1);
+        crate::ui::hit::handles(hits, curve_area, &crate::ui::hit::along_rule(knee, rows, handle));
+    }
     let x = area.x + curve_w + 2;
     let w = area.right().saturating_sub(x);
     let Some(meter) = fx.gr.as_ref().filter(|_| w >= 16) else { return };
@@ -346,7 +355,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
     let params = &slot.params;
     let cursor = nav.clip_view.fx.band.min(COMP_ROWS - 1);
     let keyed = phosphor_app::sidechain::panel_keyed(nav);
-    let draw = |buf: &mut Buffer, r: Rect| picture(buf, r, slot, ink, false, keyed);
+    let draw = |buf: &mut Buffer, r: Rect, hits: &mut HitMap| picture(buf, r, slot, ink, (false, keyed), hits);
     // The meter, live off the audio thread's atomics, on the line under the
     // readout: the whole point of looking at a compressor, so it stays when
     // the picture has gone for want of room.
@@ -379,7 +388,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
 pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
     let keyed = phosphor_app::sidechain::panel_keyed(nav);
-    let draw = |buf: &mut Buffer, r: Rect| picture(buf, r, slot, ink, false, keyed);
+    let draw = |buf: &mut Buffer, r: Rect, hits: &mut HitMap| picture(buf, r, slot, ink, (false, keyed), hits);
     render_list_face(
         frame,
         area,

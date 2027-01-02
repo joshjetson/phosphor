@@ -342,6 +342,7 @@ impl App {
             Target::TakeLane(..) => {}
             Target::TakeHead(track, take) => self.click_take_head(track, take),
             Target::Control(control) => self.click_control(control, double),
+            Target::Handle(handle) => self.click_handle(handle, double),
             Target::Row(list, row) => self.click_row(list, row, double),
             Target::RowKey(list, row, key) => self.click_row_key(list, row, key),
             Target::Page(page) => self.click_page(page),
@@ -624,6 +625,10 @@ impl App {
             None if matches!(element, TrackElement::PrePost | TrackElement::Mono | TrackElement::MoreSends) => {
                 self.press_code(KeyCode::Enter, KeyModifiers::NONE);
             }
+            // A double click on a level or a pan puts it back where a new
+            // track has it, as the same double click does in the mixer.
+            None if double && element == TrackElement::Volume => self.reset_level(track),
+            None if double && element == TrackElement::Pan => self.centre_pan(track),
             // A double click on a send types its amount, as on every other
             // number a click can type into.
             None if double && matches!(element, TrackElement::SendA | TrackElement::SendB) => {

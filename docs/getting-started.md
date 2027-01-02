@@ -294,8 +294,9 @@ anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
   key is pressed. A good way to learn the keys.
 - **Click** a row of the Space menu or a help topic to run it; click
   outside the menu to close it.
-- **Double-click** is `Enter`: a clip opens in the piano roll, a fader or
-  the tempo holds for `h`/`l`. On an empty stretch of a track's lane it
+- **Double-click** is `Enter`: a clip opens in the piano roll, the tempo
+  holds for `h`/`l`. On a track's level or pan it puts it back — 0 dB,
+  the centre — as in the mixer. On an empty stretch of a track's lane it
   makes a new four-bar clip there (shorter if the next clip comes
   sooner), ready for notes.
 - **Click** off the what's-new card to close it, or its `esc`. The tour's
@@ -324,12 +325,38 @@ a track's fader, pan and sends. Double-click a knob on
 an instrument's panel or face, or an effect's, to type a value (on a
 sampled loop's `bpm` it holds the knob so you can type the tempo).
 
-**The EQ.** Click a band's number on the curve (or its chip under it) to
-pick it, drag across to move its frequency and up or down for its gain
-(a low or high cut has no gain, so up and down is its Q). The wheel on
-the picked band turns its Q. Double-click a band to hold it: its type,
-frequency, gain, Q, slope and on switch come up under the chips, and each
-clicks, drags and double-clicks like any other knob.
+**Numbers.** A number spelled out on a readout line — an EQ band's
+`1.2k +3.0 dB Q 0.71`, the reading under a face's knobs — drags like its
+knob: up or right for more. Double-click it to type a value.
+
+**Pictures — drag the dots.** A dot or a mark on a picture is a handle:
+
+| Drag | Across | Up |
+|---|---|---|
+| An EQ band's number on the curve | frequency | gain (a low or high cut: its Q) |
+| A synth's filter corner | cutoff | resonance |
+| An envelope's corners | attack (its top), decay (its corner), release (its end) | sustain |
+| A compressor's knee | threshold | a gentler ratio |
+| A gate's threshold line | threshold | — |
+| An effect filter's corner | cutoff | resonance |
+| A delay's first repeat | its time (the division when synced) | feedback |
+
+Where the picture's scale stays put — an EQ's or a filter's frequency, an
+EQ's decibels — the handle follows the pointer, so it stays under your
+hand at any screen size. Where the picture redraws to fit (an envelope is
+drawn to its own length), each cell is one `h`/`l` step. The wheel on a
+picked EQ dot turns its Q, and a double-click switches the band on or off.
+Drawbars drag on the instrument panel's strip as on the organ's face.
+Each drag is one `u`.
+
+**The EQ's chips.** Click a band's chip under the curve to pick it, drag
+across for its frequency and up for its gain. Double-click a chip to hold
+the band: its type, frequency, gain, Q, slope and on switch come up under
+the chips, and each clicks, drags and double-clicks like any other knob.
+
+**Cards.** On the export panel and a note tool's card, click a row to put
+the cursor there, click its `◀` or `▶` to step it, and double-click `apply`
+or `Export` to run it. The wheel walks the rows.
 
 **Lists and buttons.** Click any row of a list — the effect rack, the
 add-instrument browser, presets, the file picker, saved versions, the undo
@@ -396,8 +423,10 @@ ends the drag and keeps it.
   of lane draws a box that selects every clip it meets. A dragged edge near
   another clip, the playhead or the loop brace snaps onto it (see
   [Snap](editing.md#snap--clips-on-the-grid-or-free-)).
-- **Right-click** a clip, a lane, a track's name or the bar numbers for a
-  menu of what you can do there, each item with its key (on a Mac,
+- **Right-click** a clip, a lane, a track's name, the bar numbers, a knob
+  or a number or a handle on an instrument or an effect, an effect's slot
+  or an automation lane for a menu of what you can do there, each item
+  with its key (on a Mac,
   `Ctrl`+click too, if your terminal passes it through; see
   [Right-click menu](editing.md#right-click-menu--what-you-can-do-here-)).
   `?` opens the same menu from the keys. In iTerm2, right-clicks reach

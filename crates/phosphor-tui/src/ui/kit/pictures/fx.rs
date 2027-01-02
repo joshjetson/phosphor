@@ -9,7 +9,7 @@ use ratatui::style::{Color, Style};
 
 use super::super::plot::{plot, sample, Dots};
 use super::super::put_str;
-use super::{grid, labelled, marker, rule, smooth_fx, too_small};
+use super::{curve_cell, grid, labelled, marker, rule, smooth_fx, too_small};
 use crate::pixels::{self, Takes};
 use crate::theme::{self, blend, lighten};
 
@@ -22,10 +22,12 @@ const COMP_HIGH_DB: f64 = 6.0;
 /// Input across and output up, −60 to +6 dB: the 1:1 line dotted, the
 /// threshold ruled, the curve from the compressor's own parameters, and
 /// the live input as a dot riding it — makeup as heard, none from the
-/// automatic while another track is the key.
-pub(crate) fn transfer(buf: &mut Buffer, area: Rect, params: &[f32], input_db: Option<f32>, ink: Color, hot: bool, keyed: bool) {
+/// automatic while another track is the key. Answers the cell where the
+/// threshold's rule meets the curve, the knee a hand takes hold of, on a
+/// picture big enough to be labelled.
+pub(crate) fn transfer(buf: &mut Buffer, area: Rect, params: &[f32], input_db: Option<f32>, ink: Color, hot: bool, keyed: bool) -> Option<(u16, u16)> {
     if too_small(area, 4, 1) {
-        return;
+        return None;
     }
     let words = labelled(area);
     let threshold_db = params.get(PARAM_THRESHOLD_DB).copied().unwrap_or(0.0);
@@ -64,12 +66,17 @@ pub(crate) fn transfer(buf: &mut Buffer, area: Rect, params: &[f32], input_db: O
         let levels: &[f64] = if words { &levels } else { &[] };
         smooth_fx::transfer(pen, &smooth_fx::Transfer { plot: plot_area, levels, threshold, curve: &curve, live, line, hot });
     });
-    if words {
-        put_str(buf, plot_area.x, area.bottom() - 1, "in -60", theme::dim());
-        let right = "0 dB";
-        let at = plot_area.x + plot_area.width.saturating_sub(right.len() as u16 + 4);
-        put_str(buf, at, area.bottom() - 1, right, theme::dim());
+    if !words {
+        return None;
     }
+    put_str(buf, plot_area.x, area.bottom() - 1, "in -60", theme::dim());
+    let right = "0 dB";
+    let at = plot_area.x + plot_area.width.saturating_sub(right.len() as u16 + 4);
+    put_str(buf, at, area.bottom() - 1, right, theme::dim());
+    // On the threshold's rule, as it was drawn.
+    let knee = frac(f64::from(threshold_db)).clamp(0.0, 1.0);
+    let (_, y) = curve_cell(plot_area, knee, curve(knee).unwrap_or(0.0));
+    Some((plot_area.x + (knee * f64::from(plot_area.width - 1)) as u16, y))
 }
 
 /// The gain reduction of the last few seconds, oldest on the left, hanging

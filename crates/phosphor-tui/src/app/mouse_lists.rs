@@ -145,6 +145,8 @@ impl App {
             List::Items => nav.instrument_modal.cursor,
             List::Patches => nav.instrument_modal.patch_cursor,
             List::Drills => nav.practice.cursor,
+            List::Export => nav.export.cursor,
+            List::Card => nav.note_card.as_ref()?.row,
         })
     }
 }

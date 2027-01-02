@@ -42,13 +42,31 @@ fn rule(buf: &mut Buffer, area: Rect, x: u16, ch: char, fg: Color) {
 /// A bright dot on a curve: where a held voice, the live input or the LFO
 /// is right now.
 fn marker(buf: &mut Buffer, area: Rect, x_frac: f64, y_frac: f64) {
-    let x = area.x + (x_frac.clamp(0.0, 1.0) * f64::from(area.width.saturating_sub(1))).round() as u16;
-    let y = area.y + ((1.0 - y_frac.clamp(0.0, 1.0)) * f64::from(area.height.saturating_sub(1))).round() as u16;
+    let (x, y) = cell_at(area, x_frac, y_frac);
     if buf.area.contains((x, y).into()) {
         let c = &mut buf[(x, y)];
         c.set_char('\u{25CF}').set_fg(theme::playhead_fg());
         c.modifier.insert(Modifier::BOLD);
     }
+}
+
+/// The cell `x_frac` across and `y_frac` up `area`, both 0..1: where a
+/// marker drawn there stands, and where a handle there is held.
+pub(crate) fn cell_at(area: Rect, x_frac: f64, y_frac: f64) -> (u16, u16) {
+    let x = area.x + (x_frac.clamp(0.0, 1.0) * f64::from(area.width.saturating_sub(1))).round() as u16;
+    let y = area.y + ((1.0 - y_frac.clamp(0.0, 1.0)) * f64::from(area.height.saturating_sub(1))).round() as u16;
+    (x, y)
+}
+
+/// The cell of a braille curve drawn over `area` where it passes `x_frac`
+/// across at `y_frac` up, both 0..1, by the curve's own dot arithmetic
+/// (`plot::sample`): where a handle on the curve is held, so the cell a
+/// terminal shows the line in is the cell a click on it takes.
+pub(crate) fn curve_cell(area: Rect, x_frac: f64, y_frac: f64) -> (u16, u16) {
+    let (dw, dh) = (f64::from(area.width.max(1)) * 2.0, f64::from(area.height.max(1)) * 4.0);
+    let dot_x = (x_frac.clamp(0.0, 1.0) * (dw - 1.0)).round() as u16;
+    let dot_y = ((1.0 - y_frac.clamp(0.0, 1.0)) * (dh - 1.0)) as u16;
+    (area.x + dot_x / 2, area.y + dot_y / 4)
 }
 
 /// Labelled gridlines at fractions of the height (0 at the bottom).
@@ -80,10 +98,12 @@ pub(crate) use phosphor_app::device::env_picture::Stage;
 /// An envelope to time scale, with a stretch of held key in the middle so
 /// the sustain has somewhere to be (see [`EnvLayout`]). `hot` is the stage
 /// under the cursor, drawn in the accent; `live` is how far through the
-/// drawing a sounding voice is, 0..1, marked on the curve.
-pub(crate) fn envelope(buf: &mut Buffer, area: Rect, shape: &EnvShape, ink: Color, hot: Option<Stage>, live: Option<f64>) {
+/// drawing a sounding voice is, 0..1, marked on the curve. Answers the
+/// cells of its four handles — the attack's top, each end of the sustain,
+/// the release's end — on a picture big enough to be labelled.
+pub(crate) fn envelope(buf: &mut Buffer, area: Rect, shape: &EnvShape, ink: Color, hot: Option<Stage>, live: Option<f64>) -> Option<[(u16, u16); 4]> {
     if too_small(area, 4, 2) {
-        return;
+        return None;
     }
     let words = labelled(area);
     let plot_area = if words { Rect { height: area.height - 1, ..area } } else { area };
@@ -115,6 +135,8 @@ pub(crate) fn envelope(buf: &mut Buffer, area: Rect, shape: &EnvShape, ink: Colo
         marker(buf, plot_area, t, level(t).unwrap_or(0.0));
     }
     pixels::add(buf, plot_area, Takes::Plot, |pen| smooth::envelope(pen, plot_area, &layout, ink, hot, live));
+    // Where the window draws its handles: each stage's end, on the line.
+    words.then(|| [1, 2, 3, 4].map(|i| curve_cell(plot_area, bounds[i], layout.height(bounds[i]))))
 }
 
 // ── Filter ──
@@ -126,6 +148,8 @@ const FILTER_BOTTOM_DB: f64 = -36.0;
 /// A filter's response across 20 Hz to 20 kHz, `response` its level in dB
 /// at a frequency, the corner marked; `hot` when a filter control is the one
 /// being turned; the signal through it `behind` the curve while it plays.
+/// Answers the cell of the corner's handle, where its rule meets the curve,
+/// on a picture big enough to be labelled.
 pub(crate) fn filter(
     buf: &mut Buffer,
     area: Rect,
@@ -133,10 +157,10 @@ pub(crate) fn filter(
     ink: Color,
     hot: bool,
     behind: Option<signal::Behind<'_>>,
-) {
+) -> Option<(u16, u16)> {
     // One row is enough for the line alone: a chain list's picture.
     if too_small(area, 4, 1) {
-        return;
+        return None;
     }
     let words = labelled(area);
     const LABEL: u16 = 4;
@@ -167,6 +191,10 @@ pub(crate) fn filter(
         let corner = hz_frac(corner_hz).filter(|_| words);
         smooth::filter(pen, &smooth::FilterPicture { plot: plot_area, levels, decades, corner, line, hot, curve: &curve, behind });
     });
+    // On the corner's rule, as it was drawn, at the curve's height there.
+    let t = hz_frac(corner_hz).filter(|_| words)?;
+    let (_, y) = curve_cell(plot_area, t, curve(t).unwrap_or(0.0));
+    Some((plot_area.x + (t * f64::from(plot_area.width - 1)) as u16, y))
 }
 
 /// Where 100 Hz, 1 kHz and 10 kHz fall across a frequency axis.

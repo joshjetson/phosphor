@@ -171,6 +171,8 @@ pub(crate) enum Target {
     /// A control: a click picks it as j/k would, a drag turns it as h/l
     /// do, a double click types a value into it as Enter does.
     Control(Control),
+    /// A handle a picture draws on itself — see [`Handle`].
+    Handle(Handle),
     /// A cell of one of the organ's drawbars: its control, and the position
     /// a click there pulls it to — the bar's footage pushes it in, the
     /// cells under it are 1 to 8. A drag along the bar pulls it to the cell
@@ -305,8 +307,13 @@ pub(crate) enum Control {
     Fx(usize),
     /// Knob `n` of the EQ's face.
     EqKnob(usize),
-    /// Band `n` of the EQ: its chip, its number on the curve.
+    /// Band `n` of the EQ: its chip under the curve.
     EqBand(usize),
+    /// Control `c` of the EQ's band `n` — shape, frequency, gain, Q,
+    /// slope, switch — wherever it is drawn: a number on the readout, and
+    /// each way a band's dot on the curve drags. Reached without holding
+    /// the band first.
+    EqParam(usize, usize),
     /// Control `n` of the EQ band held on its panel — shape, frequency,
     /// gain, Q, slope, switch — on the line under the chips.
     EqHeld(usize),
@@ -331,13 +338,16 @@ impl Control {
     /// LFO and the rest of the pads' and the step grid's knobs only turn.
     pub(crate) fn types(self, nav: &NavState) -> bool {
         match self {
-            Self::Inst(_) | Self::Bank(_) | Self::EqKnob(_) | Self::EqHeld(_) | Self::Send(_) => true,
+            Self::Inst(_) | Self::Bank(_) | Self::EqKnob(_) | Self::EqHeld(_) | Self::EqParam(..) | Self::Send(_) => true,
             Self::Fx(_) => nav.clip_view.fx.midi_slot.is_none(),
             Self::Pad(knob) => knob == phosphor_app::sampler::knobs::PadKnob::BPM_SLOT,
             Self::Strip(_) | Self::StripBank(_) | Self::EqBand(_) | Self::Lfo(_) | Self::Seq(..) | Self::Chip(_) => false,
         }
     }
 }
+
+mod drawn;
+pub(crate) use drawn::{along_rule, handles, spans, stepped_rows, Handle, Pull};
 
 /// A list a click walks, by the keys that walk it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -371,6 +381,9 @@ pub(crate) enum List {
     Patches,
     /// The practice room's drills.
     Drills,
+    /// The export panel's rows, and a note tool's card's.
+    Export,
+    Card,
 }
 
 impl Target {
@@ -428,13 +441,17 @@ pub(crate) struct HitMap {
     /// hint bar's line about it; `None` until the mouse moves, and again
     /// after a key.
     hover: Option<(Rect, Target)>,
+    /// How many frames have been drawn: a handle a drag is pulling toward
+    /// the pointer is read where the newest frame put it, and not pulled
+    /// again until a frame has shown where the last pull left it.
+    pub(crate) drawn: u64,
 }
 
 impl Default for HitMap {
     fn default() -> Self {
         // A busy screen registers a few hundred places. Past this the list
         // grows once and keeps the room, since a frame only clears it.
-        Self { spots: Vec::with_capacity(512), hover: None }
+        Self { spots: Vec::with_capacity(512), hover: None, drawn: 0 }
     }
 }
 
@@ -500,6 +517,12 @@ impl HitMap {
         self.spots.iter().rev().filter(|(_, t)| wanted(*t)).min_by_key(|(r, _)| off(r)).copied()
     }
 
+    /// Every place of the frame, in draw order, for a test to look through.
+    #[cfg(test)]
+    pub(crate) fn spots(&self) -> impl Iterator<Item = (Rect, Target)> + '_ {
+        self.spots.iter().copied()
+    }
+
     /// Where `target` was drawn last — the topmost place it took.
     pub(crate) fn find(&self, target: Target) -> Option<Rect> {
         self.spots.iter().rev().find(|(_, t)| *t == target).map(|(r, _)| *r)
@@ -521,6 +544,7 @@ impl HitMap {
     /// buffer just drawn. The ring is an underline along the thing's top
     /// row — dim enough never to be taken for the cursor.
     pub(crate) fn settle(&mut self, buf: &mut Buffer, at: Option<(u16, u16)>) {
+        self.drawn += 1;
         self.hover = at.and_then(|(x, y)| self.at(x, y));
         if let Some((rect, target)) = self.hovered() {
             // A clip's handle, and a note's, sits inside the clip's tint or
@@ -642,6 +666,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             return None;
         }
         Target::Control(_)
+        | Target::Handle(_)
         | Target::Row(..)
         | Target::RowKey(..)
         | Target::Page(_)
@@ -751,8 +776,8 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 TrackElement::Solo => toggle("solo", "s"),
                 TrackElement::RecordArm => toggle("arm", "r"),
                 TrackElement::Fx => select("effects", "opens them", "enter"),
-                TrackElement::Volume => turn("fader"),
-                TrackElement::Pan => turn("pan"),
+                TrackElement::Volume => format!("fader {d} drag turns {d} dbl-click resets {d} key enter"),
+                TrackElement::Pan => format!("pan {d} drag turns {d} dbl-click centres {d} key enter"),
                 TrackElement::SendA | TrackElement::SendB => {
                     let place = usize::from(el == TrackElement::SendB);
                     match nav.return_at_place(place) {

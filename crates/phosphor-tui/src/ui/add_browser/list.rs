@@ -84,8 +84,9 @@ pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, h
                 let r = Rect::new(body.x, y, body.width, 1);
                 item_row(buf, nav, r, items[i], i == cursor, focused, &wanted);
                 hits.add(r, Target::Row(List::Items, i));
-                // The star's cell stars the row, as `f` does.
-                if items[i].pick().is_some() {
+                // The star's cell stars the row, as `f` does — not while
+                // finding, where the key it presses is a letter of the find.
+                if items[i].pick().is_some() && modal.filter.is_none() {
                     hits.add(Rect::new(r.x + 1, y, 1, 1).intersection(r), Target::RowKey(List::Items, i, '*'));
                 }
             }

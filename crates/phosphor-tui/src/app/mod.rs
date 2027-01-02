@@ -110,6 +110,7 @@ mod mouse_cs80;
 mod mouse_curve;
 mod mouse_table;
 pub(crate) mod mouse_drag;
+pub(crate) mod mouse_handles;
 mod mouse_keys;
 mod mouse_lanes;
 mod mouse_lists;

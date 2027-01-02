@@ -12,6 +12,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 
+use crate::ui::hit::{Control, Handle, Pull};
 use crate::ui::kit::pictures::{self as pic, Stage};
 
 /// What a picture is drawn from: the instrument, its panel, the rate the
@@ -41,35 +42,53 @@ pub(crate) fn stage_of(section_len: usize, offset: usize) -> Option<Stage> {
 
 /// Draw picture `kind` of `sound` into `area`. `hot` lights it as the one
 /// the cursor's controls change, `stage` the envelope stage under the
-/// cursor. Draws nothing for an instrument without that picture.
-pub(crate) fn draw(buf: &mut Buffer, area: Rect, sound: Sound, kind: Picture, ink: Color, hot: bool, stage: Option<Stage>) {
+/// cursor. Draws nothing for an instrument without that picture. Answers
+/// its handles — the filter's corner, an envelope's corners — each with the
+/// controls a drag on it turns, for the caller that lets them be dragged.
+pub(crate) fn draw(buf: &mut Buffer, area: Rect, sound: Sound, kind: Picture, ink: Color, hot: bool, stage: Option<Stage>) -> Vec<((u16, u16), Handle)> {
     match phosphor_app::device::pictures::pictures(sound.instrument, sound.layer) {
         Some(Pictures::Subtractive(set)) => subtractive(buf, area, sound, set, kind, ink, hot, stage),
-        Some(Pictures::Fm) => super::fm::draw(buf, area, sound, kind, ink, hot),
+        Some(Pictures::Fm) => {
+            super::fm::draw(buf, area, sound, kind, ink, hot);
+            Vec::new()
+        }
         // The organ's picture is its drawbars, drawn by its own face and
         // strip (`organ_face`), not one of these four.
-        Some(Pictures::Organ) | None => {}
+        Some(Pictures::Organ) | None => Vec::new(),
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, kind: Picture, ink: Color, hot: bool, stage: Option<Stage>) {
+fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, kind: Picture, ink: Color, hot: bool, stage: Option<Stage>) -> Vec<((u16, u16), Handle)> {
     let p = sound.params;
+    let controls = (set.controls)(p);
     match kind {
         Picture::FilterEnv | Picture::AmpEnv => {
             let shape = if kind == Picture::FilterEnv { (set.filter_env)(p) } else { (set.amp_env)(p) };
             let live = sound.struck.and_then(|s| EnvLayout::of(&shape).place(s.since, s.held));
-            pic::envelope(buf, area, &shape, ink, stage.filter(|_| hot), live);
+            let cells = pic::envelope(buf, area, &shape, ink, stage.filter(|_| hot), live);
+            let stages = if kind == Picture::FilterEnv { controls.filter_env } else { controls.amp_env };
+            return cells.map_or_else(Vec::new, |cells| envelope_handles(cells, stages));
         }
         Picture::Filter => {
             let response = |hz: f64| (set.filter_db)(p, hz, sound.sample_rate);
-            pic::filter(buf, area, ((set.corner_hz)(p), &response), ink, hot, None);
+            let corner = pic::filter(buf, area, ((set.corner_hz)(p), &response), ink, hot, None);
+            // Across the cutoff, following the pointer on the picture's
+            // fixed frequency scale; up the resonance, a step a row.
+            let handle = Handle {
+                across: controls.cutoff.map(|i| Pull::follow(Control::Inst(i))),
+                up: controls.resonance.map(|i| Pull::step(Control::Inst(i))),
+                wheel: None,
+            };
+            // The rule's rows: the plot's, above the ticks' row.
+            let rows = area.y..area.bottom().saturating_sub(1);
+            return corner.filter(|_| handle.first().is_some()).map_or_else(Vec::new, |at| crate::ui::hit::along_rule(at, rows, handle));
         }
         Picture::Lfo => {
             let ink = if hot { crate::theme::glow().accent } else { ink };
             if let Some(curve) = drawn_lfo(sound) {
                 super::curve::picture(buf, area, &curve, 2.0, ink, None);
-                return;
+                return Vec::new();
             }
             let lfo = (set.lfo)(p);
             // Three cycles after the delay, or a second's worth of a slow
@@ -88,6 +107,28 @@ fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, ki
             }
         }
     }
+    Vec::new()
+}
+
+/// An envelope's four handles and the controls each drags, from its
+/// attack, decay, sustain and release controls: the attack's top across
+/// the attack; the decay's end across the decay and up the sustain; the
+/// sustain's end up the sustain; the release's end across the release. A
+/// cell a key's step, since the picture is drawn to its own length and
+/// rescales as any of them turns. A handle with no control of its own to
+/// turn is not one. Listed last stage first, so where two share a cell —
+/// a short attack's top on its decay's start — the earlier one is on top:
+/// the attack is pulled out first, and the decay is free to hold after.
+fn envelope_handles(cells: [(u16, u16); 4], [a, d, s, r]: [Option<usize>; 4]) -> Vec<((u16, u16), Handle)> {
+    let pull = |i: Option<usize>| i.map(|i| Pull::step(Control::Inst(i)));
+    let handles = [(pull(a), None), (pull(d), pull(s)), (None, pull(s)), (pull(r), None)];
+    cells
+        .into_iter()
+        .zip(handles)
+        .rev()
+        .filter(|(_, (across, up))| across.is_some() || up.is_some())
+        .map(|(at, (across, up))| (at, Handle { across, up, wheel: None }))
+        .collect()
 }
 
 /// The table the page's oscillator plays and where its position knob is,

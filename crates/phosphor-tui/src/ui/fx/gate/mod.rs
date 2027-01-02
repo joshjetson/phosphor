@@ -117,6 +117,25 @@ fn short(params: &[f32], control: usize) -> String {
 /// The level the gate hears against its two lines, as a bar across the
 /// area: the level lit (bright while open), the opening line `│` and the
 /// closing one `┆`, and under it the reduction now. −80 to 0 dBFS.
+/// Where the meter row puts a level of `db`, across `area` after its words.
+fn column(area: Rect, db: f32) -> u16 {
+    const LABEL_W: u16 = 7;
+    let width = area.width.saturating_sub(LABEL_W).max(1);
+    area.x + LABEL_W + (((db + 80.0) / 80.0).clamp(0.0, 1.0) * f32::from(width - 1)) as u16
+}
+
+/// The picture on the panel, the threshold's rule a handle a drag moves
+/// across the meter's fixed scale, following the pointer.
+pub(super) fn picture_held(buf: &mut Buffer, area: Rect, slot: &FxInstance, ink: Color, hits: &mut HitMap) {
+    picture(buf, area, slot, ink);
+    if area.width < 12 || area.height == 0 {
+        return;
+    }
+    let x = column(area, at(&slot.params, PARAM_THRESHOLD));
+    let handle = crate::ui::hit::Handle { across: Some(crate::ui::hit::Pull::follow(Control::Fx(PARAM_THRESHOLD))), up: None, wheel: None };
+    crate::ui::hit::handles(hits, area, &[((x, area.y), handle)]);
+}
+
 pub(super) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance, ink: Color) {
     use crate::ui::kit::{put_char, put_str};
     if area.width < 12 || area.height == 0 {
@@ -127,8 +146,7 @@ pub(super) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance, ink: Colo
     let level = meter.and_then(|m| m.input_db()).unwrap_or(-140.0);
     let open = meter.and_then(|m| m.position()).is_some_and(|p| p > 0.5);
     let label_w = 7u16;
-    let width = area.width - label_w;
-    let column = |db: f32| area.x + label_w + (((db + 80.0) / 80.0).clamp(0.0, 1.0) * f32::from(width - 1)) as u16;
+    let column = |db: f32| column(area, db);
     put_str(buf, area.x, area.y, if open { "open  " } else { "shut  " }, if open { Style::default().fg(ink) } else { theme::dim() });
     let lit = column(level);
     for x in area.x + label_w..area.x + area.width {
@@ -171,7 +189,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|row| value(nav, slot, params, row),
             live: &|row| gate_row_live(nav, row),
             alarm: &|row| row == GATE_ROW_LISTEN && gate_listening(slot),
-            picture: Some(&|buf, r| picture(buf, Rect { height: r.height.min(2), ..r }, slot, ink)),
+            picture: Some(&|buf, r, hits| picture_held(buf, Rect { height: r.height.min(2), ..r }, slot, ink, hits)),
             meter: None,
             order: ListOrder::PLAIN,
         },

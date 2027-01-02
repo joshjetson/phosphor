@@ -404,7 +404,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         hits.cover(area, Target::Cover);
     }
     if nav.export.open && !nav.whats_new.open {
-        export::render_export(frame, nav);
+        export::render_export(frame, nav, hits);
     }
     if nav.audio_setup.open && !nav.whats_new.open {
         audio_setup::render_audio_setup(frame, nav);

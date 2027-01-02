@@ -21,6 +21,7 @@ use phosphor_dsp::fx::delay::{
     PARAM_ROUTING, PARAM_SYNC, PARAM_TIME_MODE, PARAM_TIME_MS,
 };
 
+use crate::ui::hit::{Handle, Pull};
 use crate::ui::kit::pictures::fx::taps;
 
 /// The delay time in force, in seconds, and whether the sync law had to fold
@@ -139,12 +140,31 @@ pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], bpm: f64, in
     taps(buf, area, seconds, feedback, ping_pong, (seconds * 8.0).max(2.0), ink);
 }
 
+/// The repeats on the panel and the face, the first repeat's top a handle:
+/// across its time — the division while it follows the tempo — and up the
+/// feedback, a step a cell each, since the picture's span grows with the
+/// time.
+fn picture_held(buf: &mut Buffer, area: Rect, params: &[f32], bpm: f64, ink: Color, hits: &mut HitMap) {
+    picture(buf, area, params, bpm, ink);
+    let (seconds, _) = delay_resolved(params, bpm);
+    if area.width < 4 || area.height < 1 || seconds <= 0.0 {
+        return;
+    }
+    // Where `taps` puts the first bar: two dots a cell across.
+    let dots = f64::from(area.width) * 2.0 - 1.0;
+    let x = area.x + ((seconds / (seconds * 8.0).max(2.0) * dots).round() as u16) / 2;
+    let synced = params.get(PARAM_SYNC).copied().unwrap_or(1.0) >= 0.5;
+    let time = Control::Fx(if synced { PARAM_DIVISION } else { PARAM_TIME_MS });
+    let handle = Handle { across: Some(Pull::step(time)), up: Some(Pull::step(Control::Fx(PARAM_FEEDBACK))), wheel: None };
+    crate::ui::hit::handles(hits, area, &[((x, area.y), handle)]);
+}
+
 /// The delay's sixteen controls as a column of knobs, the repeats beside.
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
     let bpm = f64::from(nav.tempo_bpm);
     let cursor = nav.clip_view.fx.band.min(DELAY_PARAMS - 1);
-    let repeats = |buf: &mut Buffer, r: Rect| picture(buf, r, params, bpm, ink);
+    let repeats = |buf: &mut Buffer, r: Rect, hits: &mut HitMap| picture_held(buf, r, params, bpm, ink, hits);
     render_knob_list(
         frame,
         area,
@@ -172,7 +192,7 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
     let params = &slot.params;
     let bpm = f64::from(nav.tempo_bpm);
     let (seconds, _) = delay_resolved(params, bpm);
-    let repeats = |buf: &mut Buffer, r: Rect| picture(buf, r, params, bpm, ink);
+    let repeats = |buf: &mut Buffer, r: Rect, hits: &mut HitMap| picture_held(buf, r, params, bpm, ink, hits);
     render_list_face(
         frame,
         area,

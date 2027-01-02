@@ -121,6 +121,11 @@ pub(crate) struct Grab {
     /// The press was on the empty cell after a short note — that cell, as
     /// a roll cell: let go there without a drag, it draws a note.
     pub(crate) after_short: Option<(i64, i64)>,
+    /// A picture's handle pulled toward the pointer: how it is getting on,
+    /// and whether it is still on its way when the pointer rests, so the
+    /// next pass pulls it on (see `mouse_handles`).
+    pub(crate) chase: super::mouse_handles::Chase,
+    pub(crate) chasing: bool,
 }
 
 /// The way a control's drag was started.
@@ -178,6 +183,8 @@ impl App {
             double: false,
             axis: None,
             after_short: None,
+            chase: super::mouse_handles::Chase::default(),
+            chasing: false,
         })
     }
 
@@ -201,8 +208,10 @@ impl App {
             self.fold_grab(&mut grab);
         }
         // Held at the tracks pane's edge, the rows scroll on a timer — once
-        // a pass is often enough to keep time, and costs a comparison.
-        grab.stale = !grab.released && self.edge_scroll(&mut grab);
+        // a pass is often enough to keep time, and costs a comparison. A
+        // handle still on its way to the pointer is pulled on the same way.
+        let scrolled = !grab.released && self.edge_scroll(&mut grab);
+        grab.stale = !grab.released && (scrolled || grab.chasing);
         // A question the drag raised — unfreeze this track? — ends it.
         if grab.released || self.nav.question_is_up() {
             self.put_down(grab, true);
@@ -319,6 +328,7 @@ impl App {
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.drag_crossfader(grab),
             Target::Playground(crate::ui::hit::Spot::Name(i)) => self.drag_circle(grab, i),
             Target::Playground(crate::ui::hit::Spot::Port(i)) => self.drag_port(grab, i),
+            Target::Handle(_) => self.drag_handle(grab),
             target if Self::drags_control(target) => self.drag_control(grab),
             _ => {}
         }
@@ -448,6 +458,7 @@ impl App {
                 self.click(target, false);
                 self.take_hold(target, event, (0, 0));
             }
+            Target::Handle(handle) => self.press_handle(handle, event, double),
             target if Self::drags_control(target) => self.press_control(target, event, double),
             _ => return false,
         }

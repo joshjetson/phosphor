@@ -112,7 +112,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|row| value(params, row),
             live: &|_| true,
             alarm: &|_| false,
-            picture: Some(&|buf, r| picture(buf, r, params, ink, input_db(nav, index))),
+            picture: Some(&|buf, r, _| picture(buf, r, params, ink, input_db(nav, index))),
             meter: None,
             order: ListOrder::PLAIN,
         },

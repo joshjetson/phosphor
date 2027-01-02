@@ -45,7 +45,11 @@ pub(crate) struct Face<'a> {
     pub readout: Line<'static>,
     /// The device's colour: the track's.
     pub ink: Color,
-    pub picture: &'a dyn Fn(&mut Buffer, Rect),
+    /// The picture, drawn into the room the knobs leave it, its handles put
+    /// on the hit map.
+    pub picture: &'a dyn Fn(&mut Buffer, Rect, &mut HitMap),
+    /// The readout's numbers a drag turns, by their place among its spans.
+    pub readout_controls: &'a [(usize, Control)],
 }
 
 /// The fewest rows a picture is worth drawing in.
@@ -127,7 +131,7 @@ pub(crate) fn draw(buf: &mut Buffer, area: Rect, face: &Face, focused: bool, hit
     let pages_y = knobs_y.saturating_sub(1);
     let picture = Rect { x: area.x, y: area.y + 1, width: area.width, height: pages_y.saturating_sub(area.y + 1) };
     if picture.height >= PICTURE_MIN_ROWS {
-        (face.picture)(buf, picture);
+        (face.picture)(buf, picture, hits);
     }
     if pages_y > area.y {
         page_row(buf, Rect { y: pages_y, height: 1, ..area }, &face.pages, face.page, hits);
@@ -142,6 +146,7 @@ pub(crate) fn draw(buf: &mut Buffer, area: Rect, face: &Face, focused: bool, hit
     }
     let line = crate::ui::fit_line(face.readout.clone(), usize::from(area.width));
     buf.set_line(area.x, readout_y, &line, area.width);
+    crate::ui::hit::spans(hits, Rect { y: readout_y, height: 1, ..area }, &line, face.readout_controls);
 }
 
 /// `[ OSC  FILTER  ENV ]`, the page under the cursor lit; where they do not
@@ -288,7 +293,7 @@ fn words(buf: &mut Buffer, area: Rect, face: &Face, per_row: u16, focused: bool)
 mod tests {
     use super::*;
 
-    fn face<'a>(picture: &'a dyn Fn(&mut Buffer, Rect)) -> Face<'a> {
+    fn face<'a>(picture: &'a dyn Fn(&mut Buffer, Rect, &mut HitMap)) -> Face<'a> {
         Face {
             title: "Juno-60 \u{00b7} STRINGS".into(),
             pages: vec!["PATCH", "LFO", "DCO", "FILTER", "AMP", "ENV", "CHORUS"],
@@ -307,6 +312,7 @@ mod tests {
             readout: Line::from("res 62%"),
             ink: Color::Rgb(90, 160, 170),
             picture,
+            readout_controls: &[],
         }
     }
 
@@ -324,7 +330,7 @@ mod tests {
     fn every_size_keeps_the_knobs() {
         for (w, h) in [(136, 20), (100, 14), (35, 8), (60, 7), (20, 4), (8, 3), (7, 2), (0, 0)] {
             let drew = std::cell::Cell::new(false);
-            let picture = |_: &mut Buffer, _: Rect| drew.set(true);
+            let picture = |_: &mut Buffer, _: Rect, _: &mut HitMap| drew.set(true);
             let f = face(&picture);
             let mut buf = Buffer::empty(Rect::new(0, 0, w.max(1), h.max(1)));
             render(&mut buf, Rect::new(0, 0, w, h), &f, true);
@@ -344,7 +350,7 @@ mod tests {
     /// A long list of pages shows a window round the one under the cursor.
     #[test]
     fn many_pages_window_round_the_cursor() {
-        let picture = |_: &mut Buffer, _: Rect| {};
+        let picture = |_: &mut Buffer, _: Rect, _: &mut HitMap| {};
         let mut f = face(&picture);
         f.pages = vec!["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN"];
         f.page = 8;
