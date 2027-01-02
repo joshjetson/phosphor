@@ -24,6 +24,7 @@ use phosphor_core::fade::ClipFades;
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_plugin::sample::SamplePcm;
 
+use crate::retune::TakeNotes;
 use crate::stretch::{Follow, SyncMode};
 
 /// One recorded performance.
@@ -81,12 +82,19 @@ pub struct AudioClip {
     /// What it plays in place of its take to follow the tempo map — see
     /// [`crate::stretch::follow`]: derived, rebuilt, never saved.
     pub follow: Option<Follow>,
+    /// The take editor's notes, a take each that has been edited — see
+    /// [`crate::retune`]. Per clip, as a comp's pieces each play their own
+    /// take: a note moved in one piece is that piece's.
+    pub pitch: Vec<TakeNotes>,
+    /// Its take sung with those notes moved, once rendered: what the tempo
+    /// follows in place of the take. Derived, like `follow`.
+    pub tuned: Option<Follow>,
 }
 
 impl PartialEq for AudioClip {
-    /// What the clip follows the tempo with is not a setting — it is
-    /// rebuilt from the ones that are — so a render landing is never an
-    /// undo step.
+    /// What the clip follows the tempo with, and its take sung again, are
+    /// not settings — they are rebuilt from the ones that are — so a render
+    /// landing is never an undo step.
     fn eq(&self, other: &Self) -> bool {
         self.takes == other.takes
             && self.active == other.active
@@ -95,6 +103,7 @@ impl PartialEq for AudioClip {
             && self.sync == other.sync
             && self.bpm == other.bpm
             && self.fades == other.fades
+            && self.pitch == other.pitch
     }
 }
 
@@ -148,7 +157,63 @@ impl AudioClip {
     /// A clip of one take, at unity, playing it.
     #[must_use]
     pub fn of_take(take: AudioTake) -> Self {
-        Self { takes: vec![take], active: 0, trim: 0, gain: 1.0, sync: SyncMode::Off, bpm: None, fades: ClipFades::NONE, follow: None }
+        Self {
+            takes: vec![take],
+            active: 0,
+            trim: 0,
+            gain: 1.0,
+            sync: SyncMode::Off,
+            bpm: None,
+            fades: ClipFades::NONE,
+            follow: None,
+            pitch: Vec::new(),
+            tuned: None,
+        }
+    }
+
+    /// The take editor's notes for the take that plays, once any was edited.
+    #[must_use]
+    pub fn take_notes(&self) -> Option<&TakeNotes> {
+        self.pitch.iter().find(|n| n.take == self.active)
+    }
+
+    /// The same, to change.
+    pub fn take_notes_mut(&mut self) -> Option<&mut TakeNotes> {
+        let active = self.active;
+        self.pitch.iter_mut().find(|n| n.take == active)
+    }
+
+    /// Keep `notes` as the notes of their take, in place of any before.
+    pub fn set_take_notes(&mut self, notes: TakeNotes) {
+        self.pitch.retain(|n| n.take != notes.take);
+        self.pitch.push(notes);
+    }
+
+    /// Whether the take that plays has notes moved: the clip sings them.
+    #[must_use]
+    pub fn is_tuned(&self) -> bool {
+        self.take_notes().is_some_and(TakeNotes::is_moved)
+    }
+
+    /// Take `take` has left the stack: its notes go, and the notes of the
+    /// takes after it follow them down a place.
+    pub fn take_removed(&mut self, take: usize) {
+        self.pitch.retain(|n| n.take != take);
+        for n in &mut self.pitch {
+            if n.take > take {
+                n.take -= 1;
+            }
+        }
+    }
+
+    /// What the clip hears as its take: the take sung with its notes
+    /// moved, once that is rendered and while they are; else the take.
+    #[must_use]
+    pub fn heard_take(&self, take: &Arc<SamplePcm>) -> Arc<SamplePcm> {
+        match &self.tuned {
+            Some(t) if self.is_tuned() && t.is_of(take) => Arc::clone(&t.pcm),
+            _ => Arc::clone(take),
+        }
     }
 
     /// The take that plays.
@@ -168,17 +233,18 @@ impl AudioClip {
     ///
     /// A synced clip plays its render from where its first frame landed on
     /// it; with sync off — even before the next pass lets go of the render —
-    /// it plays its take.
+    /// it plays its take. Either way the take is the one its pitch edits
+    /// are sung into, once that render has landed.
     #[must_use]
     pub fn engine(&self) -> Option<ClipAudio> {
         let take = self.active_take()?;
-        let pcm = take.pcm.as_ref()?;
+        let pcm = self.heard_take(take.pcm.as_ref()?);
         let source_start = take.skip + self.trim;
         let mut heard = match &self.follow {
-            Some(f) if self.sync != SyncMode::Off && f.is_of(pcm) => {
+            Some(f) if self.sync != SyncMode::Off && f.is_of(&pcm) => {
                 ClipAudio::plain(Arc::clone(&f.pcm), f.moved(source_start), self.gain)
             }
-            _ => ClipAudio::plain(Arc::clone(pcm), source_start, self.gain),
+            _ => ClipAudio::plain(pcm, source_start, self.gain),
         };
         heard.fades = self.fades;
         Some(heard)

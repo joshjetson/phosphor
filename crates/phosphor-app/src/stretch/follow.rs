@@ -175,12 +175,32 @@ fn follow_layer(layer: &mut LayerState, song_bpm: f64, table: &dyn Table, asks: 
     settle(&mut layer.follow, &source, want, || Job::for_tempo(&source, sync, bpm, song_bpm), table, asks)
 }
 
+/// The notes a clip's take is to be sung with, when any is moved (see
+/// [`crate::retune`]).
+fn moved_notes(audio: &AudioClip) -> Option<&crate::retune::TakeNotes> {
+    audio.take_notes().filter(|n| n.is_moved())
+}
+
+/// A clip in two stages: first its take sung with its moved notes, then
+/// that — as it would a take — stretched to the tempo. Each stage waits for
+/// its render as a stretch does, the clip playing as it did meanwhile.
 fn follow_clip(clip: &mut Clip, map: &TempoMap, digest: u64, table: &dyn Table, asks: &mut Asks) -> bool {
     let start = clip.start_tick;
     let Some(audio) = clip.audio.as_mut() else { return false };
-    let Some(source) = audio.active_take().and_then(|t| t.pcm.clone()) else {
-        return audio.follow.take().is_some();
+    let Some(take) = audio.active_take().and_then(|t| t.pcm.clone()) else {
+        return audio.follow.take().is_some() | audio.tuned.take().is_some();
     };
+    // The notes by their field, so the render they want can be settled
+    // beside them without a copy a frame.
+    let active = audio.active;
+    let tuned = match audio.pitch.iter().find(|n| n.take == active && n.is_moved()) {
+        Some(notes) => {
+            let want = Want::Render(RenderKey::for_pitch(&take, notes));
+            settle(&mut audio.tuned, &take, want, || Job::for_pitch(&take, notes), table, asks)
+        }
+        None => audio.tuned.take().is_some(),
+    };
+    let source = audio.heard_take(&take);
     let want = clip_want(audio, &source, start, map, digest);
     let (sync, bpm, skip) = (audio.sync, audio.bpm.unwrap_or_else(|| map.base_bpm()), clip_skip(audio));
     let make = || {
@@ -190,7 +210,7 @@ fn follow_clip(clip: &mut Clip, map: &TempoMap, digest: u64, table: &dyn Table, 
             Job::for_clip(&source, sync, bpm, start, skip, map)
         }
     };
-    settle(&mut audio.follow, &source, want, make, table, asks)
+    settle(&mut audio.follow, &source, want, make, table, asks) | tuned
 }
 
 /// Whether a follow is still waiting for the render `want` names.
@@ -212,8 +232,17 @@ pub fn is_pending(layer: &LayerState, song_bpm: f64) -> bool {
 #[must_use]
 pub fn clip_is_pending(clip: &Clip, map: &TempoMap) -> bool {
     let Some(audio) = clip.audio.as_ref() else { return false };
-    let Some(source) = audio.active_take().and_then(|t| t.pcm.as_ref()) else { return false };
-    waiting(audio.follow.as_ref(), clip_want(audio, source, clip.start_tick, map, super::clip::digest(map)))
+    let Some(take) = audio.active_take().and_then(|t| t.pcm.as_ref()) else { return false };
+    let source = audio.heard_take(take);
+    waiting(audio.follow.as_ref(), clip_want(audio, &source, clip.start_tick, map, super::clip::digest(map)))
+}
+
+/// Whether a clip is waiting for its take to be sung with its moved notes
+/// as they are now.
+#[must_use]
+pub fn pitch_is_pending(audio: &AudioClip) -> bool {
+    let Some(take) = audio.active_take().and_then(|t| t.pcm.as_ref()) else { return false };
+    moved_notes(audio).is_some_and(|notes| waiting(audio.tuned.as_ref(), Want::Render(RenderKey::for_pitch(take, notes))))
 }
 
 /// What a playground loop should play: a player reads its loop tick-locked
@@ -287,8 +316,10 @@ pub fn bring_current(tracks: &mut [TrackState], tempo: &TempoMap, cancel: &Atomi
     let song_bpm = tempo.base_bpm();
     let digest = super::clip::digest(tempo);
     let mut made: HashMap<RenderKey, Made> = HashMap::new();
-    // Twice: the first pass asks for what is missing, the second plays it.
-    for _ in 0..2 {
+    // Three times: the first pass asks for what is missing, the next plays
+    // it — and a clip with moved notes whose sung take is then stretched
+    // asks for the stretch only once its sung take is there, so a third.
+    for _ in 0..3 {
         let mut asks = Asks::default();
         for track in tracks.iter_mut() {
             if let Some(sampler) = track.sampler.as_deref_mut() {
@@ -336,12 +367,24 @@ pub fn forget_in_sampler(state: &mut SamplerState) {
 /// The next lookup replaces it with the right render when the table has it;
 /// until then the clip plays as it did a moment ago, near, never plain.
 pub fn carry_clips(outgoing: &[Clip], restored: &mut [Clip]) {
+    // A take sung with moved notes is carried only to a clip that moves
+    // them the same way: the same render, not a near one — a pitch a
+    // moment wrong is heard.
+    let sung: Vec<&Follow> = outgoing.iter().filter_map(|c| c.audio.as_ref()?.tuned.as_ref()).collect();
+    for audio in restored.iter_mut().filter_map(|c| c.audio.as_mut()) {
+        let Some(take) = audio.active_take().and_then(|t| t.pcm.clone()) else { continue };
+        if audio.tuned.is_none() {
+            let key = moved_notes(audio).map(|n| RenderKey::for_pitch(&take, n));
+            audio.tuned = key.and_then(|key| sung.iter().find(|f| f.key == Some(key))).map(|f| (*f).clone());
+        }
+    }
     let playing: Vec<&Follow> = outgoing.iter().filter_map(|c| c.audio.as_ref()?.follow.as_ref()).collect();
     for audio in restored.iter_mut().filter_map(|c| c.audio.as_mut()) {
         if audio.follow.is_some() || audio.sync == SyncMode::Off {
             continue;
         }
-        let Some(source) = audio.active_take().and_then(|t| t.pcm.clone()) else { continue };
+        let Some(take) = audio.active_take().and_then(|t| t.pcm.clone()) else { continue };
+        let source = audio.heard_take(&take);
         audio.follow = playing.iter().find(|f| f.is_of(&source)).map(|f| (*f).clone());
     }
 }
@@ -361,6 +404,7 @@ pub fn carry_sampler(outgoing: &SamplerState, restored: &mut SamplerState) {
 pub fn forget_in_clips(clips: &mut [Clip]) {
     for audio in clips.iter_mut().filter_map(|c| c.audio.as_mut()) {
         audio.follow = None;
+        audio.tuned = None;
     }
 }
 

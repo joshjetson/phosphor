@@ -333,6 +333,7 @@ pub fn delete_take(clips: &mut Vec<Clip>, comp: Comp, take: usize, map: &TempoMa
         let (start, end) = (clip.start_tick, clip.end_tick());
         if let Some(a) = clip.audio.as_mut() {
             a.takes.remove(take);
+            a.take_removed(take);
             if a.active == take {
                 edited.extend([start, end]);
             }

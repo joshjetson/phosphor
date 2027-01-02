@@ -10,10 +10,12 @@
 use std::sync::Arc;
 
 use phosphor_core::tempo_map::TempoMap;
+use phosphor_dsp::retune::Edit;
 use phosphor_dsp::stretch::{beats, repitch, smooth, Warp};
 use phosphor_plugin::sample::SamplePcm;
 
 use super::SyncMode;
+use crate::retune::TakeNotes;
 use crate::sampler::chop::bands::mono_at;
 use crate::sampler::chop::markers::{ms_to_frames, Marker, Markers};
 use crate::sampler::chop::onset::OnsetCurve;
@@ -48,6 +50,10 @@ enum Shape {
     /// of a song whose tempos have this [`super::clip::digest`]: an audio
     /// clip following a map that changes.
     Map { from: u32, start: i64, skip: i64, map: u64 },
+    /// A take sung again with its notes moved, as notes with this
+    /// [`crate::retune::TakeNotes::digest`] move them — no tempo at all: the
+    /// take editor's render, which a stretch then follows like a take.
+    Pitch { notes: u64 },
 }
 
 /// A render to make.
@@ -56,6 +62,8 @@ pub struct Job {
     pub key: RenderKey,
     pub source: Arc<SamplePcm>,
     pub warp: Warp,
+    /// For a take sung again, its notes as the renderer takes them.
+    pub pitch: Option<Arc<Vec<Edit>>>,
 }
 
 /// Hundredths of a BPM, the tempo map's own unit, so a key and a map agree
@@ -148,10 +156,18 @@ impl RenderKey {
         Self { source: Arc::as_ptr(source) as usize, mode, shape: Shape::Map { from: centi(from), start, skip, map } }
     }
 
-    /// The tempo the recording was made at.
+    /// The key of [`Job::for_pitch`]'s render, the same way.
+    #[must_use]
+    pub fn for_pitch(source: &Arc<SamplePcm>, notes: &TakeNotes) -> Self {
+        Self { source: Arc::as_ptr(source) as usize, mode: SyncMode::Off, shape: Shape::Pitch { notes: notes.digest() } }
+    }
+
+    /// The tempo the recording was made at; none for a take sung again.
     fn made_at_bpm(&self) -> f64 {
-        let (Shape::Tempo { from, .. } | Shape::Map { from, .. }) = self.shape;
-        f64::from(from) / 100.0
+        match self.shape {
+            Shape::Tempo { from, .. } | Shape::Map { from, .. } => f64::from(from) / 100.0,
+            Shape::Pitch { .. } => 0.0,
+        }
     }
 
     /// Whether this is a render of `source`.
@@ -176,6 +192,19 @@ impl Job {
             key: RenderKey::for_tempo(source, mode, from, to),
             source: Arc::clone(source),
             warp: Warp::constant(source.frames(), ratio(from, to)),
+            pitch: None,
+        }
+    }
+
+    /// The take `source` sung again with `notes` moved: its own length,
+    /// every frame where it was.
+    #[must_use]
+    pub fn for_pitch(source: &Arc<SamplePcm>, notes: &TakeNotes) -> Self {
+        Self {
+            key: RenderKey::for_pitch(source, notes),
+            source: Arc::clone(source),
+            warp: Warp::constant(source.frames(), 1.0),
+            pitch: Some(Arc::new(notes.edits())),
         }
     }
 
@@ -187,6 +216,7 @@ impl Job {
             key: RenderKey::for_clip(source, mode, from, start, skip, super::clip::digest(map)),
             source: Arc::clone(source),
             warp: super::clip::warp(map, start, skip, from, source.frames(), source.sample_rate),
+            pitch: None,
         }
     }
 
@@ -194,6 +224,12 @@ impl Job {
     /// abandon the render, which then answers `None`.
     #[must_use]
     pub fn render(&self, keep_going: &mut dyn FnMut(f32) -> bool) -> Option<Made> {
+        if let Some(edits) = &self.pitch {
+            // Heard first — once, whoever asks — then sung again.
+            let analysis = crate::retune::analyses::hear(&self.source, &mut |f| keep_going(f * 0.5))?;
+            let sung = phosphor_dsp::retune::render(&self.source, &analysis, edits, &mut |f| keep_going(0.5 + f * 0.5))?;
+            return Some(Made { pcm: Arc::new(sung), warp: self.warp.clone() });
+        }
         let pcm = &*self.source;
         let (made, warp) = match self.key.mode {
             SyncMode::Off => (Some(pcm.clone()), self.warp.clone()),

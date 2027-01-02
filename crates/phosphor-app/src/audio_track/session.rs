@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use phosphor_core::fade::{ClipFades, Fade, FadeShape};
 use phosphor_plugin::sample::SamplePcm;
 
+use crate::retune::session::SessionTakeNotes;
 use crate::state::{AudioClip, AudioTake};
 use crate::stretch::SyncMode;
 
@@ -54,6 +55,10 @@ pub struct SessionAudio {
     pub fade_in: Option<SessionFade>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fade_out: Option<SessionFade>,
+    /// The take editor's notes, a take each that was edited. Absent when
+    /// none was, so a song without pitch edits is written as it always was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pitch: Vec<SessionTakeNotes>,
 }
 
 /// One fade as the file stores it.
@@ -123,6 +128,7 @@ impl SessionAudio {
             bpm,
             fade_in: SessionFade::of(clip.fades.fade_in, clip.fades.crosses()),
             fade_out: SessionFade::of(clip.fades.fade_out, false),
+            pitch: clip.pitch.iter().map(SessionTakeNotes::from_notes).collect(),
         }
     }
 
@@ -151,6 +157,9 @@ impl SessionAudio {
                 cross: self.fade_in.as_ref().is_some_and(|f| f.cross),
             },
             follow: None,
+            // A take's notes only for a take the clip has.
+            pitch: self.pitch.iter().filter(|p| p.take < self.takes.len()).map(SessionTakeNotes::to_notes).collect(),
+            tuned: None,
         }
     }
 }
@@ -204,6 +213,7 @@ mod tests {
             bpm: None,
             fade_in: None,
             fade_out: None,
+            pitch: Vec::new(),
         };
         assert_eq!(serde_json::to_string(&stored).unwrap(), r#"{"takes":[{"path":"a.wav"}]}"#);
     }
