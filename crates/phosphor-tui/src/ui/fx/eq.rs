@@ -91,8 +91,10 @@ fn eq_readout(params: &[f32], view: &FxView, slot_index: usize) -> Line<'static>
     let ty = BandType::from_index(at(0) as usize);
     let on = at(5) >= 0.5;
     spans.push(Span::styled(format!("\u{00b7} band {} ", view.band + 1), theme::muted()));
+    // The type in words: "hpf" is a label for a chip, not a name anyone
+    // knows a high-pass by.
     spans.push(Span::styled(
-        format!("{} {} ", ty.short_name(), hz_label(at(1))),
+        format!("{} {} ", ty.name(), hz_label(at(1))),
         if on { theme::normal().add_modifier(Modifier::BOLD) } else { theme::dim() },
     ));
     if ty.uses_gain() {
@@ -106,8 +108,13 @@ fn eq_readout(params: &[f32], view: &FxView, slot_index: usize) -> Line<'static>
     if ty.uses_slope() {
         spans.push(Span::styled(format!("{:.0} dB/oct ", at(4)), theme::muted()));
     }
+    if !ty.uses_gain() {
+        // Said where the gain would be, so a player looking for it learns
+        // why there is none rather than pressing a key that does nothing.
+        spans.push(Span::styled("\u{00b7} no gain ", theme::dim()));
+    }
     if !on {
-        spans.push(Span::styled("\u{00b7} off", theme::dim()));
+        spans.push(Span::styled("\u{00b7} OFF \u{2014} o or any turn switches it on", theme::amber()));
     }
     Line::from(spans)
 }
@@ -121,7 +128,7 @@ fn eq_readout(params: &[f32], view: &FxView, slot_index: usize) -> Line<'static>
 ///
 /// Also answers where each band's number landed — its column and row —
 /// for the hit map: the number is the band's handle.
-fn curve_lines(params: &[f32], sample_rate: f64, view: &FxView, width: usize, rows: usize) -> (Vec<Line<'static>>, Handles) {
+pub(super) fn curve_lines(params: &[f32], sample_rate: f64, view: &FxView, width: usize, rows: usize) -> (Vec<Line<'static>>, Handles) {
     const LABEL: usize = 5;
     let mut handles = Handles::default();
     let plot_w = width.saturating_sub(LABEL);
@@ -198,13 +205,15 @@ fn curve_lines(params: &[f32], sample_rate: f64, view: &FxView, width: usize, ro
 
     // Each band's number, on the curve at its own frequency, the way a
     // parametric's nodes sit on its curve. The selected band goes on last,
-    // so a neighbour in the same cell never covers it.
+    // so a neighbour in the same cell never covers it. A band that is off
+    // is drawn too, as a bare number with no key under it — it adds
+    // nothing to the curve, so it sits on it — and is picked and dragged
+    // like any other: an EQ whose off bands cannot be seen is an EQ whose
+    // high-pass nobody finds.
     let order = (0..FxView::TRIM).filter(|&b| b != view.band).chain((view.band < FxView::TRIM).then_some(view.band));
     for band in order {
         let at = |control: usize| f64::from(params.get(band * FxView::CONTROLS + control).copied().unwrap_or(0.0));
-        if at(5) < 0.5 {
-            continue;
-        }
+        let on = at(5) >= 0.5;
         let hz = at(1);
         let Some(x) = hz_column(hz, plot_w) else { continue };
         let db = composite.response_db(hz);
@@ -212,10 +221,14 @@ fn curve_lines(params: &[f32], sample_rate: f64, view: &FxView, width: usize, ro
             continue;
         }
         let row = db_dot(db, dots_y) / 4;
-        let style = if band == view.band {
-            Style::default().fg(theme::bg_val()).bg(theme::amber_bright_val()).add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(theme::bg_val()).bg(theme::normal_val())
+        let style = match (band == view.band, on) {
+            (true, true) => Style::default().fg(theme::bg_val()).bg(theme::amber_bright_val()).add_modifier(Modifier::BOLD),
+            (false, true) => Style::default().fg(theme::bg_val()).bg(theme::normal_val()),
+            (true, false) => Style::default()
+                .fg(theme::amber_bright_val())
+                .bg(theme::bg_val())
+                .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+            (false, false) => Style::default().fg(theme::dim_val()).bg(theme::bg_val()),
         };
         cells[row][LABEL + x] = (char::from(b'1' + band as u8), style);
         handles[band] = Some((LABEL + x, row));
@@ -255,7 +268,7 @@ fn grid_marks(rows: usize) -> &'static [(f64, &'static str)] {
 }
 
 /// Where each band's number sits on the curve, column and row, if drawn.
-type Handles = [Option<(usize, usize)>; FxView::TRIM];
+pub(super) type Handles = [Option<(usize, usize)>; FxView::TRIM];
 
 /// The frequency at a dot column, log-spaced across the window.
 fn curve_hz(dot_x: usize, dots_x: usize) -> f64 {
@@ -338,10 +351,18 @@ fn curve_picture(buf: &Buffer, area: Rect, params: &[f32], rate: f64, view: &FxV
         let cursor = (view.band < FxView::TRIM)
             .then(|| hz_frac(f64::from(params.get(view.band * FxView::CONTROLS + 1).copied().unwrap_or(1000.0))))
             .flatten();
-        let cells: Vec<(u16, u16, bool)> = handles
+        let on = |band: usize| params.get(band * FxView::CONTROLS + 5).copied().unwrap_or(0.0) >= 0.5;
+        let cells: Vec<super::eq_pixels::Handle> = handles
             .iter()
             .enumerate()
-            .filter_map(|(band, at)| at.map(|(x, y)| (area.x + x as u16, area.y + y as u16, band == view.band)))
+            .filter_map(|(band, at)| {
+                at.map(|(x, y)| super::eq_pixels::Handle {
+                    x: area.x + x as u16,
+                    y: area.y + y as u16,
+                    selected: band == view.band,
+                    on: on(band),
+                })
+            })
             .collect();
         let solo_ref: &dyn Fn(f64) -> Option<f64> = &solo_line;
         super::eq_pixels::picture(
@@ -493,7 +514,10 @@ fn band_detail(params: &[f32], view: &FxView, focused: bool, width: usize) -> (L
         return (Line::from(spans), 0);
     }
     if !view.locked {
-        let line = Line::from(Span::styled("  j/k band \u{00b7} h/l freq \u{00b7} enter holds the band for the rest", theme::dim()));
+        let line = Line::from(Span::styled(
+            "  j/k band \u{00b7} h/l freq \u{00b7} o on/off \u{00b7} enter holds the band for the rest",
+            theme::dim(),
+        ));
         return (line, 0);
     }
     let cells = band_cells(params, view.band);

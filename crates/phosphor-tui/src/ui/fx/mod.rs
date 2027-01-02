@@ -28,6 +28,8 @@ mod comp;
 mod delay;
 mod eq;
 mod eq_pixels;
+#[cfg(test)]
+mod eq_tests;
 mod filter;
 mod gate;
 mod limiter;

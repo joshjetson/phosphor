@@ -2,6 +2,13 @@
 //! a stride of it — the same at every width, and the same grammar as every
 //! other panel. Enter holds the band, and held, `j`/`k` pick among its six
 //! controls and `h`/`l` turn the one picked.
+//!
+//! A band that is off answers the first turn of its shape by switching on,
+//! as a band in Logic's EQ does when it is dragged: the factory high-pass
+//! and low-pass sit off so an EQ put in changes nothing, and a player who
+//! reaches for them should hear them, not move a number that does nothing.
+//! `o` switches the band under the cursor either way. A control the band's
+//! type does not have says so, and says what shapes the band instead.
 
 use super::*;
 
@@ -9,6 +16,9 @@ use phosphor_dsp::fx::eq::{natural_param, BandType, Slope};
 
 /// The control a band is turned for most, reached without holding it.
 const FREQ: usize = 1;
+
+/// A band's on switch, among its controls.
+const ON: usize = 5;
 
 impl App {
     /// One key, in the EQ's panel.
@@ -82,19 +92,46 @@ impl App {
         }
     }
 
-    /// Whether the control under the cursor does anything on this band type.
-    pub(crate) fn fx_control_is_live(&self) -> bool {
-        let view = &self.nav.clip_view.fx;
-        if view.band >= FxView::TRIM {
-            return true;
-        }
-        let Some(params) = self.fx_params() else { return false };
-        let ty = BandType::from_index(params.get(view.band * FxView::CONTROLS).copied().unwrap_or(0.0) as usize);
-        match view.control {
+    /// Why the open EQ's control `index` will not turn, in words — what
+    /// the band's type has instead — or `None` when it turns. The trim and
+    /// the type and on switches always turn.
+    pub(crate) fn eq_dead_words_at(&self, index: usize) -> Option<String> {
+        let (band, control) = (index / FxView::CONTROLS, index % FxView::CONTROLS);
+        let ty = band_type(self.fx_params().filter(|_| band < FxView::TRIM)?, band);
+        let live = match control {
             2 => ty.uses_gain(),
             3 => ty.uses_q(),
             4 => ty.uses_slope(),
             _ => true,
+        };
+        (!live).then(|| dead_control_words(ty, control))
+    }
+
+    /// `o`: the band under the cursor on or off, on the panel and the face
+    /// alike — the switch a band shows, without holding it first.
+    pub(crate) fn toggle_eq_band(&mut self) {
+        let (band, slot) = (self.nav.clip_view.fx.band, self.nav.clip_view.fx.slot.unwrap_or(0));
+        // The face has no trim in its band knob; the panel's cursor can
+        // stand on it, and the trim has no switch.
+        let band = if self.nav.face_here().is_some() { band.min(FxView::TRIM - 1) } else { band };
+        if band >= FxView::TRIM {
+            return self.flash("the trim has no switch \u{00b7} k to a band, then o");
+        }
+        let Some(params) = self.fx_params() else { return };
+        let on = !band_on(params, band);
+        self.set_fx_param_here(slot, band * FxView::CONTROLS + ON, f32::from(u8::from(on)));
+        self.flash(format!("band {} {}", band + 1, if on { "on" } else { "off \u{00b7} o puts it back" }));
+    }
+
+    /// An off band switched on because one of its shape controls is being
+    /// turned — the way a musician expects an EQ's band to answer, rather
+    /// than a turn that moves a number and changes nothing heard. The
+    /// switch and the turn are one undo step: both are this slot's turns.
+    pub(crate) fn wake_eq_band(&mut self, slot: usize, band: usize) {
+        let asleep = band < FxView::TRIM && self.fx_params().is_some_and(|p| !band_on(p, band));
+        if asleep {
+            self.set_fx_param_here(slot, band * FxView::CONTROLS + ON, 1.0);
+            self.flash(format!("band {} on \u{00b7} o switches it off", band + 1));
         }
     }
 
@@ -105,16 +142,17 @@ impl App {
     /// EQ says out loud, gains move in half a decibel, and the two counted
     /// controls step through their own lists.
     pub(crate) fn adjust_fx_control(&mut self, delta: i32, coarse: bool) {
-        if !self.fx_control_is_live() {
-            return;
+        let view = &self.nav.clip_view.fx;
+        if view.band < FxView::TRIM {
+            if let Some(words) = self.eq_dead_words_at(view.band * FxView::CONTROLS + view.control) {
+                return self.flash(words);
+            }
         }
         let view_band = self.nav.clip_view.fx.band;
         let control = self.nav.clip_view.fx.control;
         let (Some(params), Some(index)) = (self.fx_params(), self.fx_param_here()) else { return };
         let current = params.get(index).copied().unwrap_or(0.0);
-        let ty = BandType::from_index(
-            params.get(view_band.min(FxView::TRIM - 1) * FxView::CONTROLS).copied().unwrap_or(0.0) as usize,
-        );
+        let ty = band_type(params, view_band.min(FxView::TRIM - 1));
         let gain = |current: f32| step_to(index, current + delta as f32 * if coarse { GAIN_COARSE } else { GAIN_FINE });
 
         let next = if view_band >= FxView::TRIM {
@@ -150,6 +188,9 @@ impl App {
         };
 
         let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
+        if control != ON {
+            self.wake_eq_band(slot, view_band);
+        }
         self.set_fx_param_here(slot, index, next);
     }
 
@@ -170,15 +211,42 @@ impl App {
             _ => {
                 view.band = view.band.min(FxView::TRIM - 1);
                 view.control = knob - 1;
-                if !self.fx_control_is_live() {
-                    let name = crate::ui::fx::EQ_FACE_KNOBS[knob];
-                    self.status_message = Some((format!("this band type has no {name}"), std::time::Instant::now()));
-                    return;
-                }
                 self.adjust_fx_control(delta, coarse);
             }
         }
     }
+}
+
+/// The band's type, as its params say.
+fn band_type(params: &[f32], band: usize) -> BandType {
+    BandType::from_index(params.get(band * FxView::CONTROLS).copied().unwrap_or(0.0) as usize)
+}
+
+/// Whether the band is switched on.
+fn band_on(params: &[f32], band: usize) -> bool {
+    params.get(band * FxView::CONTROLS + ON).copied().unwrap_or(0.0) >= 0.5
+}
+
+/// Why `control` does nothing on a `ty` band, and what does: "a high-pass
+/// has no gain · its freq, Q and slope shape it".
+fn dead_control_words(ty: BandType, control: usize) -> String {
+    let missing = match control {
+        2 => "gain",
+        3 => "Q",
+        _ => "slope",
+    };
+    let shapes: Vec<&str> = [("freq", true), ("gain", ty.uses_gain()), ("Q", ty.uses_q()), ("slope", ty.uses_slope())]
+        .into_iter()
+        .filter_map(|(name, used)| used.then_some(name))
+        .collect();
+    let list = match shapes.split_last() {
+        Some((last, [])) => (*last).to_string(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => String::new(),
+    };
+    let name = ty.name();
+    let article = if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+    format!("{article} {name} has no {missing} \u{00b7} its {list} shape it")
 }
 
 /// A control set to `value`, kept inside the EQ's own published travel.

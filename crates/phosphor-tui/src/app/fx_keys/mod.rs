@@ -438,6 +438,11 @@ impl App {
         if !self.nav.clip_view.fx.locked && slot.is_some_and(|slot| self.fx_sound_keys(key, slot)) {
             return;
         }
+        // The EQ's band switch, the same on its face and its panel, held
+        // or not.
+        if key.code == KeyCode::Char('o') && self.open_fx_type() == Some(FxType::Eq) {
+            return self.toggle_eq_band();
+        }
         if self.nav.face_here().is_some() {
             self.handle_face_keys(key);
             return;

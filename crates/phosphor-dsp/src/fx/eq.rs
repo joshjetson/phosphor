@@ -494,6 +494,21 @@ impl BandType {
             Self::AllPass => "apf",
         }
     }
+
+    /// The type in words, for a readout with room to say it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Bell => "bell",
+            Self::LowShelf => "low shelf",
+            Self::HighShelf => "high shelf",
+            Self::HighPass => "high-pass",
+            Self::LowPass => "low-pass",
+            Self::Notch => "notch",
+            Self::BandPass => "band-pass",
+            Self::AllPass => "all-pass",
+        }
+    }
 }
 
 /// Filter slope, where the band type offers a choice.

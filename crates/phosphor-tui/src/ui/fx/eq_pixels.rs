@@ -20,8 +20,18 @@ pub(super) struct EqPicture<'a> {
     pub unity: f64,
     pub composite: &'a dyn Fn(f64) -> Option<f64>,
     pub solo: Option<&'a dyn Fn(f64) -> Option<f64>>,
-    /// Each band's number's cell, and whether it is the band under the cursor.
-    pub handles: &'a [(u16, u16, bool)],
+    /// Each band's number's cell.
+    pub handles: &'a [Handle],
+}
+
+/// A band's number on the curve: its cell, whether it is the band under
+/// the cursor, and whether it is switched on — an off band's key is a ring,
+/// there to be found and picked, with nothing lit inside it.
+pub(super) struct Handle {
+    pub x: u16,
+    pub y: u16,
+    pub selected: bool,
+    pub on: bool,
 }
 
 pub(super) fn picture(pen: &mut Pen, p: &EqPicture) {
@@ -48,15 +58,16 @@ pub(super) fn picture(pen: &mut Pen, p: &EqPicture) {
         pen.shape(Shape::Fill { at, points, base, top, bottom });
         pen.shape(Shape::Curve { at, points, width: 3.0, ink: Ink::solid(lit) });
     }
-    for &(x, y, selected) in p.handles {
-        let (x, y) = (f32::from(x), f32::from(y));
+    for handle in p.handles {
+        let (x, y) = (f32::from(handle.x), f32::from(handle.y));
         // A key round the number's cell, wider than it every way, so the
         // cell's own square is under it.
         let key = [x - 0.45, y - 0.1, x + 1.45, y + 1.1];
-        let fill = if selected { lit } else { ink };
-        if selected {
+        let fill = if handle.selected { lit } else if handle.on { ink } else { theme::dim_val() };
+        if handle.selected && handle.on {
             pen.shape(Shape::Glow { at: key, soft: 8.0, ink: Ink::faded(lit, 110) });
         }
-        pen.shape(Shape::Box { at: key, inset: 0.0, round: 8.0, hollow: 0.0, ink: Ink::solid(fill) });
+        let hollow = if handle.on { 0.0 } else { 1.5 };
+        pen.shape(Shape::Box { at: key, inset: 0.0, round: 8.0, hollow, ink: Ink::solid(fill) });
     }
 }

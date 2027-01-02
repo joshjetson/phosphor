@@ -170,6 +170,16 @@ impl App {
                 (Some(per), "s") => typed.value * per,
                 _ => typed.value,
             };
+            // On an EQ, a control the band's type lacks refuses as a turn
+            // does, and a typed frequency, gain or Q on a band that is off
+            // switches it on, as a turn does.
+            if fx_type == FxType::Eq {
+                if let Some(words) = self.eq_dead_words_at(index) {
+                    self.flash(words);
+                    return true;
+                }
+                self.wake_eq_band(slot, index / FxView::CONTROLS);
+            }
             self.set_fx_param_here(slot, index, (value as f32).clamp(info.min, info.max));
             return true;
         }

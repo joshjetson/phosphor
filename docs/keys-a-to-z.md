@@ -294,7 +294,8 @@ strides, `Enter` holds a knob, `Esc` releases then closes), `m` mutes the
 effect in place, `[`/`]` reorder audio effects, `d` removes with a
 confirmation, `c` prints the MIDI effects into the clip as real notes,
 `y`/`p` copy a MIDI effect onto another track. The EQ, compressor, reverb
-and delay open on their face — see Faces.
+and delay open on their face — see Faces. On the EQ, `o` switches the band
+under the cursor on or off, and turning an off band switches it on.
 
 **End of the song** — `Space+t`, `k` to the sections row, walk to the bar,
 `e`. Exports, freezes and the whole-song brace stop there; `e` again on the
