@@ -50,17 +50,7 @@ mod tests {
         dir
     }
 
-    /// As the main loop would: poll until the freeze is done.
-    fn wait(app: &mut App) {
-        for _ in 0..4000 {
-            app.poll_freeze();
-            if app.freeze_job.is_none() {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        panic!("the freeze never finished");
-    }
+    use crate::test_support::finish_freeze as wait;
 
     /// F freezes: the engine plays the audio, the row says `frz`; u
     /// unfreezes and the engine plays the instrument; Ctrl+R freezes again

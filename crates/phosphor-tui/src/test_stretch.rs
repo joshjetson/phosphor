@@ -471,13 +471,11 @@ mod tests {
         app.nav.tracks[index].clips = vec![Clip::of_audio(0, 4 * 960, audio)];
         app.nav.track_cursor = index;
         let settle_clip = |app: &mut App| {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-            while follow::clip_is_pending(&app.nav.tracks[index].clips[0], &app.nav.tempo) {
+            crate::test_support::wait_until("the render never landed", || {
+                let pending = follow::clip_is_pending(&app.nav.tracks[index].clips[0], &app.nav.tempo);
                 app.follow_tempo();
-                assert!(std::time::Instant::now() < deadline, "the render never landed");
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            app.follow_tempo();
+                !pending
+            });
         };
         let plain_sends = |app: &App| {
             app.drain_mixer_commands()

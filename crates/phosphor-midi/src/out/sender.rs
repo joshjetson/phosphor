@@ -339,7 +339,12 @@ mod tests {
         let sender = MidiSender::spawn(rx);
         let heard = Arc::new(Mutex::new(Vec::new()));
         sender.tell(Control::Open { slot: 2, sink: Box::new(Probe(heard.clone())) });
-        std::thread::sleep(Duration::from_millis(20));
+        // The open in place before the notes are pushed, or it would take
+        // them off the port as it lands: a program change told after it
+        // arrives only once the open has been made. Waited for, not slept.
+        sender.tell(Control::Now { slot: 2, messages: vec![[0xC0, 0, 0]] });
+        wait_for(&heard, 1);
+        heard.lock().unwrap().clear();
         let start = crate::clock::now_micros() + 20_000;
         for i in 0..10u64 {
             tx.push(OutEvent::bytes(start + i * 5_000, 2, &[0x90, 60 + i as u8, 100]));

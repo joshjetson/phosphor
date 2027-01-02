@@ -93,13 +93,7 @@ fn yes_to_unfreeze_makes_the_edit_the_key_asked_for() {
     assert!(app.do_save(&dir.join("song.phos").display().to_string()));
     (app.nav.focused_pane, app.nav.track_cursor, app.nav.track_selected) = (Pane::Tracks, 0, false);
     press_shift(&mut app, 'F');
-    for _ in 0..4000 {
-        app.poll_freeze();
-        if app.freeze_job.is_none() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    crate::test_support::finish_freeze(&mut app);
     assert!(app.nav.tracks[0].frozen.is_some());
     press(&mut app, KeyCode::Enter);
     app.nav.track_element = TrackElement::Clip(0);

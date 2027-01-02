@@ -288,14 +288,10 @@ pub(crate) mod tests {
 
     /// As the main loop would: poll until the clip has been played.
     fn wait_render(app: &mut App) {
-        for _ in 0..8_000 {
+        crate::test_support::wait_until("the clip was never played", || {
             app.poll_note_render();
-            if app.note_render.is_none() {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        panic!("the clip was never played");
+            app.note_render.is_none()
+        });
     }
 
     /// `C` on a clip of notes plays it through the synth, then cuts it

@@ -232,7 +232,9 @@ mod tests {
     fn a_take_is_reduced_once_off_the_drawing_thread() {
         let take = pcm(vec![0.5; 10_000], 1);
         let mut first = of(&take);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        // A guard against a worker that never answers, long enough for one
+        // queued behind every other test's takes: never a timing.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
         while first.is_none() && std::time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(2));
             first = of(&take);

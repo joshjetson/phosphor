@@ -370,9 +370,38 @@ fn putting_a_raw_take_in_order_is_bounded() {
     let n = RecordBuffer::CAPACITY - 200;
     let mut raw: Vec<ClipEvent> = Vec::with_capacity(RecordBuffer::CAPACITY);
     raw.extend((0..n).map(|i| ClipEvent::new((n - i) as i64, 0xB0, 1, 0))); // backwards
-    let started = std::time::Instant::now();
     assert_eq!(playable(&mut raw, 0, n as i64 + 10, &crate::tempo_map::TempoMap::default()), None, "a backwards take was sorted at quadratic cost");
-    assert!(started.elapsed() < std::time::Duration::from_millis(200), "the sort ran past its budget");
+    // Each move of the sort puts one pair of events in order, so the pairs
+    // it put in order are the moves it made: counted, not timed.
+    let moved = n * (n - 1) / 2 - pairs_out_of_order(&raw);
+    assert!(moved <= n * SORT_BUDGET_PER_EVENT, "the sort made {moved} moves, past its budget");
+}
+
+/// How many pairs of events stand in the wrong order, by tick: a merge
+/// sort's count, so a list this long is counted in moments.
+fn pairs_out_of_order(events: &[ClipEvent]) -> usize {
+    fn count(ticks: &mut [i64]) -> usize {
+        if ticks.len() < 2 {
+            return 0;
+        }
+        let mid = ticks.len() / 2;
+        let mut out = count(&mut ticks[..mid]) + count(&mut ticks[mid..]);
+        let (left, right) = (ticks[..mid].to_vec(), ticks[mid..].to_vec());
+        let (mut i, mut j) = (0, 0);
+        for slot in ticks.iter_mut() {
+            if j == right.len() || (i < left.len() && left[i] <= right[j]) {
+                *slot = left[i];
+                i += 1;
+            } else {
+                // Every event still on the left is after this one.
+                out += left.len() - i;
+                *slot = right[j];
+                j += 1;
+            }
+        }
+        out
+    }
+    count(&mut events.iter().map(|e| e.tick).collect::<Vec<_>>())
 }
 
 /// A pass carried on past — no spare list at the wrap — lands as takes of

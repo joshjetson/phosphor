@@ -242,13 +242,7 @@ mod tests {
             press(&mut app, KeyCode::Char('j'));
         }
         press(&mut app, KeyCode::Enter);
-        for _ in 0..400 {
-            app.poll_export();
-            if app.export_job.is_none() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        crate::test_support::finish_export(&mut app);
         let Phase::Done(report) = &app.nav.export.phase else { panic!("no result: {}", status(&app)) };
         assert_eq!(report.lines()[1], "0:02 \u{00b7} 1 track \u{00b7} 2 notes");
         let names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();

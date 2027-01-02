@@ -241,11 +241,10 @@ fn a_files_beat_one_lands_on_the_bar() {
     let app = &mut rig.app;
     crate::test_mouse::space(app, 'x');
     app.add_loop_file(path.to_str().unwrap());
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while app.nav.playground.loader.is_loading(app.nav.playground.slots[0].id) && std::time::Instant::now() < deadline {
+    crate::test_support::wait_until("the loop never loaded", || {
         app.follow_tempo();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+        !app.nav.playground.loader.is_loading(app.nav.playground.slots[0].id)
+    });
     app.follow_tempo();
     let downbeat = app.nav.playground.slots[0].downbeat;
     assert!((downbeat - 0.5).abs() < 0.015, "beat one was found at {downbeat}");

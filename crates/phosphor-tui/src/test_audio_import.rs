@@ -56,12 +56,12 @@ pub(crate) mod tests {
     /// Wait for the import under way and land what it brought, as the
     /// frame loop does.
     pub(crate) fn finish_import(app: &mut App) {
-        let started = std::time::Instant::now();
-        while app.audio_importing() {
-            assert!(started.elapsed().as_secs() < 120, "the import never finished");
-            std::thread::sleep(std::time::Duration::from_millis(2));
-            app.poll_audio_import();
-        }
+        crate::test_support::wait_until("the import never finished", || {
+            if app.audio_importing() {
+                app.poll_audio_import();
+            }
+            !app.audio_importing()
+        });
     }
 
     fn space(app: &mut App, ch: char) {

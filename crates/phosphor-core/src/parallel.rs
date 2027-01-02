@@ -325,7 +325,8 @@ impl Workers {
     /// whatever the block's length, in place of the usual eighth of it. The
     /// tests that prove sharing never changes the sound hold it at zero
     /// (every batch shared from its first job) and at [`Duration::MAX`]
-    /// (nothing ever shared, not even with the scouts).
+    /// (nothing ever shared, not even with the scouts: every job on the
+    /// caller, as with no workers).
     pub fn set_help_after(&mut self, after: Duration) {
         self.pinned = Some(nanos(after));
         self.help_after.set(nanos(after));
@@ -364,7 +365,10 @@ impl Workers {
     /// at the same time as each other, so each must touch only what is its
     /// own (see [`EachMut`]).
     pub fn for_each<F: Fn(usize) + Sync>(&self, count: usize, job: &F) {
-        if self.threads.is_empty() || count < 2 {
+        // A pool held at never sharing runs its jobs on the caller, as one
+        // with no workers does: published, a batch could still be picked up
+        // by a worker woken for an earlier one and only now getting a core.
+        if self.threads.is_empty() || count < 2 || self.help_after.get() == u64::MAX {
             (0..count).for_each(job);
             return;
         }
@@ -385,15 +389,14 @@ impl Workers {
         shared.ticket.store(pack(round, count, 0), Ordering::Release);
         if self.eager.get() || before >= line {
             shared.call_all(count);
-        } else if line < u64::MAX {
+        } else {
             // A light block so far: every worker the batch can use wakes as
             // a scout. Each takes a job if one is left, so heavy first jobs
             // — a song whose top strips are big synths — all start at once,
             // and any of them can call the block shared once the jobs say
             // it is heavy. They wake with the block still at rest, so each
             // sleeps again the moment it finds no job instead of spinning:
-            // a light batch costs a wake-up per worker, not a spin. The
-            // pool held at never sharing has no scouts.
+            // a light batch costs a wake-up per worker, not a spin.
             for scout in self.threads.iter().take(count - 1) {
                 scout.thread().unpark();
             }
@@ -524,6 +527,49 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicU32;
 
+    /// Run a batch of `count` jobs in which every job runs `each`, and then
+    /// each of the first `held` holds its thread until `until` jobs in all
+    /// have started. Jobs are claimed in order, so the held ones are the
+    /// first out, and a job that starts while they are held started on
+    /// another thread: the batch proves by construction that the work
+    /// reached that many threads at once, rather than sleeping and hoping.
+    /// Answers whether every held job saw its company come; the ten
+    /// seconds a held job gives up after guard against a hang — a pool
+    /// that never shares fails on them — and are never a timing.
+    fn meet(workers: &Workers, count: usize, (held, until): (usize, u32), each: impl Fn(usize) + Sync) -> bool {
+        let started = AtomicU32::new(0);
+        let alone = AtomicBool::new(false);
+        workers.for_each(count, &|i| {
+            started.fetch_add(1, Ordering::SeqCst);
+            each(i);
+            if i < held {
+                let guard = Instant::now() + Duration::from_secs(10);
+                // Yielding, so the threads it waits on get a core even on
+                // a machine with one.
+                while started.load(Ordering::SeqCst) < until {
+                    if Instant::now() > guard {
+                        alone.store(true, Ordering::SeqCst);
+                        break;
+                    }
+                    std::thread::yield_now();
+                }
+            }
+        });
+        !alone.load(Ordering::SeqCst)
+    }
+
+    /// Every thread of the pool at work at once, so each has started and
+    /// none can turn up late for a later batch by starting only then; then
+    /// light blocks, as a stopped song makes, to settle the pool at rest.
+    fn settle(workers: &Workers) {
+        let all = workers.threads();
+        assert!(meet(workers, all, (all, all as u32), |_| {}), "a worker never started");
+        for _ in 0..20 {
+            workers.for_each(16, &|_| {});
+            workers.rest(128, 48_000);
+        }
+    }
+
     #[test]
     fn every_job_runs_exactly_once() {
         let workers = Workers::new(4, None);
@@ -561,11 +607,11 @@ mod tests {
             return; // a machine that could not start a worker
         }
         let seen = Mutex::new(std::collections::HashSet::new());
-        for _ in 0..200 {
-            workers.for_each(32, &|_| {
-                std::thread::sleep(std::time::Duration::from_micros(50));
+        for _ in 0..20 {
+            let met = meet(&workers, 32, (1, 2), |_| {
                 seen.lock().unwrap().insert(std::thread::current().id());
             });
+            assert!(met, "no other thread took a job while the first was held");
         }
         assert!(seen.lock().unwrap().len() > 1, "every job ran on one thread");
     }
@@ -587,14 +633,14 @@ mod tests {
         let _caller = NoDenormals::new();
         let seen = Mutex::new(std::collections::HashSet::new());
         let kept = AtomicU32::new(0);
-        for _ in 0..200 {
-            workers.for_each(32, &|_| {
-                std::thread::sleep(std::time::Duration::from_micros(50));
+        for _ in 0..20 {
+            let met = meet(&workers, 32, (1, 2), |_| {
                 if black_box(f32::MIN_POSITIVE) * black_box(0.5) != 0.0 {
                     kept.fetch_add(1, Ordering::Relaxed);
                 }
                 seen.lock().unwrap().insert(std::thread::current().id());
             });
+            assert!(met, "no other thread took a job while the first was held");
         }
         assert!(seen.lock().unwrap().len() > 1, "every job ran on one thread");
         assert_eq!(kept.load(Ordering::Relaxed), 0, "a job ran with subnormals switched on");
@@ -621,64 +667,34 @@ mod tests {
     }
 
     /// Heavy first jobs after a light run all start together: none waits
-    /// for another to end. Ordering, not timing.
+    /// for another to end. Each of the first three holds its thread until
+    /// all three have started, which only three threads at once can do.
     #[test]
     fn heavy_first_jobs_all_start_at_once() {
         let workers = Workers::new(8, None);
         if workers.threads() < 4 {
             return; // a machine that could not start the workers
         }
-        for _ in 0..20 {
-            workers.for_each(16, &|_| {});
-            workers.rest(128, 48_000);
-        }
-        let started = AtomicU32::new(0);
-        let ended_early = AtomicU32::new(0);
-        workers.for_each(16, &|i| {
-            if i < 3 {
-                started.fetch_add(1, Ordering::SeqCst);
-                std::thread::sleep(std::time::Duration::from_millis(20));
-                if started.load(Ordering::SeqCst) < 3 {
-                    ended_early.fetch_add(1, Ordering::SeqCst);
-                }
-            } else {
-                std::thread::sleep(std::time::Duration::from_micros(100));
-            }
-        });
-        assert_eq!(ended_early.load(Ordering::SeqCst), 0, "a heavy first job ended before the others started");
+        settle(&workers);
+        assert!(meet(&workers, 16, (3, 3), |_| {}), "a heavy first job waited for another to end");
     }
 
     /// A long first job never runs alone, even straight after a run of
-    /// light blocks: other jobs start before it ends. Ordering, not timing.
+    /// light blocks: held until another job starts, it is let go by one.
     #[test]
     fn a_long_first_job_is_overlapped() {
         let workers = Workers::new(8, None);
         if workers.threads() < 2 {
             return; // a machine that could not start a worker
         }
-        for _ in 0..20 {
-            workers.for_each(16, &|_| {});
-            workers.rest(128, 48_000);
-        }
-        let running = AtomicBool::new(false);
-        let overlapped = AtomicU32::new(0);
-        workers.for_each(16, &|i| {
-            if i == 0 {
-                running.store(true, Ordering::SeqCst);
-                std::thread::sleep(std::time::Duration::from_millis(20));
-                running.store(false, Ordering::SeqCst);
-            } else {
-                if running.load(Ordering::SeqCst) {
-                    overlapped.fetch_add(1, Ordering::Relaxed);
-                }
-                std::thread::sleep(std::time::Duration::from_micros(100));
-            }
-        });
-        assert!(overlapped.load(Ordering::Relaxed) > 0, "no job started while the first one ran");
+        settle(&workers);
+        assert!(meet(&workers, 16, (1, 2), |_| {}), "no job started while the first one ran");
     }
 
     /// A song heavy only every other block stays shared from the first job
-    /// of each heavy block, and its long first jobs are overlapped.
+    /// of each heavy block, and its long first jobs are overlapped. The
+    /// heavy blocks' other jobs sleep: a sleep never ends early, so those
+    /// blocks are heavy however busy the machine.
     #[test]
     fn alternating_light_and_heavy_blocks_stay_shared() {
         let workers = Workers::new(4, None);
@@ -689,22 +705,13 @@ mod tests {
             if pair > 0 {
                 assert!(workers.eager.get(), "pair {pair}: a light block let the help go");
             }
-            let running = AtomicBool::new(false);
-            let overlapped = AtomicU32::new(0);
-            workers.for_each(8, &|i| {
-                if i == 0 {
-                    running.store(true, Ordering::SeqCst);
-                    std::thread::sleep(std::time::Duration::from_millis(2));
-                    running.store(false, Ordering::SeqCst);
-                } else {
-                    if running.load(Ordering::SeqCst) {
-                        overlapped.fetch_add(1, Ordering::Relaxed);
-                    }
-                    std::thread::sleep(std::time::Duration::from_micros(300));
+            let met = meet(&workers, 8, (1, 2), |i| {
+                if i > 0 {
+                    std::thread::sleep(Duration::from_micros(300));
                 }
             });
             workers.rest(128, 48_000);
-            assert!(overlapped.load(Ordering::Relaxed) > 0, "pair {pair}: the long first job ran alone");
+            assert!(met, "pair {pair}: the long first job ran alone");
             workers.for_each(8, &|_| {});
             workers.rest(128, 48_000);
         }
@@ -712,14 +719,18 @@ mod tests {
 
     /// A heavy block gets help from the first job of the next, light blocks
     /// let it go only after a run of them — and a pool told never to ask
-    /// keeps every job on the caller however long they take.
+    /// keeps every job on the caller however long they take. The line is
+    /// held at 50 ms, so the heavy block's sleeps (which never end early)
+    /// always cross it and no empty job, however the machine stalls it,
+    /// looks heavy.
     #[test]
     fn help_follows_what_the_last_block_needed() {
-        let slow = |_: usize| std::thread::sleep(std::time::Duration::from_micros(300));
+        let slow = |_: usize| std::thread::sleep(Duration::from_millis(7));
         let mut workers = Workers::new(4, None);
         if workers.threads() < 2 {
             return; // a machine that could not start a worker
         }
+        workers.set_help_after(Duration::from_millis(50));
         workers.for_each(8, &slow);
         workers.rest(128, 48_000);
         assert!(workers.eager.get(), "a heavy block did not ask for help next time");
@@ -733,8 +744,6 @@ mod tests {
         assert!(!workers.eager.get(), "a run of light blocks kept the workers awake");
 
         workers.set_help_after(Duration::MAX);
-        // Let the workers woken above finish waking and fall asleep again.
-        std::thread::sleep(std::time::Duration::from_millis(20));
         let here = std::thread::current().id();
         let elsewhere = AtomicU32::new(0);
         for _ in 0..4 {
