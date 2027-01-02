@@ -271,6 +271,10 @@ mod test_frozen_handles;
 #[cfg(test)]
 mod test_modal_rows;
 #[cfg(test)]
+mod test_more_handles;
+#[cfg(test)]
+mod test_more_rows;
+#[cfg(test)]
 mod test_analyser;
 #[cfg(test)]
 mod test_program_banks;

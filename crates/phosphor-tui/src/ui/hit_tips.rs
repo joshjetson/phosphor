@@ -65,11 +65,24 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 List::Items | List::Patches => ("sound", "adds it"),
                 List::Drills => ("drill", "starts it"),
                 List::Export | List::Card => ("setting", "steps it"),
+                List::SetupTabs => return Some(format!("tab {d} click turns to it {d} key tab")),
+                List::Setup => ("row", "does its job"),
+                List::SetupDevices | List::Ports => ("device", "picks it"),
+                List::SetupPorts => ("port", "steps its clock"),
+                List::MidiMap => ("control", "learns it"),
+                List::Chords => ("chord", "uses the progression"),
+                List::Kit => return Some(format!("pad {d} click picks it {d} key: play its note")),
+                List::Slots => return Some(format!("pattern slot {d} click picks it {d} dbl-click queues it {d} key h/l")),
             };
             format!("{what} {d} click picks {d} dbl-click {double} {d} key enter")
         }
         Target::RowKey(_, _, '*') => format!("star {d} click stars it {d} key *"),
         Target::RowKey(_, _, 'd') => format!("star {d} click takes it off {d} key d"),
+        Target::Nudge(control, up) => {
+            let (arrow, key) = if up { ("\u{25b8}", "l") } else { ("\u{25c2}", "h") };
+            format!("{arrow} {} {d} click steps it {d} key {key}", control_name(control, nav))
+        }
+        Target::RowKey(List::Chords, _, _) => format!("chord's cell {d} click picks it {d} key tab"),
         Target::RowKey(_, _, 'h') => format!("\u{25c0} {d} click steps it back {d} key h"),
         Target::RowKey(_, _, 'l') => format!("\u{25b6} {d} click steps it on {d} key l"),
         Target::RowKey(..) => format!("bypass {d} click switches it {d} key b"),
@@ -138,6 +151,11 @@ fn control_name(control: Control, nav: &NavState) -> String {
         }
         // `send A → rvb`, as the hint bar says it.
         Control::Send(slot) => nav.send_label(slot),
+        Control::Ext(row) => phosphor_app::midi_out::Field::ALL.get(row).map_or("row", |f| f.label()).into(),
+        Control::DreamRow(phosphor_app::state::dream_panel::Row::Bank) => "bank".into(),
+        Control::DreamRow(phosphor_app::state::dream_panel::Row::Patch) => "patch".into(),
+        Control::DreamRow(_) => "+ layer".into(),
+        Control::DreamCell(layer, column) => format!("layer {} {}", layer + 1, column.label()),
     };
     phosphor_app::state::elide_right(&name, NAME_ROOM)
 }

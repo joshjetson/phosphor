@@ -162,6 +162,19 @@ impl App {
         self.jump_playhead(at, &words, &format!("bar {words}"));
     }
 
+    /// A click on the song strip in the transport: the playhead onto the
+    /// bar under the pointer, the strip spanning the song as it draws it —
+    /// the bar numbers' click, from where the whole song shows.
+    pub(super) fn click_song_strip(&mut self) {
+        let (Some((x, _)), Some(strip)) = (self.mouse.at, self.mouse.hits.find(Target::SongStrip)) else { return };
+        let end = crate::ui::transport::minimap::span_end(&self.nav, &self.engine.transport.snapshot());
+        let tick = i64::from(x.saturating_sub(strip.x)) * end / i64::from(strip.width.max(1));
+        let map = std::sync::Arc::clone(&self.nav.tempo);
+        let at = map.bar_start(map.bar_at(tick));
+        let words = phosphor_app::state::position_words(&map, at);
+        self.jump_playhead(at, &words, &format!("bar {words}"));
+    }
+
     /// Where the brace is now, on the status bar as a drag moves it:
     /// "loop 1.2.3-1.3.1 · 1 sixteenth".
     fn say_brace(&mut self) {

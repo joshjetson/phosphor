@@ -54,7 +54,7 @@ pub(crate) struct Mouse {
     /// pointer left resting on the screen rings nothing.
     pub(crate) at: Option<(u16, u16)>,
     /// The last click, for telling a double one.
-    last: Option<(Instant, Target)>,
+    pub(crate) last: Option<(Instant, Target)>,
     /// When the last press was, on anything: a question that has just
     /// come up does not take the second half of a double click as its
     /// answer.
@@ -320,6 +320,11 @@ impl App {
             Target::Dismiss => self.press_code(KeyCode::Esc, KeyModifiers::NONE),
             Target::MasterReading => self.reset_master_reading(),
             Target::Key(code, modifiers) => self.press_typed(code, modifiers),
+            Target::TabKey(tab, key) => {
+                if self.reach_tab(ViewTab::Main(tab)) {
+                    self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
+                }
+            }
             Target::Press(code, modifiers) => self.press_code(code, modifiers),
             Target::Action(action) => self.handle_space_action(action),
             Target::Pane(pane) => {
@@ -328,6 +333,13 @@ impl App {
             Target::Tab(tab) => self.open_tab(tab),
             Target::Transport(element) => self.click_transport(element, double),
             Target::PlayStop => self.handle_space_action(SpaceAction::PlayPause),
+            Target::SongStrip => self.click_song_strip(),
+            // The ruler on that row at the playhead, as Space T and j/k
+            // reach it.
+            Target::RulerField(row) => {
+                let here = self.engine.transport.position_ticks();
+                self.ruler_on(row, here);
+            }
             Target::Track(track, element) => self.click_track(track, element, double),
             Target::MenuRow(row) => {
                 self.nav.space_menu.cursor = row;
@@ -346,6 +358,13 @@ impl App {
             Target::TakeHead(track, take) => self.click_take_head(track, take),
             Target::Control(control) => self.click_control(control, double),
             Target::Handle(handle) => self.click_handle(handle, double),
+            // An arrow beside a value: the control picked, then a step, as
+            // h or l — held first where the keys must hold it. A quick
+            // second click is a second step, not a double click.
+            Target::Nudge(control, up) => {
+                self.click_control(control, false);
+                self.turn(Target::Control(control), if up { 1 } else { -1 }, false);
+            }
             Target::Row(list, row) => self.click_row(list, row, double),
             Target::RowKey(list, row, key) => self.click_row_key(list, row, key),
             Target::Page(page) => self.click_page(page),
@@ -418,7 +437,12 @@ impl App {
             }
             Target::Playground(spot) => self.wheel_playground(spot, down, sideways),
             _ if self.mode_has_the_keys() => {}
+            // The lane under the notes: that column a step, as k and j.
+            Target::LaneCell { col, .. } if !sideways => self.lane_key_at(col, if down { 'j' } else { 'k' }),
             Target::Drawbar { param, .. } if !sideways => self.wheel_drawbar(param, down),
+            // The song's key, once picked: its tonic a semitone a notch, as
+            // h/l step it held.
+            Target::Transport(TransportElement::Key) if !sideways && self.is_picked(target) => self.wheel_song_key(!down),
             // A control the keys are on turns with it; see `wheel_turns`.
             _ if !sideways && self.wheel_turns(target, !down) => {}
             Target::Mixer(_) => self.wheel_mixer(down),

@@ -63,6 +63,19 @@ fn smooth(pen: &mut crate::pixels::Pen, area: Rect, (ruler_y, marks_y): (u16, u1
     light(pen, x(now), marks, theme::bright_val());
 }
 
+/// The strip on the panel, the ▼ over where the pitch is going a handle:
+/// dragged across, the semitones follow it along the ruler's fixed scale.
+pub(in crate::ui::fx) fn picture_held(buf: &mut Buffer, area: Rect, slot: &FxInstance, ink: Color, hits: &mut crate::ui::hit::HitMap) {
+    use crate::ui::hit::{Control, Handle, Pull};
+    picture(buf, area, slot, ink);
+    if area.width < 8 || area.height == 0 {
+        return;
+    }
+    let target = f64::from(at(&slot.params, PARAM_SEMI)) + f64::from(at(&slot.params, PARAM_CENTS)) / 100.0;
+    let handle = Handle { across: Some(Pull::follow(Control::Fx(PARAM_SEMI))), up: None, wheel: None };
+    crate::ui::hit::handles(hits, area, &[((column(area, target), area.y), handle)]);
+}
+
 /// The strip, at any size: a chain tile's one row or a panel's three.
 pub(in crate::ui::fx) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance, ink: Color) {
     if area.width < 8 || area.height == 0 {

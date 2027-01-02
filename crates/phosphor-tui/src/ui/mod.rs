@@ -98,7 +98,7 @@ use sequencer::*;
 pub(crate) use sequencer_labels::lane_label;
 mod ruler;
 use ruler::*;
-mod transport;
+pub(crate) mod transport;
 use transport::{render_top_bar, transport_rows};
 mod master_panel;
 pub(crate) mod mixer;
@@ -407,7 +407,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         export::render_export(frame, nav, hits);
     }
     if nav.audio_setup.open && !nav.whats_new.open {
-        audio_setup::render_audio_setup(frame, nav);
+        audio_setup::render_audio_setup(frame, nav, hits);
     }
     // The LFO panel, under the questions it raises.
     if let Some(open) = nav.lfo.open.filter(|_| !nav.whats_new.open) {
@@ -452,7 +452,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         render_file_picker(frame, nav, hits);
     } else if nav.prog_editor.open {
         cover(hits);
-        render_prog_editor(frame, nav);
+        render_prog_editor(frame, nav, hits);
     } else if let Some(pick) = nav.ruler.stamp.as_ref() {
         cover(hits);
         render_stamp_list(frame, pick);
@@ -475,7 +475,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         library::render(frame, nav, hits);
     } else if nav.midi_learn.list_open {
         cover(hits);
-        render_midi_map(frame, nav);
+        render_midi_map(frame, nav, hits);
     } else if nav.space_menu.open {
         render_space_menu(frame, nav, hits);
     } else if nav.versions.open {

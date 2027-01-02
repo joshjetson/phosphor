@@ -297,8 +297,11 @@ pub(super) fn render_bottom_bar(
         }
         keys.extend([("[]","tempo"),("w","mode"),("c","click"),("<>","key"),("h","hands"),("spc","menu")]);
         keys
+    } else if nav.prog_editor.open && !nav.space_menu.open {
+        // The editor's own keys, each a button.
+        vec![("esc","close"),("enter","use it"),("jk","chord"),("tab","column"),("hl","turn"),("a","add"),("d","remove"),("[]","library"),("n","name"),("s","save"),("r","learn")]
     } else if !nav.space_menu.open
-        && (nav.prog_editor.open || nav.midi_learn.list_open || nav.plugin_browser().is_some())
+        && (nav.midi_learn.list_open || nav.plugin_browser().is_some())
     {
         vec![("esc","close")]
     } else if nav.fx_menu.open && nav.fx_menu.filter.is_some() {

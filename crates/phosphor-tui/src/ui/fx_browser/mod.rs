@@ -151,7 +151,7 @@ fn list(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, hits: &mut Hit
                 .iter()
                 .map(|&e| (e.label(), section_colour(phosphor_app::state::fx_browser::catalog::section_of(e)), true))
                 .collect();
-            browser::recent_strip(buf, Rect { y: body.bottom() - 3, height: 3, ..body }, &recent);
+            browser::recent_strip(buf, Rect { y: body.bottom() - 3, height: 3, ..body }, &recent, hits);
             body.height -= 4;
         }
     }

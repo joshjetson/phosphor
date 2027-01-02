@@ -47,6 +47,10 @@ pub(crate) enum Target {
     TablePlot,
     /// A key from the hint bar, pressed as typed.
     Key(KeyCode, KeyModifiers),
+    /// A key written on a clip-view tab's own line — an audio clip's `[ ]`
+    /// takes, `j/k` gain: the tab reached as a click reaches it, then the
+    /// key pressed there.
+    TabKey(ClipTab, char),
     /// A button the top bar draws for a key — `menu` for Space, `undo`
     /// for u, `redo` for Ctrl+R — pressed through the keys' own door, so
     /// it is never a note of the computer keyboard.
@@ -62,6 +66,14 @@ pub(crate) enum Target {
     Transport(TransportElement),
     /// The play state: Space Space.
     PlayStop,
+    /// The time signature, the section or the chord the transport reads at
+    /// the playhead: a click opens the ruler (Space T) on that row, its
+    /// cursor at the playhead.
+    RulerField(phosphor_app::state::ruler::RulerRow),
+    /// The song strip in the transport, the whole song across it: a click
+    /// puts the playhead on the bar under it, as a click on the bar numbers
+    /// does.
+    SongStrip,
     /// A cell of a track's row, by track index: its name, a header
     /// switch, or one of its clips.
     Track(usize, TrackElement),
@@ -173,6 +185,10 @@ pub(crate) enum Target {
     Control(Control),
     /// A handle a picture draws on itself — see [`Handle`].
     Handle(Handle),
+    /// An arrow beside a control's value — `◂` or `‹` (`false`), `▸` or
+    /// `›` (`true`): a click picks the control and steps it once, as h or
+    /// l would.
+    Nudge(Control, bool),
     /// A cell of one of the organ's drawbars: its control, and the position
     /// a click there pulls it to — the bar's footage pushes it in, the
     /// cells under it are 1 to 8. A drag along the bar pulls it to the cell
@@ -329,6 +345,15 @@ pub(crate) enum Control {
     /// The send into the return in this slot, a row of the rack's sends
     /// block.
     Send(phosphor_core::fx::ReturnSlot),
+    /// Row `n` of an external synth's settings: port, channel, bank,
+    /// program, latency — picked as j/k walk, turned as h/l.
+    Ext(usize),
+    /// A Dream Synth's bank or patch row, turned as h/l step it; its
+    /// "+ layer" row.
+    DreamRow(phosphor_app::state::dream_panel::Row),
+    /// A cell of a Dream Synth's layer table: layer `n`'s column, picked
+    /// as j/k and h/l walk, turned held as Enter holds it.
+    DreamCell(usize, phosphor_app::dream::column::Column),
 }
 
 impl Control {
@@ -341,13 +366,21 @@ impl Control {
             Self::Inst(_) | Self::Bank(_) | Self::EqKnob(_) | Self::EqHeld(_) | Self::EqParam(..) | Self::Send(_) => true,
             Self::Fx(_) => nav.clip_view.fx.midi_slot.is_none(),
             Self::Pad(knob) => knob == phosphor_app::sampler::knobs::PadKnob::BPM_SLOT,
-            Self::Strip(_) | Self::StripBank(_) | Self::EqBand(_) | Self::Lfo(_) | Self::Seq(..) | Self::Chip(_) => false,
+            Self::Strip(_)
+            | Self::StripBank(_)
+            | Self::EqBand(_)
+            | Self::Lfo(_)
+            | Self::Seq(..)
+            | Self::Chip(_)
+            | Self::Ext(_)
+            | Self::DreamRow(_)
+            | Self::DreamCell(..) => false,
         }
     }
 }
 
 mod drawn;
-pub(crate) use drawn::{along_rule, handles, spans, stepped_rows, Handle, Pull};
+pub(crate) use drawn::{along_rule, handles, rows, spans, stepped_rows, stepper, Handle, Pull};
 
 /// A list a click walks, by the keys that walk it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -384,6 +417,22 @@ pub(crate) enum List {
     /// The export panel's rows, and a note tool's card's.
     Export,
     Card,
+    /// The setup card's (Space G) two tabs, as Tab steps them; its rows,
+    /// its device list, its MIDI tab's ports.
+    SetupTabs,
+    Setup,
+    SetupDevices,
+    SetupPorts,
+    /// The controller map's rows.
+    MidiMap,
+    /// The sampler's pad list or zone list, each row by the pad it picks.
+    Kit,
+    /// The progression editor's chords.
+    Chords,
+    /// An external synth's port list.
+    Ports,
+    /// The step grid's pattern slots.
+    Slots,
 }
 
 impl Target {
@@ -579,6 +628,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         | Target::Sheet
         | Target::Pane(_)
         | Target::Key(..)
+        | Target::TabKey(..)
         | Target::MenuRow(_)
         | Target::ContextRow(_)
         | Target::SideRow(_)
@@ -588,6 +638,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         }
         Target::Control(_)
         | Target::Handle(_)
+        | Target::Nudge(..)
         | Target::Row(..)
         | Target::RowKey(..)
         | Target::Page(_)
@@ -659,6 +710,8 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             format!("{label} tab {d} click opens {d} key tab")
         }
         Target::PlayStop => format!("play/stop {d} click plays or stops {d} key spc spc"),
+        Target::SongStrip => format!("the whole song {d} click puts the playhead on that bar"),
+        Target::RulerField(row) => format!("{} {d} click opens the ruler there {d} key spc t", row.label()),
         Target::Razor => format!("razor {d} click cuts clips {d} again stops {d} key t"),
         Target::Playground(spot) => return super::playground::tip(spot, nav),
         Target::Mixer(place) => return super::mixer::tip(place, nav),

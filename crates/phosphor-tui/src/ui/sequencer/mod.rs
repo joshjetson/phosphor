@@ -353,10 +353,19 @@ pub(super) fn render_sequencer(
         lines.push(readout_line(&seq));
     }
     panel(&mut lines, pattern_panel, pattern_spots, show[PATTERN], pattern_cursor_row, SeqBand::Pattern);
-    if show[SLOTS] > 0 {
+    let slots_at = (show[SLOTS] > 0).then(|| {
         lines.push(slots_line(&seq));
-    }
+        lines.len() - 1
+    });
 
     lines.truncate(height);
     frame.render_widget(Paragraph::new(lines), area);
+    // Each slot's letter a click picks, as h/l walk the slots; a double
+    // click queues it, as Enter does.
+    if let Some(y) = slots_at.and_then(|y| u16::try_from(y).ok()).filter(|&y| y < area.height) {
+        for slot in 0..SLOTS {
+            let x = area.x + (LABEL_W + 4 + slot * 3) as u16;
+            hits.add(Rect::new(x, area.y + y, 2, 1).intersection(area), Target::Row(crate::ui::hit::List::Slots, slot));
+        }
+    }
 }

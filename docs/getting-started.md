@@ -289,7 +289,10 @@ anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
   there — a track is selected the way `Enter` selects it.
 - **Click** `m` `s` or the arm dot on a track to mute, solo or arm it.
 - **Click** a transport switch (rec, loop, click, count, take) to press it,
-  or `PLAY` / `STOP` to start and stop.
+  or `PLAY` / `STOP` to start and stop. Click the song strip beside the
+  clock to put the playhead on that bar, or the time signature, section
+  or chord to open the ruler on that row (`Space` `t`). With the song key
+  picked, the wheel steps its tonic.
 - **Click a hint** on the bottom bar — `enter·open`, `esc·back` — and its
   key is pressed. A good way to learn the keys.
 - **Click** a row of the Space menu or a help topic to run it; click
@@ -304,6 +307,12 @@ anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
 - **Wheel** moves through the tracks, the piano roll's notes, or a list.
   `Shift` + wheel moves along the song.
 - **Drag** a knob or a fader to turn it — see below.
+- **Click** a row of the audio setup (`Space` `G`), the MIDI map, the
+  progression editor or an external synth's port list to pick it; a pad
+  or zone in the sampler's kit list or a pattern slot on the step grid
+  picks it too. The keys written on an audio clip's panel (`[ ]` take,
+  `j`/`k` gain) press when clicked, and a chip on a browser's recent strip
+  adds that sound again, as its digit.
 - Rest the pointer on something and it is underlined, and the bottom bar
   says what a click does and which key does the same. Any key puts the
   hints back.
@@ -340,6 +349,13 @@ knob: up or right for more. Double-click it to type a value.
 | A gate's threshold line | threshold | — |
 | An effect filter's corner | cutoff | resonance |
 | A delay's first repeat | its time (the division when synced) | feedback |
+| A time unit's `A` or `B` | that line's delay | its depth |
+| A pitch shifter's ▼ | the semitones | — |
+| A utility's image bar | the width | — |
+| A saturator's curve | — | the drive |
+
+The `◀ ▶` beside an effect's sound name, and the ends of a value row on
+the Dream Synth, step it back or on, as `h`/`l`.
 
 Where the picture's scale stays put — an EQ's or a filter's frequency, an
 EQ's decibels — the handle follows the pointer, so it stays under your

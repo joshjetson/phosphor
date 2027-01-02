@@ -96,7 +96,9 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
         }
         FxType::Saturator => saturator::picture(buf, area, params, ink, None),
         FxType::Gate => gate::picture(buf, area, fx, ink),
-        FxType::Utility => utility::picture(buf, area, params, ink),
+        FxType::Utility => {
+            utility::picture(buf, area, params, ink);
+        }
         FxType::Plugin(_) => {}
     }
 }

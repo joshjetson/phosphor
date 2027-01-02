@@ -22,11 +22,19 @@ pub(crate) struct Choice {
     pub(crate) dim: bool,
 }
 
+/// Which of `count` choices a list of `room` lines shows, its cursor on
+/// `cursor`: scrolled to keep the cursor in view. The drawing and the
+/// clicks laid over it both read it, so a click lands on the row drawn.
+pub(crate) fn shown(count: usize, cursor: usize, room: usize) -> std::ops::Range<usize> {
+    let first = cursor.saturating_sub(room.max(1) - 1);
+    first..count.min(first + room.max(1))
+}
+
 /// The list's lines, `w` columns wide, at most `room` of them for the
 /// choices, then a gap and the keys.
 pub(crate) fn lines(choices: &[Choice], cursor: usize, (w, room): (usize, usize)) -> Vec<Line<'static>> {
     let room = room.max(1);
-    let first = cursor.saturating_sub(room - 1);
+    let first = shown(choices.len(), cursor, room).start;
     let mut lines = Vec::with_capacity(room + 2);
     for (i, choice) in choices.iter().enumerate().skip(first).take(room) {
         let here = i == cursor;

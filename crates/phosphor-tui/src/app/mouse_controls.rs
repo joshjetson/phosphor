@@ -99,6 +99,21 @@ impl App {
             }
             // The cursor onto the strip, on the chip, as k and h/l walk it.
             Control::Chip(chip) => self.nav.wavetable_mod.chip = Some(chip),
+            // An external synth's row, as j/k walk to it.
+            Control::Ext(row) => self.nav.midi_out.row = row,
+            // A Dream Synth's row or cell, as j/k and h/l walk there; moving
+            // off a held cell lets go of it.
+            Control::DreamRow(row) => {
+                let dream = &mut self.nav.dream;
+                dream.held &= dream.row == row;
+                dream.row = row;
+            }
+            Control::DreamCell(layer, column) => {
+                let dream = &mut self.nav.dream;
+                let row = phosphor_app::state::dream_panel::Row::Layer(layer);
+                dream.held &= dream.row == row && dream.column == column;
+                (dream.row, dream.column) = (row, column);
+            }
             // The rack's cursor onto the send's row.
             Control::Send(slot) => {
                 let place = self.nav.return_place(slot).unwrap_or(0);
@@ -112,7 +127,12 @@ impl App {
         }
         // A band's double click holds it, as Enter does, and its controls
         // come up under the chips to be clicked and dragged in turn.
-        if double && matches!(control, Control::EqBand(band) if band < phosphor_app::state::FxView::TRIM) {
+        // A band's double click, and a row's of an external synth or a
+        // Dream Synth, are Enter there: the band held, the port list, a
+        // layer's picker, its pedal switched.
+        let enters = matches!(control, Control::EqBand(band) if band < phosphor_app::state::FxView::TRIM)
+            || matches!(control, Control::Ext(_) | Control::DreamRow(_) | Control::DreamCell(..));
+        if double && enters {
             self.press_code(KeyCode::Enter, KeyModifiers::NONE);
         } else if double && control.types(&self.nav) {
             match control {
@@ -140,6 +160,7 @@ impl App {
             // The LFO's panel lies over the screen, its keys already up.
             Control::Lfo(_) => None,
             Control::Send(_) => Some(ViewTab::Side(FxPanelTab::TrackFx)),
+            Control::Ext(_) | Control::DreamRow(_) | Control::DreamCell(..) => Some(ViewTab::Main(ClipTab::InstConfig)),
         }
     }
 
@@ -199,6 +220,11 @@ impl App {
                     Control::Seq(band, knob) => (cv.sequencer.band, cv.sequencer.knob) == (band, knob),
                     Control::Chip(chip) => nav.wavetable_mod.chip == Some(chip),
                     Control::Send(slot) => nav.rack_slot_at(cv.fx_cursor) == Some(crate::state::RackSlot::Send(slot)),
+                    Control::Ext(row) => nav.midi_out.row == row && nav.midi_out.chooser.is_none(),
+                    Control::DreamRow(row) => nav.dream.row == row,
+                    Control::DreamCell(layer, column) => {
+                        nav.dream.row == phosphor_app::state::dream_panel::Row::Layer(layer) && nav.dream.column == column
+                    }
                 };
                 cursor_on && Self::tab_of(control).is_none_or(|tab| self.on_tab(tab))
             }
@@ -226,7 +252,17 @@ impl App {
     /// Whether `target` is a value the wheel or a drag turns. A source
     /// chip is not a value: a drag carries it to a knob (`drop_chip`).
     pub(super) fn turns(target: Target) -> bool {
-        matches!(target, Target::Control(control) if !matches!(control, Control::Chip(_)))
+        use phosphor_app::dream::column::Column;
+        use phosphor_app::state::dream_panel::Row;
+        // Not a value: a source chip, carried to a knob; a Dream layer's
+        // sound, switches and effects, which Enter opens or throws; the
+        // "+ layer" row.
+        let turns_not = |control: Control| match control {
+            Control::Chip(_) | Control::DreamRow(Row::Layer(_)) => true,
+            Control::DreamCell(_, column) => matches!(column, Column::Sound | Column::Ped | Column::Hold | Column::Fx),
+            _ => false,
+        };
+        matches!(target, Target::Control(control) if !turns_not(control))
             || matches!(target, Target::Handle(_))
             || Self::mixer_turns(target)
             || matches!(
@@ -267,6 +303,7 @@ impl App {
             Target::Control(Control::Pad(_)) => cv.sampler.locked,
             Target::Control(Control::Seq(..)) => cv.sequencer.locked,
             Target::Control(Control::EqHeld(_)) => cv.fx.locked,
+            Target::Control(Control::DreamCell(..)) => self.nav.dream.held,
             Target::Mixer(_) => self.nav.mixer.held,
             _ => true,
         }
@@ -442,6 +479,22 @@ impl App {
             }
         }
         true
+    }
+
+    /// The wheel on the picked song key: its tonic a semitone, as `l` and
+    /// `h` step it while Enter holds it — held for the step and let go
+    /// after, as the wheel turns every held control.
+    pub(super) fn wheel_song_key(&mut self, up: bool) {
+        let held = self.nav.transport_ui.editing;
+        if !held {
+            self.press_code(KeyCode::Enter, KeyModifiers::NONE);
+        }
+        if self.nav.transport_ui.editing {
+            self.press_code(lh(up), KeyModifiers::NONE);
+            if !held {
+                self.press_code(KeyCode::Esc, KeyModifiers::NONE);
+            }
+        }
     }
 
     /// Face page `page`: `[` or `]` pressed until it is the page shown.

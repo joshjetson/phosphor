@@ -18,7 +18,7 @@ use super::*;
 use crate::state::clip_place::{clipless, kind_refusal};
 use crate::state::context_menu::{ContextMenu, Line, MenuAction, Scope, Standing};
 use crate::state::TrackElement;
-use crate::ui::hit::{MixHit, Target};
+use crate::ui::hit::{MixHit, Spot as Place, Target};
 use phosphor_app::state::mixer_view::MixControl;
 
 /// A key as the menu presses it.
@@ -142,7 +142,9 @@ pub(crate) fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key
 
 impl App {
     /// Whether a right-click on `target` opens a menu: a clip, a lane, a
-    /// track's header, the bar numbers, an instrument's program control.
+    /// track's header, the bar numbers, an instrument's program control —
+    /// or is answered without one: the lane under the notes and the
+    /// playground's chips take a right-click as a key (`d`, a step back).
     pub(super) fn has_menu(&self, target: Target) -> bool {
         matches!(
             target,
@@ -157,6 +159,8 @@ impl App {
                 | Target::RollCell { .. }
                 | Target::TakeLane(..)
                 | Target::TakeHead(..)
+                | Target::Playground(Place::Quantum | Place::MixLength)
+                | Target::LaneCell { .. }
                 | Target::Mixer(MixHit::Control(..) | MixHit::Strip(_))
         )
             || self.device_menu_scope(target).is_some()
@@ -228,6 +232,25 @@ impl App {
                 self.step_count_in(false);
             }
             return true;
+        }
+        match target {
+            // The lane under the notes: that column back to its default,
+            // as d does there.
+            Target::LaneCell { col, .. } => {
+                self.lane_key_at(col, 'd');
+                return true;
+            }
+            // The playground's launch and mix chips: a click steps them
+            // on, a right-click back, as `Q` and `[` do.
+            Target::Playground(Place::Quantum) => {
+                self.step_launch_quantum(false);
+                return true;
+            }
+            Target::Playground(Place::MixLength) => {
+                self.step_mix_length(false);
+                return true;
+            }
+            _ => {}
         }
         // A take's row: the take lanes' own keys, about that take.
         if let Target::TakeLane(track, take) | Target::TakeHead(track, take) = target {

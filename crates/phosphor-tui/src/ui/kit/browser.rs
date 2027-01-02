@@ -118,8 +118,9 @@ pub(crate) fn small_columns(buf: &mut Buffer, body: Rect) -> (Rect, Rect) {
 }
 
 /// The last four added, one key each, at the foot of a list: each a name,
-/// its colour, and whether it can still be added.
-pub(crate) fn recent_strip(buf: &mut Buffer, r: Rect, recent: &[(String, Color, bool)]) {
+/// its colour, and whether it can still be added. A click on one presses
+/// its digit.
+pub(crate) fn recent_strip(buf: &mut Buffer, r: Rect, recent: &[(String, Color, bool)], hits: &mut crate::ui::hit::HitMap) {
     let bg = theme::overlay_bg();
     let line = Style::default().fg(lighten(bg, 10)).bg(bg);
     for x in r.left()..r.right() {
@@ -140,13 +141,18 @@ pub(crate) fn recent_strip(buf: &mut Buffer, r: Rect, recent: &[(String, Color, 
             break;
         }
         let key = Style::default().fg(theme::glow().accent).bg(bg).add_modifier(Modifier::BOLD);
-        x = text(buf, x, r.y + 2, &(i + 1).to_string(), key) + 1;
+        let start = x;
+        let digit = char::from(b'1' + i as u8);
+        x = text(buf, x, r.y + 2, &digit.to_string(), key) + 1;
         let chip = if *alive {
             Style::default().fg(lighten(*colour, 40)).bg(blend(bg, *colour, 30))
         } else {
             Style::default().fg(theme::rec_active_val()).bg(bg)
         };
-        x = text(buf, x, r.y + 2, &format!(" {label} "), chip) + 2;
+        x = text(buf, x, r.y + 2, &format!(" {label} "), chip);
+        let target = crate::ui::hit::Target::Key(crossterm::event::KeyCode::Char(digit), crossterm::event::KeyModifiers::NONE);
+        hits.add(Rect::new(start, r.y + 2, x - start, 1), target);
+        x += 2;
     }
 }
 

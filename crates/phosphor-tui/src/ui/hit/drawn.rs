@@ -102,6 +102,23 @@ pub(crate) fn spans(hits: &mut HitMap, row: Rect, line: &Line<'_>, controls: &[(
     }
 }
 
+/// A value drawn between a pair of arrows — `◂ WOBBLE ▸` — across
+/// `start..end` of row `y`: the whole of it the control, picked, dragged and
+/// typed as any; each arrow a step of it, as h and l.
+pub(crate) fn stepper(hits: &mut HitMap, area: Rect, (start, end): (u16, u16), y: u16, control: Control) {
+    hits.add(Rect::new(start, y, end.saturating_sub(start), 1).intersection(area), Target::Control(control));
+    hits.add(Rect::new(start, y, 1, 1).intersection(area), Target::Nudge(control, false));
+    hits.add(Rect::new(end.saturating_sub(1), y, 1, 1).intersection(area), Target::Nudge(control, true));
+}
+
+/// Rows `shown` of `list`, drawn a line each from line `first_line` of
+/// `area`: each a click walks the cursor to, a double click is Enter on.
+pub(crate) fn rows(hits: &mut HitMap, area: Rect, first_line: usize, shown: std::ops::Range<usize>, list: List) {
+    for (k, row) in shown.enumerate() {
+        hits.line(area, first_line + k, Target::Row(list, row));
+    }
+}
+
 /// A card's rows of settings drawn from the top of `area`, each a line of
 /// `lines`: a click on a row walks the cursor there as j/k do, a double
 /// click is Enter on it, and on a row drawn `◀ value ▶` the arrows step it

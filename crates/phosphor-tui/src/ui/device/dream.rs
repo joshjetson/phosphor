@@ -20,7 +20,7 @@ use phosphor_app::state::elide_right;
 const NARROW: usize = 64;
 
 /// The panel for track `dream`.
-pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream: &DreamTrack) {
+pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream: &DreamTrack, hits: &mut HitMap) {
     let (w, h) = (area.width as usize, area.height as usize);
     if w < 8 || h == 0 {
         return;
@@ -30,7 +30,7 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream
         && nav.clip_view.clip_tab == ClipTab::InstConfig;
     let panel = &nav.dream;
     if panel.stage {
-        return super::dream_stage::render(frame, area, nav, dream);
+        return super::dream_stage::render(frame, area, nav, dream, hits);
     }
     // A walk of the library by patch id and one comparison of the patch,
     // a frame, while this tab is open: the library is the player's own
@@ -50,8 +50,21 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream
     if let Some(ext) = hardware {
         let top = (lines.len() as u16 + 1).min(area.height);
         frame.render_widget(Paragraph::new(lines), Rect { height: top, ..area });
-        super::external::render(frame, Rect { y: area.y + top, height: area.height - top, ..area }, nav, ext);
+        super::external::render(frame, Rect { y: area.y + top, height: area.height - top, ..area }, nav, ext, hits);
         return;
+    }
+    // The bank and patch rows: a drag steps them as h/l do, their ‹ › a
+    // click a step; a double click is Enter.
+    for (line, row) in [(1, Row::Bank), (2, Row::Patch)] {
+        let control = Control::DreamRow(row);
+        hits.line(area, line, Target::Control(control));
+        let y = area.y + line as u16;
+        if let Some(span) = lines[line].spans.get(2) {
+            let x = area.x + 8;
+            let w = span.width() as u16;
+            hits.add(Rect::new(x, y, 1, 1).intersection(area), Target::Nudge(control, false));
+            hits.add(Rect::new(x + w.saturating_sub(1), y, 1, 1).intersection(area), Target::Nudge(control, true));
+        }
     }
     let layers = patch.map_or(0, |p| p.layers.len());
     // The keyboard takes a ruler and a row a layer, when there is room
@@ -63,7 +76,9 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, dream
         lines.push(Line::from(""));
     }
     if let Some(patch) = patch {
+        let head = lines.len();
         table(&mut lines, nav, patch, focused, w);
+        table_hits(hits, area, head, nav, patch, w);
     }
     if h >= lines.len() + strip_rows + gap && layers > 0 {
         if gap == 1 {
@@ -177,6 +192,31 @@ fn table(lines: &mut Vec<Line<'static>>, nav: &NavState, patch: &Patch, focused:
         let style = if here { theme::amber_bright() } else { theme::dim() };
         let words = if patch.layers.is_empty() { "+ layer (a) \u{b7} your favourites, any synth, MIDI out" } else { "+ layer (a)" };
         lines.push(Line::from(vec![Span::styled(if here { "\u{25B8} " } else { "  " }, style), Span::styled(elide_right(words, w.saturating_sub(2)), style)]));
+    }
+}
+
+/// The table's clicks, its heading at line `head` of `area`: each layer's
+/// cell picks as j/k and h/l walk to it, drags held as Enter holds it, and
+/// its double click is Enter; the "+ layer" row adds one on a double click.
+fn table_hits(hits: &mut HitMap, area: Rect, head: usize, nav: &NavState, patch: &Patch, w: usize) {
+    let shown = columns(nav.dream.column, w);
+    let widths = widths(&shown, w, w < NARROW);
+    for i in 0..patch.layers.len() {
+        let y = head + 1 + i;
+        // The marker and the layer's number, then a cell and a gap each.
+        let mut x = area.x + 4;
+        for (column, &width) in shown.iter().zip(&widths) {
+            if let Ok(line) = u16::try_from(y).map(|y| area.y + y) {
+                let cell = Rect::new(x, line, width as u16, 1).intersection(area);
+                if line < area.bottom() {
+                    hits.add(cell, Target::Control(Control::DreamCell(i, *column)));
+                }
+            }
+            x = x.saturating_add(width as u16 + 1);
+        }
+    }
+    if patch.layers.len() < MAX_LAYERS {
+        hits.line(area, head + 1 + patch.layers.len(), Target::Control(Control::DreamRow(Row::Layer(patch.layers.len()))));
     }
 }
 

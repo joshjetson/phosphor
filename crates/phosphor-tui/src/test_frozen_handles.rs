@@ -10,7 +10,7 @@ use crate::test_mouse::frame_at;
 use crate::test_picture_handles::{cell_of, double, drag, handle_of, wheel, BIG};
 use crate::ui::hit::{Control, Target};
 
-fn freeze(app: &mut App) {
+pub(crate) fn freeze(app: &mut App) {
     let track = app.nav.track_cursor;
     let tempo = std::sync::Arc::clone(&app.nav.tempo);
     app.nav.tracks[track].frozen =

@@ -21,9 +21,9 @@ impl App {
         if !self.walk_to_row(list, row) {
             return;
         }
-        // A section and a device are reached by the click alone: there is
-        // nothing more for Enter to do on them.
-        if double && !matches!(list, List::Sections | List::Devices | List::FxSections) {
+        // A section, a device and a pad are reached by the click alone:
+        // there is nothing more for Enter to do on them.
+        if double && !matches!(list, List::Sections | List::Devices | List::FxSections | List::Kit) {
             self.press_code(KeyCode::Enter, KeyModifiers::NONE);
         }
     }
@@ -31,8 +31,21 @@ impl App {
     /// Row `row` of `list`, then `key` pressed on it: a slot's bypass, a
     /// browser row's star.
     pub(super) fn click_row_key(&mut self, list: List, row: usize, key: char) {
-        if self.walk_to_row(list, row) {
-            self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
+        if !self.walk_to_row(list, row) {
+            return;
+        }
+        match (list, key.to_digit(10)) {
+            // A chord's cell, by its column: Tab steps to it, as the keys
+            // reach it (three columns, so two presses at most).
+            (List::Chords, Some(col)) => {
+                for _ in 0..3 {
+                    if self.nav.prog_editor.col == col as usize {
+                        break;
+                    }
+                    self.press_code(KeyCode::Tab, KeyModifiers::NONE);
+                }
+            }
+            _ => self.press_code(KeyCode::Char(key), KeyModifiers::NONE),
         }
     }
 
@@ -41,7 +54,7 @@ impl App {
     /// have to take the keys from the pane that has them: the wheel never
     /// moves the keys from pane to pane.
     pub(super) fn wheel_list(&mut self, list: List, down: bool) {
-        if matches!(list, List::Sections | List::Rack | List::Devices) || !self.reach_list(list) {
+        if matches!(list, List::Sections | List::Rack | List::Devices | List::Slots | List::Ports | List::Kit) || !self.reach_list(list) {
             return;
         }
         self.press_code(if down { KeyCode::Down } else { KeyCode::Up }, KeyModifiers::NONE);
@@ -53,8 +66,18 @@ impl App {
         if !self.reach_list(list) {
             return false;
         }
+        // A kit's row names its pad, which its key picks as a controller's
+        // note does — one step, where walking eighty-eight keys would not be.
+        if list == List::Kit {
+            self.sampler_follow_note(phosphor_app::sampler::SamplerState::note_of_pad(row));
+            return self.row_cursor(list) == Some(row);
+        }
         let (down, up) = match list {
             List::Devices => (KeyCode::Char('}'), KeyCode::Char('{')),
+            // The setup card's two tabs: Tab steps between them.
+            List::SetupTabs => (KeyCode::Tab, KeyCode::Tab),
+            // The step grid's slots: h/l walk them on their band.
+            List::Slots => (KeyCode::Char('l'), KeyCode::Char('h')),
             _ => (KeyCode::Down, KeyCode::Up),
         };
         // Each press moves the cursor a row; one that does not move it has
@@ -78,11 +101,23 @@ impl App {
             List::Sections => Some(ViewTab::Side(FxPanelTab::Synth)),
             List::Rack => Some(ViewTab::Side(FxPanelTab::TrackFx)),
             List::Devices => Some(ViewTab::Main(self.nav.clip_view.clip_tab)),
+            List::Slots => Some(ViewTab::Main(ClipTab::Sequencer)),
+            // An external synth's port list is its `[inst]` tab's.
+            List::Ports => Some(ViewTab::Main(ClipTab::InstConfig)),
+            List::Kit => Some(ViewTab::Main(ClipTab::Pads)),
             _ => None,
         };
         // Refused — Tab is, past a held control: the keys stay put.
         if tab.is_some_and(|tab| !self.reach_tab(tab)) {
             return false;
+        }
+        // The slots are a band of the grid, as j/k reach it.
+        if list == List::Slots {
+            let seq = &mut self.nav.clip_view.sequencer;
+            if seq.band != crate::state::SeqBand::Slots {
+                seq.locked = false;
+                seq.band = crate::state::SeqBand::Slots;
+            }
         }
         if list == List::Sections {
             return self.nav.synth_column_is_index();
@@ -147,6 +182,23 @@ impl App {
             List::Drills => nav.practice.cursor,
             List::Export => nav.export.cursor,
             List::Card => nav.note_card.as_ref()?.row,
+            List::SetupTabs => usize::from(nav.midi_out.setup_midi),
+            List::Setup => nav.audio_setup.row,
+            List::SetupDevices => nav.audio_setup.picker.as_ref()?.cursor,
+            List::SetupPorts => nav.midi_out.setup_row,
+            List::MidiMap => nav.midi_learn.list_cursor,
+            List::Chords => nav.prog_editor.row,
+            List::Ports => nav.midi_out.chooser?,
+            List::Slots => usize::from(nav.current_track()?.sequencer.as_deref()?.selected_slot()),
+            // A zone's row is its lowest key: the zone under the caret
+            // answers as that key, wherever in the zone the caret stands.
+            List::Kit => {
+                let sampler = self.cursor_sampler()?;
+                match sampler.cursor_zone() {
+                    Some(z) if sampler.mode == phosphor_app::sampler::MapMode::Keys => sampler.zones[z].lo,
+                    _ => sampler.cursor,
+                }
+            }
         })
     }
 }

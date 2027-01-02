@@ -47,10 +47,7 @@ pub(super) fn pad_list(map: &Map, width: usize, height: usize) -> Vec<Line<'stat
 
     // Scroll to the pad under the caret: a kit big enough to fill the list
     // is a kit where the pad being edited is the one that has to be visible.
-    let rows = height.saturating_sub(1);
-    let here = filled.iter().position(|p| *p == map.state.cursor).unwrap_or(0);
-    let start = (here + 1).saturating_sub(rows).min(filled.len().saturating_sub(rows));
-    for &pad in filled.iter().skip(start).take(rows.max(1)) {
+    for &pad in &filled[side_shown(map.state, height)] {
         lines.push(pad_row(map, pad, width));
     }
     lines

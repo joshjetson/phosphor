@@ -62,6 +62,17 @@ pub(super) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance, ink: Colo
     sweeps(buf, area, &lines(&slot.params, phase_of(slot)), ink);
 }
 
+/// The picture on the panel, each line's letter a handle: across its
+/// delay, following the pointer along the axis's fixed scale; up its
+/// sweep's depth, a step a row.
+pub(super) fn picture_held(buf: &mut Buffer, area: Rect, slot: &FxInstance, ink: Color, hits: &mut HitMap) {
+    use crate::ui::hit::{Handle, Pull};
+    let Some(letters) = sweeps(buf, area, &lines(&slot.params, phase_of(slot)), ink) else { return };
+    let handle = |delay, depth| Handle { across: Some(Pull::follow(Control::Fx(delay))), up: Some(Pull::step(Control::Fx(depth))), wheel: None };
+    let held = [(letters[0], handle(PARAM_DELAY_A, PARAM_DEPTH_A)), (letters[1], handle(PARAM_DELAY_B, PARAM_DEPTH_B))];
+    crate::ui::hit::handles(hits, area, &held);
+}
+
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color, hits: &mut HitMap) {
     if panel::fits(area) {
         return panel::render(frame, area, nav, (slot, index), ink, hits);
@@ -82,7 +93,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|control| value(params, control),
             live: &|control| uses(params, control),
             alarm: &|control| alarming(params, control),
-            picture: Some(&|buf, r, _| picture(buf, r, slot, ink)),
+            picture: Some(&|buf, r, hits| picture_held(buf, r, slot, ink, hits)),
             meter: None,
             order: ListOrder::PLAIN,
         },

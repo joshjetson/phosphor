@@ -49,6 +49,7 @@ use super::knobs::register;
 mod chop;
 mod list;
 mod panel;
+mod side;
 mod strip;
 mod wave;
 mod zones;
@@ -58,6 +59,7 @@ use list::pad_list;
 #[cfg(test)]
 use panel::panel_lines;
 use panel::panel_view;
+use side::{register_side, side_list, side_shown};
 use strip::strip_lines;
 use wave::MINI_ROWS;
 pub(crate) use wave::{column_of as wave_column, frame_at as wave_frame};
@@ -503,6 +505,7 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
             Paragraph::new(side_list(&map, cols[0].width as usize, cols[0].height as usize)),
             cols[0],
         );
+        register_side(hits, cols[0], map.state);
         // The picture goes under the controls and beside the pad list,
         // taking the panel's own column.
         let panel = cols[1];
@@ -528,6 +531,8 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
     register(hits, Rect { height: lines.len().min(body_h) as u16, ..body }, &spots, Control::Pad);
     let left = body_h.saturating_sub(lines.len());
     if left > 1 {
+        let top = body.y + lines.len() as u16;
+        register_side(hits, Rect::new(body.x, top, body.width, left as u16), map.state);
         lines.extend(side_list(&map, body_w, left));
     }
     lines.truncate(body_h);
@@ -580,17 +585,6 @@ fn draw_under(
     frame.render_widget(Paragraph::new(picture), under);
     if crate::pixels::on() {
         wave::layer_picture(frame.buffer_mut(), wave::mini_rows(under), map);
-    }
-}
-
-/// The column beside the panel: what is on the kit, in whichever unit the
-/// mode is in. Pads have a pad list; zones have a zone list, because in
-/// keys mode a list of eighty-eight keys would be a list of the same sound
-/// twenty-four times.
-fn side_list(map: &Map, width: usize, height: usize) -> Vec<Line<'static>> {
-    match map.state.mode {
-        MapMode::Pads => pad_list(map, width, height),
-        MapMode::Keys => zone_list(map, width, height),
     }
 }
 

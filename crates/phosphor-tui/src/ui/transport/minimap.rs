@@ -25,7 +25,7 @@ const LEAST_BARS: i64 = 8;
 
 /// Where the strip's span ends: the song's end, the loop and the playhead
 /// all inside it, rounded up to a bar line.
-fn span_end(nav: &NavState, snap: &TransportSnapshot) -> i64 {
+pub(crate) fn span_end(nav: &NavState, snap: &TransportSnapshot) -> i64 {
     let map = &nav.tempo;
     let mut end = phosphor_app::timeline::arranged_end(&nav.tracks, map).unwrap_or(0);
     if nav.loop_editor.enabled || nav.loop_editor.active {
@@ -33,6 +33,17 @@ fn span_end(nav: &NavState, snap: &TransportSnapshot) -> i64 {
     }
     end = end.max(snap.position_ticks + 1).max(map.bar_start(LEAST_BARS));
     map.bar_at_or_after(end).max(1)
+}
+
+/// The strip drawn into `area`, and its columns a click's: the whole song
+/// across them, as [`render`] lays it.
+pub(in crate::ui) fn render_clickable(buf: &mut Buffer, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut crate::ui::hit::HitMap) {
+    render(buf, area, nav, snap);
+    let area = area.intersection(buf.area);
+    let w = area.width.min(MOST_COLUMNS as u16);
+    if w >= 4 && area.height > 0 {
+        hits.add(Rect { width: w, ..area }, crate::ui::hit::Target::SongStrip);
+    }
 }
 
 /// Draw the strip into `area`: one row of activity, or — two rows tall —

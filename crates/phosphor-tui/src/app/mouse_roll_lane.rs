@@ -45,6 +45,19 @@ impl App {
         }
     }
 
+    /// A key on the lane's column `col`, as if walked there and pressed:
+    /// the wheel's `k`/`j` a step up or down, a right-click's `d` back to
+    /// the default (velocity) or the point cleared (a controller). Through
+    /// the keys, so a frozen track asks as they ask.
+    pub(super) fn lane_key_at(&mut self, col: u16, key: char) {
+        if !self.take_roll_for(true) {
+            return;
+        }
+        let roll = &mut self.nav.clip_view.piano_roll;
+        roll.column = usize::from(col).min(roll.column_count.saturating_sub(1));
+        self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
+    }
+
     /// Set every column from the column of `from` to that of `to`, the
     /// values running in a straight line between theirs, with the column
     /// cursor left on the last — after the question a key asks first, a

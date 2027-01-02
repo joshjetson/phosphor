@@ -42,6 +42,16 @@ pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color, 
     crate::ui::kit::pictures::wave(buf, area, &|x| transfer(params, 2.0 * x - 1.0) / top, ink, riding);
 }
 
+/// The curve on a panel, all of it a handle for the drive — dragged up the
+/// sound bends harder, as the knob under it turns, a key's step a row; the
+/// wheel turns it too.
+pub(super) fn picture_held(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color, input_db: Option<f32>, hits: &mut HitMap) {
+    use crate::ui::hit::{Handle, Pull};
+    picture(buf, area, params, ink, input_db);
+    let drive = Control::Fx(PARAM_DRIVE);
+    hits.add(area, Target::Handle(Handle { across: None, up: Some(Pull::step(drive)), wheel: Some(drive) }));
+}
+
 /// The input's level while the analyser listens at the open panel's
 /// `index`: where the picture's dot rides.
 fn input_db(nav: &NavState, index: usize) -> Option<f32> {
@@ -112,7 +122,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|row| value(params, row),
             live: &|_| true,
             alarm: &|_| false,
-            picture: Some(&|buf, r, _| picture(buf, r, params, ink, input_db(nav, index))),
+            picture: Some(&|buf, r, hits| picture_held(buf, r, params, ink, input_db(nav, index), hits)),
             meter: None,
             order: ListOrder::PLAIN,
         },

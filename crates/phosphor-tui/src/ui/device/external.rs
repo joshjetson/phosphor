@@ -7,7 +7,7 @@ use phosphor_app::midi_out::{External, Field};
 use phosphor_app::state::elide_right;
 
 /// The panel for `ext`, the track's settings.
-pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, ext: &External) {
+pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, ext: &External, hits: &mut HitMap) {
     let (w, h) = (area.width as usize, area.height as usize);
     if w == 0 || h == 0 {
         return;
@@ -33,8 +33,18 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, ext: 
     lines.push(Line::from(""));
     if let Some(cursor) = panel.chooser {
         // Rows for the list: the pane less the title, the gaps and the hint.
-        port_list(&mut lines, nav, ext, cursor, (w, h.saturating_sub(5).max(1)));
+        let room = h.saturating_sub(5).max(1);
+        // A note first when there are no ports at all.
+        let first = lines.len() + usize::from(nav.midi_out.ports.is_empty());
+        let shown = crate::ui::kit::choices::shown(nav.midi_out.choices(&ext.port).len(), cursor, room);
+        crate::ui::hit::rows(hits, area, first, shown, crate::ui::hit::List::Ports);
+        port_list(&mut lines, nav, ext, cursor, (w, room));
     } else {
+        // Each row picks as j/k walk, turns as h/l under a drag, and its
+        // double click is Enter: the port list on the port's row.
+        for i in 0..Field::ALL.len() {
+            hits.line(area, lines.len() + i, Target::Control(Control::Ext(i)));
+        }
         for (i, field) in Field::ALL.iter().enumerate() {
             let here = focused && i == panel.row;
             let label = if here { theme::amber_bright() } else { theme::normal() };

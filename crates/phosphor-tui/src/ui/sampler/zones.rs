@@ -134,11 +134,8 @@ pub(super) fn zone_list(map: &Map, width: usize, height: usize) -> Vec<Line<'sta
 
     // Scroll to the zone under the caret, the pad list's rule: a zone being
     // edited off the bottom of its own list is a cursor nobody can see.
-    let rows = height.saturating_sub(1);
-    let here = map.state.cursor_zone().unwrap_or(0);
-    let start = (here + 1).saturating_sub(rows).min(zones.len().saturating_sub(rows));
-    for (index, zone) in zones.iter().enumerate().skip(start).take(rows.max(1)) {
-        lines.push(zone_row(map, index, zone, width));
+    for index in side_shown(map.state, height) {
+        lines.push(zone_row(map, index, &zones[index], width));
     }
     lines
 }
