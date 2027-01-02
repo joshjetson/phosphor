@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.202 — Tune plays your notes
+
+Tune can now follow notes you play instead of the key: its new from row takes them from the keyboard — a controller or the computer keyboard, even with a vocal track selected — or from any instrument track, such as the lead synth playing the melody. The voice snaps to whichever held note is nearest the moment it starts, reaching up to six semitones, with a short grace after you let go so a legato line doesn't drop out. When nothing is held, rest decides whether the voice passes through untouched or goes back to the song's key and chords. Held notes light up on the note strip. r learns the scale from what you play, and a click on a note of the strip cycles it. Following a lead synth in a test song, the voice landed on the played note 95% of the time with Natural and 99% with Robot.
+
 ## 0.3.201 — Tune, and drag anything that looks draggable
 
 Tune is a new auto-tune effect, in the effects browser under Pitch & voice. It follows your song with no setup — the chord track first, then the song's key, then every note — and pulls each sung note to the right one within a couple of cents while you sing through it live (its delay is a few milliseconds and the other tracks stay lined up). Speed sets how hard it snaps: at zero you get the hard, stepped robot sound, with the warble on or off as you choose; Natural keeps your vibrato and scoops. Flex, human, vibrato, a reference A and a note strip (each note followed, left free, or left out — n reaches it) shape it, and eight sounds start you off (w). Its face shows your pitch as a live curve against the lit notes. Breaths and consonants pass through untouched, and a chord played into it passes through with a word saying it follows one voice.
