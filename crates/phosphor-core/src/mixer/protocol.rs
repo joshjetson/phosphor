@@ -540,6 +540,15 @@ pub enum MixerCommand {
     /// and only while it is open. One it replaces goes home down the
     /// retire channel.
     SetScopeTap(Option<crate::record_tap::RecordTap>),
+    /// Listen either side of one effect of the chain `at` — the slot whose
+    /// panel is open — or nowhere, `None`: see [`crate::fx::tap`]. One tap
+    /// in the mixer at a time, so a new one takes the old one's place
+    /// wherever it was, and the one it replaces goes home down the retire
+    /// channel.
+    SetFxTap {
+        at: crate::fx::tap::TapAt,
+        tap: Option<Box<crate::fx::tap::FxTap>>,
+    },
     /// The master's mono check: the speakers play the mix summed to mono.
     /// A listening check only — after the limiter, the meters, the scope
     /// and a set being recorded, which all keep the stereo; never sent to

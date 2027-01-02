@@ -169,11 +169,16 @@ pub(crate) struct FilterPicture<'a> {
     pub line: Color,
     pub hot: bool,
     pub curve: &'a dyn Fn(f64) -> Option<f64>,
+    /// The signal through the filter, behind everything, while it plays.
+    pub behind: Option<super::signal::Behind<'a>>,
 }
 
 pub(crate) fn filter(pen: &mut Pen, f: &FilterPicture) {
     let at = span(f.plot);
     plain_ground(pen, f.plot);
+    if let Some(behind) = f.behind {
+        super::signal::picture(pen, at, behind);
+    }
     for &level in f.levels {
         level_line(pen, at, row_middle(f.plot, level), true, theme::grid_minor());
     }

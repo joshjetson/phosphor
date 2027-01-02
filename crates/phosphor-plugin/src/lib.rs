@@ -341,7 +341,19 @@ pub trait Plugin: Send {
 
     /// Throw the bypass of effect `slot` of part `part`.
     fn set_part_effect_bypass(&mut self, _part: usize, _slot: usize, _bypass: bool) {}
+
+    /// Hold `tap` — the engine's listener on part `part`'s effects, while
+    /// its panel is open — or none, handing back the one held before. An
+    /// instrument with no parts holds nothing and hands `tap` back.
+    /// Real-time: a box moves, none is made or freed.
+    fn swap_part_tap(&mut self, _part: usize, tap: Option<PartTap>) -> Option<PartTap> {
+        tap
+    }
 }
+
+/// The engine's listener on a part's effects, as an instrument holds it:
+/// a type this crate does not name, which the part's own chain knows.
+pub type PartTap = Box<dyn std::any::Any + Send>;
 
 /// Clamp a parameter value to the valid range.
 #[inline]

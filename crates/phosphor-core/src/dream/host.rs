@@ -17,7 +17,7 @@
 
 use phosphor_plugin::routed::RoutedEvent;
 use phosphor_plugin::sends::SendFeeds;
-use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo, TransportInfo};
+use phosphor_plugin::{MidiEvent, ParameterInfo, PartTap, Plugin, PluginCategory, PluginInfo, TransportInfo};
 
 use super::fields::{self, Extra, Field, BLOCK};
 use super::routing::{Controls, Zone, NOW, SLOTS};
@@ -76,6 +76,10 @@ pub struct DreamHost {
     /// A patch arrived: tell it the controllers before the next block.
     tell_controls: bool,
     routed: Vec<RoutedEvent>,
+    /// The engine's listener on a layer's effects, while its panel is
+    /// open: lent to the current patch for its block, as that patch is
+    /// replaced when the patch changes.
+    tap: Option<(usize, PartTap)>,
 }
 
 impl Default for DreamHost {
@@ -114,6 +118,7 @@ impl DreamHost {
             controls: Controls::default(),
             tell_controls: false,
             routed: Vec::with_capacity(EVENT_ROOM * MAX_LAYERS * SLOTS),
+            tap: None,
         };
         for layer in 0..MAX_LAYERS {
             host.decode(layer);
@@ -217,7 +222,18 @@ impl Plugin for DreamHost {
         self.feeds.begin(outputs.first().map_or(0, |o| o.len()));
         match self.patches[NOW].as_mut() {
             Some(patch) => {
+                // The listener is the current patch's for the block only.
+                let mut lent = None;
+                if let Some((part, tap)) = self.tap.take() {
+                    match patch.swap_part_tap(part, Some(tap)) {
+                        Some(refused) => self.tap = Some((part, refused)),
+                        None => lent = Some(part),
+                    }
+                }
                 patch.process(&[], outputs, &self.events[NOW]);
+                if let Some(part) = lent {
+                    self.tap = patch.swap_part_tap(part, None).map(|tap| (part, tap));
+                }
                 patch.mix_sends(&mut self.feeds, 1.0, 1.0);
             }
             None => outputs.iter_mut().for_each(|o| o.fill(0.0)),
@@ -359,5 +375,11 @@ impl Plugin for DreamHost {
         if let Some(patch) = self.patches[NOW].as_mut() {
             patch.set_part_effect_bypass(part, slot, bypass);
         }
+    }
+
+    /// Held here between blocks and lent to the current patch for each, so
+    /// a patch change keeps listening at the same layer.
+    fn swap_part_tap(&mut self, part: usize, tap: Option<PartTap>) -> Option<PartTap> {
+        std::mem::replace(&mut self.tap, tap.map(|tap| (part, tap))).map(|(_, tap)| tap)
     }
 }

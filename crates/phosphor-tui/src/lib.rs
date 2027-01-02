@@ -251,6 +251,10 @@ mod test_roll_nav;
 #[cfg(test)]
 mod test_mouse_controls;
 #[cfg(test)]
+mod test_eq_bands;
+#[cfg(test)]
+mod test_analyser;
+#[cfg(test)]
 mod test_program_banks;
 #[cfg(test)]
 mod test_mouse_edit;

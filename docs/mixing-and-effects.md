@@ -10,6 +10,7 @@ one section apiece.
 
 - [Adding an effect — the effects browser](#adding-an-effect--the-effects-browser)
 - [Effect presets — keep a setting, use it in any song (w)](#effect-presets--keep-a-setting-use-it-in-any-song-w)
+- [See the sound go through an effect (i)](#see-the-sound-go-through-an-effect-i)
 - [Sends, returns and the master](#sends-returns-and-the-master)
 - [The mixer — every strip side by side (Space+4)](#the-mixer--every-strip-side-by-side-space4)
 - [Sidechain — another sound ducks this one](#sidechain--another-sound-ducks-this-one)
@@ -101,6 +102,31 @@ Good to know:
   effect says so.
 
 ---
+
+## See the sound go through an effect (`i`)
+
+Open any of Phosphor's own effects and play the song: the panel shows the
+sound going through it as it plays — on a track, a return, the master, a
+playground circle or a Dream Synth layer alike.
+
+- **Every effect** has two meters along the bottom: **in**, what reaches
+  the effect, and **out**, what it passes on. A compressor's out sits under
+  its in by what it takes off; a reverb's shows its tail.
+- **The EQ and the filter** show the sound's spectrum behind their curve,
+  from 20 Hz to 20 kHz: what comes out in green, what goes in dimmer
+  behind it. Boost a band and the green rises over the dim one there; cut
+  one and the dim one shows above it. On a short screen, where the curve
+  has no room, the spectrum is shown on its own.
+- **The saturator** rides a dot on its curve where the sound's peaks are:
+  a dot in the bend is a sound being driven.
+- The compressor, limiter and gate keep their own reduction meters and
+  history beside these.
+
+`i` steps what is shown: in and out, out alone, or off. It is one choice
+for every effect, kept for next time. The spectrum leans up 4.5 dB an
+octave, as most analysers do, so a normal mix reads level rather than as a
+slope falling to the right. When the song stops the picture falls away and
+the screen rests. Showing it never changes the sound or an export.
 
 ## Sends, returns and the master
 

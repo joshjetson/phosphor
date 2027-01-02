@@ -44,6 +44,26 @@ fn program_hints<'a>(nav: &NavState, mut keys: Vec<(&'a str, &'a str)>) -> Vec<(
     keys
 }
 
+/// On a built-in effect's panel or face with the keys, not held: `i` the
+/// signal through it, before the way out; on the EQ's, `o` a band's
+/// switch beside its frequency. Every such panel answers both the same way,
+/// so they are said here once rather than in each panel's list.
+fn fx_signal_hints<'a>(nav: &NavState, mut keys: Vec<(&'a str, &'a str)>) -> Vec<(&'a str, &'a str)> {
+    let cv = &nav.clip_view;
+    let on_panel = nav.focused_pane == Pane::ClipView && cv.focus == ClipViewFocus::PianoRoll && cv.clip_tab == ClipTab::Fx;
+    let built_in = cv.fx.midi_slot.is_none() && nav.open_fx_type().is_some_and(|t| !matches!(t, FxType::Plugin(_)));
+    if !on_panel || !built_in || cv.fx.locked {
+        return keys;
+    }
+    let esc = keys.iter().position(|hint| hint.0 == "esc").unwrap_or(keys.len());
+    keys.insert(esc, ("i", "signal"));
+    if nav.open_fx_type() == Some(FxType::Eq) {
+        let at = keys.iter().position(|hint| hint.0 == "hl").map_or(0, |at| at + 1);
+        keys.insert(at, ("o", "on/off"));
+    }
+    keys
+}
+
 /// On a CS-80's panel or face: whether the cursor is on a channel page
 /// (`Some(true)`) or a global one (`Some(false)`); `None` on any other
 /// instrument.
@@ -794,7 +814,7 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView => vec![("jk","nav"),("hl","panel"),("tab","tabs"),("esc","back")],
         }
     };
-    let mut keys = program_hints(nav, keys);
+    let mut keys = fx_signal_hints(nav, program_hints(nav, keys));
     // While a count-in runs, Esc calls it off before anything else it
     // does, so the hints say so first and the rest of what is up keeps
     // its own keys.

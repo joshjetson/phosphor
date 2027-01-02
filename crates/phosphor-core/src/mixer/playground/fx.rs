@@ -40,6 +40,7 @@
 
 use crossbeam_channel::Sender;
 
+use crate::fx::tap::FxTap;
 use crate::fx::{FxChain, FxContext, FxScratch};
 
 use super::super::{retire_to, Retired};
@@ -262,6 +263,11 @@ impl PlayerFx {
         }
     }
 
+    /// Whether the chain it plays through now is circle `slot`'s.
+    pub(super) fn plays(&self, slot: u16) -> bool {
+        self.on.as_ref().is_some_and(|t| t.slot == slot)
+    }
+
     /// Every chain of circle `slot` this player holds.
     fn chains_of(&mut self, slot: u16) -> impl Iterator<Item = &mut FxChain> {
         [self.on.as_mut(), self.next.as_mut()].into_iter().flatten().filter(move |t| t.slot == slot).map(|t| &mut t.chain)
@@ -271,7 +277,13 @@ impl PlayerFx {
     /// changed this block, is the frame it did and the circle it plays
     /// from there (none for a stop); `sounding`, whether anything plays
     /// into the chain at all. Constant work a frame for each chain run.
-    pub(super) fn run(&mut self, (l, r): Stereo, switch: Option<(usize, Option<u16>)>, sounding: bool, ctx: &FxContext) {
+    pub(super) fn run(
+        &mut self,
+        (l, r): Stereo,
+        switch: Option<(usize, Option<u16>)>,
+        (sounding, tap): (bool, &mut Option<Box<FxTap>>),
+        ctx: &FxContext,
+    ) {
         let frames = l.len().min(r.len());
         // A driver past its own stated maximum, as for every buffer in the
         // mixer: one allocation is a glitch, the alternative a panic.
@@ -303,7 +315,9 @@ impl PlayerFx {
         }
         let limits = self.limits;
         if let Some(on) = self.on.as_mut() {
-            on.chain.process(&mut l[from..frames], &mut r[from..frames], ctx, &mut self.scratch);
+            // The tap, when it is this circle's, in the chain while it runs.
+            let scratch = &mut self.scratch;
+            on.chain.lend_tap(tap, |chain| chain.process(&mut l[from..frames], &mut r[from..frames], ctx, scratch));
             if sounding {
                 self.on_rest = Rest::default();
             } else {
@@ -413,8 +427,21 @@ impl Playground {
     /// Each sounding player's block through its circle's chain, before the
     /// decks reach the crossfader and the cue.
     pub(crate) fn run_fx(&mut self, frames: usize, ctx: &FxContext) {
-        for player in &mut self.players {
-            player.run_fx(frames, ctx);
+        // The tap goes to the first player playing its circle, and to no
+        // other: one writer, whoever else plays the same circle.
+        let circle = self.tap_circle;
+        let holder = self.tap.as_ref().and_then(|_| self.players.iter().position(|p| p.fx.plays(circle)));
+        for (at, player) in self.players.iter_mut().enumerate() {
+            let tap = if holder == Some(at) { &mut self.tap } else { &mut None };
+            player.run_fx(frames, ctx, tap);
         }
+    }
+
+    /// The effect tap moved onto circle `circle`, or taken away; answers
+    /// the one it replaces, for the mixer to send home.
+    pub(crate) fn set_tap(&mut self, tap: Option<(u16, Box<FxTap>)>) -> Option<Box<FxTap>> {
+        let (circle, tap) = tap.map_or((self.tap_circle, None), |(circle, tap)| (circle, Some(tap)));
+        self.tap_circle = circle;
+        std::mem::replace(&mut self.tap, tap)
     }
 }

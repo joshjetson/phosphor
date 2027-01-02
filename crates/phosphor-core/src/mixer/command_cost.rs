@@ -134,6 +134,8 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetSetTap(_)
         | MixerCommand::RecordSet(_)
         | MixerCommand::SetScopeTap(_)
+        // An effect's tap is the same, with a look for its track.
+        | MixerCommand::SetFxTap { .. }
         | MixerCommand::SetMonoCheck(_)
         // A MIDI-FX parameter is a store; a bypass flips a bool and pushes
         // a handful of note-offs into a buffer that already exists, and a

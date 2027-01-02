@@ -116,6 +116,14 @@ pub fn record_tap(sample_rate: u32) -> (RecordTap, TakeReader, TapKeep) {
     tap_of(sample_rate.max(1) as usize * RING_SECONDS, MARK_CAPACITY)
 }
 
+/// A pair whose ring holds `frames` frames, for a reader that wants only
+/// what is playing now and lets a stall's excess go — an analyser — and
+/// what the screen keeps of it.
+#[must_use]
+pub fn short_tap(frames: usize) -> (RecordTap, TakeReader, TapKeep) {
+    tap_of(frames.max(1), MARK_CAPACITY)
+}
+
 /// A pair whose rings hold `frames` frames and `marks` marks.
 fn tap_of(frames: usize, marks: usize) -> (RecordTap, TakeReader, TapKeep) {
     let samples_rb = Arc::new(HeapRb::<f32>::new(frames * 2));

@@ -35,7 +35,7 @@ pub(crate) fn panel_app(instrument: InstrumentType) -> App {
 }
 
 /// A synth track with `effects` in its chain, the first one's panel open.
-fn fx_app(effects: &[FxType], face: bool) -> App {
+pub(crate) fn fx_app(effects: &[FxType], face: bool) -> App {
     let mut app = inst_app(InstrumentType::Synth);
     for &fx in effects {
         let outcome = app.nav.add_fx(fx);

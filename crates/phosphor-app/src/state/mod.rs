@@ -487,6 +487,11 @@ pub struct NavState {
     pub wingman: crate::wingman::Wingman,
     /// The master's mono check and its panel's loudness reading.
     pub master: crate::master_meter::MasterWatch,
+    /// The signal through the effect whose panel is open, while one is
+    /// and the view is on; and the view, one for every panel. See
+    /// [`crate::analyser`].
+    pub analyser: Option<Box<crate::analyser::Analyser>>,
+    pub analyser_view: crate::analyser::View,
     /// The mixer, Space 4: every strip side by side. See [`mixer_view`].
     pub mixer: mixer_view::MixerView,
     /// The automation lanes' view on the tracks pane, and the follow that
@@ -598,6 +603,8 @@ impl NavState {
             motion: crate::motion::Motion::default(),
             wingman: crate::wingman::Wingman::default(),
             master: crate::master_meter::MasterWatch::default(),
+            analyser: None,
+            analyser_view: crate::analyser::View::default(),
             mixer: mixer_view::MixerView::default(),
             automation: crate::envelope::view::View::default(),
             take_lanes: take_lanes::TakeLanes::default(),

@@ -428,8 +428,15 @@
       "h/l": "the band's frequency, along the ISO centres (an octave with shift)",
       "H/L": "the band's frequency a stride (an octave), as H/L strides everywhere; hold the band for its gain",
       "1-8": "jump to a band",
+      "o": "the band under the cursor on or off, held or not, on the panel and the face",
+      "off bands": "band 1 (high-pass 30 Hz) and band 8 (low-pass 18 kHz) start off so an EQ put in changes nothing; an off band's number is drawn dim on the curve (a ring in a window) and picks like any other; turning its freq, gain, Q, slope or type — keys, face, mouse or a typed value — switches it on in the same undo step",
+      "no gain": "a control the band's type lacks refuses with words: a high-pass has no gain · its freq, Q and slope shape it",
       "Enter": "hold the band: j/k picks type, freq, gain, q, slope or on · h/l turns it · H/L strides · Esc lets go",
       "Esc": "back to the chain"
+    },
+    "fx_signal": {
+      "description": "the sound going through the open effect — on a track, a return, the master, a playground circle or a Dream layer — while it plays: an in and an out meter along the bottom of every built-in effect's panel and face; the spectrum behind the EQ's and the filter's curve (out in green, in dimmer behind, 20 Hz-20 kHz, tilted 4.5 dB an octave), on its own where a short pane has no room for the curve; the saturator's dot riding its curve at the input's peaks. It falls away when the song stops, and the screen rests. Never changes the sound or an export",
+      "i": "on any built-in effect's panel or face: in and out · out alone · off, round; one choice for every panel, kept in config.json"
     },
     "comp_panel": "the compressor's panel: its rows beside its picture — the transfer curve with a dot where the detector's level is hitting it (none while it is under the threshold and taking nothing off), the gain reduction now with its peak, the input level, and the last few seconds of reduction",
     "sidechain": {

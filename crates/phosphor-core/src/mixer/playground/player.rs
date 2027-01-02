@@ -107,13 +107,13 @@ impl Player {
 
     /// This block through the circle's chain, when it sounds at all. See
     /// [`PlayerFx::run`].
-    pub(super) fn run_fx(&mut self, frames: usize, ctx: &crate::fx::FxContext) {
+    pub(super) fn run_fx(&mut self, frames: usize, ctx: &crate::fx::FxContext, tap: &mut Option<Box<crate::fx::tap::FxTap>>) {
         if !self.sounded {
             return;
         }
         let switch = self.switch_at.map(|k| (k, self.now.as_ref().map(|p| p.source.slot)));
         let sounding = self.active();
-        self.fx.run((&mut self.buf_l[..frames], &mut self.buf_r[..frames]), switch, sounding, ctx);
+        self.fx.run((&mut self.buf_l[..frames], &mut self.buf_r[..frames]), switch, (sounding, tap), ctx);
     }
 
     pub(super) fn active(&self) -> bool {

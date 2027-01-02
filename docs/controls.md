@@ -502,6 +502,7 @@ is already there.
 | `b` | chain, panel | Bypass — the slot stays, the effect steps aside |
 | `[` / `]` | chain | Move the slot earlier / later |
 | `~` | panel | An LFO on the control under the cursor · `~` again shapes it |
+| `i` | panel, face | The sound going through the effect: in and out, out alone, or off — meters on every built-in effect, the spectrum behind the EQ's and the filter's curve |
 | `f` | vocoder panel | Hold: the voice frozen where it is · `f` again lets go |
 | `Enter` / `m` / `d` | an LFO's row, under the slots | Open its panel / mute it / remove it (it asks) |
 
@@ -521,13 +522,21 @@ are the same at every width.
 | `h` / `l` | The band's frequency |
 | `H` / `L` | The band's frequency an octave at a time |
 | `1`–`8` | Jump to a band |
+| `o` | The band on or off, held or not (on the face too) |
 | `Enter` | Hold the band · `j`/`k` picks type, freq, gain, Q, slope or on, `h`/`l` turns it, `H`/`L` in strides |
 | `Esc` | Let go, then leave the panel for the chain |
 
 Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 `2487`; a stride is an octave of them. Gain moves 0.5 dB a press and 3 dB with
 a stride. A control the band type does not use — a bell has no slope, a matched
-shelf no Q — is greyed and will not move.
+shelf no Q, a high-pass no gain — is greyed, will not move, and says what
+shapes the band instead.
+
+**Bands 1 and 8 start off.** Band 1 is a high-pass at 30 Hz and band 8 a
+low-pass at 18 kHz, switched off so that putting an EQ in changes nothing.
+Their numbers are on the curve all the same, dim, and pick like any other.
+Turn an off band's frequency, gain, Q, slope or type and it switches on — one
+`u` takes back both the turn and the switch.
 
 **The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder, filter, saturator, gate and utility panels** are
 columns of knobs rather than grids, so

@@ -17,6 +17,7 @@ mod panel;
 use super::{render_knob_list, trim_number, KnobList};
 use super::*;
 
+use crate::ui::kit::pictures::signal::Behind;
 use phosphor_app::sidechain::KeyAt;
 use phosphor_app::state::FxInstance;
 use phosphor_dsp::fx::filter::{
@@ -111,12 +112,12 @@ fn live_cutoff(slot: &FxInstance) -> f64 {
 }
 
 /// The picture, at any size: a chain tile's one row or a panel's curve.
-pub(super) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance, sample_rate: u32, ink: Color) {
+pub(super) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance, sample_rate: u32, ink: Color, behind: Option<Behind<'_>>) {
     let params = &slot.params;
     let (kind, res) = (kind_of(params), f64::from(at(params, PARAM_RESONANCE)) / 100.0);
     let corner = live_cutoff(slot);
     let rate = 2.0 * f64::from(sample_rate.max(8_000));
-    crate::ui::kit::pictures::filter(buf, area, corner, &|hz| response_db(kind, corner, res, hz, rate), ink, false);
+    crate::ui::kit::pictures::filter(buf, area, (corner, &|hz| response_db(kind, corner, res, hz, rate)), ink, false, behind);
 }
 
 /// Whether a ring should light up in the warning colour: a resonance that
@@ -190,7 +191,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|row| value(nav, params, row),
             live: &|row| filter_row_live(nav, params, row),
             alarm: &|row| alarming(params, row),
-            picture: Some(&|buf, r| picture(buf, r, slot, nav.sample_rate, ink)),
+            picture: Some(&|buf, r| picture(buf, r, slot, nav.sample_rate, ink, super::signal::behind(nav, index))),
             meter: None,
             order: FILTER_LIST_ORDER,
         },
