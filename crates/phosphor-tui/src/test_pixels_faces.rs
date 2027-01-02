@@ -168,18 +168,31 @@ pub(crate) mod tests {
     /// terminal's, at both sizes, and each draws some picture.
     #[test]
     fn every_face_and_panel_keeps_the_terminals_cells() {
-        let mut scenes: Vec<(String, App, App)> = Vec::new();
+        type Make = Box<dyn Fn() -> App>;
+        let mut scenes: Vec<(String, Make)> = Vec::new();
         for instrument in INSTRUMENTS {
             for page in pages(instrument) {
-                scenes.push((format!("{}-{page}", name_of(instrument)), face(instrument, page), face(instrument, page)));
+                scenes.push((format!("{}-{page}", name_of(instrument)), Box::new(move || face(instrument, page))));
             }
         }
         for fx in EFFECTS {
-            scenes.push((format!("{fx:?}"), effect(fx), effect(fx)));
+            scenes.push((format!("{fx:?}"), Box::new(move || effect(fx))));
         }
-        scenes.push(("roll-playing".into(), playing_roll(12), playing_roll(12)));
-        scenes.push(("lanes-playing".into(), lanes_playing(), lanes_playing()));
-        for (name, mut terminal_app, mut window_app) in scenes {
+        scenes.push(("roll-playing".into(), Box::new(|| playing_roll(12))));
+        scenes.push(("lanes-playing".into(), Box::new(lanes_playing)));
+        for (name, make) in scenes {
+            // Each pair made just before it is drawn, and its bottom-bar
+            // message stamped with one moment: a message runs out four
+            // seconds after it is set, and a slow runner that built every
+            // scene first once drew the terminal's copy with the EQ's
+            // opening message and the window's after it had run out.
+            let (mut terminal_app, mut window_app) = (make(), make());
+            let now = std::time::Instant::now();
+            for app in [&mut terminal_app, &mut window_app] {
+                if let Some((_, at)) = app.status_message.as_mut() {
+                    *at = now;
+                }
+            }
             for (w, h) in [(140, 42), (60, 16)] {
                 let terminal = draw(&mut terminal_app, w, h);
                 assert!(sink_untouched(), "{name}: the terminal kept a picture");

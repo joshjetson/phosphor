@@ -157,11 +157,27 @@ impl Mixer {
                 self.apply_one(built);
             }
             MixerCommand::InstallInstrument { track_id, instrument } => {
+                // A Dream layer's tap moves from the instrument going to the
+                // one coming, so a patch rebuilt in place with its panel open
+                // keeps being heard.
+                let layer = match self.fx_tap_at {
+                    Some(TapAt::Layer { track, part }) if track == track_id => Some(part),
+                    _ => None,
+                };
                 match self.tracks.iter_mut().find(|t| t.id == track_id) {
                     Some(track) => {
                         track.forget_instrument_lfos();
+                        let mut instrument = instrument;
+                        let mut refused = None;
+                        if let (Some(part), Some(old)) = (layer, track.instrument.as_mut()) {
+                            let tap = old.swap_part_tap(part, None);
+                            refused = instrument.swap_part_tap(part, tap);
+                        }
                         if let Some(old) = track.instrument.replace(instrument) {
                             self.retire(Retired::Instrument(old));
+                        }
+                        if let Some(refused) = refused {
+                            self.retire(Retired::FxTap(refused));
                         }
                     }
                     // A track removed while this was on its way.

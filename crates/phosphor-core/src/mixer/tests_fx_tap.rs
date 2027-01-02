@@ -194,6 +194,17 @@ fn a_dream_layers_tap_hears_its_effect() {
     let (into, outof) = (rms(&pre[tail..]), rms(&post[tail..]));
     assert!(into > 1e-3, "the layer's note did not reach the tap");
     assert!((outof / into - 0.5).abs() < 0.01, "out {outof} over in {into}: not the layer's -6 dB");
+    // The instrument rebuilt in place, the panel still open: the tap moves
+    // to the new one and goes on hearing the layer.
+    let layer = LayerSpec { plugin: Some(Box::new(PhosphorSynth::new())), effects: vec![(Box::new(Gain::at(-6.0)), false)], ..LayerSpec::default() };
+    let patch = LayerSet::new(vec![layer]);
+    tx.send(MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(DreamHost::new(Some(Box::new(patch)))) }).unwrap();
+    mixer.drain_commands();
+    for _ in 0..4 {
+        mixer.process(&mut out, &[], &transport);
+    }
+    assert_eq!(reader.pre.available(), 4 * 128, "the rebuilt instrument lost the tap");
+    assert_eq!(gone(&retired), 0, "the tap went home with the old instrument");
     tx.send(MixerCommand::SetFxTap { at: crate::fx::tap::TapAt::Layer { track: 0, part: 0 }, tap: None }).unwrap();
     mixer.drain_commands();
     assert_eq!(gone(&retired), 1, "the layer's tap did not go home");
