@@ -17,9 +17,16 @@ use crate::renderer::Frame;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 pub(crate) fn painter() -> Option<Painter> {
+    painter_with(None)
+}
+
+/// A painter whose glow keeps its light in `light`, or in what the adapter
+/// offers ([`crate::bloom::light_format`]).
+pub(crate) fn painter_with(light: Option<wgpu::TextureFormat>) -> Option<Painter> {
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-    let (_, device, queue, _) = gpu::device(&instance, None).ok()?;
-    Some(Painter::new(device, queue, FORMAT))
+    let (adapter, device, queue, _) = gpu::device(&instance, None).ok()?;
+    let light = light.unwrap_or_else(|| crate::bloom::light_format(&adapter));
+    Some(Painter::new(device, queue, FORMAT, light))
 }
 
 /// An error the GPU reports is noted for the renderer to act on — start
@@ -223,12 +230,12 @@ fn shades_and_lights_reach_the_screen() {
 #[test]
 fn the_pipeline_is_valid() {
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-    let Ok((_, device, queue, _)) = gpu::device(&instance, None) else {
+    let Ok((adapter, device, queue, _)) = gpu::device(&instance, None) else {
         eprintln!("no GPU here: the pipeline is not checked");
         return;
     };
     device.push_error_scope(wgpu::ErrorFilter::Validation);
-    let _painter = Painter::new(device.clone(), queue, FORMAT);
+    let _painter = Painter::new(device.clone(), queue, FORMAT, crate::bloom::light_format(&adapter));
     let error = pollster::block_on(device.pop_error_scope());
     assert!(error.is_none(), "{error:?}");
 }

@@ -344,8 +344,12 @@ as always. A build without the window says so and tells you how to get it.
 - **The glow:** everything drawn glows softly, like a phosphor screen or
   neon — text, lines, knobs, meters — and the thing you are changing glows
   brightest: the knob or setting under the cursor (more while it is held),
-  the notes or clip you are on, the playhead. The background stays dark and
-  the letters stay sharp. **Cmd+G** (Ctrl+Shift+G elsewhere) steps it
+  the notes or clip you are on, the playhead. The transport bar glows as a
+  whole, its position a display of lit dots and its beat lights real lamps;
+  while the song plays PLAY burns green, the position brightens and each
+  beat's lamp flares, and while recording REC throbs red with the beat.
+  Switches that are off stay dim. The background stays dark and the
+  letters stay sharp. **Cmd+G** (Ctrl+Shift+G elsewhere) steps it
   full, soft, off; it is remembered. On a light theme (Paper, Manila,
   Contrast Light) the glow is a faint darkening round the ink instead, so the
   page stays clean. The terminal has no glow, so the key does nothing there.

@@ -8,7 +8,7 @@ use phosphor_app::motion::Level;
 
 use crate::app::App;
 use crate::pixels::tests::{sink_untouched, Window};
-use crate::pixels::{Shape, FOCUS, HELD, MOVING};
+use crate::pixels::{Shape, FOCUS, HELD, MOVING, PANEL};
 use crate::state::*;
 use crate::test_pixels_faces::tests::{face, playing_roll};
 use crate::test_pixels_scenes::tests::{draw, drawn_in_a_window, mixer};
@@ -126,6 +126,58 @@ fn dump_the_glow_screens_for_the_window() {
         }
     }
     crate::theme::set_theme(0);
+}
+
+/// The transport stopped, playing and recording.
+fn transport(state: &str) -> App {
+    let app = playing_roll(10);
+    match state {
+        "stopped" => app.engine.transport.stop(),
+        "recording" => app.engine.transport.toggle_record(),
+        _ => {}
+    }
+    app
+}
+
+/// The transport glows in a window: the whole bar a panel's worth, and
+/// while the song plays the play state, the position and the beat being
+/// played hot; the terminal's cells are the same either way.
+#[test]
+fn the_transport_glows_hottest_while_playing() {
+    let hot = |state: &str| {
+        let _window = Window::open();
+        let (cells, o) = drawn_in_a_window(&mut transport(state), 140, 42);
+        let hot = o.lit.iter().filter(|l| l.strength > PANEL && l.area.y <= 1).count();
+        (cells, o.lit.iter().any(|l| l.strength == PANEL && l.area.y == 0), hot, o)
+    };
+    let (_, panel, still, _) = hot("stopped");
+    assert!(panel, "the bar is not lit");
+    assert_eq!(still, 0, "nothing hot while stopped");
+    let (cells, _, playing, o) = hot("playing");
+    assert!(playing >= 3, "the state, the position and the beat: {playing}");
+    assert!(o.shapes.iter().any(|s| matches!(s, Shape::Dot { size, .. } if *size == 2.4)), "the position as lamps");
+    let terminal = draw(&mut transport("playing"), 140, 42);
+    assert!(sink_untouched(), "the terminal kept a light");
+    assert!(terminal == cells, "a window's transport cells differ from the terminal's");
+    let (_, _, recording, _) = hot("recording");
+    assert!(recording >= 3, "{recording}");
+}
+
+/// The transport's screens for the window's screenshots: stopped, playing
+/// and recording at both sizes. `PHOS_PIXELS_DUMP` is the folder; run by
+/// hand with `--ignored`.
+#[test]
+#[ignore]
+fn dump_the_transport_for_the_window() {
+    use crate::test_pixels_scenes::tests::save;
+    let Ok(dir) = std::env::var("PHOS_PIXELS_DUMP") else { return };
+    let _window = Window::open();
+    for state in ["stopped", "playing", "recording"] {
+        for (w, h) in [(140, 42), (60, 16)] {
+            let (cells, pictures) = drawn_in_a_window(&mut transport(state), w, h);
+            save(&dir, &format!("transport-{state}-{w}x{h}"), &cells, &pictures);
+        }
+    }
 }
 
 /// A key played into the track, with the song stopped, is the note the

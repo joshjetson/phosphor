@@ -90,7 +90,9 @@ pub struct Painter {
 }
 
 impl Painter {
-    pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
+    /// The painter for targets of `format`, its glow's light kept in
+    /// `light` ([`bloom::light_format`]).
+    pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, light: wgpu::TextureFormat) -> Self {
         let atlas = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("atlas"),
             size: wgpu::Extent3d { width: atlas::SIZE, height: atlas::SIZE, depth_or_array_layers: 1 },
@@ -164,7 +166,7 @@ impl Painter {
                     // The light each pixel gives off, for the glow: what is
                     // drawn over covers the light under it, as it covers
                     // the colour.
-                    Some(wgpu::ColorTargetState { format: bloom::LIGHT, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL }),
+                    Some(wgpu::ColorTargetState { format: light, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL }),
                 ],
             }),
             primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
@@ -175,7 +177,7 @@ impl Painter {
         });
         let room = 4096;
         let instances = instance_buffer(&device, room);
-        let bloom = Bloom::new(&device, format);
+        let bloom = Bloom::new(&device, format, light);
         Self { device, queue, pipeline, globals, bind_group, atlas, instances, room, linear: format.is_srgb(), bloom }
     }
 
@@ -302,7 +304,8 @@ impl Gpu {
             view_formats: vec![],
         };
         surface.configure(&device, &config);
-        Ok(Self { surface, config, painter: Painter::new(device, queue, format), failed })
+        let light = bloom::light_format(&adapter);
+        Ok(Self { surface, config, painter: Painter::new(device, queue, format, light), failed })
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {

@@ -25,6 +25,9 @@ pub(super) fn transport_rows(screen_height: u16) -> u16 {
 pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     // Anywhere on the bar focuses the transport; its cells lie on top.
     hits.add(area, Target::Pane(Pane::Transport));
+    // In a window the whole bar glows a panel's worth brighter; what is
+    // drawn dim (a switch that is off) still gives off nothing.
+    crate::pixels::light(area, crate::pixels::PANEL);
     let area = buttons::render(frame, area, nav, hits);
     if area.height >= 2 {
         two_row::render(frame, area, nav, snap, hits);

@@ -106,6 +106,24 @@ fn the_focus_glows_brighter() {
     assert!(b[1] > a[1] + 8, "focused {b:?} against {a:?}");
 }
 
+/// A driver without half-float textures gets the glow in plain bytes: the
+/// whole pipeline valid that way too, and still glowing round a bright bar
+/// — never a validation error.
+#[test]
+fn the_plain_byte_glow_works_where_half_floats_do_not() {
+    let Some(mut painter) = crate::offscreen_tests::painter_with(Some(crate::bloom::LIGHT_PLAIN)) else { return };
+    let device = painter.device.clone();
+    device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let (buffer, overlays) = bar(NAVY, [100, 230, 210], false);
+    let c = cell();
+    let (lit, w, _) = render_glowing(&mut painter, &buffer.content, 24, 8, &overlays, (13.0, 2.0), Glow::Full);
+    let error = pollster::block_on(device.pop_error_scope());
+    assert!(error.is_none(), "{error:?}");
+    let near = pixel(&lit, w, 12 * c.w + 4, 3 * c.h + c.h / 2);
+    assert!(near[1] > NAVY[1] + 20, "it still glows: {near:?}");
+    assert_eq!(pixel(&lit, w, 1, 1), NAVY, "and the ground stays dark");
+}
+
 /// How long the GPU takes over a frame of a saved screen (`PHOS_GUI_CELLS`,
 /// a dump the app's tests wrote) at 2x, with the glow full and off: each
 /// frame sent and waited for, the average of a hundred printed. Run by

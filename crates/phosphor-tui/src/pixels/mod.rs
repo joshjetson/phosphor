@@ -81,6 +81,13 @@ pub(crate) const FOCUS: f32 = 2.6;
 pub(crate) const HELD: f32 = 3.4;
 /// And what moves on its own that the eye follows: the playhead.
 pub(crate) const MOVING: f32 = 1.6;
+/// The transport bar at rest, a panel's worth brighter than the screen:
+/// its values, its lamps and its meter softly lit, and whatever is off
+/// (drawn dim) still giving off nothing.
+pub(crate) const PANEL: f32 = 2.2;
+/// What the transport says is happening now — playing, recording, the beat
+/// being played: the brightest light on the screen.
+pub(crate) const HOT: f32 = 3.4;
 
 /// The cells `area` are what the player is working on — the very cells the
 /// terminal marks as the cursor or the focus — and glow `strength` times

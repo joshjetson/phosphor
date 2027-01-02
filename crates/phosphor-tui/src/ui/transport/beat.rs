@@ -11,7 +11,10 @@
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
+
+use crate::pixels::{Ink, Shape, Takes};
 
 use super::super::kit::led::{led, led_width};
 use super::super::kit::put_char as put;
@@ -61,19 +64,8 @@ pub(super) fn lights_width(lights: u8, cell: u16) -> u16 {
 /// otherwise. `playing` false leaves the lit one at rest.
 pub(super) fn draw_lights(buf: &mut Buffer, x: u16, y: u16, rows: u16, cell: u16, p: Pulse, playing: bool) {
     let bg = theme::bg_val();
-    let g = theme::glow();
     for i in 0..p.lights {
-        let on = if i == 0 { g.beat } else { theme::highlight_val() };
-        let c = if !playing {
-            if i == p.lit { blend(bg, on, 35) } else { lighten(bg, 9) }
-        } else if i == p.lit {
-            // Full on the hit, down to a little over half by the next.
-            blend(on, blend(bg, on, 55), (p.frac * 100.0) as u16)
-        } else if i < p.lit {
-            blend(bg, on, 40u16.saturating_sub(15 * u16::from(p.lit - i - 1)).max(12))
-        } else {
-            lighten(bg, 9)
-        };
+        let c = light_colour(i, p, playing);
         let lx = x + u16::from(i) * (cell + 1);
         let style = Style::default().fg(c).bg(bg);
         for dx in 0..cell {
@@ -84,6 +76,39 @@ pub(super) fn draw_lights(buf: &mut Buffer, x: u16, y: u16, rows: u16, cell: u16
                 put(buf, lx + dx, y, '\u{2588}', style);
             }
         }
+    }
+    // In a window, each light a rounded lamp over the very cells the blocks
+    // drew, in their colour; the one the beat is on glows brightest there.
+    let (top, bottom) = if rows >= 2 { (f32::from(y) + 0.5, f32::from(y) + 1.5) } else { (f32::from(y), f32::from(y) + 1.0) };
+    let area = Rect::new(x, y, lights_width(p.lights, cell), rows.max(1));
+    crate::pixels::add(buf, area, Takes::Ink, |pen| {
+        for i in 0..p.lights {
+            let lx = f32::from(x + u16::from(i) * (cell + 1));
+            let at = [lx, top, lx + f32::from(cell), bottom];
+            pen.shape(Shape::Box { at, inset: 0.5, round: 2.0, hollow: 0.0, ink: Ink::solid(light_colour(i, p, playing)) });
+        }
+    });
+    if playing {
+        let lit = Rect::new(x + u16::from(p.lit) * (cell + 1), y, cell, rows.max(1));
+        crate::pixels::light(lit, crate::pixels::HOT);
+    }
+}
+
+/// Light `i`'s colour: the one the beat is on full at the hit and dimming
+/// across the beat, the ones behind it fading like a phosphor trail, the
+/// rest a step off the ground; at rest, the lit one a glimmer.
+fn light_colour(i: u8, p: Pulse, playing: bool) -> Color {
+    let bg = theme::bg_val();
+    let on = if i == 0 { theme::glow().beat } else { theme::highlight_val() };
+    if !playing {
+        if i == p.lit { blend(bg, on, 35) } else { lighten(bg, 9) }
+    } else if i == p.lit {
+        // Full on the hit, down to a little over half by the next.
+        blend(on, blend(bg, on, 55), (p.frac * 100.0) as u16)
+    } else if i < p.lit {
+        blend(bg, on, 40u16.saturating_sub(15 * u16::from(p.lit - i - 1)).max(12))
+    } else {
+        lighten(bg, 9)
     }
 }
 

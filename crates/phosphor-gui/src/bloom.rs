@@ -7,8 +7,26 @@
 use bytemuck::{Pod, Zeroable};
 
 /// How the light is stored: soft enough steps that a faint wide glow shows
-/// no bands.
+/// no bands, and room above full for a lit control's extra light.
 pub const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+/// Where a graphics driver cannot draw into, blend or soften that (an old
+/// OpenGL ES without half floats, a software renderer): plain bytes, which
+/// every adapter can — the glow a little flatter, never an error.
+pub const LIGHT_PLAIN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// The light's format on `adapter`: [`LIGHT`] where it can be drawn into,
+/// blended, read and softened, else [`LIGHT_PLAIN`], said once in the log.
+pub fn light_format(adapter: &wgpu::Adapter) -> wgpu::TextureFormat {
+    let features = adapter.get_texture_format_features(LIGHT);
+    let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+    let flags = wgpu::TextureFormatFeatureFlags::FILTERABLE | wgpu::TextureFormatFeatureFlags::BLENDABLE;
+    if features.allowed_usages.contains(usage) && features.flags.contains(flags) {
+        LIGHT
+    } else {
+        phosphor_tui::debug_log::log("WINDOW", "no half-float textures here: the glow is drawn in plain bytes");
+        LIGHT_PLAIN
+    }
+}
 
 /// How the window's glow is laid over a frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -60,6 +78,8 @@ pub struct Bloom {
     ink: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
+    /// How the light is stored on this adapter.
+    light_format: wgpu::TextureFormat,
     /// The frame's size the textures are made for, and how many sizes.
     made: Option<((u32, u32), usize)>,
     /// The full-size light the quads give off.
@@ -71,7 +91,9 @@ pub struct Bloom {
 }
 
 impl Bloom {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    /// The glow for frames drawn in `format`, its light kept in `light`
+    /// ([`light_format`]).
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, light: wgpu::TextureFormat) -> Self {
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::FRAGMENT, ty, count: None };
         let texture = wgpu::BindingType::Texture {
             sample_type: wgpu::TextureSampleType::Float { filterable: true },
@@ -123,8 +145,9 @@ impl Bloom {
             ..Default::default()
         });
         Self {
-            down: pipeline("down", LIGHT, None),
-            up: pipeline("up", LIGHT, None),
+            down: pipeline("down", light, None),
+            up: pipeline("up", light, None),
+            light_format: light,
             screen,
             ink,
             layout,
@@ -148,6 +171,7 @@ impl Bloom {
     }
 
     fn make(&mut self, device: &wgpu::Device, (size, levels): ((u32, u32), usize)) {
+        let format = self.light_format;
         let texture = |(w, h): (u32, u32)| {
             device
                 .create_texture(&wgpu::TextureDescriptor {
@@ -156,7 +180,7 @@ impl Bloom {
                     mip_level_count: 1,
                     sample_count: 1,
                     dimension: wgpu::TextureDimension::D2,
-                    format: LIGHT,
+                    format,
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 })
