@@ -98,13 +98,14 @@ jobs:
       # kept, and cargo names any test running for over a minute. The
       # Windows runner took about twelve minutes for the whole suite at the
       # every-cell mouse tests and passed twenty by the comping release, as
-      # the factory-patch sweeps and new journeys grew it, so the limit
-      # leaves room again. (The macOS
+      # the factory-patch sweeps and new journeys grew it, and passed thirty
+      # once the click-and-drag audit walked every handle and row, so the
+      # limit leaves room again while the slowest sweeps are trimmed. (The macOS
       # job that now and then shows "cancelled" after fifteen minutes is not
       # this: it never got a machine — no runner, no steps — and a re-run of
       # the failed job is the fix.)
       - name: Test
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: cargo test --workspace
 
       # The tests above run the engine on every core, which is how it runs
