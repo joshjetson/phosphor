@@ -31,8 +31,12 @@ playing (it asks first), or asks for a name.
 - The list is A to Z. `/` finds one as you type, `n` renames, `d` deletes
   (it asks).
 - Effects have presets too — `w` on a reverb, a delay, an EQ… with factory
-  ones to start from. See
+  ones to start from, and `W` saves yours. In the effects browser, `w` on
+  an effect lists its presets, so "reverb · big hall" goes on in one step.
+  Effect presets can be starred and show in the favourites and the
+  library. See
   [Effect presets](mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w).
+- Dream Synth patches can be starred too.
 
 **Star it.** `*` on the panel stars the sound it is — the factory patch it is
 on, any patch in the big library banks, or your preset — and `*` again takes
@@ -55,7 +59,8 @@ banks never move one. If a sound goes away (a preset you deleted or renamed
 outside Phosphor), its star turns red and keeps its place until you take it
 off. Presets live in `<app dir>/presets/`, favourites in
 `<app dir>/favourites.json` (starred effect sounds and Dream patches in
-`favourites-more.json` beside it); all are yours to back up.
+`favourites-more.json` beside it, so an older Phosphor can still read the
+first file); all are yours to back up.
 
 ---
 

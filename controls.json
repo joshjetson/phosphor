@@ -1313,5 +1313,29 @@
   "update_notice": {
     "description": "A one-line notice in the bottom bar when a newer phosphor-studio is published on crates.io, reading 'vX.Y.Z available · cargo install phosphor-studio --locked'. The check runs on a background thread at most once every 6 hours and is silent on any failure, so being offline costs nothing. Set PHOSPHOR_NO_UPDATE_CHECK=1 (to anything) to turn it off entirely.",
     "esc": "dismiss the notice for this session — only at the plain track list, where esc is otherwise idle, so it never steals the esc that backs out of a menu or a mode"
+  },
+  "window": {
+    "description": "Optional: phosphor --gui opens the same Phosphor — every screen, key and click — in a window of its own instead of the terminal, which stays Phosphor's home. Waveforms, notes, meters, faders and knobs are drawn in full resolution, right-click always reaches the app, files dropped on it import as a path pasted into a terminal does. The Windows download has it; on a Mac or Linux install with cargo install phosphor-studio --locked --features gui (a build without it says how to get it); Raspberry Pi builds leave it out. Help topic: window.",
+    "Cmd+= / Cmd+-": "text size bigger / smaller (Ctrl+Shift+= / Ctrl+Shift+- off a Mac); the bar says text size 16 · Cmd+0 resets",
+    "Cmd+0": "text size back to where it started (Ctrl+Shift+0 off a Mac)",
+    "Cmd+G": "the glow: full → soft → off (Ctrl+Shift+G off a Mac) — see global Cmd+G",
+    "Cmd+Shift+V": "paste the clipboard's text (Ctrl+Shift+V or Shift+Insert off a Mac; there Ctrl+V stays the app's own paste)",
+    "Cmd+Q / Cmd+W": "on a Mac: close, asking about unsaved changes as quitting always does; quitting from the Dock asks too, and logging out keeps the song as a saved version",
+    "F11": "full screen, off a Mac",
+    "Space *": "motion in the window is a setting of its own, kept apart from the terminal's and on at first; a Mac set to Reduce Motion opens the window with motion off",
+    "icon": "the window shows Phosphor's icon in the Dock and app switcher, the Windows taskbar and Alt+Tab, and on the window on Linux; assets/macos/make-app.sh makes a Phosphor app for the Applications folder that opens the window version, and assets/linux/phosphor.desktop adds it to a Linux desktop's menus"
+  },
+  "command_line": {
+    "description": "Song tools that run without opening Phosphor and never change the song — for SSH and a Raspberry Pi. One tool a run; phosphor --help lists them under Song tools. Help topic: export.",
+    "--export SONG OUT": "render the song to a .wav, .mp3 or .mid and exit; --range loop for the brace; --sample-rate sets the rate",
+    "--stems SONG": "one WAV per track, group and return you can hear, plus Master.wav, all the same length from the same first frame, in a 'song stems' folder; --out DIR puts it elsewhere, --format wav24 / wav16 / float / mp3; a folder already there is never replaced",
+    "--loudness SONG_OR_FILE": "integrated loudness, short-term maximum, true peak and loudness range of a song (rendered, nothing written) or a WAV or MP3, and what Spotify, Apple Music, YouTube, Tidal and Amazon will do to it",
+    "--diff A B": "what changed between two saves of a song, strip by strip, in plain words; --diff SONG --version N compares kept version N with the song; exits 0 the same, 1 different, 2 unreadable",
+    "--versions SONG": "the versions Phosphor kept of a song, newest first, numbered for --diff --version",
+    "--info SONG": "length, tempo, key, sections, every strip with its instrument and patch, and any sample or plugin missing on this computer",
+    "--json": "with --loudness, --diff, --versions or --info: JSON for a script instead of words",
+    "--gui": "the window version (see window)",
+    "--no-mouse / --no-audio / --no-midi": "leave the mouse to the terminal for this run / no sound device (time still runs) / no MIDI input",
+    "--list-devices / --benchmark": "print every sound device and exit / time whether this computer keeps up with a busy song and exit"
   }
 }

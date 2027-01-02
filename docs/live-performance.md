@@ -159,7 +159,9 @@ yours, and they are the same in every song on this computer.
 - `fx` — the layer's own effects and sends (see below).
 
 The keyboard under the table shows each layer's zone; the keys you hold
-light up.
+light up. With the mouse, click the bank and patch rows (their ends step
+them, as `h`/`l`) and any cell of the layer table; a double-click is
+`Enter`.
 
 **A layer's own effects and sends.** `Enter` on a layer's `fx` cell opens
 its effects in the track's rack (`-- LAYER FX --`), with the same keys as a
@@ -172,8 +174,9 @@ its own level and pan, and the track's fader and mute still apply to it.
 Sends are kept by the return's letter, so a patch sends to A and B in any
 song. `Esc` goes back to the layers; the `fx` cell then reads what the
 layer has (`2·A`: two effects, sending to A). Plugins, the vocoder and the
-effects that hold their sound back (pitch, limiter, gate, saturator,
-vintage sampler) stay on the track's own rack, and say so. A track whose
+effects that hold their sound back (pitch shifter, Tune, limiter, gate,
+saturator, vintage sampler) stay on the track's own rack; the browser
+shows them dimmed, with the reason. A track whose
 layers send to a return can't be frozen or bounced in place; turn the
 sends off first, or export the song. Editing the Dream library in
 Phosphor 0.3.192 or older drops layer effects, sends and holds, so keep
@@ -189,7 +192,7 @@ you rename it.
 holding ring on through the change. A program change from your controller
 picks patch N+1 in the bank (a bank select first picks the bank). Teach a
 footswitch **next Dream patch** in the map (`Space` then small `c`), or
-**Dream layer 1 hold** to hold a pad from your foot. `v` is the stage view:
+**Dream layer 1 hold** (to **4**) to hold a layer from your foot. `v` is the stage view:
 the patch's name large, the next one, and every zone labelled (`HOLD` on a
 layer that holds); `1`–`4` there toggle each layer's hold.
 
@@ -355,10 +358,12 @@ holds it back, 10 ms at a time (`>` and `<` by a sixteenth of a beat).
 
 ### Effects on a loop
 
-Each circle keeps its own effects — the built-in ones a track has: EQ,
-compressor, vintage sampler, tape, time processor, delay and reverb (the
-pitch shifter stays on tracks, where its delay is kept in time). They belong to the
-loop, not the deck: whichever deck plays the circle plays it through them,
+Each circle keeps its own effects — any built-in effect a track has, except
+the four that hold the sound back more than a millisecond: the gate, the
+limiter, the pitch shifter and Tune stay on tracks, where their delay is
+kept in time (the browser shows them dimmed, with the reason). A vocoder on
+a circle sings the loop as the robot. Plugins and MIDI effects stay on
+tracks too. They belong to the loop, not the deck: whichever deck plays the circle plays it through them,
 and so does the cue, so your headphones hear what the room will.
 
 1. **Pick the circle.** The circle the cursor is on is the active one,
@@ -372,8 +377,10 @@ and so does the cue, so your headphones hear what the room will.
    (it asks first), `y`/`p` copy an effect to another circle.
 3. **`Tab` again** goes back to the circles.
 
-Change a knob while the loop plays and you hear it at once. A circle with
-effects shows `fx` on its ring. A delay or a reverb rings on after the loop
+Change a knob while the loop plays and you hear it at once, and the
+effect's panel shows the sound going through it, as on a track (`i` steps
+it — see [See the sound go through an effect](mixing-and-effects.md#see-the-sound-go-through-an-effect-i)).
+A circle with effects shows `fx` on its ring. A delay or a reverb rings on after the loop
 stops, or after you switch the deck to another circle. A song clip's circle
 plays through its track's own effects first, then the circle's. `B` on a
 circle is an on/off button for all its effects. Every change undoes with

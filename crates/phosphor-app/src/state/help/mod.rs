@@ -60,6 +60,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
     topics::lfo::TOPIC,
     topics::automation::TOPIC,
     topics::instruments::TOPIC,
+    topics::sampler::TOPIC,
     topics::plugins::TOPIC,
     topics::controllers::TOPIC,
     topics::external_synths::TOPIC,
@@ -76,6 +77,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
     topics::undo_history::TOPIC,
     topics::themes::TOPIC,
     topics::motion::TOPIC,
+    topics::window::TOPIC,
     topics::mouse::TOPIC,
     topics::shortcuts::TOPIC,
 ];

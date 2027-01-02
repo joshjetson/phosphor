@@ -45,7 +45,7 @@ A pattern clip's number on the lanes is followed by its text,
 from the text. Every change is one step of `u`; `y`/`p`, `d` and linked
 copies (`D`) carry the pattern with the clip, and the song file keeps it.
 Exports, freezes and bounces play exactly what you hear. A song opened in
-Phosphor 0.3.193 or older plays the pattern's notes; saved again there,
+Phosphor 0.3.194 or older plays the pattern's notes; saved again there,
 it keeps the notes but loses the pattern's text.
 
 ## The notation

@@ -56,7 +56,7 @@ MIDI Controller --midir--> MidiRingSender --SPSC--> MidiRingReceiver
 - System audio libraries:
   - **macOS**: CoreAudio (included with Xcode)
   - **Linux**: ALSA for the DAW itself (`sudo apt install libasound2-dev pkg-config`);
-    building the whole workspace also wants the GUI stub's windowing headers
+    building the whole workspace also wants the window version's headers
     (`libudev-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev`) — the exact
     list CI uses is in `.github/workflows/ci.yml`
   - **Windows**: WASAPI (included)
@@ -65,14 +65,18 @@ MIDI Controller --midir--> MidiRingSender --SPSC--> MidiRingReceiver
 ### Build
 
 ```bash
-cargo build --release
+cargo build --release                 # the terminal version
+cargo build --release --features gui  # with the optional window (phosphor --gui)
 ```
 
 ### Test
 
 ```bash
-cargo test --workspace  # about 6,000 tests
+cargo test --workspace  # about 6,700 tests
 ```
+
+Run the tests in a debug build: it checks for number overflows that a
+release build hides.
 
 ---
 
@@ -81,7 +85,9 @@ cargo test --workspace  # about 6,000 tests
 ```
 phosphor/
 ├── Cargo.toml                 # Workspace root (phosphor-studio on crates.io)
-├── src/main.rs                # CLI entry point
+├── src/main.rs                # CLI entry point: every command-line option
+├── src/tools.rs               # The song tools: --stems, --loudness, --diff, --versions, --info
+├── firmware/                  # The Phosphor Deck's firmware, a workspace of its own
 ├── sessions/                  # Example .phos files kept with the source; saving goes to <app dir>/sessions/
 ├── crates/
 │   ├── phosphor-core/         # Audio engine, mixer, transport, metronome
@@ -123,31 +129,25 @@ phosphor/
 │   ├── phosphor-test-plugin/  # Tiny CLAP and VST3 plugins the tests host
 │   ├── phosphor-app/          # Shared logic with no drawing: the song state, sessions,
 │   │                          #   navigation state (src/state/), help, the tour
+│   │   └── src/state/         # Navigation state: NavState, panes, menus (menu.rs
+│   │                          #   holds InstrumentType), params, clip view, the ruler
 │   ├── phosphor-tui/          # Terminal UI frontend
 │   │   └── src/
 │   │       ├── app/           # Application logic
 │   │       │   ├── mod.rs     # App struct, main loop
 │   │       │   ├── keys.rs    # Keyboard event handling
+│   │       │   ├── mouse.rs   # Clicks, drags and the wheel
 │   │       │   ├── piano_roll.rs  # Note editing, yank/paste
 │   │       │   ├── clips.rs   # Clip manipulation (move, stretch, duplicate)
 │   │       │   ├── tracks.rs  # Track creation, space actions
 │   │       │   ├── transport.rs   # Playback, recording, loop sync
-│   │       │   ├── sampler_*.rs   # Pad map, keys mode, trim strip, resampling
+│   │       │   ├── sampler_*.rs   # Pad map, keys mode, trim strip, chop, resampling
 │   │       │   ├── delete.rs  # Delete with confirmation
 │   │       │   ├── undo_redo.rs   # Undo/redo system
 │   │       │   └── session_io.rs  # Save/load .phos files
-│   │       ├── state/         # Navigation state (most of it now lives in phosphor-app/src/state/)
-│   │       │   ├── mod.rs     # NavState struct, accessors
-│   │       │   ├── navigation.rs  # Pane focus, movement, tabs
-│   │       │   ├── params.rs  # Synth parameter adjustment
-│   │       │   ├── track_ops.rs   # Track management, clip recording
-│   │       │   ├── clip_view.rs   # Piano roll state, highlights
-│   │       │   ├── menu.rs    # Menus, modals, instrument types
-│   │       │   ├── undo.rs    # Undo action definitions
-│   │       │   └── ...        # Loop editor, transport UI, etc.
 │   │       ├── ui/            # Rendering
 │   │       │   ├── mod.rs     # Layout orchestration
-│   │       │   ├── top_bar.rs # Transport display
+│   │       │   ├── transport/ # The top bar
 │   │       │   ├── tracks.rs  # Track rows, clip grid
 │   │       │   ├── clip_view.rs   # Piano roll, FX panel, instrument panel
 │   │       │   ├── overlays.rs    # Menus, modals, confirmations
@@ -155,9 +155,17 @@ phosphor/
 │   │       ├── session.rs     # Session file format
 │   │       ├── splash.rs      # Animated splash screen
 │   │       └── theme.rs       # 17 color themes (more in theme/)
-│   └── phosphor-gui/          # Optional window (`--gui`, feature `gui`): the same TUI drawn with winit + wgpu
+│   └── phosphor-gui/          # The optional window (`--gui`, feature `gui`): the same
+│                              #   screen drawn with winit + wgpu, with the glow
+├── assets/
+│   ├── icon/                  # Phosphor's icon, for the window version
+│   ├── macos/make-app.sh      # Makes a Phosphor app for Applications that opens the window
+│   └── linux/phosphor.desktop # Adds the window version to a Linux desktop's menus
 └── docs/                      # The manual, one page per topic
 ```
+
+That is ten packages: the `phosphor-studio` root and the nine crates
+under `crates/`.
 
 ---
 
@@ -187,7 +195,7 @@ To add a new instrument:
 
 1. Create a struct that implements `Plugin`
 2. Add it to `phosphor-dsp` (or your own crate)
-3. Add the variant to `InstrumentType` in `phosphor-tui/src/state/menu.rs`
+3. Add the variant to `InstrumentType` in `phosphor-app/src/state/menu.rs`
 4. Wire it into `create_instrument_track()` in `app/tracks.rs`
 
 ---

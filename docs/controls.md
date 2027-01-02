@@ -14,6 +14,7 @@ Every key on every screen, grouped by where you are: the Space menu, the pickers
   - [Save Picker — Space+s, and the first Ctrl+S](#save-picker--spaces-and-the-first-ctrls)
   - [Step Sequencer (a track type — drives any instrument)](#step-sequencer-a-track-type--drives-any-instrument)
   - [Tracks Pane](#tracks-pane)
+  - [Automation Lane (A on the tracks pane, then Enter on a lane)](#automation-lane-a-on-the-tracks-pane-then-enter-on-a-lane)
   - [Volume Fader (navigate to vol with h/l, then Enter to lock)](#volume-fader-navigate-to-vol-with-hl-then-enter-to-lock)
   - [Clip Operations (navigate to a clip with h/l, then Enter to lock)](#clip-operations-navigate-to-a-clip-with-hl-then-enter-to-lock)
   - [Effects ([trk fx] tab and the panel behind a slot)](#effects-trk-fx-tab-and-the-panel-behind-a-slot)
@@ -30,6 +31,8 @@ Every key on every screen, grouped by where you are: the Space menu, the pickers
   - [Loop Editor (Space then small l)](#loop-editor-space-then-small-l)
   - [Ruler (Space+t)](#ruler-spacet)
   - [Transport (Space+1)](#transport-space1)
+  - [Audio and MIDI setup (Space+g)](#audio-and-midi-setup-spaceg)
+  - [Window version (phosphor --gui)](#window-version-phosphor---gui)
 
 ---
 
@@ -49,6 +52,12 @@ Every key on every screen, grouped by where you are: the Space menu, the pickers
 | `Tab` | Cycle between panes / tabs |
 | `Esc` | Back / close menu / clear highlights |
 | `'` then `1-9` | Jump to that song section (at the next bar while playing) · `'` `0` is the tenth |
+| `?` | The right-click menu for what the cursor is on, from the keys (a right-click, or `Ctrl`+click on a Mac, opens the same one) |
+
+The mouse works on every screen alongside these keys — see
+[Using the mouse](getting-started.md#using-the-mouse--click-what-youd-press).
+The window version adds a few keys of its own — see
+[Window version](#window-version-phosphor---gui) below.
 
 ### Space Menu
 
@@ -410,7 +419,9 @@ step), `_` ties the previous step. `r` again to disarm.
 | `?` | The right-click menu for what the cursor is on — see [Right-click menu](editing.md#right-click-menu--what-you-can-do-here-) |
 | `p` on the label | Paste the yanked clip(s) at the playhead |
 | `Shift+J` / `Shift+K` | Select a run of tracks |
-| `g` | Group the selected tracks (or the one under the cursor) |
+| `g` on a row | Group the selected tracks (or the one under the cursor) |
+| `g` on clips | Join the selected clips into one (on a single held clip, it and the next) — see [Joining clips](editing.md#joining-clips--several-clips-made-one-g) |
+| `b` / `B` | Bounce the track (or the clips picked) to audio on a new track / replace the track with its audio (asks) |
 | `G` | Ungroup — the tracks stay |
 | `f` | Fold / unfold a group's tracks |
 | `F` | Freeze the track / unfreeze it |
@@ -433,6 +444,30 @@ clip under the cursor, the loop brace, the playhead while playing — so
 nothing past bar sixteen is ever out of reach. Each clip shows a small
 picture of its notes: low notes low, high notes high, so a bass line, a
 chord part and a drum pattern look different before you open them.
+
+### Automation Lane (`A` on the tracks pane, then `Enter` on a lane)
+
+| Key | Action |
+|-----|--------|
+| `h` / `l` | Walk the lane a grid step |
+| `H` / `L` | Jump to the point before / after |
+| `k` / `j` | Draw the value up / down · `K` / `J` by more |
+| `a` | Add a point here |
+| `Enter` | Hold the point under the cursor, to move it · `Esc` lets it go |
+| `,` / `.` | Bend the segment from here |
+| `0` | Straighten it again |
+| `\|` | The segment holds its value to the next point (a step) · again: it slopes |
+| `d` / `D` | Delete the point / clear the whole lane (asks) |
+| `y` / `p` | Copy the point (or every point in the loop brace) / paste |
+| `[` / `]` | The track's lane before / after |
+| `c` | Pick the control the lane draws |
+| `Backspace` | A lane you overrode by turning its knob plays again |
+| `Esc` | Hand the keys back to the tracks |
+
+With the mouse: a click on the lane adds a point, a drag moves a point, a
+drag from empty lane draws a straight ramp, a drag up or down on the line
+between two points bends it, and a right-click deletes a point. See
+[Automation lanes](automation.md#automation-lanes--knobs-moving-over-the-song-a).
 
 ### Volume Fader (navigate to `vol` with `h/l`, then `Enter` to lock)
 
@@ -470,8 +505,9 @@ in a mix.
 | `o` | Clip loop on/off — then `L` repeats the start across the clip |
 | `S` | Split it at the playhead — the right half stays held |
 | `t` | Razor mode (see Tracks Pane) |
+| `g` | Join it with the next clip on the track — `g g g` keeps going; recordings are rendered into one, with a progress line and `Esc` to cancel |
 | `[` / `]` | Audio clips: the take before / after |
-| `j` / `k` | Audio clips: clip gain down / up by 1 dB |
+| `j` / `k` | Audio clips: clip gain down / up by 1 dB (`Backspace` in its clip view puts it back to 0 dB; on the lanes, drag the gain tag, double-click it for 0 dB) |
 | `C` | Auto chop: the clip's sound — a clip of notes through its instrument first — onto a new sampler track under it, with a clip that replays it |
 | `w` / `W` | Audio clips: sync — follow the tempo by beats, smooth, repitch, or off |
 | `<` / `>` | Audio clips: the tempo it was made at, down / up by 1 |
@@ -503,8 +539,27 @@ is already there.
 | `[` / `]` | chain | Move the slot earlier / later |
 | `~` | panel | An LFO on the control under the cursor · `~` again shapes it |
 | `i` | panel, face | The sound going through the effect: in and out, out alone, or off — meters on every built-in effect, the spectrum behind the EQ's and the filter's curve |
+| `w` | panel, face, chain | The effect's presets — yours, then its factory ones; `Enter` loads one (see [Effect presets](mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w)) |
+| `W` / `*` | panel, face, chain | Save a preset without the window / star the sound |
+| `o` | EQ panel, face | The band under the cursor on or off |
 | `f` | vocoder panel | Hold: the voice frozen where it is · `f` again lets go |
 | `Enter` / `m` / `d` | an LFO's row, under the slots | Open its panel / mute it / remove it (it asks) |
+
+**The effects browser** (`Enter` on a track's `fx` cell, or `a` in the
+chain):
+
+| Key | Action |
+|-----|--------|
+| `h` / `l` | The sections (Recent, Favourites, EQ & filter, Dynamics, Drive & colour, Space & time, Pitch & voice, MIDI effects, Audio processing, Plugins) / the list |
+| `j` / `k` | Move down / up the list |
+| `Enter` | Add the effect — or, on a preset under it, the effect with that preset |
+| `w` | The effect's presets, under it · `w` again folds them |
+| `*` | Star the effect (favourites) |
+| `/` | Search by name as you type · `Backspace` widens |
+| `1`–`4` | Add a recent pick |
+| `Esc` / `q` | Close |
+
+An effect that can't go on this track is greyed, with the reason beside it.
 
 **The EQ, compressor, reverb and delay open on their face** — a big picture
 and eight knobs, `j`/`k` to pick, `h`/`l` to turn; `v` swaps to the panels
@@ -534,9 +589,12 @@ shapes the band instead.
 
 **Bands 1 and 8 start off.** Band 1 is a high-pass at 30 Hz and band 8 a
 low-pass at 18 kHz, switched off so that putting an EQ in changes nothing.
-Their numbers are on the curve all the same, dim, and pick like any other.
-Turn an off band's frequency, gain, Q, slope or type and it switches on — one
-`u` takes back both the turn and the switch.
+An off band is drawn on the curve as a hollow ring, its numbers dim, and it
+picks like any other. Turn an off band's frequency, gain, Q, slope or type
+and it switches on — one `u` takes back both the turn and the switch — or
+switch it with `o`. With the mouse, drag a band's dot (across for
+frequency, up for gain, the wheel for Q once picked) and double-click it to
+switch it on or off.
 
 **The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder, filter, saturator, gate, utility and Tune panels** are
 columns of knobs rather than grids, so
@@ -823,7 +881,7 @@ In the `to` list:
 | `g` | Marker grid: bar, beat, 1/8, 1/16, 1/32 |
 | `c` | Brace a clip on this track |
 | `a` | Brace the whole song |
-| `y` / `x` | Copy / cut what is between the markers, on every track (notes cut at the brace's end) |
+| `y` / `x` (or `d`) | Copy / cut what is between the markers, on every track (notes cut at the brace's end) |
 | `p` / `P` | Stamp (replace) / layer the copied section at the brace |
 | `D` | Duplicate the section right after itself, the brace onto the copy — `D D D` repeats it |
 | `2`–`9`… | Type a number first to repeat the next key: `8L`, `4p`, `3D` |
@@ -831,10 +889,13 @@ In the `to` list:
 | `Enter` | Enable/disable loop |
 | `Esc` | Exit loop editor |
 
-With the mouse, on the bar numbers over the lanes: drag to draw a brace,
-drag its ends or its middle (on the lanes' grid, which follows the zoom —
-`Alt` for free), click it for these keys, double-click it for loop on/off,
-right-click it for its menu. A click off the brace puts the playhead there.
+The brace closes down to a thirty-second at the smallest. With the mouse,
+on the bar numbers over the lanes: drag to draw a brace, drag its ends or
+its middle (on the lanes' grid, which follows the zoom — zoom in and it
+reaches a sixteenth; `Alt` for free), click it for these keys, double-click
+it for loop on/off, right-click it for copy, cut, paste, paste layered and
+duplicate. A click off the brace puts the playhead there, and the wheel
+over the bar numbers zooms the lanes.
 See [Loop a small part, copy it, make a fill](arranging.md#loop-a-small-part-copy-it-make-a-fill).
 
 ### Ruler (Space+t)
@@ -874,8 +935,9 @@ On the sections row (`k` from the tempo row):
 | `n` | Rename the section the cursor is in |
 | `d` | Delete this boundary (asks) — its bars join the section before |
 | `Enter` | Loop brace round the section, loop on |
+| `v` | Hold the boundary here for `h`/`l` to move — the music stays · `Enter` or `Esc` puts it down |
 | `J` / `K` | Swap it with the next / previous section — its notes, tempo changes, signatures and chords go with it |
-| `y` / `p` | Copy the section with its music / stamp it at the cursor (asks before replacing) |
+| `y` / `p` | Copy the section with its music / stamp it at the cursor (asks before replacing) — a section travels whole, ringing notes and all |
 | `e` | The song ends on this bar · `e` again takes the mark away |
 
 ### Transport (Space+1)
@@ -888,6 +950,53 @@ On the sections row (`k` from the tempo row):
 | `Enter` on `cnt` | Count-in: off → 1 → 2 → 4 bars, the same as `Space` then capital `C` |
 | `Enter` on `punch` | Punch: off → 1 → 2 → 0 bars of pre-roll, the same as `Space` `\|` |
 | `+` / `-` | Adjust BPM |
+
+### Audio and MIDI setup (Space+g)
+
+The audio tab:
+
+| Key | Action |
+|-----|--------|
+| `j` / `k` | Move between the rows |
+| `Enter` | Do the row's job: pick the input or output, the test tone, the cue, rescan plugins |
+| `i` / `O` | Pick the input device / the output device |
+| `h` / `l` | Nudge the latency · `H` / `L` by 10 ms |
+| `t` | Test tone on / off |
+| `o` | Where the cue (headphones) goes |
+| `s` | Scan for plugins again |
+| `Tab` | The MIDI tab |
+| `Esc` | Close |
+
+The MIDI tab:
+
+| Key | Action |
+|-----|--------|
+| `j` / `k` | Pick a MIDI port |
+| `Enter` | Clock out to that port: off, while playing, or always |
+| `h` / `l` | Nudge that port's clock offset · `H` / `L` by a millisecond |
+| `f` | Follow a clock: Phosphor's own, then each MIDI input in turn — the tempo reads `ext:121.4` |
+| `F` | Straight back to Phosphor's own tempo (it offers to keep the master's) |
+| `[` / `]` | The followed input's sync delay, half a millisecond at a time · `{` / `}` by 5 ms |
+| `Tab` | Back to the audio tab |
+
+While following, `R` with the master stopped arms recording for its start,
+and play joins it on the next bar. See
+[Following a clock](live-performance.md#following-a-clock--play-in-time-with-your-gear).
+
+### Window version (`phosphor --gui`)
+
+The window keeps only a few keys for itself; every other key is the
+terminal's. See [Window version](setup.md#window-version-optional).
+
+| Mac | Windows and Linux | Action |
+|-----|-------------------|--------|
+| `Cmd+=` / `Cmd+-` | `Ctrl+Shift+=` / `Ctrl+Shift+-` | Text bigger / smaller |
+| `Cmd+0` | `Ctrl+Shift+0` | Text back to its first size |
+| `Cmd+G` | `Ctrl+Shift+G` | The glow: full, soft, off |
+| `Cmd+Shift+V` | `Ctrl+Shift+V` or `Shift+Insert` | Paste text from the clipboard |
+| the green button | `F11` | Fill the screen |
+| `Cmd+Q` / `Cmd+W` | closing the window | Quit — asking about unsaved changes, as quitting always does |
+| `Space` `*` | `Space` `*` | Motion in the window — its own setting, apart from the terminal's |
 
 ---
 

@@ -41,6 +41,22 @@ own.
 | **CS-80** | Analog poly | 8 × 2 | **742** | Two complete synthesizers on every key, each with a high-pass and a low-pass filter and the IL-AL filter envelope; key-by-key after touch, the ribbon, the sub oscillator, the ring modulator and the chorus/tremolo; the owner's manual's 22 factory voicings read from its chart (11 patches, Channel I beside Channel II), 16 of Phosphor's own, and 715 more in 18 banks by sound (brass, strings, pads, leads, basses, keys, plucks, percussion, sequences, effects) |
 | **TEO-5** | Analog poly | 5 | **256** | All 256 factory programs, decoded from Oberheim's own SysEx. The SEM state-variable filter, whose state control morphs continuously from low pass through notch to high pass with band pass on a switch; through-zero FM between the oscillators; three independently mixable waveshapes each, hard sync, a square sub and white or pink noise; two OB-8-curve DADSR envelopes; a global LFO and a per-voice one; a 16-slot modulation matrix of 20 sources against 65 destinations; twelve effect algorithms; unison with stored chord memory |
 
+That is thirteen synths and 4,309 patches. A fourteenth, the **Dream
+Synth**, is built from the others: up to four of their sounds split and
+layered across the keys, each layer with its own effects — see
+[Dream Synth](live-performance.md#dream-synth--your-sounds-split-across-the-keys).
+
+**See the sound.** Each oscillator page draws the wave it really makes and
+names it — `saw+pulse 30%`, or `tri · not heard` when its level is down.
+Envelopes, filters and LFOs have pictures too, on the synth's face (`v`) —
+see [Device faces](automation.md#device-faces--see-the-sound-eight-knobs-at-a-time-v).
+
+**With the mouse.** Drag a filter's corner: across for the cutoff, up for
+the resonance. Drag an envelope's corners to set its times and levels.
+Drag a B3's drawbars, or the Wavetable's picture to move the playing
+frame. Every drag does what a key already does, is one `u`, and asks first
+on a frozen track.
+
 ### The Juno-106
 
 The Juno-106 sounds like a Juno-60 with a computer inside, because it is

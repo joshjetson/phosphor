@@ -63,7 +63,10 @@ renumber.
 - **The mouse:** click a row to put the cursor there (click a row's name on
   the left to pick that row and stay on the same bar). Double-click to type a
   value there (the same as `a`). Right-click for that row's menu. Clicking the
-  bar numbers moves the cursor to that bar.
+  bar numbers moves the cursor to that bar. Press a tempo change, a
+  signature, a chord or a section's start and drag it along its row: it
+  moves as `Enter` and `h`/`l` move it, and letting go puts it down, one
+  `u`. Bar 1's tempo and signature stay put.
 - **`d`** deletes the change under the cursor — it asks first. Bar 1 always
   has a tempo and a signature; `a` changes them.
 - **`Enter`** picks a change up; `h`/`l` carry it, and `Enter` puts it
@@ -184,6 +187,33 @@ down to a thirty-second.
 Every step is one `u`. Nothing after the stamp moves: a copy replaces, it
 never pushes the song along.
 
+**The brace with the mouse.** On the bar numbers over the lanes:
+
+| Do this | And |
+|---|---|
+| Drag along an empty part | a new brace is drawn there, and the loop turns on |
+| Drag an end of the brace | it moves that end, on the grid you can see |
+| Drag the middle of the brace | it slides the brace |
+| Click the brace | the loop editor takes the keys (`-- LOOP --`), so `y`, `p`, `D` work from there |
+| Double-click the brace | the loop turns on or off |
+| Click a bar number | the playhead goes there (at the next bar line while the song plays) |
+| Right-click the brace | copy section, cut section, paste here, paste layered, duplicate after, loop on/off, brace on clip, whole song, zoom to brace, marker grid |
+| Right-click off the brace | loop this bar, paste section here, add section here, song ends here, snap, grid |
+| Wheel | zooms the lanes round the bar under the pointer (`Shift` + wheel scrolls along) |
+
+The brace is never shorter than a thirty-second. Zoomed far out, its
+ends land on whole bars; zoom in and they land on beats, then sixteenths.
+
+**What happens to notes at the edges.** A copied loop takes the notes that
+start inside it and cuts them at its end, so a stamp never drags a long
+note past where it belongs. Pasting ends held notes only on the tracks it
+lays notes on: a pad ringing through a drum fill keeps ringing. Whole
+sections moved on the sections row (`J`/`K`, or `y` and `p` there) keep
+their ringing notes, since a section is a whole part of the song.
+
+**On time, however short.** A loop wraps exactly on time at any tempo and
+any buffer size, so a sixteenth loop is a clean stutter, never a flam.
+
 ---
 
 ## Arranging — sections, groups, freeze
@@ -203,6 +233,11 @@ move them around with everything in them.
    - **`J`** swaps it with the next section, **`K`** with the one before.
      Its notes, tempo changes, signatures, chords and name all move together, and
      the other section closes up behind it. One `u` puts it back.
+     Notes travel whole, tails and all, so nothing rings off short.
+   - **`v`** on the bar a section starts holds that start: `h`/`l` move
+     it alone and the music stays where it is — for a section put on the
+     wrong bar. `Enter` puts it down. With the mouse, press the start on
+     the sections row and drag it.
    - **`Enter`** puts the loop brace round it and turns the loop on, so
      you hear it go round — and the loop editor's `y`/`x`/`p` work on it.
    - **`y`** copies it with its music; walk to another bar and **`p`**

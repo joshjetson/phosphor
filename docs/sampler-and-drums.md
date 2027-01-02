@@ -34,6 +34,7 @@ chopping, recording other instruments into it, and saving pads as a drum kit.
   - [Keys in the trim strip](#keys-in-the-trim-strip)
   - [Keys in the chop screen](#keys-in-the-chop-screen)
   - [Keys in source mode](#keys-in-source-mode)
+  - [The sampler with the mouse](#the-sampler-with-the-mouse)
 
 ---
 
@@ -942,6 +943,22 @@ included.
 While the mode is on, the sampler is out of the track's plugin slot. Every
 other key on the map — `Space` included, from any tab — says so rather than
 acting, and the sentence it says names `Tab` as the way to the panel.
+
+### The sampler with the mouse
+
+Every click here does what a key already does, and every drag is one `u`.
+
+- **Pads** — click a key on the band to pick that pad. Click a row in the
+  pad list, or the zone list in keys mode, to pick it.
+- **Sounds on a pad** — click one in the layer list to pick it, as `[`/`]`.
+- **Pad controls** — drag a knob or a number, as `h`/`l` on a held control.
+- **Zones** — drag a zone's end on the rule under the keyboard; it moves a
+  key at a time to the pointer, as `h`/`l` and `H`/`L` on a held `span`.
+- **Trim and chop markers** — drag them along the waveform.
+- **Chop settings** — click a row to pick it and drag across to change it.
+  A double-click never lands the chop; `c` does.
+
+A drag on a frozen track asks first, the same as the keys do.
 
 ---
 

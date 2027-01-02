@@ -85,6 +85,9 @@ is still needed.
 **Over SSH.** The settings that count are the terminal's on the computer
 you type at.
 
+**The window version** (`phosphor --gui`) needs none of this: right-click
+always reaches Phosphor there — see [Window version](setup.md#window-version-optional).
+
 **Checking what your terminal sends.** In the same terminal, outside
 Phosphor, run:
 
@@ -111,7 +114,9 @@ also say whether Phosphor found iTerm2 keeping right-clicks.
 - **I hear nothing over SSH.** The sound plays on the machine Phosphor runs on, not the one you type on — see [Overview](getting-started.md#overview).
 - **My MIDI keyboard does nothing.** Phosphor listens to every keyboard at once, and the bottom bar says `MIDI: <name> connected` within a couple of seconds of plugging one in — see [Plugging in MIDI gear](setup.md#plugging-in-midi-gear).
 - **How do I play with my computer keyboard?** Press `Ctrl+K` and the letters play the selected track — see [Play your computer keyboard](setup.md#play-your-computer-keyboard--ctrlk).
-- **Right-click does nothing, or opens my terminal's menu.** Press `?` for the same menu. In iTerm2, tick *Settings → Pointer → General → "Right click reported to apps"* — see [Right-click does nothing](#right-click-does-nothing-iterm2-terminal-tmux).
+- **Right-click does nothing, or opens my terminal's menu.** Press `?` for the same menu. In iTerm2, Phosphor notices on your first click and names the setting to tick: *Settings → Pointer → General → "Right click reported to apps"* — see [Right-click does nothing](#right-click-does-nothing-iterm2-terminal-tmux). In the optional window (`phosphor --gui`) right-click always works.
+- **Does Phosphor use power while I'm not playing?** Much less than it used to. With a song open and nothing playing, the screen is only redrawn when something on it changes (well under 1% of a core), and instruments and effects with nothing to play rest — see [Using every core](setup.md#using-every-core).
+- **Is there a version in its own window?** Yes, as an option: `phosphor --gui`, the same screens and keys with sharper drawing and a glow. The terminal version stays the main one — see [Window version](setup.md#window-version-optional).
 - **How do I undo?** `u` takes back one step and `Ctrl+R` redoes it (`Ctrl+Z` and `Ctrl+Y` work too), and `Space+z` lists every step — see [Undo history](saving-and-undo.md#undo-history--spacez).
 - **Where are my songs saved?** `Space+s` saves into the sessions folder inside Phosphor's own folder (`~/.phosphor`, or `%APPDATA%\phosphor` on Windows) — see [Where files live](saving-and-undo.md#where-files-live).
 - **A settings file got damaged.** Phosphor never writes over it: it sets it aside and brings back the last good copy — see [If a settings file gets damaged](saving-and-undo.md#if-a-settings-file-gets-damaged).

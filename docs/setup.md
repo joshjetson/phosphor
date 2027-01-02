@@ -223,10 +223,11 @@ Options:
     --no-midi             Disable MIDI input
     --no-mouse            Leave the mouse to the terminal for this run
     --export <SESSION> <OUT>
-                          Render a session to OUT (.wav or .mp3) and exit
+                          Render a session to OUT (.wav, .mp3, or .mid for the notes) and exit
     --range <song|loop>   With --export: the whole song (default) or the loop brace
     --benchmark           Time how fast this computer makes Phosphor's sound, and exit
     --list-devices        Print the inputs and outputs (channels, rate), and exit
+    --deck-layout         Print the Phosphor Deck's controls as JSON (for its firmware), and exit
     -h, --help            Print help
     -V, --version         Print version
 
@@ -272,6 +273,16 @@ sparse one costs only what is sounding. A reverb or a delay rests only once
 its tail is truly gone, which can take some seconds after the last note; an
 effect that makes sound on its own, such as tape hiss, never rests. Plugins
 rest when they say they may (CLAP's sleep); VST3 plugins always run.
+Resting changes nothing you hear, to the bit: one busy test song, sitting
+stopped, went from a whole core to a sixth of one.
+
+The screen rests too. Phosphor redraws only when something on it can
+change: with a song open and nothing playing, drawing the screen takes
+well under 1% of a core (it used to take 7–12%) and writes almost nothing
+to the terminal — longer battery on a laptop,
+more room on a Raspberry Pi. Playing still draws every frame, meters still
+fall away when you stop, and an armed track's input meter still jumps the
+moment you make a sound.
 
 On Linux, Phosphor asks for real-time scheduling so other programs cannot
 delay the audio. The system only grants it if you have permission: add
@@ -308,12 +319,15 @@ screen can also open in a window of its own. It is not a different program:
 the same screens, the same keys, the same sound. Nothing can only be done
 in the window.
 
-**Installing it.** The Windows download has it built in. Elsewhere, add it
-when you install:
+**Installing it.** The Windows download has it built in. On a Mac or
+Linux, add it when you install:
 
 ```
 cargo install phosphor-studio --locked --features gui
 ```
+
+The Raspberry Pi download leaves it out entirely: on a Pi, the terminal
+version is the one to use.
 
 **Starting it.** `phosphor --gui`. Plain `phosphor` is the terminal version,
 as always. A build without the window says so and tells you how to get it.
@@ -324,9 +338,11 @@ as always. A build without the window says so and tells you how to get it.
   drawn edge to edge with no gaps between the cells.
 - Waveforms, clips' notes, the piano roll, meters, faders and knobs are drawn
   in full resolution, in the same places and answering the same keys and
-  clicks: smooth waveforms, rounded notes, a playhead that glides.
+  clicks: smooth waveforms, rounded notes shaded by velocity, crisp grid
+  lines, a playhead that glides, meters with exact peak marks.
 - The synths' and effects' pictures are drawn smooth too: envelopes and
-  filter curves shaded with handles on them, oscillator waves as a smooth
+  filter curves shaded with handles on them (the stage you are on lit, and
+  a dot riding the newest note's envelope), oscillator waves as a smooth
   line with a synced wave's restarts marked, the DX7's algorithm as keys,
   the organ's drawbars as real sticks, EQ and compressor curves, and the
   boxes round the knobs as panels. The CS-80's keys are little keys and its
@@ -380,6 +396,7 @@ as always. A build without the window says so and tells you how to get it.
   a Mac) fills the screen.
 
 The smallest window is 60 × 16 cells, the smallest screen Phosphor draws.
+Like the terminal, the window rests while nothing on it moves.
 
 **Its icon.** While the window is open, Phosphor's icon shows in the Dock
 on a Mac, and in the taskbar, Alt+Tab and Explorer on Windows. On Linux it
@@ -395,7 +412,8 @@ cp assets/icon/phosphor-256.png ~/.local/share/icons/hicolor/256x256/apps/phosph
 If your desktop can't find `phosphor`, change `Exec=` in the copied file to
 its full path (often `~/.cargo/bin/phosphor`, written out in full).
 
-**A Mac app to keep in the Dock.** From Phosphor's source, run
+**A Mac app to keep in the Dock.** Install Phosphor with the window first
+(`--features gui`, above). Then, from a copy of Phosphor's source, run
 `sh assets/macos/make-app.sh`. It makes `Phosphor.app` in your own
 Applications folder (`~/Applications`), which opens the window version, so
 you can find it in Spotlight and Launchpad and keep it in the Dock. It asks

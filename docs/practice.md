@@ -145,6 +145,9 @@ the keys, and drops the hands, the bar and the hints.
 | `Enter` | Start / stop the drill |
 | `Esc` | Stop the drill; again to leave the room |
 
+While the room is open, your keys and clicks stay in it: nothing reaches
+the song behind it until you leave.
+
 ---
 
 See also: [Setting up](setup.md) · [Instruments](instruments.md) · [Shortcuts, A to Z](keys-a-to-z.md)

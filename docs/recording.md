@@ -40,6 +40,9 @@ starts, so you can come in on time.
   are still holding, is put on the downbeat.
 - Play on its own never counts in. Pressing record while the song is
   already playing punches in right away.
+- Following a drum machine's clock? Then `R` arms recording and waits for
+  the master to start — see
+  [Following a clock](live-performance.md#following-a-clock--play-in-time-with-your-gear).
 
 ---
 
@@ -93,6 +96,12 @@ row for each take, to put the best stretch of each together — see
 [Comping and punching in](#comping-and-punching-in--the-best-of-every-take-e-space-).
 Every take that lands is one `u` — and `u` while still recording throws
 the pass you are in away and keeps rolling.
+
+**Clip gain.** A clip turned up or down wears a small dB tag on its top
+row, and so does the clip you have locked. Drag the tag up or down to
+change it; double-click it for 0 dB. In the clip's view (`Space` then
+`3`), `j`/`k` turn it a dB at a time and `Backspace` puts it back to
+0 dB. Each change is one `u`.
 
 **On the track's header**, `in1` is what it records: `Enter` on it goes
 in 1 → in 2 → 1+2 (a stereo pair). **`i`** turns monitoring on and off —
@@ -211,8 +220,9 @@ then chop it.
    moves.
 5. Press **`R`** again to stop. The take lands on the track.
 6. On the clip, press **`C`**: the chop screen opens on what the clip plays.
-   Choose how to cut it, then **`Enter`** lands the slices on a new sampler
-   track under it, with a clip over the recording that plays them back in
+   Choose how to cut it — by the hits it hears, into equal slices, or on
+   the beat — then **`c`** (or `Enter` on a setting) lands the slices on a
+   new sampler track under it, with a clip over the recording that plays them back in
    time — one `u` takes it all back, and `Esc` leaves nothing behind.
    See [Auto chop](sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads).
 
@@ -251,8 +261,10 @@ seconds.
 
 **With the mouse,** lock the clip (`Enter`), then drag its top corner
 sideways. Once a fade is there, its handle stays on the top cell where the
-fade ends, locked or not. A clip without fades still moves by any cell,
-corners included, as it always has.
+fade ends, locked or not: drag it sideways for its length and up or down
+for its shape. Double-click a handle to open `-- FADES --` on that end. A
+clip without fades still moves by any cell, corners included, as it always
+has. Each drag is one `u`.
 
 **Crossfades.** Where one clip ends exactly where the next starts, press
 `x` in the fades mode (on the end that meets the other clip). The two

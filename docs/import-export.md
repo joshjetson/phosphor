@@ -113,8 +113,9 @@ another DAW straight onto an audio track.
 2. **`Space+i`**, or **`I`** on the tracks pane. The list shows the
    `.wav`, `.mp3` and `.mid` files in the folder; walk to yours (`h` goes
    up a folder, `/` types a path) and press **`Enter`**.
-3. Or **drag the file from your file manager onto the terminal window**.
-   Drop several and each gets a track of its own.
+3. Or **drag the file from your file manager onto the terminal window** —
+   or onto the window version's window (`phosphor --gui`). Drop several
+   and each gets a track of its own.
 
 The bottom bar shows how far it has got (`importing vox.mp3 · reading
 43% · esc stops`); **`Esc`** stops it and nothing is added. The song keeps
@@ -140,7 +141,10 @@ heard: `imported break · 2 bars at 92, synced · w`.
 Your song's tempo is never changed.
 
 **It's a clip like any other.** Move it, trim it, copy it with `y`/`p`, cut
-it with the razor, turn it up or down with `j`/`k` on the locked clip.
+it with the razor, turn it up or down with `j`/`k` on the locked clip (or
+drag its dB tag — see [Clip gain](recording.md#audio-tracks--record-a-voice-a-guitar-a-mic)).
+`C` on it chops it onto a sampler's keys — see
+[Auto chop](sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads).
 One `u` takes the whole import back — the new track too — and `Ctrl+R`
 puts it back.
 

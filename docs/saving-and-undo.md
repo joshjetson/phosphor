@@ -50,6 +50,15 @@ cut, a closed terminal — the next start offers the newest version kept
 since the last save: "Phosphor closed unexpectedly · open the 14:32 copy?".
 `y` goes back to it, `n` starts as usual.
 
+**In the window version** (`phosphor --gui`), closing the window or
+quitting from the Dock asks about unsaved changes, the same as `q`. If the
+computer logs out, restarts or shuts down, there is no time to ask, so the
+song is kept as a saved version instead.
+
+To list a song's saved versions without opening Phosphor, or to see what
+changed against one, use `phosphor --versions` and `phosphor --diff` — see
+[Command-line tools](command-line.md#versions--the-copies-phosphor-kept).
+
 A sampler take recorded since the last save lives only in memory until a
 save writes it, so a version made before that save names it but cannot
 bring its sound back. Save after recording takes you want to keep.
@@ -87,6 +96,10 @@ terminal narrower than 70 columns they are left out). The bottom row is the
 song as you opened it — or "older steps forgotten" once more than 100 steps
 have been made and the oldest have gone.
 
+**Mouse drags are one step each.** Drag a knob, an EQ dot, a fade or a
+clip and the whole drag is one row in the list and one `u`, however far
+you moved it.
+
 `u` and `Ctrl+R` still step one at a time with the list open, and `Esc` or
 `Space+z` closes it. While recording the list is only to look at: `u` still
 scraps the pass in progress. For whole earlier copies of the song, not
@@ -113,6 +126,8 @@ Inside it:
 ```
 <app dir>/config.json                    theme preference
 <app dir>/presets/<instrument>.json      one user preset bank per instrument
+<app dir>/presets/fx-<effect>.json       your presets for one effect (fx-reverb.json, …)
+<app dir>/wavetables/                    wavetables you wrote from the Wavetable synth (`w`)
 <app dir>/favourites.json                every instrument's favourites, by name
 <app dir>/favourites-more.json           starred effect sounds and Dream patches, kept apart so older Phosphors still read the list
 <app dir>/dream.json                     your Dream Synth banks and patches

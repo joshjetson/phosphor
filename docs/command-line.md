@@ -16,8 +16,12 @@ a Raspberry Pi, open no sound device, and never change the song file.
 - [Info — a song at a glance](#info--a-song-at-a-glance)
 - [For scripts — JSON and exit codes](#for-scripts--json-and-exit-codes)
 
-To render the whole song to one file, use `phosphor --export` (see
-[Export](import-export.md#export--the-song-as-a-file)).
+To render the whole song to one file, use `phosphor --export song.phos
+song.wav` (or `.mp3`, or `.mid`); add `--range loop` for just the loop
+brace (see [Export](import-export.md#export--the-song-as-a-file)).
+`phosphor --help` lists every option, and the ones that start Phosphor
+itself (`--gui`, `--no-audio`, `--buffer-size`…) are in
+[Setup](setup.md#cli-options).
 
 ---
 
@@ -26,8 +30,11 @@ To render the whole song to one file, use `phosphor --export` (see
 ```bash
 phosphor --stems song.phos                      # into ./song stems/
 phosphor --stems song.phos --out ~/mixes        # into ~/mixes/song stems/
-phosphor --stems song.phos --format float       # wav24 (default), wav16, float, mp3
+phosphor --stems song.phos --format float       # wav24, wav16, float or mp3
 ```
+
+Left alone, the format is the WAV depth the song's export panel is set
+to, or 24-bit WAV if it has none.
 
 ```
 exporting stems · rendering at 44.1 kHz

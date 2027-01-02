@@ -14,8 +14,21 @@ curious about what came when. The full list of every change is in
 
 ## What's new
 
-**0.3.182 to 0.3.195.**
+**0.3.182 to 0.3.198.**
 
+- **0.3.198 — The window glows.** In the optional window, notes, curves,
+  meters and knob arcs give off a soft neon light, and the transport glows
+  with the beat. `Cmd+G` (`Ctrl+Shift+G` on Windows and Linux) steps it
+  between full, soft and off. Each oscillator page now shows its real wave,
+  in the window and the terminal.
+  [More…](setup.md#window-version-optional)
+- **0.3.197 — The window's synth faces come alive.** Envelopes, filter
+  curves, LFO waves, the DX7's algorithm and the effects' pictures are drawn
+  properly in the window, with motion on by default there.
+  [More…](setup.md#window-version-optional)
+- **0.3.196 — Song tools on the command line.** `phosphor --stems`,
+  `--loudness`, `--diff` and `--info` work on a song without opening it.
+  [More…](command-line.md)
 - **0.3.195 — Pattern lanes.** Type a rhythm like `bd*2 [~ sn] hh*8` and it
   plays as a clip; change it while the song plays.
   [More…](pattern-lanes.md)
@@ -26,8 +39,26 @@ curious about what came when. The full list of every change is in
   and put it on any track in any song — or start from a factory one like
   `big hall` or `slapback`. Dream Synth layers get their own effects, sends
   and hold. [More…](mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w)
+- **0.3.192 — The engine rests when it's silent.** Instruments and effects
+  with nothing to play do no work, so a stopped song costs about a third of
+  what it did. Nothing sounds different.
+- **0.3.191 — The window draws in full resolution.** Waveforms, notes, the
+  piano roll, meters and knobs are drawn in real pixels in the optional
+  window. [More…](setup.md#window-version-optional)
+- **0.3.190 — Quiet when nothing is moving.** Sitting still, Phosphor uses
+  well under 1% of a core instead of 7–12%: longer battery, more room on a
+  Raspberry Pi.
+- **0.3.189 — An optional window.** `phosphor --gui` opens the same
+  Phosphor in a window of its own. The terminal is still its home.
+  [More…](setup.md#window-version-optional)
 - **0.3.188 — Auto chop.** `C` on any clip cuts it onto a sampler's keys by
-  the hits it hears. [More…](sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads)
+  the hits it hears. The effects menu became a browser, with sections, `/`
+  to search and `*` to star.
+  [More…](sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads)
+- **0.3.187 — Right-click in iTerm2.** Phosphor notices when iTerm2 keeps
+  the right-click for itself and tells you the one setting to tick. On a
+  Mac, `Ctrl`+click counts as a right-click too.
+  [More…](troubleshooting.md#right-click-does-nothing-iterm2-terminal-tmux)
 - **0.3.186 — Sample from your browser.** Record what the computer plays
   straight onto a track. [More…](recording.md#sample-from-your-browser--record-what-the-computer-plays)
 - **0.3.185 — The Dream Synth.** Build your own patches from up to four

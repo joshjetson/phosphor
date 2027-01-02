@@ -3,8 +3,9 @@
 [Phosphor](../README.md) › Getting started · [All the docs](../README.md#all-the-docs)
 
 This page is for anyone new to Phosphor. It shows what is on the screen, how
-to install it, how copy, paste and the mouse work, how to make a first beat,
-and how to add a track.
+to install it (and the optional window version), how copy, paste and the
+mouse work — what clicks, drags and right-clicks do on every screen — how
+to make a first beat, and how to add a track.
 
 **On this page**
 
@@ -14,6 +15,7 @@ and how to add a track.
   - [Windows: download and run (no setup)](#windows-download-and-run-no-setup)
   - [Raspberry Pi 4 or 5: download and run](#raspberry-pi-4-or-5-download-and-run)
   - [macOS, Linux, or building it yourself](#macos-linux-or-building-it-yourself)
+  - [The window version (optional)](#the-window-version-optional)
 - [Copy and paste the usual way — Ctrl+C, Ctrl+V](#copy-and-paste-the-usual-way--ctrlc-ctrlv)
 - [Using the mouse — click what you'd press](#using-the-mouse--click-what-youd-press)
 - [Make a beat with the mouse](#make-a-beat-with-the-mouse)
@@ -102,6 +104,9 @@ with it, then fades.
   line still names the note under the cursor (`C4 3.1.1 1/8 v96`).
 - It only shows things. It takes no keys and no clicks, and the piano
   roll works just the same.
+- In the [window version](#the-window-version-optional) the lanes are a
+  glowing 3D road: notes shaded round like rods, a beam of light up each
+  lane while its note sounds, and a flare as each one lands.
 
 **The Space menu.** `Space` opens every action at once, in five groups:
 PLAY, SONG, EDIT, GO TO, SETUP. Each has its letter and a few words. A
@@ -216,6 +221,54 @@ it all in action):
    columns with room for all of it; `Tab` again for the piano roll
 7. Press `Space` then `v` to change the color theme
 
+### The window version (optional)
+
+Phosphor is a terminal program, and the terminal is its home. If you would
+rather have a window, there is one: the same Phosphor, every screen and
+every key, in a window of its own. It adds a soft neon glow, smooth
+full-resolution pictures (waveforms, notes, meters, knobs) and a mouse that
+works everywhere, right-click included. It is an option; nothing in the
+terminal changes.
+
+<img src="../assets/window.jpg" alt="The window version, glowing" width="720"/>
+
+**Getting it:**
+
+- **Windows:** the download already has it. In the folder, type
+  `.\phosphor.exe --gui`.
+- **macOS and Linux:** install with the window, then start it:
+
+  ```bash
+  cargo install phosphor-studio --locked --features gui
+  phosphor --gui
+  ```
+
+- **Raspberry Pi:** the Pi download leaves the window out; Phosphor runs
+  in the terminal there.
+- **A Mac app for the Dock:** from a copy of Phosphor's source, after the
+  install above, run `sh assets/macos/make-app.sh`. It makes
+  `Phosphor.app` in `~/Applications` that opens the window version; open
+  it from Spotlight or Launchpad, and keep it in the Dock.
+- **Linux menus:** copy `assets/linux/phosphor.desktop` to
+  `~/.local/share/applications/` (and the icon, as
+  [Window version](setup.md#window-version-optional) shows) to start it
+  from your desktop's menu.
+
+**First things to try:**
+
+- `Cmd+G` (`Ctrl+Shift+G` on Windows and Linux) steps the glow: full,
+  soft, off.
+- `Cmd+=` and `Cmd+-` (`Ctrl+Shift+=` and `Ctrl+Shift+-`) make the text
+  bigger and smaller; `Cmd+0` (`Ctrl+Shift+0`) puts it back. On Windows
+  and Linux, `F11` fills the screen.
+- `Space` then `*` sets the motion. The window keeps its own setting,
+  apart from the terminal's, and starts with motion on.
+- Drag an EQ's dot, a synth's filter corner or a fader; right-click
+  anything for its menu.
+- Drop a WAV or MP3 file on the window to bring it in.
+
+More in [Window version](setup.md#window-version-optional).
+
 ---
 
 ## Copy and paste the usual way — `Ctrl+C`, `Ctrl+V`
@@ -276,46 +329,166 @@ paste in Phosphor, remove that binding in its Settings → Actions.
 
 Phosphor is played from the keys, but you can click too. A click never
 does anything new: it does what the key for that thing does, so everything
-still undoes the same way.
+undoes the same way and asks the same questions.
 
 Keys and mouse always work together, with no setting to switch: click
 anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
 
+**Sections below:** [the rules](#the-five-gestures) ·
+[everywhere](#everywhere-menus-lists-cards-and-setup) ·
+[the top bar](#the-top-bar) · [tracks and lanes](#tracks-and-lanes) ·
+[knobs, faders and numbers](#knobs-faders-and-numbers) ·
+[pictures](#pictures--drag-the-dots) · [effects](#effects-in-the-rack) ·
+[the mixer](#the-mixer) ·
+[the bar numbers and the ruler](#the-bar-numbers-and-the-ruler) ·
+[the piano roll and the step grid](#the-piano-roll-and-the-step-grid) ·
+[sampler, chop and keyboards](#sampler-chop-and-keyboards) ·
+[the playground](#the-playground) · [right-click menus](#right-click-menus) ·
+[modes](#clicking-out-of-a-mode) ·
+[selecting text and turning it off](#selecting-text-and-turning-the-mouse-off)
+
+### The five gestures
+
+| Gesture | What it does |
+|---|---|
+| **Click** | Moves the cursor there, or presses the button — whatever its key does. |
+| **Double-click** | `Enter` on it: a clip opens, a row is chosen. On a knob or a number the keys can type, it types a value. On a track's or a mixer strip's level, pan or send, it puts it back — 0 dB, the centre, off. |
+| **Drag** | Turns a knob or a fader, moves a handle on a picture, moves a clip or a note. A whole drag is one `u`. |
+| **Wheel** | Scrolls what it is over — the tracks, the piano roll, a list. It turns a control only once you have picked it (click it first), so scrolling past a panel never moves a knob. `Shift` + wheel moves along the song. |
+| **Right-click** | A menu of what you can do there, each item with its key. In the editors — notes, automation points, steps — it deletes, as it always has; their menus open on empty ground. `?` opens the same menu from the keys. |
+
+Good to know:
+
+- **One drag, one undo.** However far you drag, one `u` takes it back.
+- **`Esc` calls a drag off.** Press it while still holding the button and
+  everything the drag did is put back. Any other key ends the drag and
+  keeps it.
+- **Frozen tracks ask.** A drag, a click or the wheel that would change a
+  frozen track asks `unfreeze it to edit? y/n` first, as the keys do.
+- **Hover to learn.** Rest the pointer on something and it is underlined,
+  and the bottom bar says what a click does and which key does the same.
+  Any key puts the hints back.
+
+### Everywhere: menus, lists, cards and setup
+
 - **Click** `menu` at the top left for the Space menu, and `undo` and
   `redo` (`u` and `Ctrl+R`) under it — beside it on a short screen. They
   show from 100 columns; narrower, they are in the menu's undo history.
-- **Click** `+ add` over the track names to add a track, as `Space` then small `a`.
-- **Click** a pane, a track, a clip or a clip-view tab and the cursor goes
-  there — a track is selected the way `Enter` selects it.
-- **Click** `m` `s` or the arm dot on a track to mute, solo or arm it.
-- **Click** a transport switch (rec, loop, click, count, take) to press it,
-  or `PLAY` / `STOP` to start and stop. Click the song strip beside the
-  clock to put the playhead on that bar, or the time signature, section
-  or chord to open the ruler on that row (`Space` `t`). With the song key
-  picked, the wheel steps its tonic.
+- **Click** `+ add` over the track names to add a track, as `Space` then
+  small `a`.
 - **Click a hint** on the bottom bar — `enter·open`, `esc·back` — and its
-  key is pressed. A good way to learn the keys.
+  key is pressed. A good way to learn the keys. The help and what's-new
+  cards put their own keys there too.
 - **Click** a row of the Space menu or a help topic to run it; click
   outside the menu to close it.
-- **Double-click** is `Enter`: a clip opens in the piano roll, the tempo
-  holds for `h`/`l`. On a track's level, pan or send it puts it back
-  — 0 dB, the centre, off — as in the mixer. On an empty stretch of a track's lane it
-  makes a new four-bar clip there (shorter if the next clip comes
-  sooner), ready for notes.
 - **Click** off the what's-new card to close it, or its `esc`. The tour's
   card takes clicks only on its own keys: `enter`, `h` and `esc`.
-- **Wheel** moves through the tracks, the piano roll's notes, or a list.
-  `Shift` + wheel moves along the song.
-- **Drag** a knob or a fader to turn it — see below.
-- **Click** a row of the audio setup (`Space` `G`), the MIDI map, the
-  progression editor or an external synth's port list to pick it; a pad
-  or zone in the sampler's kit list or a pattern slot on the step grid
-  picks it too. The keys written on an audio clip's panel (`[ ]` take,
-  `j`/`k` gain) press when clicked, and a chip on a browser's recent strip
-  adds that sound again, as its digit.
-- Rest the pointer on something and it is underlined, and the bottom bar
-  says what a click does and which key does the same. Any key puts the
-  hints back.
+- **Questions.** `y yes` and `n no` are buttons.
+- **Lists.** Click any row of a list — the effect rack, the add browser,
+  the effects browser, the library, presets, the file picker, saved
+  versions, the undo history, plugins, the practice drills — to move
+  there; double-click to choose it, the same as `Enter`. The wheel walks
+  the list. In a browser, click a row's star to star it (not while you are
+  searching, where the letters are yours), click a chip on the recent
+  strip to add that sound again (as `1`–`4`), and click `l  all N →` on
+  the card to open every patch.
+- **Cards.** On the export panel and a note tool's card, click a row to put
+  the cursor there, click its `◀` or `▶` to step it, and double-click
+  `apply` or `Export` to run it. The wheel walks the rows.
+- **Setup and the other screens.** The audio and MIDI setup (`Space` then
+  small `g`) takes clicks on its tabs, rows, device list and ports. So do
+  the MIDI map's rows, the progression editor's rows (its root, quality
+  and bass cells pick their column), an external synth's fields and port
+  list, and the Dream Synth's bank and patch rows (their ends step them,
+  as `h`/`l`), its layer table and the stage view's neighbours.
+- **Faces and devices.** Click a page name or a page dot on a face to
+  turn to it, or a device along the top to open it.
+
+### The top bar
+
+- **Click** a switch (rec, loop, click, count, take) to press it, or
+  `PLAY` / `STOP` to start and stop.
+- **`bpm`** drags up or down, and the wheel turns it once picked.
+  Double-click it to hold it for `h`/`l`.
+- **The song key**, once clicked, steps its tonic with the wheel.
+- **The song strip** beside the clock: click it to put the playhead on
+  that bar.
+- **The time signature, the section or the chord:** click it to open the
+  ruler on that row (`Space` then `t`).
+- The beat lights, the clock and the master meter take no click.
+
+### Tracks and lanes
+
+- **Click** a pane, a track, a clip or a clip-view tab and the cursor goes
+  there — a track is selected the way `Enter` selects it.
+- **Click** `m`, `s` or the arm dot on a track to mute, solo or arm it.
+- **A track's level, pan and sends** drag sideways. Double-click one to
+  put it back: 0 dB, the centre, off. Double-click the `fx` cell to open
+  the track's effects.
+- **Double-click an empty stretch** of a track's lane to make a new
+  four-bar clip there (shorter if the next clip comes sooner), ready for
+  notes.
+- **The wheel** moves through the tracks; `Shift` + wheel moves along the
+  song.
+
+**Clips.** Press anywhere on a clip and drag to move it: an outline
+follows the pointer, past any other clip, and it lands where you let go,
+covering what is there (see
+[Moving clips](editing.md#moving-clips-over-other-clips)).
+
+- **Stretch and trim.** The first and last cell of a clip's bottom row are
+  handles: drag the last to stretch it, the first to trim its front, as
+  `H`/`L` and `Ctrl`+`h`/`l` do. They light up when the pointer rests on
+  them; a clip narrower than four cells just moves.
+- **Copy.** Hold `Ctrl` (or `Alt`) while you drag a clip to copy it: the
+  copy lands where you let go, as a paste does (on a Mac use `Ctrl`, since
+  Option is kept for selecting text).
+- **Select several.** `Ctrl`+click without moving adds a clip to the
+  selection — on a Mac that is the right-click, so there `Shift`+click or
+  `Option`+click adds it, whichever your terminal passes through (many
+  keep one of them for selecting text). A drag on an empty stretch of lane
+  draws a box that selects every clip it meets. `H`/`L`/`J`/`K` always
+  work too.
+- **Snap.** A dragged edge near another clip, the playhead or the loop
+  brace snaps onto it (see
+  [Snap](editing.md#snap--clips-on-the-grid-or-free-)).
+- **Onto another track.** Drag a clip up or down onto another track: an
+  outline shows the track and the beat it will land on, and the bottom bar
+  says where. Let go and it moves there, and plays from there at once; one
+  `u` puts it back. With `Ctrl` held it is a copy instead. A track that
+  cannot take it turns the outline red and the bar says why (a recording
+  on an instrument track, notes on an audio track, a bus, or a linked copy
+  in the way); let go there and nothing changes. Hold the clip above or
+  below the tracks to scroll more into view. A linked clip stays linked
+  wherever it goes.
+
+**The razor.** Click the `✂` left of the bar numbers: a dotted line
+follows the pointer over a clip, and a click cuts there. Click the `✂`
+again (or `Esc`) when done — see
+[Cutting clips](editing.md#cutting-clips--the-razor-s-t).
+
+**Fades and gain on audio clips.** Drag a fade's handle sideways for its
+length, or up and down for its shape; double-click it for the fades mode
+on that end. An audio clip you hold, or whose gain is not 0 dB, wears a
+small dB tag on its top row: drag it up or down for the gain, double-click
+it for 0 dB (`Backspace` in the clip's view does the same).
+
+**Automation lanes.**
+
+- Click the lane to add a point on the line there.
+- Press a point and drag it: along the grid in time, up and down for its
+  value.
+- Drag from an empty part of the lane to draw a straight ramp.
+- A drag up or down that starts on the line between two points bends it
+  (as `,` and `.`; `0` straightens it).
+- Right-click a point to delete it; right-click empty ground or the lane's
+  name for the lane's menu.
+- Double-click the lane's name to pick the control it rides.
+
+**Take lanes** (`e` on a recording with takes). Drag across a take's row
+to swipe that stretch into the comp. Click a take's name to play it whole.
+
+### Knobs, faders and numbers
 
 **Knobs and faders.** Click a knob to pick it, then drag up or right to
 turn it up and down or left to turn it down — one `h`/`l` step a row or a
@@ -332,13 +505,17 @@ effect, a plugin's controls, the MIDI effects, the Chordulator, the LFO
 box, the sampler's pad knobs, the step grid's step and pattern knobs and
 a track's fader, pan and sends. Double-click a knob on
 an instrument's panel or face, or an effect's, to type a value (on a
-sampled loop's `bpm` it holds the knob so you can type the tempo).
+sampled loop's `bpm` it holds the knob so you can type the tempo). A
+track's fader, pan and sends, and the mixer's, are different: there a
+double-click puts the control back to its default.
 
 **Numbers.** A number spelled out on a readout line — an EQ band's
 `1.2k +3.0 dB Q 0.71`, the reading under a face's knobs — drags like its
 knob: up or right for more. Double-click it to type a value.
 
-**Pictures — drag the dots.** A dot or a mark on a picture is a handle:
+### Pictures — drag the dots
+
+A dot or a mark on a picture is a handle:
 
 | Drag | Across | Up |
 |---|---|---|
@@ -353,140 +530,176 @@ knob: up or right for more. Double-click it to type a value.
 | A pitch shifter's ▼ | the semitones | — |
 | A utility's image bar | the width | — |
 | A saturator's curve | — | the drive |
+| An organ's drawbar (face or panel strip) | — | down pulls it out, as on the organ; a click sets it there |
+| The wavetable's playing frame | across a lone frame | up the stack |
+| The chordulator's ▼ over the split | along the keys | — |
 
-The `◀ ▶` beside an effect's sound name, and the ends of a value row on
-the Dream Synth, step it back or on, as `h`/`l`.
+The `◀ ▶` beside an effect's sound name step it back or on, as `h`/`l`.
+On the wavetable synth's table editor, press and drag to draw the wave;
+on the LFO shape editor, press a point and drag it, click empty space to
+add one, drag up or down between points to bend, and right-click a point
+to delete it.
 
 Where the picture's scale stays put — an EQ's or a filter's frequency, an
 EQ's decibels — the handle follows the pointer, so it stays under your
 hand at any screen size. Where the picture redraws to fit (an envelope is
 drawn to its own length), each cell is one `h`/`l` step. The wheel on a
 picked EQ dot turns its Q, and a double-click switches the band on or off.
-Drawbars drag on the instrument panel's strip as on the organ's face.
-Each drag is one `u`.
+Right-click a dot for the band's menu. Each drag is one `u`.
 
 **The EQ's chips.** Click a band's chip under the curve to pick it, drag
 across for its frequency and up for its gain. Double-click a chip to hold
 the band: its type, frequency, gain, Q, slope and on switch come up under
 the chips, and each clicks, drags and double-clicks like any other knob.
 
-**Cards.** On the export panel and a note tool's card, click a row to put
-the cursor there, click its `◀` or `▶` to step it, and double-click `apply`
-or `Export` to run it. The wheel walks the rows.
+At 60×16 there is no room for the EQ's curve: there the chips, the
+face's knobs and whatever of the readout fits (the frequency always)
+drag instead.
 
-**Lists and buttons.** Click any row of a list — the effect rack, the
-add-instrument browser, presets, the file picker, saved versions, the undo
-history, plugins, the practice drills — to move there; double-click to
-choose it, the same as `Enter`. In `[trk fx]`, click a slot's dot to
-bypass it and drag a slot up or down to move it along the chain. Click a
-page name or dot on a face to turn to it, or a device along the top to
-open it. A question's `y yes` and `n no` are buttons too.
+### Effects in the rack
 
-**Cutting clips.** Click the `✂` left of the bar numbers for the razor:
-a dotted line follows the pointer over a clip, and a click cuts there.
-Click the `✂` again (or `Esc`) when done — see
-[Cutting clips](editing.md#cutting-clips--the-razor-s-t).
+- **In `[trk fx]`,** click a slot to move there, double-click it to open
+  the effect, click its dot to bypass it, and drag a slot up or down to
+  move it along the chain.
+- **Right-click a slot** for its menu: open, bypass, presets, save as
+  preset, favourite, move earlier or later, copy, paste after, delete.
+- **Inside an effect,** every knob, readout number and picture handle
+  drags (see above). Right-click any of them for the control's menu: type
+  a value, learn a controller, an LFO on it, presets, bypass, the signal
+  view (`i`) and face or panel (`v`).
 
-**Clicking out of a mode.** A click outside the ruler, the loop brace,
-the razor's lanes or edit mode closes it the way `Esc` would, keeping your work, and then does
-its job. A click away from a control search (`/`) closes it the way
-`Enter` would, keeping the control it found. A knob, fader or clip held with `Enter` is
-let go, its value kept. In edit mode, a click on a note moves the note
-cursor there. The computer keyboard (`Ctrl+K`) stays on while you click:
-clicks act, and the letters go on playing.
+### The mixer
 
-**Editing with the mouse.** The editors take drags, and each drag is one
-step of undo. Press `Esc` while still holding the button to call a drag
-off: everything it did is put back, as if it never happened. Any other key
-ends the drag and keeps it.
+In the mixer (`Space` then `4`):
 
-- **Piano roll.** Click an empty cell to draw a note there (as `n`), and
-  keep dragging to set its length. Click a note to select it and drag its
-  middle to move it along the grid and up or down. Drag its end — the last
-  quarter of the note, up to three cells — to make it longer or shorter,
-  or its first cell to move its start (on a note five cells wide or more).
-  The handle lights up when the pointer rests on it. A note only a cell or
-  two wide is stretched from the empty cell just after it (a click there
-  still draws a new note), or zoom in (`z`). Selected notes travel as a
-  set: notes you pass over on the way stay where they are, with the mouse
-  or the keys. The edge lands on the nearest grid line; press `#` in the roll to
-  turn the snap off and it lands right where you drop it. With several
-  notes selected, they all change together. `Ctrl`-drag on empty space selects a box of notes (`Shift`-drag too,
-  where the terminal lets it through); drag one of them
-  to move them all. Right-click a note to delete it (as `d`), or right-drag
-  across several. Click the note names on the left to hear them.
+- **Click** a strip's control to put the cursor on it; a click on a switch
+  (mute, solo, arm, EQ in) throws it.
+- **Drag** a knob or a fader to turn it. It moves from where it is, a step
+  a cell, wherever you pressed.
+- **Double-click** a knob or a fader to put it back to its default, as
+  `Backspace` does.
+- **The wheel** turns the control the cursor is on; anywhere else it
+  scrolls the strips.
+- **Right-click** a strip for its menu: back to default, EQ in or out, low
+  cut, copy and paste EQ, mute, solo, arm, rename, effects.
+- The meters and the loudness readout take no click.
+
+### The bar numbers and the ruler
+
+- **Drag along the bar numbers** to draw a new loop there (the loop turns
+  on); drag the brace's ends to resize it, or its middle to slide it. It
+  lands on the grid you can see, so zoomed in it goes down to a sixteenth
+  or a thirty-second. `Alt`+drag, or snap off (`#`), goes free.
+- **Double-click the brace** to turn the loop on or off. **Click it** and
+  the loop editor takes the keys (`-- LOOP --`).
+- **Click a bar number** to move the playhead there (at the next bar line
+  while the song plays).
+- **Click a section's name** to jump to it, as `'` and its number do.
+- **The wheel** over the bar numbers zooms the lanes about the bar under
+  the pointer; `Shift` and the wheel scroll along.
+- **Right-click the brace** to copy, cut, paste, paste layered or
+  duplicate everything in it across every track — see
+  [Loop a small part, copy it, make a fill](arranging.md#loop-a-small-part-copy-it-make-a-fill).
+  Right-click elsewhere on the bar numbers to loop that bar, paste a
+  section there, add a section or mark the song's end.
+- **On the ruler's strip** (`Space` then `t`), click a row to put the
+  cursor there, double-click to add a change there (as `a`), and press a
+  tempo change, a signature, a chord or a section's start and drag it
+  along its row. A section's start moves on its own, the music staying
+  put — from the keys, `v` on the sections row holds it for `h`/`l`.
+
+### The piano roll and the step grid
+
+- **Draw.** Click an empty cell to draw a note there (as `n`), and keep
+  dragging to set its length.
+- **Move.** Click a note to select it and drag its middle to move it along
+  the grid and up or down. Selected notes travel as a set: notes you pass
+  over on the way stay where they are.
+- **Resize.** Drag a note's end — its last quarter, up to three cells — to
+  make it longer or shorter, or its first cell to move its start (on a
+  note five cells wide or more). The handle lights up when the pointer
+  rests on it. A note only a cell or two wide is stretched from the empty
+  cell just after it (a click there still draws a new note), or zoom in
+  (`z`). The edge lands on the nearest grid line; `#` in the roll turns
+  the snap off so it lands right where you drop it.
+- **Select.** `Ctrl`-drag on empty space selects a box of notes (`Shift`-
+  drag too, where the terminal lets it through); drag one of them to move
+  them all. With several notes selected, they all change together.
+- **Delete.** Right-click a note to delete it (as `d`), or right-drag
+  across several. Right-click empty grid for the notes menu.
+- **Hear.** Click the note names on the left to hear them.
+- **Go places.** Click a column's number over the roll to put the cursor
+  there. Click `◀` or `▶` beside `clip 2/5` for the clip before or after.
+  On the strip over the roll, click to jump, drag the box to move, drag
+  its ends to zoom; the wheel over it zooms.
 - **The lane under the notes** (`A`). Click a column to set it — the top
   row is loudest — and drag across to draw a line through every column
   you cross. In the velocity lane, only highlighted notes change while
   some are highlighted. The wheel on a column nudges it (as `k`/`j`), a
-  right-click puts it back (as `d`). Click a column's number over the roll
-  to put the cursor there, as typing the number does.
-- **Step grid.** Click a step to write or clear it (as `n`); drag along the
-  row to paint the rest the same way. Right-click clears (as `x`). Click a
-  lane's name to pick it, or a step's number over the grid to put the
-  cursor on that step.
-- **Audio clips and automation.** Drag a fade's handle sideways for its
-  length or up and down for its shape; double-click it for the fades mode.
-  An audio clip you hold, or whose gain is not 0 dB, wears a small dB tag
-  on its top row: drag it up or down for the gain, double-click it for
-  0 dB (`Backspace` in the clip's view). On an automation lane, a drag up
-  or down that starts on the line between two points bends it (`,` and
-  `.`; `0` straightens it).
-- **The ruler.** The wheel over the bar numbers zooms the lanes about the
-  bar under the pointer; `Shift` and the wheel scroll along. On the ruler's
-  strip (`Space` `t`), press a tempo change, a signature, a chord or a
-  section's start and drag it along its row. A section's start moves on its
-  own, the music staying put — from the keys, `v` on the sections row holds
-  it for `h`/`l`.
-- **Sampler and synths.** Drag a zone's end on the rule under the sampler's
-  keys; click a sound in a pad's list or a chop setting (drag a chop setting
-  to turn it). On the wavetable synth, drag the frame that is playing
-  through the table; on the chordulator, drag the ▼ over the split along
-  the keys; on the Tonnetz, click a key's chip to play it.
-- **Clips.** Press anywhere on a clip and drag to move it: an outline
-  follows the pointer, past any other clip, and it lands where you let go,
-  covering what is there (see
-  [Moving clips](editing.md#moving-clips-over-other-clips)). The first and last cell
-  of its bottom row are handles: drag the last to stretch it, the first to
-  trim its front, as `H`/`L` and `Ctrl`+`h`/`l` do (they light up when the
-  pointer rests on them; a clip narrower than four cells just moves). A
-  frozen track asks first. Hold `Ctrl` (or `Alt`) while you drag a clip to
-  copy it: the copy lands where you let go, as a paste does (on a Mac use
-  `Ctrl`, since Option is kept for selecting text). `Ctrl`+click without
-  moving adds a clip to the selection — on a Mac that is the right-click,
-  so there `Shift`+click or `Option`+click adds it, whichever your
-  terminal passes through (many keep one of them for selecting text); the
-  box drag and `H`/`L`/`J`/`K` always work. A drag on an empty stretch
-  of lane draws a box that selects every clip it meets. A dragged edge near
-  another clip, the playhead or the loop brace snaps onto it (see
-  [Snap](editing.md#snap--clips-on-the-grid-or-free-)).
-- **Right-click** a clip, a lane, a track's name, the bar numbers, a knob
-  or a number or a handle on an instrument or an effect, an effect's slot
-  or an automation lane for a menu of what you can do there, each item
-  with its key (on a Mac,
-  `Ctrl`+click too, if your terminal passes it through; see
-  [Right-click menu](editing.md#right-click-menu--what-you-can-do-here-)).
-  `?` opens the same menu from the keys. In iTerm2, right-clicks reach
-  Phosphor only once you tick *Settings › Pointer › General › "Right click
-  reported to apps, does not open menu"*.
-- **Clips onto another track.** Drag a clip up or down onto another
-  track: an outline shows the track and the beat it will land on, and the
-  bottom bar says where. Let go and it moves there, and plays from there
-  at once; one `u` puts it back. With `Ctrl` held it is a copy instead. A
-  track that cannot take it turns the outline red and the bar says why (a
-  recording on an instrument track, notes on an audio track, a bus, or a
-  linked copy in the way); let go there and nothing changes. Hold the clip above or below
-  the tracks to scroll more into view. `Esc` before you let go calls it
-  off. A linked clip stays linked wherever it goes.
-- **Sampler.** In the trim strip (`t`), drag the `[` or `]` marker to move
-  the start or end; press anywhere else on the waveform and the nearer
-  marker jumps there. You hear the region when you let go. On the chop
-  screen, drag a cut to move it, or click between cuts to pick and hear
-  that slice.
-- **Over the lanes.** Click a section's name to jump to it, as `'` and its
-  number do. Drag the loop brace's ends, or its middle to slide it.
-- **Keyboards.** Click a pad on the sampler's keyboard to pick and play it,
-  or a key of the chordulator's keyboard to play it.
+  right-click puts it back (as `d`).
+- **The step grid.** Click a step to write or clear it (as `n`); drag along
+  the row to paint the rest the same way. Right-click clears (as `x`).
+  Click a lane's name to pick it, or a step's number to put the cursor on
+  that step. Click a slot on the pattern slots line to pick it;
+  double-click it to queue it.
+
+### Sampler, chop and keyboards
+
+- **The trim strip** (`t`). Drag the `[` or `]` marker to move the start or
+  end; press anywhere else on the waveform and the nearer marker jumps
+  there. You hear the region when you let go.
+- **The chop screen.** Drag a cut to move it, or click between cuts to
+  pick and hear that slice. A chop setting on the card drags across to
+  change it; a double-click there never lands the chop.
+- **Zones** (keys mode). Drag a zone's end on the rule under the keys, a
+  key at a time.
+- **Lists.** Click a pad or a zone in the kit list, or a sound in a pad's
+  list, to pick it.
+- **The audio clip panel.** The keys written on it (`[ ]` take, `j`/`k`
+  gain and the rest) press when clicked.
+- **Keyboards.** Click a pad on the sampler's keyboard to pick and play
+  it, or a key of the chordulator's keyboard to play it. On the Tonnetz,
+  press a key's chip to play it.
+
+### The playground
+
+On the loop-launch screen (`Space` then `x`), click a circle to launch it
+— a double-click launches it once, not twice. The quantum and mix chips
+step on with a click and back with a right-click. Drag the crossfader, or
+click where you want it; the wheel nudges it. See
+[The playground](live-performance.md#the-playground--launch-loops-mix-two-decks-spacex).
+
+### Right-click menus
+
+Right-click a clip, several clips, an empty stretch of lane, a track's
+name, the bar numbers, the loop brace, an effect's slot, a knob or a
+number or a handle on an instrument or an effect, an EQ band, or an
+automation lane. A small menu opens at the pointer with what you can do
+there, each item with its key, and each does exactly what that key does.
+The full list is in
+[Right-click menu](editing.md#right-click-menu--what-you-can-do-here-).
+
+- `?` opens the same menu from the keys, in any terminal.
+- On a Mac, `Ctrl`+click opens it too, if your terminal passes
+  `Ctrl`+click through.
+- **In iTerm2,** right-clicks reach Phosphor only once you tick **Settings
+  → Pointer → "Right click reported to apps, does not open menu"**.
+  Phosphor notices when they don't, and says so on the bottom bar the first
+  time you click in a session. It works at once, two-finger clicks
+  included. More in
+  [Right-click does nothing](troubleshooting.md#right-click-does-nothing-iterm2-terminal-tmux).
+
+### Clicking out of a mode
+
+A click outside the ruler, the loop brace, the razor's lanes or edit mode
+closes it the way `Esc` would, keeping your work, and then does its job. A
+click away from a control search (`/`) closes it the way `Enter` would,
+keeping the control it found. A knob, fader or clip held with `Enter` is
+let go, its value kept. In edit mode, a click on a note moves the note
+cursor there. The computer keyboard (`Ctrl+K`) stays on while you click:
+clicks act, and the letters go on playing.
+
+### Selecting text, and turning the mouse off
 
 **Selecting text.** While Phosphor reads the mouse, your terminal wants a
 key held to select text: `Shift` in most (kitty, WezTerm, Alacritty, GNOME

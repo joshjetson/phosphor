@@ -9,6 +9,7 @@ It is for anyone who wants their notes to fit the chords without thinking about 
 **On this page**
 
 - [Chord track — chords the other tracks can follow](#chord-track--chords-the-other-tracks-can-follow)
+- [Chord device — one key plays a whole chord](#chord-device--one-key-plays-a-whole-chord)
 - [Chordulator — play chords with your left hand, and your right hand can't miss](#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss)
 - [Tonnetz — walk from chord to chord, one key a move](#tonnetz--walk-from-chord-to-chord-one-key-a-move)
   - [Layers: every octave a different job](#layers-every-octave-a-different-job)
@@ -16,6 +17,7 @@ It is for anyone who wants their notes to fit the chords without thinking about 
   - [Pads: the map under your fingers](#pads-the-map-under-your-fingers)
   - [Grid: every key is a chord](#grid-every-key-is-a-chord)
   - [The chord knob: sevenths, ninths and more](#the-chord-knob-sevenths-ninths-and-more)
+- [Arpeggiator — play held notes one by one](#arpeggiator--play-held-notes-one-by-one)
 - [Song key — keep every note in the scale](#song-key--keep-every-note-in-the-scale)
 
 ---
@@ -83,6 +85,54 @@ Exports and renders play the chords exactly as you hear them, and a MIDI
 export writes the followed notes. The chords are saved in the song by
 name; songs without them open exactly as before.
 
+A sung part follows the chords too: put [Tune](mixing-and-effects.md#tune--auto-tune-that-follows-your-song)
+on a vocal track and it pulls each note to the current chord's notes, with
+no setup. Chord marks on the ruler drag along it with the mouse — see
+[the ruler](arranging.md#tempo-changes-and-time-signatures--the-ruler).
+
+---
+
+## Chord device — one key plays a whole chord
+
+Put the chord device on a synth and the keys below the split each play a
+whole chord of your key: C plays the I, D the ii, E the iii, and so on, as
+sevenths to start. Above the split the keyboard plays as usual, so your
+left hand comps while your right plays the tune.
+
+1. Select an instrument track, `h`/`l` to its `fx` cell, `Enter` (`a` if
+   the rack already has effects), **chord · midi** under **MIDI effects**,
+   and `Enter`.
+2. To open its panel: `Space+3`, `Tab` to `[trk fx]`, `j`/`k` to the chord
+   row, `Enter`. `j`/`k` picks a knob, `h`/`l` turns it, `Esc` goes back.
+3. Play below C4. Each key is a chord.
+
+| Knob | What it does |
+|------|--------------|
+| `root`, `scale` | The key: a root, and `major`, `minor`, `dorian`, `mixo`, `lydian`, `phrygian`, `harm min` or `mel min` |
+| `color` | How far up the chord reaches: `triad`, `7th` (where it starts), `9th` or `lush` |
+| `voicing` | How the notes are spread: `close`, `drop2`, `rtless a`, `rtless b` (the two rootless forms), `quartal`, `spread` |
+| `split` | Where the chords stop and the plain keys start: C4 to start |
+| `bass` | The root under the chord an octave down (where it starts), two octaves down, or `off` |
+| `strum` | Rolls the notes of each chord, up to 60 ms, like a hand across a guitar |
+| `mode` | `scale`: each key a degree of the key. `prog`: the white keys walk a progression — C its first chord, D its second |
+| `prog` | The progression `prog` mode walks: `2-5-1`, `gospel v`, `backdoor`, `iv → iv`, `turnrnd`, `halfstep`, `neo loop`, `quality`, or your own |
+| `human` | A little looseness in time and velocity, so it sounds played |
+| `key` | `knobs` (the `root` and `scale` above) or `chord track`: play in the chord track's chord under the playhead |
+
+Chords move as little as they can from one to the next, so a progression
+walks instead of leaping. `e` on the panel opens the progression editor,
+where you write or learn your own — see **Progressions** in
+[Shortcuts, A to Z](keys-a-to-z.md#shortcuts-a-to-z).
+
+**On a sampler** in keys mode (`K`), one key plays your sample as a whole
+chord. The chord device needs notes that are pitches, so a drum kit or a
+sampler in pad mode says so and doesn't take it. It can feed the
+[chordulator](#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss)
+and the [arp](#arpeggiator--play-held-notes-one-by-one) after it.
+Recordings keep the keys you played; `c` on `[trk fx]` prints the chords
+into the clip as notes. `y`/`p` copy it to another track, and every change
+undoes with `u`.
+
 ---
 
 ## Chordulator — play chords with your left hand, and your right hand can't miss
@@ -121,7 +171,8 @@ stay.
 
 The knobs (`Enter` on the chordulator row, then `j`/`k` and `h`/`l`):
 
-- **split** — where the left hand ends. Default C4.
+- **split** — where the left hand ends. Default C4. With the mouse, drag
+  the `▼` over the split along the keys.
 - **fit** — **scale** (the default) keeps notes from the chord's scale, so
   passing notes still work. Am7 uses A dorian. **chords** uses only the
   chord's own notes.
@@ -364,7 +415,8 @@ twelve keys of the octave you last played, each with its chord and what
 that chord is in the key. A small panel shows the rows around the one you
 last played, and one too narrow for the triangles lists that octave's
 twelve keys and their chords instead. Click a triangle to play its chord; drag across triangles to
-walk with the mouse.
+walk with the mouse. Each of the twelve keys in the strip plays its chord
+while you hold the mouse button on it.
 
 The knobs (`Enter` on the tonnetz row, then `j`/`k` and `h`/`l`). A knob
 the mode doesn't use is drawn dim:
@@ -462,6 +514,40 @@ to another track. It only goes on instruments that play pitches.
 
 ---
 
+## Arpeggiator — play held notes one by one
+
+Hold a chord and the arp plays its notes one at a time, in time with the
+song: up, down, in the order you played them, or as a pulsing chord.
+
+1. Select an instrument track, `h`/`l` to its `fx` cell, `Enter` (`a` if
+   the rack already has effects), **arp · midi** under **MIDI effects**,
+   and `Enter`.
+2. To open its panel: `Space+3`, `Tab` to `[trk fx]`, `j`/`k` to the arp
+   row, `Enter`. `j`/`k` picks a knob, `h`/`l` turns it, `Esc` goes back.
+3. `1`–`4` on the panel load a feel at once: *rhodes 8ths*, *dilla 16ths*,
+   *wide updown*, *chord pulse*. Each is one `u`.
+
+| Knob | What it does |
+|------|--------------|
+| `style` | `up`, `down`, `updown`, `played` (the order you pressed them), `chord` (the whole chord, pulsing) or `random` |
+| `rate` | How fast, on the song's tempo: `1/4`, `1/4T`, `1/8`, `1/8.`, `1/8T`, `1/16` (where it starts), `1/16T`, `1/32` |
+| `gate` | How long each note sounds, 1% to 200% of a step. Past 100% the notes overlap |
+| `octaves` | How many octaves the run climbs, 1 to 4 |
+| `latch` | `hold`: the run keeps going after you let go, until you play the next chord |
+| `vel` | `as played`, or one fixed velocity for every note |
+| `swing` | 50% is straight; up to 75% pushes every second note late |
+| `human` | A little looseness in time and velocity |
+
+The arp runs last in the MIDI rack, so it can play what a
+[chord device](#chord-device--one-key-plays-a-whole-chord), the
+chordulator or the Tonnetz makes: one finger, a whole chord, played as a
+run. It follows tempo changes. Unlike the other MIDI effects it works on a
+drum kit and on sampler pads too — a held hi-hat becomes a roll. Recordings keep the keys you
+played; `c` on `[trk fx]` prints the run into the clip as notes. `y`/`p`
+copy it to another track, and every change undoes with `u`.
+
+---
+
 ## Song key — keep every note in the scale
 
 Give the song a key, like **D dorian**, and any track set to follow
@@ -485,7 +571,8 @@ them fixed.
 
 The key is the floor under the chord track: where there's a chord, its
 own scale wins; before the first chord and under `N.C.` the key's scale
-is used. Drum Racks and sampler pads never snap.
+is used. Drum Racks and sampler pads never snap. [Tune](mixing-and-effects.md#tune--auto-tune-that-follows-your-song)
+on a voice follows the same order: the chord track, then the key.
 
 **In the piano roll**, the key's notes are tinted where no chord is. Press
 **`f`** to fold the rows down to just the key's notes — `j`/`k` then step

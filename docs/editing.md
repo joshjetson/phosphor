@@ -214,7 +214,7 @@ see [Right-click does nothing](troubleshooting.md#right-click-does-nothing-iterm
 
 | Right-click on | The menu |
 |---|---|
-| A clip | cut `^X`, copy `y`, paste after `p`, duplicate `d`, linked copy `D`, split here `t`, split at playhead `S`, join with next `g`, loop `o`, unlink `c`, fades `f`, fade to playhead `F`, chop to sampler… `C` (audio), pattern… `"` (notes), open in clip view `Space 3`, snap `#`, grid ▸ `` ` ``, delete… `Space d` |
+| A clip | cut `^X`, copy `y`, paste after `p`, duplicate `d`, linked copy `D`, split here `t`, split at playhead `S`, join with next `g`, loop `o`, unlink `c`, fades `f`, fade to playhead `F`, chop to sampler… `C`, pattern… `"` (notes), open in clip view `Space 3`, snap `#`, grid ▸ `` ` ``, delete… `Space d` |
 | Several clips | cut, copy, duplicate, join clips `g`, snap, grid ▸, delete clips… |
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
 | A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, bounce to audio `b`, bounce in place… `B`, group `g`, ungroup… `G` and fold `f` (a group's), effects (`Enter` on `fx`), delete track… `Space d` |
@@ -338,7 +338,8 @@ fill you stamped in sixteenths.
 
 1. Select the track, `h`/`l` to the first clip.
 2. `L` (capital L) widens the selection to the next clip; press it again
-   for more. Or Shift+click / Ctrl+click them, or draw a box round them.
+   for more. Or `Ctrl`+click them (`Shift`+click or `Option`+click on a
+   Mac), or drag a box round them on an empty stretch of lane.
 3. `g` — they become one clip, from the first one's start to the last
    one's end. The bar says `3 clips joined into clip 2 · 4 bars`.
 
@@ -457,7 +458,9 @@ brighter the harder they are, and you can change it three ways.
 - **With the mouse:** click a column of the lane to set its notes — the
   top row is loudest, the bottom row softest — or drag across the lane to
   draw a line through every column you cross. While notes are highlighted,
-  only they change, so you can shape one voice of a chord.
+  only they change, so you can shape one voice of a chord. The wheel on a
+  column nudges it louder or softer (as `k`/`j`), and a right-click puts
+  it back to the default (as `d`).
 
 `[`/`]` switch the same lane to the mod wheel, pitch bend or aftertouch
 (see Controller lanes in [Shortcuts, A to Z](keys-a-to-z.md)). Each ride of the keys, each drag and each ramp is one

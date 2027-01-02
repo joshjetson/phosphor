@@ -394,8 +394,10 @@ impl App {
             MenuAction::Unlink => (!linked, None),
             MenuAction::SplitHere => (!splits, None),
             MenuAction::JoinNext => (last, None),
-            // Fades and the chop are an audio clip's; a pattern is notes'.
-            MenuAction::Fades | MenuAction::FadeToPlayhead | MenuAction::Chop => (!audio, None),
+            // Fades are an audio clip's; a pattern is notes'. The chop
+            // takes either: a clip of notes is played through its
+            // instrument and cut where each chord was heard, as `C` does.
+            MenuAction::Fades | MenuAction::FadeToPlayhead => (!audio, None),
             MenuAction::Pattern => (audio, None),
             _ => (false, None),
         });

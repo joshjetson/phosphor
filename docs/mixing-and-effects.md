@@ -8,12 +8,18 @@ one section apiece.
 
 **On this page**
 
+- [Effects at a glance](#effects-at-a-glance)
 - [Adding an effect — the effects browser](#adding-an-effect--the-effects-browser)
 - [Effect presets — keep a setting, use it in any song (w)](#effect-presets--keep-a-setting-use-it-in-any-song-w)
 - [See the sound go through an effect (i)](#see-the-sound-go-through-an-effect-i)
 - [Sends, returns and the master](#sends-returns-and-the-master)
 - [The mixer — every strip side by side (Space+4)](#the-mixer--every-strip-side-by-side-space4)
+- [Compressor — even out the loud and the soft](#compressor--even-out-the-loud-and-the-soft)
 - [Sidechain — another sound ducks this one](#sidechain--another-sound-ducks-this-one)
+- [EQ — eight bands to shape the tone](#eq--eight-bands-to-shape-the-tone)
+- [Delay — echoes in time with the song](#delay--echoes-in-time-with-the-song)
+- [Reverb — put it in a room](#reverb--put-it-in-a-room)
+- [Tape — wow, flutter and a soft top end](#tape--wow-flutter-and-a-soft-top-end)
 - [Vintage Sampler 1 — the 12-bit sampler sound](#vintage-sampler-1--the-12-bit-sampler-sound)
 - [Time Processor 1 — chorus, flanger, doubler](#time-processor-1--chorus-flanger-doubler)
 - [Pitch Shifter 1 — move a track or the whole mix up or down](#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down)
@@ -27,10 +33,65 @@ one section apiece.
 
 ---
 
+## Effects at a glance
+
+Phosphor has fifteen effects of its own, five MIDI effects that change the
+notes before the instrument plays them, and one job that runs once on a
+clip. Your own CLAP and VST3 effects go beside them. Every one of them is
+in the [effects browser](#adding-an-effect--the-effects-browser), in the
+same sections as here.
+
+| Section | Effect | What it does |
+|---|---|---|
+| EQ & filter | [EQ](#eq--eight-bands-to-shape-the-tone) | Eight bands: cut the mud, add air, a low cut |
+| | [Filter](#filter--sweep-it-wobble-it-let-the-kick-open-it) | Sweep the lows or the highs away, wobble it in time |
+| Dynamics | [Compressor](#compressor--even-out-the-loud-and-the-soft) | Evens out the loud and the soft; ducks to the kick with a [sidechain](#sidechain--another-sound-ducks-this-one) |
+| | [Gate](#gate--cut-the-spill-and-the-hum-or-key-a-snare-off-the-kick) | Silence between the hits |
+| | [Limiter](#limiter--make-a-track-or-the-whole-song-loud-without-going-over) | A ceiling nothing passes; makes the song loud |
+| | [Utility](#utility--gain-width-mono-bass-and-phase) | Gain, pan, width, mono bass and phase |
+| Drive & colour | [Saturator](#saturator--warmth-grit-and-fuzz-at-the-same-loudness) | Warmth to grit, at the same loudness |
+| | [Tape](#tape--wow-flutter-and-a-soft-top-end) | Wow, flutter and a soft top end |
+| | [Vintage sampler](#vintage-sampler-1--the-12-bit-sampler-sound) | The 12-bit sampler sound |
+| Space & time | [Delay](#delay--echoes-in-time-with-the-song) | Echoes in time with the song: digital, bucket-brigade or tape; a new song has one on return B |
+| | [Reverb](#reverb--put-it-in-a-room) | Puts it in a room; a new song has one on return A |
+| | [Time processor](#time-processor-1--chorus-flanger-doubler) | Chorus, flanger, doubler |
+| Pitch & voice | [Pitch shifter](#pitch-shifter-1--move-a-track-or-the-whole-mix-up-or-down) | Moves the pitch and keeps the time |
+| | [Vocoder](#vocoder--plug-in-a-mic-and-make-the-synth-talk) | Makes a synth talk |
+| | [Tune](#tune--auto-tune-that-follows-your-song) | Auto-tune that follows your song, or the notes you play |
+| MIDI effects | [Chord](chords-and-scales.md#chord-device--one-key-plays-a-whole-chord) | One key plays a whole chord |
+| | [Chordulator](chords-and-scales.md#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss) | Fits what you play to the chords |
+| | [Tonnetz](chords-and-scales.md#tonnetz--walk-from-chord-to-chord-one-key-a-move) | Walks from chord to chord on a grid |
+| | [Arp](chords-and-scales.md#arpeggiator--play-held-notes-one-by-one) | Plays held notes one by one |
+| | [Wingman](live-performance.md#wingman-see-another-tracks-keys-while-you-play) | Shows another track's keys while you play |
+| Audio processing | [Auto chop](sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads) | Cuts a recording onto a sampler's keys or pads |
+| Plugins | [CLAP and VST3](instruments.md#plugins--clap-and-vst3) | The effect plugins on your computer |
+
+Three things work the same on every built-in effect:
+
+- **Presets.** `w` opens the effect's presets, `W` saves one, `*` stars
+  it — see [Effect presets](#effect-presets--keep-a-setting-use-it-in-any-song-w).
+- **Live signal.** While the song plays, in and out meters show what the
+  effect does, and the EQ and filter draw the spectrum behind their curve.
+  `i` steps it — see [See the sound go through an effect](#see-the-sound-go-through-an-effect-i).
+- **Faces.** The EQ, compressor, reverb and delay open on a big picture
+  with eight knobs; `v` swaps to the full panel — see
+  [Device faces](automation.md#device-faces--see-the-sound-eight-knobs-at-a-time-v).
+  On a track, a knob takes an [LFO](automation.md#lfo--a-knob-that-moves-by-itself-) (`~`)
+  or an [automation lane](automation.md#automation-lanes--knobs-moving-over-the-song-a)
+  — every effect's but the EQ's, for now.
+
+With the mouse, the pictures drag too: an EQ band's dot, a filter's
+corner, the compressor's knee, the gate's threshold, the delay's first
+repeat. Right-click a slot or a knob for its menu. See
+[Using the mouse](getting-started.md#using-the-mouse--click-what-youd-press).
+
+---
+
 ## Adding an effect — the effects browser
 
-Open a track's rack (`Enter` on its `fx` cell) and press `a`. The effects
-browser opens, built like the add browser (`Space` then `a`):
+Open a track's rack (`Enter` on its `fx` cell) and press `a` — on a track
+with no effects yet, `Enter` opens the browser straight away. The effects
+browser is built like the add browser (`Space` then `a`):
 
 - **Sections down the left** — Recent, Favourites, EQ & filter, Dynamics,
   Drive & colour, Space & time, Pitch & voice, MIDI effects, Audio
@@ -128,6 +189,8 @@ for every effect, kept for next time. The spectrum leans up 4.5 dB an
 octave, as most analysers do, so a normal mix reads level rather than as a
 slope falling to the right. When the song stops the picture falls away and
 the screen rests. Showing it never changes the sound or an export.
+
+---
 
 ## Sends, returns and the master
 
@@ -291,6 +354,47 @@ songs made before it existed sound exactly as they did.
 
 ---
 
+## Compressor — even out the loud and the soft
+
+A compressor turns the loud moments down, so a vocal sits steady, a bass
+stays even and a drum bus hits as one. Its automatic makeup brings the
+level back up, so what changes is the shape of the sound, not how loud it
+is.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter` (`a` if the rack
+   already has effects), **comp** under **Dynamics**, and `Enter`.
+2. It opens on its face: the curve, with a dot where your sound is
+   hitting it, and the gain it takes off. `v` swaps to the full panel.
+3. Start from a character on the top row, then set `thresh` until the
+   `gr` meter moves on the loud notes.
+
+| Row | What it does |
+|-----|--------------|
+| `char` | 9 ready-made characters: *basic* (where it starts), *bus glue*, *mix glue*, *drum smash*, *all buttons*, *vocal level*, *parallel*, *pumping*, *auto ratio*. Each sets every knob |
+| `thresh` | Where it starts to work, −60 to 0 dB. Lower is more |
+| `ratio` | How hard it turns down past the threshold, from 1:1 (nothing) to ∞:1 (a wall) |
+| `knee` | 0 to 24 dB: a soft knee eases in, a hard one bites at once |
+| `attack` | How fast it grabs, 0.05 to 100 ms. Slower lets a drum's click through |
+| `releas` | How fast it lets go, 5 ms to 3 s. Greyed while `arel` is on |
+| `arel` | `off`, `auto` or `auto 2`: a release that follows the music. Turning `releas` puts it back to `off` |
+| `makeup` | Level back up, ±30 dB. Greyed while `mkauto` is on; turning it takes it over at the value it had |
+| `mkauto` | On: the makeup follows the threshold and ratio, so the level stays put |
+| `mix` | Blend with the dry sound: parallel compression at 50% |
+| `sense` | `peak` or `rms`: listen to each peak, or to the average level |
+| `schpf` | A low cut on what the compressor hears, 20 to 300 Hz, so a kick doesn't make a whole mix pump. `off` at the bottom |
+
+Under the knobs, the **sidechain** rows let another track duck this one —
+see the next section.
+
+Tips: *vocal level* with `thresh` set so the meter moves 3 to 6 dB is a
+good start on a voice; *bus glue* on a drum or mix bus at 2 to 3 dB of
+reduction holds it together; *parallel* keeps the hits and adds body.
+With the mouse, drag the knee across for the threshold and up for a
+gentler ratio. Settings save with the song, copy with the chain, and
+freeze and export exactly as you hear them.
+
+---
+
 ## Sidechain — another sound ducks this one
 
 The classic pumping: every time the kick hits, the bass dips out of its
@@ -301,7 +405,8 @@ track down whenever that sound is loud.
 **Three steps:**
 
 1. Put a compressor on the bass: select the bass track, `h`/`l` to its
-   `fx` cell, `Enter`, pick **comp**. `v` swaps its face for the panel.
+   `fx` cell, `Enter`, pick **comp** under **Dynamics**. `v` swaps its
+   face for the panel.
 2. `j` down to **source** under the **── sidechain ──** heading and press
    `Enter` (or click it). A list opens: `off`, every other track, and under
    a drum kit or a sampler each of its pads. Pick **Drums · kick**.
@@ -344,14 +449,170 @@ longer ducks the bass. An ordinary synth track offers just the whole track.
 
 ---
 
+## EQ — eight bands to shape the tone
+
+Cut the mud from a guitar, add air to a vocal, take the rumble out under a
+pad. The EQ has eight bands, and a fresh one changes nothing until you
+touch it.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter`, and pick **eq**
+   under **EQ & filter**.
+2. It opens on its face: the curve with a number on each band, and eight
+   knobs under it. `v` swaps to the full panel.
+3. `j`/`k` picks a band, `h`/`l` moves its frequency (`H`/`L` an octave),
+   `1`–`8` jump to a band. `Enter` holds the band: then `j`/`k` picks its
+   type, frequency, gain, Q, slope or on switch, and `h`/`l` turns it.
+   `Esc` lets go.
+
+| Band | Starts as |
+|---|---|
+| 1 | A high-pass at 30 Hz, **off** |
+| 2 | A low shelf at 120 Hz |
+| 3–6 | Bells at 300 Hz, 800 Hz, 2.5k and 6k |
+| 7 | A high shelf at 10k |
+| 8 | A low-pass at 18k, **off** |
+
+Any band can be a bell, a low or high shelf, a high-pass or low-pass (12
+or 24 dB an octave), a notch, a band-pass or an all-pass. A control the
+type doesn't use is greyed and says what shapes the band instead — a
+high-pass has no gain, so it says so.
+
+**Switching a band on.** An off band is drawn on the curve as a hollow
+ring. Turn any part of it — its frequency, its Q, its type — and it
+switches on; one `u` takes back the turn and the switch together. `o`
+switches the band under the cursor on or off, on the face and the panel.
+
+**With the mouse.** Drag a band's dot across for its frequency and up or
+down for its gain (on a high-pass or low-pass, its Q). Once a dot is
+picked, the wheel turns its Q. Double-click a dot to switch the band on or
+off. Every number in the readout drags too, and a double-click on one
+types a value. Right-click a band for its menu.
+
+**See it work.** Play the song with the EQ open and the spectrum shows
+behind the curve: what goes in dim, what comes out bright — see
+[See the sound go through an effect](#see-the-sound-go-through-an-effect-i).
+Factory presets (`w`) include `low cut`, `vocal presence`, `air`,
+`de-mud` and `telephone`. The EQ's controls take no LFO or automation
+lane yet; `M` teaches one a knob on your controller.
+
+Every track also has a simpler three-knob EQ on its mixer strip, after
+its effects — see [The mixer](#the-mixer--every-strip-side-by-side-space4).
+
+---
+
+## Delay — echoes in time with the song
+
+Echoes that land on the beat: a quick slapback, a dotted eighth that
+makes one guitar sound like two, dub repeats that run on and on. A new
+song already has one on return **B**, at a dotted eighth and all wet, so
+turning up a track's `B` send is often all you need.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter` (`a` if the rack
+   already has effects), **delay** under **Space & time**, and `Enter`.
+   On a track it starts 22% wet, on a dotted eighth.
+2. It opens on its face: the repeats drawn as they fade. `v` swaps to the
+   full panel.
+
+| Row | What it does |
+|-----|--------------|
+| `mode` | What the repeats sound like: `digital` (clean), `bbd` (a bucket-brigade box: darker the longer it is) or `tape` (with wow and flutter) |
+| `route` | Where they go: `stereo`, `ping-pong` (bouncing left and right) or `mono` |
+| `sync`, `div` | On: the time is a note value, 1/32 to a whole bar, dotted and triplet too. Off: `time` in milliseconds, 1 ms to 5 s. Switching keeps the time you had |
+| `offset` | Moves one side's time against the other's, ±50%, for a wider echo |
+| `tmode` | What a change of time does to the repeats: `auto`, `repitch`, `fade` or `jump` |
+| `fb` | Feedback, 0 to 200%: how many repeats. Past 100% it sings on its own without running away |
+| `freeze` | Holds the repeats going round as they are, with nothing new coming in |
+| `locut`, `hicut` | Filters inside the loop, on at 200 Hz and 6 kHz, so each repeat is a little darker and thinner than the last |
+| `duck` | Pulls the echoes down while you play and lets them up in the gaps |
+| `width` | 0 to 200%: how wide the echoes spread |
+| `heads` | Which of the three tape heads play (seven mixes). Tape mode only |
+| `wander` | How far the bucket brigade's clock drifts. BBD mode only |
+| `mix` | Blend with the dry sound |
+
+Factory presets (`w`): `slapback`, `dotted eighth`, `ping-pong`, `quarter
+echo`, `dub`. Tips: `duck` at 30–50% keeps a vocal's words clear and its
+echoes in the gaps; `freeze` at the end of a phrase, then automate the mix
+down, for a dub throw. With the mouse, drag the first repeat across for
+its time and up for the feedback. The panel's keys, and how the modes
+differ, are in [Controls](controls.md#effects-trk-fx-tab-and-the-panel-behind-a-slot).
+
+---
+
+## Reverb — put it in a room
+
+A room, a hall, a plate or a spring, around any sound. A new song already
+has one on return **A**, so most tracks get their reverb by turning up
+their `A` send; put one on a track itself when only that track wants it.
+
+1. Select a track, `h`/`l` to its `fx` cell, `Enter` (`a` if the rack
+   already has effects), **reverb** under **Space & time**, and `Enter`.
+   On a track it starts 25% wet; on a return, all wet.
+2. It opens on its face, with a sketch of its decay (a sketch, and it
+   says so). `v` swaps to the full panel.
+
+| Row | What it does |
+|-----|--------------|
+| `alg` | The space: `plate` (where it starts), `room`, `hall` or `spring` |
+| `predly` | A gap before the reverb starts, 0 to 500 ms, so the dry sound speaks first |
+| `decay` | How long the tail rings, 0.2 to 20 seconds |
+| `size` | How big the space is. It doesn't change the decay |
+| `damp` | Darkens the tail: the top falls away above this, 1k to 20k |
+| `locut` | Takes the lows out of the reverb, 20 Hz to 1k, so it doesn't muddy the bass |
+| `early` | The first reflections off the walls, for a sense of a real room |
+| `diff` | How quickly the echoes blur into a smooth wash |
+| `mrate`, `mdepth` | A slow movement in the tail, so a long one doesn't ring metallic |
+| `width` | 0% is mono, 100% full stereo |
+| `mix` | Blend with the dry sound |
+
+Factory presets (`w`): `small room`, `big hall`, `plate`, `vocal plate`,
+`ambient wash`, `spring`. Tips: `predly` of 20–40 ms on a vocal keeps the
+words clear; raise `locut` to 200 Hz or more on a bus so the reverb never
+clouds the low end. A tail rings out fully after the song stops, and then
+the reverb rests.
+
+---
+
+## Tape — wow, flutter and a soft top end
+
+The sound of a mix run through a tape machine: warm saturation that never
+goes quite clean even when the music is quiet, a little bass bump, and a
+gentle wobble in the pitch.
+
+1. Select a track (or the master), `h`/`l` to its `fx` cell, `Enter` (`a`
+   if the rack already has effects), **tape** under **Drive & colour**,
+   and `Enter`. It starts as a lined-up studio machine at 15 ips.
+
+| Row | What it does |
+|-----|--------------|
+| `speed` | `7.5 ips`, `15 ips` or `30 ips`: the machine's tape speed |
+| `drive` | How hard the sound hits the tape. The middle is the tape's normal level |
+| `sat` | How readily the tape saturates |
+| `bias` | The machine's bias. Turned well down, quiet sounds barely make it onto the tape and distort — an under-biased, lo-fi sound |
+| `wow`, `flutr` | The slow and the fast wobble in the pitch |
+| `bump` | The bass bump a tape head adds, 0 to 3 dB |
+| `azimth` | Tilts the playback head off true, up to a degree: the top end dulls |
+| `hiss` | Tape hiss, off to start. With hiss on, the tape never rests |
+| `trim` | The level out, ±24 dB. Greyed while `mkauto` is on |
+| `mkauto` | On: the level stays the same whatever you do to the drive |
+| `mix` | Blend with the dry sound; it starts fully wet |
+
+Factory presets (`w`): `reel to reel`, `cassette`, `worn tape`, `tape
+glue`. Tips: `tape glue` on the master is a light touch that holds a mix
+together; `cassette` or `worn tape` on a drum loop or a keys part gives
+it age. Settings save with the song, copy with the chain, and freeze and
+export exactly as you hear them.
+
+---
+
 ## Vintage Sampler 1 — the 12-bit sampler sound
 
 An effect that puts any track through the path a sound took in a late-80s
 12-bit sampler: grainy, a little buzzy on quiet tails, dark at the top,
 with real aliasing when you push it. Put it on drums, a loop, a whole bus.
 
-**Add it**: select the track, `h`/`l` to its `fx` cell, `Enter`, then
-`j`/`k` to **vintage sampler 1** and `Enter` (or `a` inside `[trk fx]`).
+**Add it**: select the track, `h`/`l` to its `fx` cell, `Enter` (`a` if
+the rack already has effects), then **vintage sampler 1** under **Drive &
+colour** and `Enter`.
 It lands after a compressor and before a tape. `Enter` on its slot opens
 the panel; `j`/`k` picks a knob, `h`/`l` turns it, `H`/`L` turns it
 further, `Enter` holds it, `Esc` goes back. Every turn undoes with `u`.
@@ -387,8 +648,9 @@ processor, and like that unit it is clean first: wide, quiet and bright at
 short delays, darker as a line gets longer, and every sweep a smooth pitch
 glide.
 
-**Add it**: select the track, `h`/`l` to its `fx` cell, `Enter`, then
-`j`/`k` to **time processor 1** and `Enter` (or `a` inside `[trk fx]`). It
+**Add it**: select the track, `h`/`l` to its `fx` cell, `Enter` (`a` if
+the rack already has effects), then **time processor 1** under **Space &
+time** and `Enter`. It
 lands after a tape and before a delay. `Enter` on its slot opens the panel:
 `j`/`k` picks a knob, `h`/`l` turns it, `H`/`L` turns it ten steps,
 `Enter` holds it, `Esc` goes back. Every turn undoes with `u`.
@@ -447,8 +709,9 @@ song, copy with the chain, and freeze and export exactly as you hear them.
 Pitch a track, a bus or the master up or down — up to an octave either way,
 plus cents — and it stays in time with the song.
 
-**Add it**: select the track, `h`/`l` to its `fx` cell, `Enter`, then
-`j`/`k` to **pitch shifter 1** and `Enter` (or `a` inside `[trk fx]`). It
+**Add it**: select the track, `h`/`l` to its `fx` cell, `Enter` (`a` if
+the rack already has effects), then **pitch shifter 1** under **Pitch &
+voice** and `Enter`. It
 lands after a time processor and before a delay. `Enter` on its slot opens
 the panel: `j`/`k` picks a knob, `h`/`l` turns it, `H`/`L` turns `semi` a
 whole octave, `Enter` holds, `Esc` goes back. Every turn undoes with `u`.
@@ -509,7 +772,8 @@ samples hide. Push the `gain` up and the song gets louder while its loudest
 moments are held under the line.
 
 **Add it**: select the track (or the master), `h`/`l` to its `fx` cell,
-`Enter`, then `j`/`k` to **limiter** and `Enter` (or `a` inside `[trk fx]`).
+`Enter` (`a` if the rack already has effects), then **limiter** under
+**Dynamics** and `Enter`.
 It lands last in the chain, after any plugin: it holds the line for
 everything before it. `Enter` on its slot opens the panel with the cursor
 on `gain`: `h`/`l` turns it a tenth of a decibel, `H`/`L` a whole one,
@@ -588,8 +852,9 @@ said, the synth decides the notes.
    To listen to the interface rather than the computer's own mic, choose
    it on the **input** row of `Space+g` — see
    [Choose your input and output](recording.md#choose-your-input-and-output-a-mic-on-your-interface).
-2. Select a synth track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
-   **vocoder** and `Enter`.
+2. Select a synth track, `h`/`l` to its `fx` cell, `Enter` (`a` if the
+   rack already has effects), **vocoder** under **Pitch & voice**, and
+   `Enter`.
 3. It asks **add a voice track on input 1? y/n** — press `y`. A track
    called `voice` appears under the synth, ready: armed, listening to
    input 1, and muted, so you hear only the vocoder and not your plain
@@ -664,8 +929,8 @@ The filter every dance record is built on: pull the top off a pad and
 bring it back over sixteen bars, wobble a bass in time, or let the kick
 open a chord.
 
-1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
-   **filter** and `Enter`.
+1. Select a track, `h`/`l` to its `fx` cell, `Enter` (`a` if the rack
+   already has effects), **filter** under **EQ & filter**, and `Enter`.
 2. It starts **open** — a 24 dB low-pass at 20 kHz — so nothing changes
    until you turn it. `j` to `cutoff` and hold `h` until you hear it.
 3. Or pick a whole move from `sound` (`h`/`l` on the title row).
@@ -701,8 +966,9 @@ From the faint warmth of tape to a fuzz pedal, a wavefolder or an 8-bit
 crunch — and never just louder: the automatic gain keeps the level where
 it was, so what you hear when you turn the drive up is the colour.
 
-1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
-   **saturator** and `Enter`. It starts as a tube, 6 dB in.
+1. Select a track, `h`/`l` to its `fx` cell, `Enter` (`a` if the rack
+   already has effects), **saturator** under **Drive & colour**, and
+   `Enter`. It starts as a tube, 6 dB in.
 2. Turn `drive` and watch the curve bend and the heat lights climb.
 3. Or pick a setting from `sound` (`h`/`l` on the title row).
 
@@ -736,8 +1002,9 @@ leaking into the snare mic goes, so does the amp's hum between phrases.
 Flipped, it ducks instead. Key it to another track and that track opens
 it — a pad that only sounds on the kick.
 
-1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
-   **gate** and `Enter`. It lands first in the chain.
+1. Select a track, `h`/`l` to its `fx` cell, `Enter` (`a` if the rack
+   already has effects), **gate** under **Dynamics**, and `Enter`. It
+   lands first in the chain.
 2. Play, and bring `thresh` up until the bar's lit part only crosses the
    bright line on the notes you want. The light says `open` or `shut`.
 3. Or pick a job from `sound` (`h`/`l` on the title row).
@@ -771,8 +1038,9 @@ The small jobs every mix needs: trim a track, make a pad wider, put the
 bass in the middle, flip a microphone's phase. It does nothing at all
 until you turn something — not even the last bit of a sample changes.
 
-1. Select a track, `h`/`l` to its `fx` cell, `Enter`, `j`/`k` to
-   **utility** and `Enter`. It lands last, just before a limiter.
+1. Select a track, `h`/`l` to its `fx` cell, `Enter` (`a` if the rack
+   already has effects), **utility** under **Dynamics**, and `Enter`. It
+   lands last, just before a limiter.
 2. `j`/`k` to a control, `h`/`l` to turn it.
 
 | Row | What it does |
@@ -798,9 +1066,9 @@ of a thousand records. You don't tell it the key: it already knows.
 
 **Put it on:**
 
-1. Select the vocal's track, `h`/`l` to its `fx` cell, `Enter`, `a`,
-   then **Pitch & voice** and **tune**, `Enter`. It lands first, after a
-   gate.
+1. Select the vocal's track, `h`/`l` to its `fx` cell, `Enter` (`a` if
+   the rack already has effects), then **tune** under **Pitch & voice**,
+   `Enter`. It lands first, after a gate.
 2. Play the song. The panel shows what Tune is following right now —
    `follows Dm7 · D dorian` — the note it is putting the voice on and how
    far off the voice was (`A3 −18c`), and, where the pane is wide, the
@@ -817,8 +1085,10 @@ not a block later, and round a loop the last moment of the loop keeps
 the loop's last chord.
 
 **Play the notes.** Want the voice on exactly the melody you have in
-mind? `Enter` on `from` and pick **keyboard**, or a track with the melody
-on it (it can be muted). Now the voice lands on whichever held note is
+mind? `Enter` on `from` and pick **keyboard** — a MIDI controller, or the
+computer keyboard with `Ctrl+K`, even while the vocal's track is the one
+selected — or a track with the melody on it, such as the lead synth (it
+can be muted). Now the voice lands on whichever held note is
 nearest it (in any octave, so never more than six semitones away), the
 moment the note starts, and stays there through the small gaps between legato notes. With nothing held, `rest` decides: **pass**
 leaves the voice exactly as sung, **key** goes back to the song's notes.
@@ -858,8 +1128,8 @@ so everything stays in time.
 **The note strip** (`n`): the twelve notes, lit where Tune may land, the
 chord's notes in the Wingman's colour. `h`/`l` walks it; `Enter` turns a
 note **free** (the voice is left alone near it), then **out** (the next
-nearest note instead), then back **on**; `Backspace` gives it back to the
-song. Your changes stay over every chord. Each note can take an
+nearest note instead), then back **on**, and a click on a note does the
+same; `Backspace` gives it back to the song. Your changes stay over every chord. Each note can take an
 automation lane too.
 
 **Instruments and bass.** On a synth's track Tune starts at the

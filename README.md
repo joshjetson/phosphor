@@ -12,8 +12,8 @@
 
 <p align="center">
   Phosphor is a complete DAW that runs where your code does: in a terminal window, over SSH, on a Raspberry Pi.<br/>
-  Thirteen built-in synthesizers, a sampler, 19 drum kits and 4,309 patches — <strong>plus your own VST3 and CLAP plugins</strong>.<br/>
-  Record audio, arrange a song, export it to WAV, MP3 or MIDI. All from the keyboard, with undo for everything.
+  Thirteen built-in synthesizers, a sampler, 19 drum kits, 4,309 patches and 15 effects — <strong>plus your own VST3 and CLAP plugins</strong>.<br/>
+  Record audio, tune a voice, arrange a song, export it to WAV, MP3 or MIDI. All from the keyboard, with undo for everything.
 </p>
 
 <p align="center">
@@ -72,6 +72,16 @@ cargo install phosphor-studio --locked && phosphor
   scale — with its own voicing, and Euclidean rhythms spread hits with one
   knob. Put the chord device on a **sampler** and one key plays your sample
   as a full chord. We haven't seen another DAW do either.
+- 🎤 **Effects you can see.** Fifteen built-in effects, from an 8-band EQ to
+  **Tune**, an auto-tune that follows your song's key and chords — or the
+  notes you play — from natural to robot. Play the song with an effect open
+  and its meters and the live spectrum show what it does. Keep any setting
+  as a preset for every song.
+- ✂️ **Quick ideas, fast.** Type a rhythm — `bd*2 [~ sn] hh*8` — and it
+  plays as a clip. Record what your browser plays and `C` chops it across a
+  sampler's keys. Loop a sixteenth on the bar numbers and stamp it into a
+  fill; `g` joins clips. Follow a drum machine's MIDI clock, and check a
+  song's loudness or write its stems from the command line.
 - ⚡ **Rust, close to the metal.** A real-time audio thread with no locks and
   no allocation, mixing spread across every core, and the whole DAW in one
   11 MB binary that runs happily on a Raspberry Pi.
@@ -100,6 +110,31 @@ cargo install phosphor-studio --locked && phosphor
 
 The first time it starts, a short tour shows you the main keys. `Esc` skips
 it; `Space` then `h` brings it back.
+
+### Prefer a window? (optional)
+
+Phosphor lives in the terminal. If you'd rather have a window of its own,
+`phosphor --gui` opens the same Phosphor — every screen, every key — with a
+soft neon glow, smooth pictures and the mouse working everywhere.
+
+<p align="center">
+  <img src="assets/window.jpg" alt="The window version: the piano roll glowing while the song plays" width="720"/>
+</p>
+
+- **Get it.** The Windows download already has it: type
+  `.\phosphor.exe --gui`. On a Mac or Linux, install with
+  `cargo install phosphor-studio --locked --features gui`, then run
+  `phosphor --gui`. (Raspberry Pi builds leave it out.)
+- **In the Dock or the menus.** On a Mac, `sh assets/macos/make-app.sh`
+  from a copy of the source makes a Phosphor app for your Applications
+  folder. On Linux, `assets/linux/phosphor.desktop` adds it to the menus.
+- **Try first.** `Cmd+G` steps the glow between full, soft and off;
+  `Cmd+=` and `Cmd+-` change the text size (`Ctrl+Shift` with `G`, `=` and
+  `-` on Windows and Linux); `Space` then `*` sets the motion. Drag an EQ's
+  dot, a filter's corner or a fader, right-click anything, and drop a WAV
+  on the window to bring it in.
+
+More in [Window version](docs/setup.md#window-version-optional).
 
 ---
 
@@ -152,6 +187,11 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
+- **0.3.202 — Tune plays your notes.** Tune can follow the notes you play
+  instead of the key — from a controller, the computer keyboard or a lead
+  synth's track — and the voice snaps to the nearest held note. `r` learns
+  the scale from what you play.
+  [More…](docs/mixing-and-effects.md#tune--auto-tune-that-follows-your-song)
 - **0.3.201 — Tune, and drag anything that looks draggable.** An auto-tune
   that follows your song's key and chords, from natural to robot; and EQ
   dots, filter corners, envelope points, fades and more now drag.
@@ -165,9 +205,6 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
   the EQ's curve, so a boost or a cut is something you can see. `i` steps
   it. The EQ's high-pass and low-pass now switch on when you turn them.
   [More…](docs/mixing-and-effects.md#see-the-sound-go-through-an-effect-i)
-- **0.3.196 — Song tools on the command line.** `phosphor --stems`,
-  `--loudness`, `--diff` and `--info` work on a song without opening it.
-  [More…](docs/command-line.md)
 
 Every release is in the [CHANGELOG](CHANGELOG.md); older highlights are in
 [Earlier highlights](docs/whats-new.md).
@@ -180,9 +217,10 @@ Each page is one topic, in plain words, with a list of its sections at the top.
 
 | Page | What's in it |
 |------|--------------|
-| [Getting started](docs/getting-started.md) | Installing, the main screen, the Space menu, copy and paste, the mouse (drag an EQ's dots, a filter's corner, an envelope's corners), a beat with the mouse, adding a track, staying up to date |
+| [Getting started](docs/getting-started.md) | Installing, the window version, the main screen, copy and paste, a beat with the mouse, adding a track, the tour, staying up to date |
+| [Using the mouse](docs/getting-started.md#using-the-mouse--click-what-youd-press) | What a click, a double-click, a drag, the wheel and a right-click do on every screen |
 | [Setup](docs/setup.md) | MIDI gear, playing your computer keyboard, poly aftertouch, MIDI learn, themes, settings and command-line options |
-| [Window version](docs/setup.md#window-version-optional) | Optional: the same terminal screen in a window of its own (`phosphor --gui`) |
+| [Window version](docs/setup.md#window-version-optional) | Optional: the same Phosphor in a window of its own (`phosphor --gui`) — the glow, text size, motion, the icon and a Mac app |
 | [Instruments](docs/instruments.md) | Every synth and its patches, patch highlights, CLAP and VST3 plugins |
 | [The drum rack and the sampler](docs/sampler-and-drums.md) | The drum kits, the sampler, keys mode, chop, your own kits |
 | [Sounds](docs/sounds.md) | Presets, favourites and the library |
@@ -194,8 +232,8 @@ Each page is one topic, in plain words, with a list of its sections at the top.
 | [Automation and movement](docs/automation.md) | LFOs on any knob, automation lanes, device faces, motion and the scope |
 | [Arranging a song](docs/arranging.md) | Tempo changes and time signatures, time-stretch, looping a sixteenth and stamping it into a fill, sections, groups, freeze and bounce |
 | [Chords and scales](docs/chords-and-scales.md) | The chord track, Chordulator, Tonnetz, the song key |
-| [Mixing and effects](docs/mixing-and-effects.md) | Sends, returns and the master, the mixer, sidechain and every effect |
-| [Tune](docs/mixing-and-effects.md#tune--auto-tune-that-follows-your-song) | Auto-tune that follows your chord track and key, or the melody you play: natural or robot, a note strip, the voice's pitch drawn live |
+| [Mixing and effects](docs/mixing-and-effects.md) | Sends, returns and the master, the mixer, sidechain, every effect, effect presets, and the live meters and spectrum (`i`) |
+| [Tune](docs/mixing-and-effects.md#tune--auto-tune-that-follows-your-song) | Auto-tune that follows your chord track and key, or the notes you play: natural or robot, a note strip, the voice's pitch drawn live |
 | [Import and export](docs/import-export.md) | Exporting songs and stems, importing WAV and MP3, MIDI files |
 | [Command-line tools](docs/command-line.md) | Without opening Phosphor: stems, loudness against Spotify and Apple targets, what changed between two saves, kept versions, a song's summary |
 | [Playing live](docs/live-performance.md) | Hardware synths (MIDI out), MIDI clock out, following another box's clock, the Dream Synth, Wingman, the playground, the Phosphor Deck |
@@ -203,8 +241,8 @@ Each page is one topic, in plain words, with a list of its sections at the top.
 | [Saving, undo and your files](docs/saving-and-undo.md) | Saved versions, undo history, where files live, damaged settings |
 | [Shortcuts, A to Z](docs/keys-a-to-z.md) | Every key, by what you want to do |
 | [Controls, screen by screen](docs/controls.md) | Every key on every screen, in tables |
-| [Troubleshooting](docs/troubleshooting.md) | No sound, will my computer keep up, common questions |
-| [Features in detail](docs/features.md) | The technical list: engine, synths, sessions |
+| [Troubleshooting](docs/troubleshooting.md) | No sound, right-click in iTerm2, will my computer keep up, common questions |
+| [Features in detail](docs/features.md) | The whole feature list in one place: engine, instruments, effects, editing, recording, files |
 | [Building and contributing](docs/development.md) | Architecture, building from source, the project's files, contributing, license |
 | [Earlier highlights](docs/whats-new.md) | Highlights from earlier releases |
 

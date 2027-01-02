@@ -78,16 +78,22 @@ every DAW draws automation.
 | `a` | a point on the line, where the curve already is |
 | `Enter` | hold a point: `h`/`l` move it, `k`/`j` set it, `Esc` lets go |
 | `,` / `.` | bend the segment after the point |
+| `0` | straighten that segment again |
 | `\|` | make that segment a step |
 | `d` / `D` | delete the point / clear the lane (asks) — with the loop brace on, `d` off a point asks to delete the points in the brace |
 | `y` / `p` | copy the point (or the brace's points), paste at the cursor |
 | `[` / `]` | the track's other lanes |
+| `c` | pick the control the lane draws (`/` finds one by name) |
 | `Backspace` | play an overridden lane again |
 
 With the mouse: click the lane to add a point on the line, drag a point to
 move it (a row up or down is a small step, so the lane's height never
-limits you), drag from an empty spot to draw a straight ramp, right-click a
-point to delete it. Each gesture and each ride of the keys is one `u`.
+limits you), drag from an empty spot to draw a straight ramp, and drag up
+or down starting on the line between two points to bend that segment.
+Right-click a point to delete it; right-click empty ground, or the lane's
+name, for the lane's menu: add a point here, bend, hold to the next point,
+copy and paste points, pick the control, the lane before or after, play it
+again, clear the lane. Each gesture and each ride of the keys is one `u`.
 
 **Turning an automated knob** takes it off its lane, as in Ableton: the
 lane turns grey and says `off`, and an orange `auto` appears on the
@@ -206,9 +212,35 @@ changing lit. Phosphor remembers which you like for each kind of device.
 - **The chain** in `[trk fx]` shows a small picture beside each effect, and
   while the `[inst]` tab is open the narrow `[synth]` column lists the
   panel's sections to jump between.
+- **On an effect**, `w` opens its presets and `i` steps the live signal
+  meters — see [Effect presets](mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w)
+  and [See the sound go through an effect](mixing-and-effects.md#see-the-sound-go-through-an-effect-i).
 - **The Deck**'s eight column knobs turn the page the face shows.
 - Every turn undoes with `u`. On a small screen the picture steps aside
   and the knobs fold into words.
+
+**With the mouse**, drag a knob up or right to turn it up, and the reading
+under it drags the same way. The pictures drag too, each doing what a key
+already does:
+
+- **A filter's corner** (every synth with a filter, and the filter effect):
+  across for the cutoff, up for the resonance.
+- **An envelope's corners:** the top of the attack across for the attack,
+  the decay corner across for the decay and up for the sustain, the end
+  across for the release.
+- **An EQ band's dot:** across for its frequency, up for its gain; the
+  wheel turns its Q once it is picked; a double-click switches it on or off.
+- **The organ's drawbars**, the compressor's knee (across the threshold, up
+  a gentler ratio), the gate's threshold, the delay's first repeat (across
+  its time, up its feedback), the time processor's A and B, the pitch
+  shifter's ▼, the saturator's curve, the utility's width bar and the
+  wavetable's playing frame.
+
+A drag is one `u`, and on a frozen track it asks first, as the keys do.
+The wheel turns a control only once a click has picked it; elsewhere it
+scrolls. Right-click a knob for its menu (type a value, learn a controller,
+an LFO, presets, face or panel). See
+[Using the mouse](getting-started.md#using-the-mouse--click-what-youd-press).
 
 ---
 
@@ -228,6 +260,9 @@ While the song plays, the screen shows what you are hearing:
 - **Activity bars.** `■ DR ███▌` and its neighbours `IN`, `AU`, `FX` on
   the transport show how busy the drums, the instruments, the audio
   tracks and the effect returns are, on a wide enough terminal.
+- **The envelope's dot.** On a synth's envelope picture, a dot rides the
+  newest note's envelope while the song plays — and while you play keys
+  live — whenever motion is on.
 
 Motion starts on **full**: plenty of sparks, and a flash on the lanes as
 each note starts. `Space` then `*` steps the setting: **off** (the screen
@@ -236,6 +271,10 @@ Raspberry Pi, or if flashing bothers you), **calm** (glow and a few
 sparks) and back to **full**. What you pick is kept for the next time you
 start Phosphor. If you had motion on calm before, it moves to full once
 when you update; `Space` then `*` puts calm back.
+
+The optional window (`phosphor --gui`) keeps its own motion setting,
+drawn as soft light, with a glow you step with `Cmd+G` — see
+[Window version](setup.md#window-version-optional).
 
 **The scope.** `Space` then `=` puts the scope where the clip view was:
 the mix as it leaves for your speakers. On the left, a vectorscope — a

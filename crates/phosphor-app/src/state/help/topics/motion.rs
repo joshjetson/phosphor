@@ -43,7 +43,8 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("In the window (phosphor --gui) everything"),
         Note("glows, the control you change brightest:"),
         Note("Cmd+G (Ctrl+Shift+G) steps full, soft, off."),
-        Note("The terminal has no glow. A Mac set to reduce"),
-        Note("motion opens the window with motion off."),
+        Note("The terminal has no glow. The window keeps its own"),
+        Note("motion setting (spc+* there), on at first; a Mac set"),
+        Note("to reduce motion opens it with motion off. See window."),
     ],
 };

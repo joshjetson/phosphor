@@ -68,7 +68,10 @@ track**, for recording a voice, a guitar or a mic — see
 **Add an effect** — Select the track, then `h`/`l` to its `fx` cell and
 `Enter`: the effects browser opens (or `a` from inside the `[trk fx]`
 tab). `h`/`l` between its sections and the list, `j`/`k` to choose, `/` to
-search, `Enter` adds it. The MIDI effects section holds `chord`,
+search, `Enter` adds it; `*` stars an effect, `1`–`4` add a recent one, and
+`w` on an effect lists its presets under it, so `Enter` adds it with one
+(see Effect presets). Effects that can't go on this track are greyed, with
+the reason. The MIDI effects section holds `chord`,
 `chordulator`, `tonnetz` and `arp`, which transform notes before the
 instrument, and `wingman`, which lights another track's keys on the roll.
 See [the effects browser](mixing-and-effects.md#adding-an-effect--the-effects-browser).
@@ -101,8 +104,13 @@ input, `i` turns monitoring on and off. Full section:
 **Automation** — Knobs moving over the whole song — a fader ride, a filter
 sweep, a send swell, a plugin's knob — are drawn on the tracks pane:
 `Space+2`, `A` shows the lanes, `j` onto one, `Enter`, then `h`/`l` and
-`k`/`j` draw; `,`/`.` bend a segment and `0` straightens it; `c` picks
-the control. `Space` then capital `R` (or the orange `auto` on the
+`k`/`j` draw; `a` adds a point, `Enter` holds one, `H`/`L` jump to the
+point before or after; `,`/`.` bend a segment and `0` straightens it, `|`
+makes it a step; `d` deletes a point, `D` clears the lane (it asks),
+`y`/`p` copy points; `c` picks the control, `[`/`]` the lane before or
+after; `Backspace` plays a lane you overrode again. With the mouse, click
+to add a point, drag one to move it, or drag the line between two points
+up or down to bend it. `Space` then capital `R` (or the orange `auto` on the
 transport) plays lanes you overrode by turning their knob. To record a
 ride instead of drawing it, `Space` then capital `A` arms the transport's
 `write` cell; play and turn the knob (`Space` then capital `W` picks touch
@@ -171,6 +179,11 @@ section: [Time Processor 1](mixing-and-effects.md#time-processor-1--chorus-flang
 hold it, `o`: the clip loops as long as it is, and `Shift+L` then stretches
 it with the start repeating. `o` again stops the loop. Full section:
 [Clip loop](editing.md#clip-loop--a-clip-that-repeats-its-start-o).
+
+**Clip gain (audio clips)** — Lock an audio clip (`Enter`): `j`/`k` turn
+its gain down or up 1 dB. In its clip view (`Space+3`) `j`/`k` do the same
+and `Backspace` puts it back to 0 dB. On the lanes, drag the clip's gain
+tag up or down, and double-click it for 0 dB.
 
 **Clip snap and the magnet** — In the tracks pane, `#` (or `Space` `#`)
 turns snap on or off for clips. On, they step on the grid and an edge near
@@ -267,7 +280,8 @@ from your favourites, any synth or **External synth**. `h`/`l` walk the
 layer's columns, `Enter` holds one (keys: `h`/`l` low edge, `H`/`L` high
 edge), `r` learns a zone from two keys, `[`/`]` step patches, `v` is the
 stage view. A program change from your controller picks patch N+1.
-`Enter` on a layer's `hld` cell makes it hold its chord till the next;
+`Enter` on a layer's `hld` cell makes it hold its chord till the next
+(`1`–`4` on the stage view, or a MIDI button you learn, do the same);
 `Enter` on its `fx` cell opens its own effects and sends in the track's
 rack (`a` adds, `h`/`l` on a send row, `Esc` back). `*` on the patch row
 stars the patch for `Space` then capital `F`. Full section:
@@ -370,6 +384,10 @@ voicing. `c` on the `[trk fx]` tab prints the followed notes into the clip.
 **Freeze a track** — Save the song, then in the tracks pane stand on the
 track and press `F`; `Esc` on its row while it renders asks whether to cancel. The row says `frz`.
 `F` again (or `u`) unfreezes.
+
+**Glow (window version)** — In `phosphor --gui`, Cmd+G on a Mac
+(Ctrl+Shift+G on Windows and Linux) steps the neon glow: full, soft, off.
+The terminal has no glow. See Window version.
 
 **Go to a bar (piano roll)** — Open the piano roll, press `G`, type the
 bar number (the song's, as on the transport), `Enter`. See
@@ -489,7 +507,7 @@ looping on/off. `h`/`l` move the start marker, `H`/`L` the end, and `g`
 cycles the marker grid — bar → beat → 1/8 → 1/16 → 1/32 — so the brace can
 close down to a single thirty-second. `j`/`k` slide the whole brace along the
 song; `J`/`K` leap it by its own length. Then the scissors: `y` lifts
-everything between the markers on every track, `x` cuts it (one `u` restores
+everything between the markers on every track, `x` (or `d`) cuts it (one `u` restores
 every track at once), `p` stamps the lifted section at the brace — replacing
 what's under the stamp, then leapfrogging forward so `p p p` lays copies back
 to back — and `P` layers it over what's there instead. `Esc` leaves the brace
@@ -536,9 +554,10 @@ section: [Vocoder](mixing-and-effects.md#vocoder--plug-in-a-mic-and-make-the-syn
 `fx` cell, `Enter`, `a`, *Pitch & voice*, *tune*, `Enter`. It follows the
 chord track and the key by itself; `w` picks a sound (`robot` for the hard
 snap); `n` opens the note strip, where `Enter` frees or takes out a note
-and `Backspace` gives it back; `r` learns the scale from notes you play.
-To play the melody it lands on, `Enter` on `from` and pick the keyboard or
-a track. Full section:
+and `Backspace` gives it back (a click on a note of the strip cycles it);
+`r` learns the scale from notes you play. To play the melody it lands on,
+`Enter` on `from` and pick the keyboard or a track; `rest` says what the
+voice does when no note is held. Full section:
 [Tune](mixing-and-effects.md#tune--auto-tune-that-follows-your-song).
 
 **Master effects (an EQ, a limiter on the whole mix)** — `Space+2`, `j`
@@ -565,8 +584,10 @@ its offset. Full section: [MIDI clock](live-performance.md#midi-clock--drum-mach
 
 **MIDI clock in (follow a drum machine or another DAW)** — `Space+g`, `Tab`
 to the MIDI tab, `f` steps the sync: internal, then each MIDI input; `F`
-straight back to internal; `[` `]` the sync delay. The tempo reads
-`ext:121.4` while it follows. Full section:
+straight back to internal; `[` `]` the sync delay by half a millisecond,
+`{` `}` by 5 ms. The tempo reads `ext:121.4` while it follows. `R` while the
+master is stopped arms recording for its start; play joins it on the next
+bar. Full section:
 [Following a clock](live-performance.md#following-a-clock--play-in-time-with-your-gear).
 
 **MIDI learn (your own controller)** — Point at a control (an instrument
@@ -597,18 +618,25 @@ knob lists what moves it. See [The Wavetable](instruments.md#the-wavetable).
 **Mono check (hear the mix in mono)** — `Enter` on the master row's `mono`
 cell. `-- MONO --` shows while it is on; exports stay stereo.
 
-**Motion (sparks and glow)** — On full to start; `Space+*` steps it off → calm → full. See
+**Motion (sparks and glow)** — On full to start; `Space+*` steps it off → calm → full.
+In the window version it is a setting of its own, and a Mac set to Reduce
+Motion opens the window with it off. See
 [Motion](automation.md#motion--the-screen-moves-with-the-music-space).
 
 **Mouse** — Always on alongside the keys. Click a track, a clip, a tab, a
 transport switch, a knob, a list row or a hint on the bottom bar: it does
 what the key for it does, and the keys carry on from there. A click outside
 a mode leaves it as `Esc` would.
-Double-click is `Enter`, the wheel scrolls (and turns a knob you have
-picked). Drag notes, steps, clips, the loop brace and knobs — a note by its
-middle to move it, its end or its first cell to resize it; right-click
-deletes a note. `Space` then capital `M` turns it off or on; `Shift`
-while dragging selects text. See
+Double-click is `Enter` — except on a track's level, pan or send, where it
+puts the control back to its default, as in the mixer. The wheel scrolls
+(and turns a knob you have picked); over the bar numbers it zooms the
+lanes. Anything that looks draggable drags: notes, steps, clips, the loop
+brace, knobs, an EQ band's dot, a filter's corner, envelope points,
+drawbars, fades, a clip's gain tag, automation lines, marks on the ruler.
+A note drags by its middle to move it, by its end or its first cell to
+resize it; right-click deletes a note. Every drag is one `u`. `Space` then
+capital `M` turns the mouse off or on; `Shift` while dragging selects
+text. See
 [Using the mouse](getting-started.md#using-the-mouse--click-what-youd-press).
 
 **Move circles (the playground's canvas)** — In the playground
@@ -808,10 +836,14 @@ the pitch wheel is the ribbon, and key pressure comes from a MIDI keyboard
 that sends it.
 
 **Right-click menu** — Right-click a clip, a selection, an empty stretch of
-lane, a track's name or the bar numbers (on a Mac, `Ctrl`+click too): a
-menu of what you can do there, each item with its key. From the keys, `?` on the tracks pane opens it for whatever the cursor
-is on (`Space` `?` from anywhere). In iTerm2, right-clicks need *Settings ›
-Pointer › General › "Right click reported to apps"* ticked. See
+lane, a track's name, the bar numbers, the loop brace, an automation lane,
+an effect slot, an EQ band or an instrument's control (on a Mac, `Ctrl`+click
+too): a menu of what you can do there, each item with its key. From the
+keys, `?` on the tracks pane opens it for whatever the cursor is on
+(`Space` `?` from anywhere). If iTerm2 keeps right-clicks for its own menu,
+Phosphor notices and, on your first click, says where the setting is:
+*Settings › Pointer › "Right click reported to apps"*. It works as soon as
+you tick it; `?` works either way. See
 [Right-click menu](editing.md#right-click-menu--what-you-can-do-here-).
 
 **Sample from your browser (record the computer)** — On an audio track's
@@ -848,7 +880,9 @@ or opens the help card for a key.
 **Sections (song parts)** — `Space+t`, `k` to the sections row, `a` on a bar
 names a section there. `J`/`K` move it with its music, `v` holds its start
 for `h`/`l` to move (the music stays), `Enter` loops it, `y`/`p` copy and
-stamp it, `n` renames, `d` deletes. See
+stamp it, `n` renames, `d` deletes. A section copied or moved travels
+whole, its ringing notes with it; to copy part of one, brace it and use the
+loop's `y`/`p`/`D` (see Loop), which cuts notes at the brace's end. See
 [Arranging](arranging.md#arranging--sections-groups-freeze).
 
 **Send to a reverb or delay** — Select the track, `h`/`l` to its send
@@ -1001,8 +1035,10 @@ See [Wingman](live-performance.md#wingman-see-another-tracks-keys-while-you-play
 terminal: text size with Cmd `=` / `-` / `0` on a Mac, Ctrl+Shift `=` / `-`
 / `0` elsewhere; the glow with Cmd+G (Ctrl+Shift+G elsewhere: full, soft,
 off); paste text with Cmd+Shift+V, or Ctrl+Shift+V / Shift+Insert;
-F11 (Ctrl+Cmd+F on a Mac) fills the screen; closing the window is `q`. Every
-other key is the same as in the terminal.
+F11 fills the screen on Windows and Linux (on a Mac, the window's green
+button). Cmd+Q or Cmd+W closes it on a Mac, asking about unsaved changes
+as quitting always does. `Space+*` sets the window's motion on its own,
+apart from the terminal's. Every other key is the same as in the terminal.
 See [Window version](setup.md#window-version-optional).
 
 **Yank** — `y` lifts, everywhere: a clip, a whole arrangement (from the
@@ -1025,7 +1061,8 @@ its audio. `K` again returns to pads — neither bed destroys the other, and a
 session keeps both. Full section:
 [Sampler](sampler-and-drums.md#sampler--a-sound-on-every-key).
 
-**Zoom** — The lanes: `z` closer, `Z` further out (in the tracks pane).
+**Zoom** — The lanes: `z` closer, `Z` further out (in the tracks pane), or
+the wheel over the bar numbers, about the bar under the pointer.
 The piano roll: `z` / `Z` the same way, `w` the whole clip or the
 highlight and back, `Ctrl`+wheel or `Alt`+wheel, or the wheel over the
 strip at the top.
