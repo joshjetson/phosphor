@@ -153,9 +153,11 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
     // edges marked, a column wide at the least, so a thirty-second shows.
     // Drawn over the numbers, which stay readable on it.
     let loop_focused = nav.loop_editor.active;
+    let mut brace_at = None;
     if brace_shown(nav) {
         let (start, end) = (nav.loop_editor.start, nav.loop_editor.end);
         if let Some((a, b)) = span_columns(&view, start, end, w) {
+            brace_at = Some((a, b));
             for cell in &mut cells[a..b] {
                 cell.1 = Style::default().fg(theme::normal_val()).bg(theme::loop_band());
             }
@@ -181,6 +183,28 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
                 }
                 if view.column(end, w) <= w as i64 {
                     cells[b - 1] = ('\u{2595}', edge(close));
+                }
+            }
+            // While it is edited off the bar lines, where it is, in
+            // positions: inside the band when it fits, else beside it.
+            if loop_focused && !(nav.tempo.is_bar_line(start) && nav.tempo.is_bar_line(end)) {
+                let words = nav.loop_editor.display(&nav.tempo);
+                let n = words.chars().count();
+                let x = if b - a >= n + 2 { Some(a + 1) } else if b + 1 + n <= w { Some(b + 1) } else { a.checked_sub(n + 1) };
+                if let Some(x) = x {
+                    put(&mut cells, x, &words, theme::amber_bright().add_modifier(Modifier::BOLD));
+                    // A bar or beat number the words cut into goes whole,
+                    // either side: "3.2" and a "5" after it read "3.25".
+                    let mut after = x + n;
+                    while after < w && cells[after].0.is_ascii_digit() {
+                        cells[after].0 = ' ';
+                        after += 1;
+                    }
+                    let mut before = x;
+                    while before > 0 && cells[before - 1].0.is_ascii_digit() {
+                        cells[before - 1].0 = ' ';
+                        before -= 1;
+                    }
                 }
             }
         }
@@ -219,6 +243,42 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
     }
 
     frame.render_widget(Paragraph::new(Line::from(spans_of(cells))), cols[2]);
+    if let Some((a, b)) = brace_at {
+        brace_picture(frame.buffer_mut(), at(a, b), (cols[2].x, w), &view, nav);
+    }
+}
+
+/// The brace in a window: its band from the very pixel its start falls on
+/// to the one its end does, and its edges there, rather than a whole cell
+/// either side — a sixteenth at a far zoom is a sliver, not a cell. The
+/// cells it lies over stand on the ruler's own ground; the numbers and the
+/// label stay words, drawn over it.
+fn brace_picture(buf: &mut ratatui::buffer::Buffer, cells: Rect, (left, w): (u16, usize), view: &LaneWindow, nav: &NavState) {
+    use crate::pixels::{self, Ink, Shape, Takes};
+    let (start, end) = (nav.loop_editor.start, nav.loop_editor.end);
+    let left = f32::from(left);
+    let (x0, x1) = (left + view.place(start, w).max(0.0) as f32, left + (view.place(end, w) as f32).min(w as f32));
+    let (y0, y1) = (f32::from(cells.y), f32::from(cells.y) + 1.0);
+    let edges = if nav.loop_editor.active {
+        Some((theme::glow().brace, theme::glow().brace_end))
+    } else {
+        nav.punch.is_on().then(|| (theme::rec_active_val(), theme::rec_active_val()))
+    };
+    pixels::add(buf, cells, Takes::Marks(&['\u{258F}', '\u{2595}']), |pen| {
+        for x in cells.left()..cells.right() {
+            pen.ground(x, cells.y, theme::bg_val());
+        }
+        let band = Ink::solid(theme::loop_band());
+        pen.shape(Shape::Box { at: [x0, y0, x1.max(x0 + 0.05), y1], inset: 0.0, round: 0.0, hollow: 0.0, ink: band });
+        if let Some((open, close)) = edges {
+            if view.place(start, w) >= 0.0 {
+                pen.shape(Shape::Line { at: [x0, y0, x0, y1], width: 2.0, ink: Ink::solid(open) });
+            }
+            if view.place(end, w) <= w as f64 {
+                pen.shape(Shape::Line { at: [x1, y0, x1, y1], width: 2.0, ink: Ink::solid(close) });
+            }
+        }
+    });
 }
 
 /// The sections over the bars: each name where its section starts, in its

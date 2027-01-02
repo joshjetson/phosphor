@@ -2482,7 +2482,9 @@ fn a_loop_wrap_neither_drops_nor_doubles_the_first_step() {
         last = now;
     }
     assert_eq!(wraps, 4, "the transport did not loop");
-    assert_eq!(fired, 64, "four times round a 16-step pattern is 64 onsets");
+    // And the fifth time round's first step, played on the wrap's own
+    // frame in the block the fourth wrap falls in (see `loop_split`).
+    assert_eq!(fired, 64 + 1, "four times round a 16-step pattern is 64 onsets, then the next downbeat");
 }
 
 /// A sequencer track makes no sound of its own: it drives the instrument

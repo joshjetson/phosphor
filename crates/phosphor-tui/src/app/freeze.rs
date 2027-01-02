@@ -326,6 +326,8 @@ impl App {
             }
             KeyCode::Esc | KeyCode::Tab | KeyCode::BackTab
             | KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => true,
+            // `g` groups rows, but on a clip it joins clips: an edit.
+            KeyCode::Char('g') => self.nav.cursor_clip().is_none(),
             // `t` only turns razor mode on: a cut asks for itself. `I`
             // imports, and an import never lands on a frozen track.
             KeyCode::Char(c) => "hjklHLmsrRFgGfJKzZ[]qDnyY0123456789tIbB".contains(c),

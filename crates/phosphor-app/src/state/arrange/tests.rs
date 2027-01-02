@@ -291,3 +291,20 @@ fn a_moved_or_stamped_section_takes_its_chords() {
     let kept: Vec<(i64, String)> = names(&nav).into_iter().filter(|(t, _)| *t < 8 * BAR).collect();
     assert_eq!(kept, before.into_iter().filter(|(t, _)| *t < 8 * BAR).collect::<Vec<_>>());
 }
+
+/// A whole section is a musical unit, not a slice of time: a note ringing
+/// from the intro into the verse travels whole when the two swap and when
+/// the intro is copied — only the loop brace cuts at its edges.
+#[test]
+fn a_note_across_a_section_boundary_travels_whole() {
+    let mut nav = song();
+    nav.tracks[0].clips[0].notes[1].duration_ticks = 2 * BAR;
+    let len = |nav: &NavState, pitch: u8| {
+        nav.tracks[0].clips.iter().flat_map(|c| c.notes.iter()).find(|n| n.note == pitch).map(|n| n.duration_ticks)
+    };
+    let copy = nav.copy_section(0).expect("the intro copies");
+    let rung = copy.music.tracks[0].notes.iter().find(|n| n.note == 38).map(|n| n.duration_ticks);
+    assert_eq!(rung, Some(2 * BAR), "the copy cut the note at the section's end");
+    nav.swap_sections(0, true).expect("the intro moves");
+    assert_eq!(len(&nav, 38), Some(2 * BAR), "the swap cut the note at the boundary");
+}

@@ -233,7 +233,8 @@ work wherever `y` and `p` do, and do the same; `Ctrl+Z` undoes, `Ctrl+Y`
 redoes. `Ctrl` works on a Mac too; `Cmd` needs a terminal profile. See
 [Copy and paste the usual way](getting-started.md#copy-and-paste-the-usual-way--ctrlc-ctrlv).
 
-**Copy the loop section** — See Loop: the brace lifts and stamps sections.
+**Copy the loop section** — See Loop: the brace copies and stamps sections,
+every track at once — `y`, `p`, `D`, or right-click the brace on the bar numbers.
 
 **Count-in** — `Space` then capital `C`, or click the `cnt` cell beside `click` on the
 transport: off → 1 → 2 → 4 bars (a right-click steps back). Then `R`, or
@@ -411,6 +412,13 @@ loop comes in synced to the tempo. A progress line shows while it reads;
 column, landing on a sounding note. Digits `1`–`9` jump straight to a
 numbered clip (selected track), column (piano roll), or step (sequencer).
 
+**Join clips** — Select two or more clips on one track (`L` widens the
+selection from the clip under the cursor) and press `g`, or right-click
+them and choose **join clips**: one clip from the first one's start to the
+last one's end, everything playing where it played, the gaps silent.
+Recordings are rendered into one new recording. On a held clip, `g` joins
+the next one. See [Joining clips](editing.md#joining-clips--several-clips-made-one-g).
+
 **Jump to a section** — `'` then the section's number (`0` is the tenth),
 from any pane: at the next bar while playing, at once when stopped. `Esc` cancels a jump that is waiting.
 
@@ -491,7 +499,17 @@ takes all four back). `c` wraps the brace around a clip on the track you are
 on — the one the brace is in, or the next one — whatever its length, and `a`
 wraps it around the whole song. While the editor is open the brace shows as a
 band down every track, exactly as wide as it is, so a thirty-second is as
-visible as thirty-two bars; `z` zooms the lanes to fit it.
+visible as thirty-two bars; `z` zooms the lanes to fit it. `D` duplicates
+the section right after itself and moves the brace onto the copy, so `D D D`
+repeats it.
+
+*With the mouse.* Drag along the bar numbers to draw a brace (the loop turns
+on); drag its ends or its middle — they land on the lanes' grid, which gets
+finer as you zoom in, down to a sixteenth and past; `Alt` held goes free.
+Click the brace for its keys, double-click it for loop on/off, right-click it
+for copy section, cut section, paste here, paste layered and duplicate after.
+A click on the bar numbers off the brace puts the playhead there. See
+[Loop a small part, copy it, make a fill](arranging.md#loop-a-small-part-copy-it-make-a-fill).
 
 **Loop effects (effects on a playground circle)** — In the playground
 (`Space+x`), put the cursor on a circle and press `Tab` (or click the `fx`

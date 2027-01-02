@@ -813,12 +813,19 @@ In the `to` list:
 | `g` | Marker grid: bar, beat, 1/8, 1/16, 1/32 |
 | `c` | Brace a clip on this track |
 | `a` | Brace the whole song |
-| `y` / `x` | Lift / cut what is between the markers, on every track |
-| `p` / `P` | Stamp (replace) / layer the lifted section at the brace |
-| `2`–`9`… | Type a number first to repeat the next key: `8L`, `4p` |
+| `y` / `x` | Copy / cut what is between the markers, on every track (notes cut at the brace's end) |
+| `p` / `P` | Stamp (replace) / layer the copied section at the brace |
+| `D` | Duplicate the section right after itself, the brace onto the copy — `D D D` repeats it |
+| `2`–`9`… | Type a number first to repeat the next key: `8L`, `4p`, `3D` |
 | `z` | Zoom the lanes to fit the brace |
 | `Enter` | Enable/disable loop |
 | `Esc` | Exit loop editor |
+
+With the mouse, on the bar numbers over the lanes: drag to draw a brace,
+drag its ends or its middle (on the lanes' grid, which follows the zoom —
+`Alt` for free), click it for these keys, double-click it for loop on/off,
+right-click it for its menu. A click off the brace puts the playhead there.
+See [Loop a small part, copy it, make a fill](arranging.md#loop-a-small-part-copy-it-make-a-fill).
 
 ### Ruler (Space+t)
 

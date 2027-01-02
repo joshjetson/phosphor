@@ -6,7 +6,9 @@
 //! blocks — the last of the count, up to the downbeat, and the first of
 //! the take from it — on one reading of the clock and the tempo, so the
 //! two parts meet exactly and everything placed in time (the cue, live
-//! notes, the capture's anchor) is placed by where its part begins.
+//! notes, the capture's anchor) is placed by where its part begins. A block
+//! that goes round the loop is cut the same way, at the wrap — see
+//! `loop_split`.
 
 use super::*;
 
@@ -32,6 +34,17 @@ impl Callback {
     pub(super) fn clock(&self, sample_rate: u32) -> u64 {
         self.micros + self.at as u64 * 1_000_000 / u64::from(sample_rate.max(1))
     }
+}
+
+/// What happens between the two parts of a callback played as two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Between {
+    /// The count-in ran out: the transport has rolled by itself.
+    Count,
+    /// A followed master's downbeat: the transport starts.
+    Roll,
+    /// The loop's end: the playhead moves to the wrap.
+    Wrap,
 }
 
 impl Mixer {
@@ -74,21 +87,26 @@ impl Mixer {
             .count_in_frames_left(self.sample_rate, self.callback.centibpm)
             .map_or(frames, |f| f.min(frames as u64) as usize);
         if let Some(downbeat) = roll {
-            self.process_split(output, midi_messages, transport, downbeat, true);
-        } else if lead >= frames {
-            self.process_block(output, midi_messages, transport);
+            self.process_split(output, midi_messages, transport, downbeat, Between::Roll);
+        } else if lead < frames {
+            self.process_split(output, midi_messages, transport, lead, Between::Count);
+        } else if let Some(wrap) = self.loop_wrap_in(transport, frames) {
+            // A block that goes round the loop: two, the second from the
+            // wrap's frame — see `loop_split`.
+            self.process_split(output, midi_messages, transport, wrap, Between::Wrap);
         } else {
-            self.process_split(output, midi_messages, transport, lead, false);
+            self.process_block(output, midi_messages, transport);
         }
         // The callback's work is done: the worker threads sleep until the
         // next one, rather than spin through the gap. See `crate::parallel`.
         self.workers.rest(frames, self.sample_rate);
     }
 
-    /// The block a count-in runs out in, as its two parts — or, with
-    /// `rolls`, the one a followed master's downbeat falls in, the
-    /// transport started between them.
-    fn process_split(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport, lead: usize, rolls: bool) {
+    /// A callback as two parts, `lead` frames and the rest: the block a
+    /// count-in runs out in; the one a followed master's downbeat falls in,
+    /// the transport started between them; or one that goes round the
+    /// loop, the playhead moved to the wrap between them.
+    fn process_split(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport, lead: usize, between: Between) {
         let frames = output.len() / 2;
         let interface = self.input.first_part(frames, lead);
         let computer = self.computer.first_part(frames, lead);
@@ -96,6 +114,7 @@ impl Mixer {
         // Live notes go in with the count; on a followed master's downbeat
         // they go in with the roll, so one struck as it comes is in the
         // take, on its downbeat — sounding a part later at most.
+        let rolls = between == Between::Roll;
         let (first, second) = if rolls { (&[][..], midi_messages) } else { (midi_messages, &[][..]) };
         self.process_block(counted, first, transport);
         if interface {
@@ -104,12 +123,20 @@ impl Mixer {
         if computer {
             self.computer.second_part(frames, lead);
         }
-        if rolls {
-            transport.play();
+        match between {
+            Between::Roll => transport.play(),
+            Between::Wrap => transport.advance_ahead(lead as u32, self.sample_rate, &self.tempo_map),
+            Between::Count => {}
         }
-        self.callback.at = lead;
-        self.process_block(rolled, second, transport);
-        self.callback.at = 0;
+        self.callback.at += lead;
+        // A loop shorter than what is left of the block goes round again
+        // in it: cut there too. The parts shrink each time, so this goes no
+        // deeper than the block holds loops, plus one; nothing allocates.
+        match (between, self.loop_wrap_in(transport, frames - lead)) {
+            (Between::Wrap, Some(again)) => self.process_split(rolled, second, transport, again, Between::Wrap),
+            _ => self.process_block(rolled, second, transport),
+        }
+        self.callback.at -= lead;
     }
 
     /// The count's click over the stopped transport, and the count burned

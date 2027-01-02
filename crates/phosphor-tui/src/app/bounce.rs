@@ -26,12 +26,25 @@ pub(crate) struct BounceJob {
     track_id: usize,
     name: String,
     /// What the render is of, to tell an edit made while it ran.
-    sound: Sound,
-    /// `B`: the track is replaced rather than muted.
-    in_place: bool,
+    pub(super) sound: Sound,
+    /// What the audio is for.
+    pub(super) kind: BounceKind,
     /// How many clips were picked, for the words at the end; `None` for
     /// the whole track.
     picked: Option<usize>,
+}
+
+/// What a render on the bounce's thread is for: one job at a time, one
+/// progress line, one Esc.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum BounceKind {
+    /// `b`: a new audio track under the source, which is muted.
+    Beside,
+    /// `B`: the track replaced by its audio.
+    InPlace,
+    /// `g` on recordings: the clips, by name, joined into the one clip the
+    /// render makes — see `clip_join`.
+    Join(Vec<(usize, i64)>),
 }
 
 impl App {
@@ -103,17 +116,23 @@ impl App {
             Ok(job) => job,
             Err(why) => return self.flash(why),
         };
+        let kind = if in_place { BounceKind::InPlace } else { BounceKind::Beside };
+        self.run_bounce_job(job, (track_id, name, sound), kind, picked.map(|p| p.len()));
+    }
+
+    /// `job` rendering on a thread of its own, its progress said until it
+    /// lands — a bounce, or a join of recordings.
+    pub(crate) fn run_bounce_job(&mut self, job: bounce::Job, (track_id, name, sound): (usize, String, Sound), kind: BounceKind, picked: Option<usize>) {
         let progress = Arc::new(Progress::default());
         let running = job.running(Arc::clone(&progress));
         let watched = Arc::clone(&progress);
         match std::thread::Builder::new().name("phosphor-bounce".into()).spawn(move || job.run(&watched)) {
             Ok(thread) => {
                 crate::debug_log::user(&format!("bounce \u{2192} {name}"));
-                let picked = picked.map(|p| p.len());
-                self.bounce_job = Some(BounceJob { thread, progress, running, track_id, name, sound, in_place, picked });
+                self.bounce_job = Some(BounceJob { thread, progress, running, track_id, name, sound, kind, picked });
                 self.say_bounce_progress();
             }
-            Err(e) => self.flash(format!("the bounce could not start: {e}")),
+            Err(e) => self.flash(format!("the render could not start: {e}")),
         }
     }
 
@@ -121,8 +140,14 @@ impl App {
     fn say_bounce_progress(&mut self) {
         let Some(job) = &self.bounce_job else { return };
         let name = phosphor_app::state::elide_right(&job.name, 12);
-        let words = format!("bouncing {name} \u{00b7} {} \u{00b7} esc cancels", job.running.line());
+        let doing = if matches!(job.kind, BounceKind::Join(_)) { "joining clips on" } else { "bouncing" };
+        let words = format!("{doing} {name} \u{00b7} {} \u{00b7} esc cancels", job.running.line());
         self.flash(words);
+    }
+
+    /// Whether the render running is a join of recordings.
+    pub(crate) fn joining(&self) -> bool {
+        self.bounce_job.as_ref().is_some_and(|job| matches!(job.kind, BounceKind::Join(_)))
     }
 
     /// Whether Esc is for the running bounce: on its track's row, with
@@ -167,19 +192,25 @@ impl App {
             Err(why) => return self.flash(why),
         };
         let shown = phosphor_app::state::elide_right(&job.name, 12);
+        let (doing, done, again) =
+            if matches!(job.kind, BounceKind::Join(_)) { ("joining", "joined", "g") } else { ("bouncing", "bounced", "b") };
         // The track may have moved, or gone, while it rendered.
         let Some(index) = self.nav.tracks.iter().position(|t| t.mixer_id == Some(job.track_id)) else {
-            return self.flash(format!("'{shown}' is gone \u{00b7} nothing bounced"));
+            return self.flash(format!("'{shown}' is gone \u{00b7} nothing {done}"));
         };
         // Changed while it rendered: the audio is of a track that is no
         // longer there. Nothing changes; the file goes with the next save.
         if Sound::of(&self.nav.tracks[index]) != job.sound {
-            return self.flash(format!("'{shown}' changed while bouncing \u{00b7} b again"));
+            return self.flash(format!("'{shown}' changed while {doing} \u{00b7} {again} again"));
         }
+        let in_place = match &job.kind {
+            BounceKind::Join(names) => return self.land_joined_recording(index, names, clips),
+            kind => *kind == BounceKind::InPlace,
+        };
         // In place, the source's own name goes with it: `wave-au` bounced
         // in place stays `wave-au`.
         let taken: Vec<&str> =
-            self.nav.tracks.iter().enumerate().filter(|&(i, _)| !(job.in_place && i == index)).map(|(_, t)| t.name.as_str()).collect();
+            self.nav.tracks.iter().enumerate().filter(|&(i, _)| !(in_place && i == index)).map(|(_, t)| t.name.as_str()).collect();
         let name = bounce::bounced_name(&job.name, &taken);
         let made = bounce::new_track(&self.nav.tracks[index], &name, clips);
         let source = Box::new(self.nav.tracks[index].with_plugins_read());
@@ -187,7 +218,7 @@ impl App {
         let dest = index + 1;
         self.materialize_track(dest, &made);
         let Some(new) = self.nav.tracks.get(dest).map(|t| Box::new(t.clone())) else { return };
-        if job.in_place {
+        if in_place {
             self.remove_track(index);
             self.nav.track_cursor = index;
             self.nav.push_undo_step(

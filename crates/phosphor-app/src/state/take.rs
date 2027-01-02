@@ -136,9 +136,10 @@ impl NavState {
             // Absorb every touched clip, carrying its notes — and the notes
             // it was hiding under a trim, and its recorded controllers —
             // into the union's coordinates.
-            let mut all_notes = Vec::new();
-            let mut all_hidden = Vec::new();
-            let mut all_controls = Vec::new();
+            // Merged into the groove they all play, the notes stay as drawn;
+            // merged straight, each clip's are written in as they were
+            // heard. Either way the clip sounds as they did.
+            let mut union = super::clip_union::Union::default();
             track.clips.retain(|c| {
                 if !touches(c) {
                     return true;
@@ -148,23 +149,7 @@ impl NavState {
                     c.number, c.start_tick, c.start_tick + c.length_ticks,
                     union_start, union_end
                 );
-                // Merged into the groove they all play, the notes stay as
-                // drawn; merged straight, each clip's are written in as
-                // they were heard. Either way the clip sounds as they did.
-                let notes = if groove.is_some() { std::borrow::Cow::Borrowed(c.notes.as_slice()) } else { c.heard_notes(&tempo) };
-                for n in notes.iter() {
-                    let mut n = n.clone();
-                    n.start_tick += c.start_tick - union_start;
-                    all_notes.push(n);
-                }
-                for mut n in c.hidden_notes.clone() {
-                    n.start_tick += c.start_tick - union_start;
-                    all_hidden.push(n);
-                }
-                for mut e in c.controls.clone() {
-                    e.tick += c.start_tick - union_start;
-                    all_controls.push(e);
-                }
+                union.absorb(c, union_start, &tempo, groove.is_some());
                 absorbed_count += 1;
                 false
             });
@@ -181,28 +166,18 @@ impl NavState {
                 e
             }).collect();
 
-            // One clip for the whole union.
-            let beats = (union_len as f64 / ppq as f64).ceil() as u16;
+            // One clip for the whole union. A take on a pattern clip prints
+            // it: its notes stay, with the performance over them, and are
+            // edited by hand now.
             tracing::debug!(
                 "  take clip: tick {} len {} ({} notes, absorbed {})",
-                union_start, union_len, all_notes.len() + take_notes.len(), absorbed_count
+                union_start, union_len, union.notes.len() + take_notes.len(), absorbed_count
             );
             track.clips.push(Clip {
                 number: track.clips.len() + 1,
-                width: beats.max(2),
-                has_content: true,
-                start_tick: union_start,
-                length_ticks: union_len,
-                notes: all_notes,
-                hidden_notes: all_hidden,
-                controls: all_controls,
-                audio: None,
                 loop_ticks: fold_into.map(|(_, period)| period),
                 link: into.filter(|&(_, span, _)| span == (union_start, union_len)).map(|(.., id)| id),
-                groove,
-                // A take on a pattern clip prints it: its notes stay, with
-                // the performance over them, and are edited by hand now.
-                pattern: None,
+                ..union.into_clip(union_start, union_len, groove)
             });
             if let Some(clip) = track.clips.last_mut() {
                 clip.fold_in(take_notes, take_controls);

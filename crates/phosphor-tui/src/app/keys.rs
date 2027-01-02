@@ -601,7 +601,8 @@ impl App {
         }
         // A bounce the same way, on its own track's row.
         if key.code == KeyCode::Esc && self.esc_reaches_bounce() {
-            self.nav.confirm_modal.show(ConfirmKind::CancelBounce, "Cancel the bounce?  y/n");
+            let question = if self.joining() { "Cancel the join?  y/n" } else { "Cancel the bounce?  y/n" };
+            self.nav.confirm_modal.show(ConfirmKind::CancelBounce, question);
             return;
         }
         if key.code == KeyCode::Esc && self.esc_closes_scope() {
@@ -1047,6 +1048,8 @@ impl App {
                     KeyCode::Char('S') => self.split_at_playhead(idx),
                     KeyCode::Char('C') => self.chop_clip(idx),
                     KeyCode::Char('t') => self.toggle_razor(),
+                    // Joined with the clip after it — see `clip_join`.
+                    KeyCode::Char('g') => self.join_key(),
                     // Its fades: the mode, or one straight to the playhead.
                     KeyCode::Char('f') => self.enter_fades(idx),
                     KeyCode::Char('F') => self.fade_to_playhead(idx),
@@ -1352,6 +1355,9 @@ impl App {
                 }
             }
             KeyCode::Char('t') =>self.toggle_razor(),
+            // `g` on a clip: the clips selected joined into one — see
+            // `clip_join`. (Off a clip, on a row not selected, it groups.)
+            KeyCode::Char('g') if self.nav.cursor_clip().is_some() => self.join_key(),
             // `"`: a pattern — for the clip under the cursor, or a new
             // clip on this track. See `pattern_ops`.
             KeyCode::Char('"') => self.pattern_key(),

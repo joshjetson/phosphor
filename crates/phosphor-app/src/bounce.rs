@@ -176,6 +176,11 @@ pub enum Purpose {
     /// The sound before the inserts: the chop's sampler takes the chain
     /// and plays it live (see [`take_strip`]).
     Chop,
+    /// Recordings joined into one (see [`crate::state::clip_join`]): the
+    /// sound the clips play, before the inserts, which go on playing it
+    /// live — one stretch from the first clip's start to the last one's
+    /// end, the gaps between them silence in it.
+    Join,
 }
 
 impl Purpose {
@@ -185,6 +190,7 @@ impl Purpose {
         match self {
             Self::Bounce => "bounce",
             Self::Chop => "chop",
+            Self::Join => "join",
         }
     }
 }
@@ -224,6 +230,7 @@ pub struct Render {
     rate: u32,
     tempo: Arc<TempoMap>,
     ranges: Vec<(i64, i64)>,
+    purpose: Purpose,
 }
 
 impl Job {
@@ -238,7 +245,20 @@ impl Job {
         rate: u32,
         session: &Path,
     ) -> Result<Self, String> {
-        Ok(Self { render: Render::new(tracks, index, picked, maps, rate, Purpose::Bounce)?, session: session.to_path_buf() })
+        Self::new_for(tracks, index, picked, maps, rate, session, Purpose::Bounce)
+    }
+
+    /// [`Self::new`] for `purpose`: a bounce, or a join of recordings.
+    pub fn new_for(
+        tracks: &[TrackState],
+        index: usize,
+        picked: Option<&[usize]>,
+        maps: (&Arc<TempoMap>, &Arc<ChordMap>),
+        rate: u32,
+        session: &Path,
+        purpose: Purpose,
+    ) -> Result<Self, String> {
+        Ok(Self { render: Render::new(tracks, index, picked, maps, rate, purpose)?, session: session.to_path_buf() })
     }
 
     /// The progress line's watch over this job.
@@ -250,13 +270,14 @@ impl Job {
     /// Render, write the file whole, and hand back the clips the new track
     /// plays. Nothing is written unless all of it is.
     pub fn run(self, progress: &Progress) -> Result<Vec<Clip>, String> {
-        let (pcm, lead) = self.render.audio(progress, "bounce cancelled \u{00b7} nothing changed")?;
+        let verb = self.render.purpose.verb();
+        let (pcm, lead) = self.render.audio(progress, &format!("{verb} cancelled \u{00b7} nothing changed"))?;
         // Named as a recording is, and only now, as it is written: a take
         // landing while this rendered has had its pick of the names.
         let dir = sidecar::sidecar_dir(&self.session);
-        std::fs::create_dir_all(&dir).map_err(|e| format!("bounce failed: {e}"))?;
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{verb} failed: {e}"))?;
         let target = crate::audio_track::recorder::free_name(&dir);
-        sidecar::write_wav(&target, &pcm, Depth::Float32).map_err(|e| format!("bounce failed: {e}"))?;
+        sidecar::write_wav(&target, &pcm, Depth::Float32).map_err(|e| format!("{verb} failed: {e}"))?;
         files::note(&target, &pcm);
         let stored = sidecar::stored_path(Some(&self.session), &target);
         Ok(cut(&pcm, &stored, lead, &self.render.ranges, &self.render.tempo))
@@ -279,8 +300,12 @@ impl Render {
         if let Some(why) = refusal(track, picked, (map, chords), purpose.verb()) {
             return Err(why);
         }
-        let ranges = ranges(track, picked);
+        let mut ranges = ranges(track, picked);
         let end = ranges[ranges.len() - 1].1;
+        // A join is one clip, the gaps silence in it.
+        if purpose == Purpose::Join {
+            ranges = vec![(ranges[0].0, end)];
+        }
         // The whole of a frozen track is its frozen audio, as it plays. Some
         // of its clips are rendered: frozen audio holds every clip's sound,
         // the others' tails too.
@@ -297,7 +322,7 @@ impl Render {
             if let Some(picked) = picked {
                 alone[0].clips = picked.iter().filter_map(|&i| track.clips.get(i).cloned()).collect();
             }
-            if purpose == Purpose::Chop {
+            if purpose != Purpose::Bounce {
                 dry(&mut alone);
             }
             Song { tracks: alone, tempo: Arc::clone(map), chords: Arc::clone(chords) }
@@ -307,7 +332,7 @@ impl Render {
         // since bar 1 by the time its first clip comes, so a render from
         // the clip would print another phase of them than is heard.
         let span = Span { start: 0, end, tail: true };
-        Ok(Self { song, frozen, span, rate, tempo: Arc::clone(map), ranges })
+        Ok(Self { song, frozen, span, rate, tempo: Arc::clone(map), ranges, purpose })
     }
 
     /// The progress line's watch over this render.
@@ -385,3 +410,5 @@ pub fn cut(pcm: &Arc<SamplePcm>, stored: &Path, lead: i64, ranges: &[(i64, i64)]
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod join_tests;

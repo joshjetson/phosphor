@@ -95,7 +95,7 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         // An audio clip held: its own keys, not a roll's.
         vec![
             ("hl", "move"), ("f", "fades"), ("[]", "take"), ("jk", "gain"), ("w", "sync"), ("e", "comp"), ("C", "chop"), ("y/p", "copy"),
-            ("esc", "release"), ("F", "fade to \u{25b6}"), ("<>", "bpm"),
+            ("esc", "release"), ("F", "fade to \u{25b6}"), ("g", "join next"), ("<>", "bpm"),
         ]
     } else if held_clip && nav.clip_view_target.is_some_and(|(t, c)| !nav.link_copies(t, c).is_empty()) {
         // A MIDI clip held: the keys that move, trim, copy and double it —
@@ -104,7 +104,7 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
         vec![("hl", "move"), ("H/L", "end"), ("c", "own"), ("esc", "release"), ("ctrl hl", "start"), ("o", "loop"), ("y/p", "copy"), ("D", "link")]
     } else if nav.element_locked && nav.several_selected() {
         // Several held: they move together, and that is all.
-        vec![("hl", "move"), ("JK", "track"), ("y", "copy"), ("d", "dup"), ("esc", "release")]
+        vec![("hl", "move"), ("JK", "track"), ("g", "join"), ("y", "copy"), ("d", "dup"), ("esc", "release")]
     } else if held_clip && nav.active_clip().is_some_and(phosphor_app::state::Clip::is_pattern) {
         // A pattern clip held: its text and its print, beside the moves.
         vec![
@@ -114,10 +114,10 @@ pub(super) fn track_hints<'a>(nav: &NavState, send: Option<(&'a str, &'a str)>) 
     } else if held_clip {
         vec![
             ("hl", "move"), ("H/L", "end"), ("ctrl hl", "start"), ("esc", "release"), ("JK", "track"), ("o", "loop"), ("y/p", "copy"),
-            ("d", "dup"), ("D", "link"), ("\"", "pattern"), ("S", "split"), ("C", "chop"),
+            ("d", "dup"), ("D", "link"), ("g", "join next"), ("\"", "pattern"), ("S", "split"), ("C", "chop"),
         ]
     } else if nav.several_selected() {
-        vec![("hl", "clip"), ("?", "menu"), ("H/L", "widen"), ("enter", "hold"), ("y", "copy"), ("d", "dup"), ("spc d", "delete"), ("esc", "clear"), ("J/K", "tracks")]
+        vec![("hl", "clip"), ("?", "menu"), ("H/L", "widen"), ("g", "join"), ("enter", "hold"), ("y", "copy"), ("d", "dup"), ("spc d", "delete"), ("esc", "clear"), ("J/K", "tracks")]
     } else if on(TrackElement::Input) {
         // On `sys` on a Mac, what it records is picked here too.
         let picks = nav.current_track().is_some_and(|t| t.input.is_computer()) && nav.audio_setup.computer.picks_apps();

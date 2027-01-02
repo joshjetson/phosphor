@@ -8,6 +8,7 @@ This page is about shaping a whole song: tempo changes and time signatures on th
 
 - [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
 - [Time-stretch — loops follow the tempo](#time-stretch--loops-follow-the-tempo)
+- [Loop a small part, copy it, make a fill](#loop-a-small-part-copy-it-make-a-fill)
 - [Arranging — sections, groups, freeze](#arranging--sections-groups-freeze)
   - [Sections](#sections)
   - [Groups](#groups)
@@ -146,6 +147,42 @@ Good to know:
 - The song file keeps each sound's sync and tempo; the stretched audio is
   made again when the song opens, never saved. An export plays exactly
   what you hear.
+
+---
+
+## Loop a small part, copy it, make a fill
+
+The loop brace is the bar-number line over the lanes, and it is three
+things at once: what loops, what you copy, and where a copy goes. It goes
+down to a thirty-second.
+
+1. **Loop a sixteenth.** Zoom in on the lanes (`z`) until the bar numbers
+   show beats. Drag along the bar numbers over the sixteenth you want: a
+   brace appears there and the loop turns on. Press play — that sixteenth
+   repeats. Drag the brace's ends to change it; they land on the lanes'
+   grid, which gets finer as you zoom in (`Alt`+drag, or snap off with
+   `#`, goes free). The bar numbers show where it is, like `8.4.3-8.4.4`.
+   From the keys: `Space` then small `l`, `g` to the 1/16 grid, then `h`/`l`
+   and `H`/`L`.
+2. **Copy it.** Click the brace (the bottom bar says `-- LOOP --`) and press
+   `y`, or right-click it and choose **copy section**. Every track's music
+   between the markers is copied: notes that start inside, cut at the
+   brace's end, and recordings cut exactly at both edges.
+3. **Stamp it.** Move the brace on (`j`/`k` a grid step, or drag it) and
+   press `p`: the copy replaces what was there, and the brace jumps on by
+   its own length, so `p p p` — or `4p` — lays copies back to back. `P`
+   layers instead of replacing. Or right-click the bar numbers where you
+   want it and choose **paste section here**.
+4. **Join the pieces.** Stamped on an empty stretch, each copy is a clip
+   of its own (stamped inside a clip, it joins that clip). Select them on a
+   track (`L` widens the selection) and press `g` to make one clip of the
+   fill — see [Joining clips](editing.md#joining-clips--several-clips-made-one-g).
+5. **Repeat a whole part.** Put the brace round four bars and press `D`:
+   they are copied right after themselves, replacing what was there, and
+   the brace moves onto the copy, so `D D D` keeps going.
+
+Every step is one `u`. Nothing after the stamp moves: a copy replaces, it
+never pushes the song along.
 
 ---
 

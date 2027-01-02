@@ -45,26 +45,36 @@ fn play(events: Vec<ClipEvent>, passes: usize) -> (Vec<Vec<u8>>, usize, usize) {
     transport.play();
     let mut out = vec![0.0f32; 512 * 2];
     let mut struck: Vec<Vec<u8>> = vec![Vec::new()];
-    let mut last = transport.position_ticks();
     let (mut ons, mut offs) = (0, 0);
     loop {
-        let now = transport.position_ticks();
-        if now < last {
-            if struck.len() == passes {
-                break;
-            }
-            struck.push(Vec::new());
-        }
-        last = now;
+        let before = transport.position_ticks();
         mixer.process(&mut out, &[], &transport);
         transport.advance(512, RATE);
+        let now = transport.position_ticks();
+        // The block the loop goes round in plays the next pass's first
+        // notes on their own frames, after the wrap: each sixteenth's
+        // pitch says its tick, and so which pass it is in.
+        let wrapped = now < before;
+        let mut next = Vec::new();
         for (status, note) in heard.lock().unwrap().drain(..) {
-            if status == 0x90 {
-                ons += 1;
-                struck.last_mut().unwrap().push(note);
-            } else {
+            if status != 0x90 {
                 offs += 1;
+                continue;
             }
+            ons += 1;
+            if wrapped && i64::from(note - 60) * 240 < now {
+                next.push(note);
+            } else {
+                struck.last_mut().unwrap().push(note);
+            }
+        }
+        if wrapped {
+            if struck.len() == passes {
+                // The pass after the last is not this count's.
+                ons -= next.len();
+                break;
+            }
+            struck.push(next);
         }
     }
     (struck, ons, offs)
