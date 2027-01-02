@@ -57,6 +57,11 @@ impl App {
     /// A press in the trim strip: the nearer marker held, and brought to
     /// the pointer.
     fn press_trim(&mut self, event: &MouseEvent, column: usize, width: usize) {
+        // A frozen track's sound is its frozen audio: asked first, as the
+        // trim strip's keys ask, and nothing held.
+        if self.clip_view_edit_refused() {
+            return;
+        }
         let Some(((start, end), frames)) = self.trim_region() else { return };
         let (a, b) = (wave_column(start, frames, width), wave_column(end.saturating_sub(1), frames, width));
         // Outside the region it is the edge on that side; inside, the
@@ -129,6 +134,8 @@ impl App {
         if grab.cuts_before.is_some() {
             let Some(frames) = self.nav.chop_here().map(|c| c.plan.pcm().frames()) else { return };
             self.set_chop_cut(wave_frame(column, frames, width));
+        } else if self.clip_view_edit_refused() {
+            return;
         } else if let Some((_, frames)) = self.trim_region() {
             let edge = if grab.origin.1 == 0 { TrimEdge::Start } else { TrimEdge::End };
             self.put_trim_edge(edge, column, frames, width);

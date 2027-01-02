@@ -56,7 +56,7 @@ fn region(app: &App) -> (u64, u64) {
 
 /// The trim strip open on a recording a millisecond a column, the unit
 /// at a millisecond: one column of a drag is one press of h or l.
-fn trim_app() -> App {
+pub(crate) fn trim_app() -> App {
     let mut app = pads_app(vec![0.5; 4_800]);
     press(&mut app, KeyCode::Char('t'));
     frame(&mut app);

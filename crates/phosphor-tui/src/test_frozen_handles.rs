@@ -92,3 +92,47 @@ fn every_handle_asks_before_it_edits_a_frozen_track() {
         drag(a, BIG, (r.x, r.y), (r.x, r.y + 2));
     });
 }
+
+/// A sampler's trim markers, dragged on a frozen track, ask first and move
+/// nothing, as the trim strip's keys do.
+#[test]
+fn the_trim_markers_ask_before_they_edit_a_frozen_track() {
+    let mut app = crate::test_mouse_gestures::trim_app();
+    freeze(&mut app);
+    let region = |a: &App| {
+        let layer = &a.nav.current_track().unwrap().sampler.as_deref().unwrap().edited().unwrap().layers[0];
+        (layer.start_frame, layer.end_frame)
+    };
+    let before = region(&app);
+    let wave = app.mouse.hits.find(Target::Wave).expect("the waveform");
+    drag(&mut app, BIG, (wave.x + 2, wave.y), (wave.x + 8, wave.y));
+    assert!(app.nav.confirm_modal.open, "no unfreeze question");
+    assert_eq!(region(&app), before, "a frozen sampler's trim moved");
+}
+
+/// A playground circle's EQ belongs to the circle: with the track under the
+/// cursor frozen, its keys and its dot both edit it and ask nothing.
+#[test]
+fn a_circles_eq_edits_without_asking_about_a_frozen_track() {
+    use crossterm::event::KeyCode;
+    use crate::test_support::press;
+    let mut app = crate::test_playground::song();
+    crate::test_playground::with_circles(&mut app);
+    app.nav.playground_screen.cursor = 0;
+    frame_at(&mut app, BIG.0, BIG.1);
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Char('a'));
+    crate::test_support::pick_fx(&mut app, phosphor_app::state::fx_browser::Entry::Fx(FxType::Eq));
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Enter);
+    freeze(&mut app);
+    let params = |a: &App| a.nav.playground.slots[0].fx[0].params.clone();
+    let was = params(&app);
+    press(&mut app, KeyCode::Char('l'));
+    assert!(!app.nav.confirm_modal.open, "the keys asked about the track");
+    assert_ne!(params(&app), was, "the keys turned nothing");
+    let was = params(&app);
+    drag_handle(&mut app, Control::EqParam(3, FxView::FREQ));
+    assert!(!app.nav.confirm_modal.open, "the mouse asked about the track");
+    assert_ne!(params(&app), was, "the dot moved nothing");
+}

@@ -375,6 +375,12 @@ impl App {
     /// notes, which come from its text. Answers whether it was. The keys
     /// ask before every edit, and a mouse drag before each step.
     pub(crate) fn clip_view_edit_refused(&mut self) -> bool {
+        // A playground circle's effects belong to the circle, not to the
+        // track under the cursor: nothing frozen stands behind them, and the
+        // keys and the mouse edit them alike without asking.
+        if self.nav.playground_screen.open && self.nav.loop_fx().is_some() {
+            return false;
+        }
         self.ask_unfreeze_to_edit(self.nav.track_cursor) || self.refuse_frozen_copy() || self.refuse_pattern_edit()
     }
 
