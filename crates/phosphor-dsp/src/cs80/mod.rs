@@ -52,7 +52,7 @@ pub use bank::{
     BANK_COUNT, BANK_NAMES, BANK_SIZES, FACTORY_COUNT, HOUSE_COUNT, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, YAMAHA_COUNT,
 };
 pub use panel::*;
-pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
+pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture, picture_controls};
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 

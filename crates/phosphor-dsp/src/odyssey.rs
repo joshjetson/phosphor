@@ -366,7 +366,7 @@ pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
 
 // ── The panel's pictures ──
 //
-// The five every pictured instrument answers — see `synth::shapes`. Both
+// The six every pictured instrument answers — see `synth::shapes`. Both
 // envelope generators run the shared capacitor curve, and the filter switch
 // chooses which of the three boards' responses is drawn. The envelopes are
 // drawn gated by the key; with a repeat switch on, the running one is gated
@@ -390,6 +390,20 @@ pub fn amp_env(params: &[f32]) -> crate::synth::EnvShape {
 #[must_use]
 pub fn filter_corner_hz(params: &[f32]) -> f64 {
     cutoff_hz(knob(params, P_CUTOFF))
+}
+
+/// The controls behind the pictures: each envelope picture's are the
+/// generator its switch plays, and the AR has no decay or sustain to turn.
+#[must_use]
+pub fn picture_controls(params: &[f32]) -> crate::synth::PictureControls {
+    let adsr = crate::synth::PictureControls::adsr([P_ATTACK, P_DECAY, P_SUSTAIN, P_RELEASE]);
+    let ar = [Some(P_AR_A), None, None, Some(P_AR_R)];
+    crate::synth::PictureControls {
+        cutoff: Some(P_CUTOFF),
+        resonance: Some(P_RESO),
+        filter_env: if switch_on(params, P_VCF_ENV_SRC) { ar } else { adsr },
+        amp_env: if switch_on(params, P_VCA_ENV) { adsr } else { ar },
+    }
 }
 
 /// The voice's filtering at `hz`: the high-pass, which is always in circuit,

@@ -558,7 +558,7 @@ pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
 // ── The panel's pictures ──
 
 mod pictures;
-pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
+pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture, picture_controls};
 // Each oscillator played for its picture, beside the voice it describes.
 mod osc_picture;
 pub use osc_picture::osc_picture;

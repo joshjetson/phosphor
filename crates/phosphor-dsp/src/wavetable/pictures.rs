@@ -1,4 +1,4 @@
-//! The panel's pictures: the five every pictured instrument answers (see
+//! The panel's pictures: the six every pictured instrument answers (see
 //! `synth::shapes`), and the table's own — a frame as points, and a
 //! frame's harmonics — read through the same laws the voice plays by.
 //!
@@ -68,6 +68,27 @@ pub fn env_picture<const E: usize>(params: &[f32]) -> EnvShape {
 
 fn knob(params: &[f32], index: usize) -> f32 {
     params.get(index).copied().unwrap_or(0.0)
+}
+
+/// The controls behind a layer's pictures: envelope `FILTER_ENV`'s and
+/// envelope `AMP_ENV`'s four times and levels, and filter `N`'s cutoff and
+/// resonance — the resonance only while the filter is on, since an off one
+/// draws flat whatever it is set to; its corner is still marked and moves.
+/// The delay and hold knobs are left out: the picture's four handles are
+/// attack to release.
+#[must_use]
+pub fn picture_controls<const FILTER_ENV: usize, const AMP_ENV: usize, const N: usize>(
+    params: &[f32],
+) -> crate::synth::PictureControls {
+    let stages = |e: usize| {
+        crate::synth::PictureControls::adsr([env::ATTACK, env::DECAY, env::SUSTAIN, env::RELEASE].map(|field| env_param(e, field)))
+    };
+    crate::synth::PictureControls {
+        cutoff: Some(filter_param(N, filt::CUTOFF)),
+        resonance: on(knob(params, filter_param(N, filt::ON))).then_some(filter_param(N, filt::RES)),
+        filter_env: stages(FILTER_ENV),
+        amp_env: stages(AMP_ENV),
+    }
 }
 
 /// Where filter `N`'s cutoff knob puts its corner, at middle C (where key

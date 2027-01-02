@@ -283,7 +283,7 @@ pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
 
 // ── The panel's pictures ──
 //
-// The five every pictured instrument answers — see `synth::shapes`. Each one
+// The six every pictured instrument answers — see `synth::shapes`. Each one
 // reads the panel through the same `Panel` the engine reads once a block, so
 // a picture and the sound cannot disagree about what a knob means.
 
@@ -308,6 +308,26 @@ pub fn amp_env(params: &[f32]) -> crate::synth::EnvShape {
 #[must_use]
 pub fn filter_corner_hz(params: &[f32]) -> f64 {
     panel(params).cutoff
+}
+
+/// The controls behind the pictures. With EGR RELEASE off neither release
+/// knob moves anything, so neither release has a control.
+#[must_use]
+pub fn picture_controls(params: &[f32]) -> crate::synth::PictureControls {
+    let release_on = egr_release_on(params.get(P_EGR_REL).copied().unwrap_or(0.0));
+    let env = |[a, d, s, r]: [usize; 4]| [Some(a), Some(d), Some(s), release_on.then_some(r)];
+    crate::synth::PictureControls {
+        cutoff: Some(P_CUTOFF),
+        resonance: Some(P_RESO),
+        filter_env: env([P_F_ATTACK, P_F_DECAY, P_F_SUSTAIN, P_F_RELEASE]),
+        amp_env: env([P_V_ATTACK, P_V_DECAY, P_V_SUSTAIN, P_V_RELEASE]),
+    }
+}
+
+/// Whether the EGR RELEASE switch is on, letting both envelopes' release
+/// knobs through.
+fn egr_release_on(value: f32) -> bool {
+    selector(value, 2) == 1
 }
 
 /// The voice's filtering at `hz`, for a signal small enough that the
@@ -1342,7 +1362,7 @@ impl Panel {
         // EGR RELEASE OFF "disables the Release segment of both the filter and
         // volume envelopes" (page 35). The shortest release the panel has
         // rather than a jump to zero, because a jump to zero is a click.
-        let release_on = step(P_EGR_REL) == 1;
+        let release_on = egr_release_on(params[P_EGR_REL]);
         let release = |i: usize| if release_on { env_seconds(knob(i)) } else { ENV_MIN_S };
 
         Self {

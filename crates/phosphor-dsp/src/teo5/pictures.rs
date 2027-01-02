@@ -1,6 +1,6 @@
 //! The panel's pictures.
 //!
-//! The five every pictured instrument answers — see `synth::shapes`. Read
+//! The six every pictured instrument answers — see `synth::shapes`. Read
 //! through the same functions the voice reads the panel with, with the
 //! modulation matrix at rest and the vintage knob's spread left out: the
 //! spread is a different offset on each of the five voices, so no one picture
@@ -22,17 +22,28 @@ const ENV_CURVE: EnvCurve = EnvCurve {
 /// can turn it upside down.
 #[must_use]
 pub fn filter_env(params: &[f32]) -> EnvShape {
-    env_shape(params, if step_of(params, P_ENV_ROUTE) == 0 { ENV1_KNOBS } else { ENV2_KNOBS })
+    env_shape(params, filter_env_knobs(params))
 }
 
 /// What the amplifier follows: envelope 2, except in the third routing,
 /// where it is a gate that opens and closes at [`GATE_HZ`].
 #[must_use]
 pub fn amp_env(params: &[f32]) -> EnvShape {
-    if step_of(params, P_ENV_ROUTE) == 2 {
+    if amp_gated(params) {
         return gate_shape();
     }
     env_shape(params, ENV2_KNOBS)
+}
+
+/// The knobs of the envelope the routing sends to the cutoff.
+fn filter_env_knobs(params: &[f32]) -> [usize; 5] {
+    if step_of(params, P_ENV_ROUTE) == 0 { ENV1_KNOBS } else { ENV2_KNOBS }
+}
+
+/// Whether the routing has the amplifier on the gate rather than an
+/// envelope.
+fn amp_gated(params: &[f32]) -> bool {
+    step_of(params, P_ENV_ROUTE) == 2
 }
 
 /// Where the cutoff knob puts the corner, for a note at middle C — the pivot
@@ -40,6 +51,21 @@ pub fn amp_env(params: &[f32]) -> EnvShape {
 #[must_use]
 pub fn filter_corner_hz(params: &[f32]) -> f64 {
     raw::note_hz(raw::cutoff_note(knob(params, P_CUTOFF))).clamp(CUTOFF_MIN_HZ, CUTOFF_MAX_HZ)
+}
+
+/// The controls behind the pictures: each envelope picture's are the
+/// envelope the routing sends there, and the third routing's gate has none.
+/// The delay knob is left out: the picture's four handles are attack to
+/// release.
+#[must_use]
+pub fn picture_controls(params: &[f32]) -> crate::synth::PictureControls {
+    let env = |[_delay, a, d, s, r]: [usize; 5]| crate::synth::PictureControls::adsr([a, d, s, r]);
+    crate::synth::PictureControls {
+        cutoff: Some(P_CUTOFF),
+        resonance: Some(P_RESONANCE),
+        filter_env: env(filter_env_knobs(params)),
+        amp_env: if amp_gated(params) { [None; 4] } else { env(ENV2_KNOBS) },
+    }
 }
 
 /// The state-variable filter's response at `hz`, with the panel's cutoff,

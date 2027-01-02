@@ -386,7 +386,7 @@ pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
 
 // ── The panel's pictures ──
 //
-// The five every pictured instrument answers — see `synth::shapes`. Each one
+// The six every pictured instrument answers — see `synth::shapes`. Each one
 // reads the panel through the same `Panel` the engine reads once a block, so
 // a picture and the sound cannot disagree about what a knob means. One
 // envelope sweeps both filters here, as on the instrument.
@@ -411,6 +411,19 @@ pub fn amp_env(params: &[f32]) -> crate::synth::EnvShape {
 #[must_use]
 pub fn filter_corner_hz(params: &[f32]) -> f64 {
     raw::note_hz(panel(params).lp_note).clamp(5.0, CUTOFF_MAX_HZ)
+}
+
+/// The controls behind the pictures: the low-pass's cutoff and resonance,
+/// whose corner the picture marks, and the two envelopes' knobs.
+#[must_use]
+pub fn picture_controls(_params: &[f32]) -> crate::synth::PictureControls {
+    use crate::synth::PictureControls;
+    PictureControls {
+        cutoff: Some(P_LP_CUTOFF),
+        resonance: Some(P_LP_RESO),
+        filter_env: PictureControls::adsr([P_F_ATTACK, P_F_DECAY, P_F_SUSTAIN, P_F_RELEASE]),
+        amp_env: PictureControls::adsr([P_A_ATTACK, P_A_DECAY, P_A_SUSTAIN, P_A_RELEASE]),
+    }
 }
 
 /// The voice's filtering at `hz`, for a signal small enough that the

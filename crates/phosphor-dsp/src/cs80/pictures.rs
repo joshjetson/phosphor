@@ -1,5 +1,5 @@
 //! The panel's pictures, one set per channel (`CHANNEL` 0 is I, 1 is II):
-//! the five every pictured instrument answers (see `synth::shapes`), read
+//! the six every pictured instrument answers (see `synth::shapes`), read
 //! through the same lever reading and laws the voices play by.
 //!
 //! The VCF envelope runs from IL up to AL and rests at the levers' cutoff
@@ -49,6 +49,28 @@ pub fn filter_env<const CHANNEL: usize>(params: &[f32]) -> EnvShape {
 pub fn amp_env<const CHANNEL: usize>(params: &[f32]) -> EnvShape {
     let panel = channel::<CHANNEL>(params);
     EnvShape::new(seconds::<CHANNEL>(params, C_ATTACK), seconds::<CHANNEL>(params, C_DECAY), panel.amp_sustain, seconds::<CHANNEL>(params, C_RELEASE))
+}
+
+/// The controls behind channel `CHANNEL`'s pictures: the LPF lever and its
+/// resonance, whose corner the picture marks, and the envelopes' times and
+/// the VCA's sustain. The VCF envelope's rest is a ratio of the IL and AL
+/// levers, not one lever, so it has none; and with both at nothing it draws
+/// flat, and none of its times move the picture either.
+#[must_use]
+pub fn picture_controls<const CHANNEL: usize>(params: &[f32]) -> crate::synth::PictureControls {
+    let at = |offset: usize| ch(CHANNEL, offset);
+    let levels = channel::<CHANNEL>(params).filter_levels;
+    let filter_env = if levels.peak > levels.start {
+        [Some(at(C_F_ATTACK)), Some(at(C_F_DECAY)), None, Some(at(C_F_RELEASE))]
+    } else {
+        [None; 4]
+    };
+    crate::synth::PictureControls {
+        cutoff: Some(at(C_LPF)),
+        resonance: Some(at(C_RES_L)),
+        filter_env,
+        amp_env: crate::synth::PictureControls::adsr([at(C_ATTACK), at(C_DECAY), at(C_SUSTAIN), at(C_RELEASE)]),
+    }
 }
 
 /// Where the LPF lever puts the low-pass's corner at middle C, with the

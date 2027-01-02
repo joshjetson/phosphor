@@ -11,7 +11,7 @@ use super::panel::{
 
 // ── The panel's pictures ──
 //
-// The five every pictured instrument answers — see `synth::shapes`. One
+// The six every pictured instrument answers — see `synth::shapes`. One
 // envelope serves the filter and the amplifier here, as on the instrument.
 
 /// The envelope, which the filter's `env mod` sweeps.
@@ -37,6 +37,14 @@ pub fn amp_env(params: &[f32]) -> crate::synth::EnvShape {
 #[must_use]
 pub fn filter_corner_hz(params: &[f32]) -> f64 {
     cutoff_hz(f64::from(params.get(P_CUTOFF).copied().unwrap_or(0.0)))
+}
+
+/// The controls behind the pictures: the one envelope's four sliders behind
+/// both envelope pictures.
+#[must_use]
+pub fn picture_controls(_params: &[f32]) -> crate::synth::PictureControls {
+    let env = crate::synth::PictureControls::adsr([P_ATTACK, P_DECAY, P_SUSTAIN, P_RELEASE]);
+    crate::synth::PictureControls { cutoff: Some(P_CUTOFF), resonance: Some(P_RESO), filter_env: env, amp_env: env }
 }
 
 /// The voice's filtering at `hz`: the high-pass switch's one-pole, then the

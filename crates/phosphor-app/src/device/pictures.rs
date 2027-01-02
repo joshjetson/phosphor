@@ -6,7 +6,7 @@
 //! question and never names an instrument.
 
 use phosphor_dsp::osc_picture::OscPicture;
-use phosphor_dsp::synth::{EnvShape, LfoPicture};
+use phosphor_dsp::synth::{EnvShape, LfoPicture, PictureControls};
 
 use crate::state::InstrumentType;
 
@@ -20,6 +20,10 @@ pub struct Subtractive {
     /// The filter path's response at a frequency, at a sample rate, in dB.
     pub filter_db: fn(&[f32], f64, f64) -> f64,
     pub lfo: fn(&[f32]) -> LfoPicture,
+    /// The panel controls behind the filter and envelope pictures, by index
+    /// into the panel: what a handle dragged on a picture turns, the same
+    /// control the keys turn with the cursor on it.
+    pub controls: fn(&[f32]) -> PictureControls,
     /// Oscillator `n`'s wave, played by the oscillator itself: where the
     /// instrument's oscillator pages draw one (`sections::Picture::Osc`).
     pub osc: Option<fn(&[f32], usize) -> OscPicture>,
@@ -47,6 +51,7 @@ macro_rules! subtractive {
                 corner_hz: m::filter_corner_hz,
                 filter_db: m::filter_db,
                 lfo: m::lfo_picture,
+                controls: m::picture_controls,
                 osc: Some(m::osc_picture),
             }
         };
@@ -108,6 +113,7 @@ macro_rules! wavetable_set {
                 corner_hz: m::filter_corner_hz::<{ L.filter }>,
                 filter_db: m::filter_db::<{ L.filter }>,
                 lfo: m::lfo_picture::<{ L.lfo }>,
+                controls: m::picture_controls::<{ L.filter_env }, { L.amp_env }, { L.filter }>,
                 // Its oscillator pages draw their tables instead.
                 osc: None,
             }
@@ -133,6 +139,7 @@ macro_rules! cs80_channel {
                 corner_hz: m::filter_corner_hz::<$channel>,
                 filter_db: m::filter_db::<$channel>,
                 lfo: m::lfo_picture,
+                controls: m::picture_controls::<$channel>,
                 osc: None,
             }
         };
@@ -164,4 +171,178 @@ pub fn pictures(instrument: InstrumentType, layer: usize) -> Option<Pictures> {
         InstrumentType::B3 => Pictures::Organ,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two places on a knob's travel, low and high, far enough apart that
+    /// every taper moves between them.
+    const LOW: f32 = 0.3;
+    const HIGH: f32 = 0.7;
+
+    const SAMPLE_RATE: f64 = 48_000.0;
+
+    /// The four stages of a shape, attack to release.
+    fn stages(shape: EnvShape) -> [f64; 4] {
+        [shape.attack, shape.decay, shape.sustain, shape.release]
+    }
+
+    /// `params` with control `index` at `value`.
+    fn with(params: &[f32], index: usize, value: f32) -> Vec<f32> {
+        let mut p = params.to_vec();
+        p[index] = value;
+        p
+    }
+
+    /// Every control a picture names, checked on one panel: raising it moves
+    /// its own part of the picture the way its handle is dragged — the
+    /// cutoff raises the corner, the resonance the peak round the corner and
+    /// not the corner itself, an envelope's time control lengthens that stage and
+    /// no other, its sustain control lifts the sustain — and turning it
+    /// leaves the list of controls as it was.
+    fn check(set: &Subtractive, instrument: InstrumentType, params: &[f32], name: &str) {
+        let controls = (set.controls)(params);
+        let named = [controls.cutoff, controls.resonance].into_iter().chain(controls.filter_env).chain(controls.amp_env);
+        for index in named.flatten() {
+            assert!(index < params.len(), "{name}: control {index} is past the panel's {}", params.len());
+            assert!(!crate::discrete::is_discrete(instrument, index), "{name}: control {index} is a selector");
+            for value in [LOW, HIGH] {
+                assert_eq!((set.controls)(&with(params, index, value)), controls, "{name}: turning {index} changed the list");
+            }
+        }
+        for envelope in [controls.filter_env, controls.amp_env] {
+            let listed: Vec<usize> = envelope.iter().flatten().copied().collect();
+            let mut unique = listed.clone();
+            unique.sort_unstable();
+            unique.dedup();
+            assert_eq!(unique.len(), listed.len(), "{name}: one control on two stages of {envelope:?}");
+        }
+        if let Some(cutoff) = controls.cutoff {
+            let (low, high) = ((set.corner_hz)(&with(params, cutoff, LOW)), (set.corner_hz)(&with(params, cutoff, HIGH)));
+            assert!(high > low, "{name}: cutoff {cutoff} does not raise the corner ({low} Hz to {high} Hz)");
+        }
+        if let Some(resonance) = controls.resonance {
+            assert_ne!(Some(resonance), controls.cutoff, "{name}");
+            // How far the loudest point an octave either side of the corner
+            // stands over the level three octaves under it. The peak sits a
+            // little off the marked corner where the voice pulls it (the
+            // Junos ring below theirs) or clamps it short of Nyquist, and
+            // some instruments turn their input down as the resonance comes
+            // up (the CS-80) or up (the 2040), so it is the peak's height
+            // over the rest of the curve the knob raises. The cutoff is put
+            // mid-travel first, since a ladder's corner up by Nyquist grows
+            // no peak at all.
+            let centred = controls.cutoff.map_or_else(|| params.to_vec(), |cutoff| with(params, cutoff, 0.5));
+            let peak = |value: f32| {
+                let p = with(&centred, resonance, value);
+                let corner = (set.corner_hz)(&p);
+                let top = (2.0 * corner).min(0.45 * SAMPLE_RATE);
+                let loudest = (0..=64)
+                    .map(|i| (corner / 2.0) * (top / (corner / 2.0)).powf(f64::from(i) / 64.0))
+                    .map(|hz| (set.filter_db)(&p, hz, SAMPLE_RATE))
+                    .fold(f64::NEG_INFINITY, f64::max);
+                (corner, loudest - (set.filter_db)(&p, corner / 8.0, SAMPLE_RATE))
+            };
+            let ((low_hz, low), (high_hz, high)) = (peak(LOW), peak(HIGH));
+            assert_eq!(low_hz, high_hz, "{name}: resonance {resonance} moves the corner");
+            assert!(high > low, "{name}: resonance {resonance} does not lift the corner at {low_hz} Hz ({low} dB to {high} dB)");
+        }
+        for (envelope, picture, which) in
+            [(controls.filter_env, set.filter_env, "filter"), (controls.amp_env, set.amp_env, "amp")]
+        {
+            // The sustain put mid-travel first, so there is a fall on each
+            // side of it: an envelope whose falls are fitted to how far they
+            // go (the Juno-106's) has no decay from a sustain at the top and
+            // no release from one at the bottom.
+            let centred = envelope[2].map_or_else(|| params.to_vec(), |sustain| with(params, sustain, 0.5));
+            for (stage, index) in envelope.iter().enumerate() {
+                let Some(index) = *index else { continue };
+                let low = stages(picture(&with(&centred, index, LOW)));
+                let high = stages(picture(&with(&centred, index, HIGH)));
+                assert!(high[stage] > low[stage], "{name}: {which} stage {stage} control {index}: {low:?} to {high:?}");
+                // A time is that stage's alone. A sustain may move the falls
+                // too: an envelope whose falls are fitted to the level they
+                // fall from (the Juno-106's) times them by it.
+                if stage != 2 {
+                    for other in (0..4).filter(|&s| s != stage) {
+                        assert_eq!(low[other], high[other], "{name}: {which} control {index} moves stage {other} too");
+                    }
+                }
+            }
+        }
+    }
+
+    /// How many sets of pictures an instrument's pages draw.
+    fn layers(instrument: InstrumentType) -> usize {
+        match instrument {
+            InstrumentType::Cs80 => 2,
+            InstrumentType::Wavetable => WAVETABLE_LAYERS.len(),
+            _ => 1,
+        }
+    }
+
+    /// A selector's value in the middle of position `position` of `count`.
+    fn position(position: usize, count: usize) -> f32 {
+        (position as f32 + 0.5) / count as f32
+    }
+
+    /// Changes to an instrument's default panel that put each switch its
+    /// list of controls reads — and, on the wavetable, each filter type with
+    /// that filter on — in each of its positions, so every position is
+    /// proved whether a factory sound sits on it or not.
+    fn variants(instrument: InstrumentType) -> Vec<Vec<(usize, f32)>> {
+        use phosphor_dsp::wavetable::panel::{filt, filter_param, FILTER_TYPES};
+        let each = |switch: usize, count: usize| (0..count).map(move |p| vec![(switch, position(p, count))]);
+        match instrument {
+            InstrumentType::Odyssey => {
+                each(phosphor_dsp::odyssey::P_VCF_ENV_SRC, 2).chain(each(phosphor_dsp::odyssey::P_VCA_ENV, 2)).collect()
+            }
+            InstrumentType::LittlePhatty => each(phosphor_dsp::phatty::P_EGR_REL, 2).collect(),
+            InstrumentType::Teo5 => each(phosphor_dsp::teo5::P_ENV_ROUTE, 3).collect(),
+            InstrumentType::Wavetable => (0..2)
+                .flat_map(|n| {
+                    let off = vec![(filter_param(n, filt::ON), 0.0)];
+                    let types = (0..FILTER_TYPES).map(move |kind| {
+                        vec![(filter_param(n, filt::ON), 1.0), (filter_param(n, filt::TYPE), position(kind, FILTER_TYPES))]
+                    });
+                    std::iter::once(off).chain(types)
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Every index each instrument names behind its pictures, on every set
+    /// of pictures it has, proved on its default panel, on it with each
+    /// switch the list reads in each of its positions (an Odyssey's AR or
+    /// ADSR, a TEO-5's routing, a Phatty's release switch, a wavetable
+    /// filter on or off), and on every factory sound.
+    #[test]
+    fn every_picture_control_moves_its_own_part_of_the_picture() {
+        let mut checked = 0;
+        for &instrument in InstrumentType::ALL {
+            for layer in 0..layers(instrument) {
+                let Some(Pictures::Subtractive(set)) = pictures(instrument, layer) else { continue };
+                let defaults = crate::preset::defaults(instrument);
+                assert_eq!(defaults.len(), crate::preset::param_count(instrument));
+                let controls = (set.controls)(&defaults);
+                assert!(controls.cutoff.is_some(), "{} layer {layer} names no cutoff", instrument.label());
+                assert!(controls.amp_env.iter().any(Option::is_some), "{} layer {layer} names no envelope", instrument.label());
+                check(set, instrument, &defaults, &format!("{} layer {layer} defaults", instrument.label()));
+                for changes in variants(instrument) {
+                    let panel = changes.iter().fold(defaults.clone(), |p, &(index, value)| with(&p, index, value));
+                    check(set, instrument, &panel, &format!("{} layer {layer} with {changes:?}", instrument.label()));
+                }
+                for sound in crate::factory::sounds(instrument) {
+                    check(set, instrument, &sound.params, &format!("{} layer {layer}", sound.name(instrument)));
+                }
+                checked += 1;
+            }
+        }
+        // Synth, both Junos, Jupiter, Odyssey, Phatty, Prophet-6, TEO-5, the
+        // CS-80's two channels and the wavetable's four layers.
+        assert_eq!(checked, 14);
+    }
 }

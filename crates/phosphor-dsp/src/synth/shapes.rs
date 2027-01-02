@@ -70,6 +70,29 @@ pub struct EnvShape {
     pub curve: EnvCurve,
 }
 
+/// Which panel control is behind each part of an instrument's pictures, by
+/// its place in the panel: the knob that moves the filter's drawn corner,
+/// the one that lifts its peak, and each envelope's attack, decay, sustain
+/// and release, in that order. A part with no one plain control behind it —
+/// an AR envelope's decay, a level worked out from two levers, an envelope
+/// a switch has swapped for a fixed gate — is `None`, so a handle on it has
+/// nothing to turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PictureControls {
+    pub cutoff: Option<usize>,
+    pub resonance: Option<usize>,
+    pub filter_env: [Option<usize>; 4],
+    pub amp_env: [Option<usize>; 4],
+}
+
+impl PictureControls {
+    /// An envelope's four sliders, attack to release, each a control.
+    #[must_use]
+    pub const fn adsr([a, d, s, r]: [usize; 4]) -> [Option<usize>; 4] {
+        [Some(a), Some(d), Some(s), Some(r)]
+    }
+}
+
 impl EnvShape {
     /// Four settings on the common curve, with no delay and no hold.
     #[must_use]
@@ -381,9 +404,11 @@ pub(crate) fn power_db(h: Complex) -> f64 {
 
 // ── The panel's pictures ──
 //
-// Every instrument with pictures answers these five, under the same names,
+// Every instrument with pictures answers these six, under the same names,
 // from its own panel values: the dispatcher in the front end reads them by
-// instrument, and a new instrument joins by writing the five.
+// instrument, and a new instrument joins by writing the six. The sixth,
+// `picture_controls`, names the controls behind the others, so a handle
+// dragged on a picture turns the same control the keys do.
 
 /// Envelope 2, which the filter's `vcf env` sweeps.
 #[must_use]
@@ -410,6 +435,18 @@ pub fn filter_corner_hz(params: &[f32]) -> f64 {
 #[must_use]
 pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
     ladder_response_db(hz, filter_corner_hz(params), knob(params, super::P_RESO), sample_rate)
+}
+
+/// The controls behind the four above.
+#[must_use]
+pub fn picture_controls(_params: &[f32]) -> PictureControls {
+    use super::{P_ATTACK1, P_ATTACK2, P_DECAY1, P_DECAY2, P_RELEASE1, P_RELEASE2, P_SUSTAIN1, P_SUSTAIN2};
+    PictureControls {
+        cutoff: Some(super::P_CUTOFF),
+        resonance: Some(super::P_RESO),
+        filter_env: PictureControls::adsr([P_ATTACK2, P_DECAY2, P_SUSTAIN2, P_RELEASE2]),
+        amp_env: PictureControls::adsr([P_ATTACK1, P_DECAY1, P_SUSTAIN1, P_RELEASE1]),
+    }
 }
 
 /// LFO 1, free-running.
