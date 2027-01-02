@@ -268,6 +268,11 @@ impl App {
             self.walk_comp_rows(delta);
             return;
         }
+        // So do Tune's.
+        if self.open_fx_type() == Some(FxType::Tune) {
+            self.walk_tune_rows(delta);
+            return;
+        }
         let count = self.fx_row_count();
         self.nav.clip_view.fx.move_cursor(delta, count);
     }

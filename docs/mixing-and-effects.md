@@ -815,6 +815,18 @@ the key and pick a `scale`. A chord change is heard from its own moment,
 not a block later, and round a loop the last moment of the loop keeps
 the loop's last chord.
 
+**Play the notes.** Want the voice on exactly the melody you have in
+mind? `Enter` on `from` and pick **keyboard**, or a track with the melody
+on it (it can be muted). Now the voice lands on whichever held note is
+nearest it, the moment the note starts, however far it was sung from it,
+and stays there through the small gaps between legato notes. With nothing held, `rest` decides: **pass**
+leaves the voice exactly as sung, **key** goes back to the song's notes.
+The strip lights the held notes in red.
+
+**Learn a scale.** Press `r`, play the notes of your scale on the keyboard
+in any octave, then `Enter`: those notes go on, the rest go out. `Esc`
+changes nothing, and `u` undoes it.
+
 **Consonants pass through.** An s, an sh, an f or a breath is left
 exactly as sung: Tune lets go the moment it hears one, so nothing lisps
 or smears.

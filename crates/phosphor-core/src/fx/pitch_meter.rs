@@ -40,6 +40,9 @@ pub struct PitchNow {
     pub chord: u16,
     /// More than one note is sounding: it is passing the sound through.
     pub polyphonic: bool,
+    /// The notes held where it plays to played notes, as a pitch-class
+    /// mask (0 for none held); `None` where it follows the song.
+    pub held: Option<u16>,
 }
 
 /// What the UI reads.
@@ -52,7 +55,12 @@ pub struct PitchMeter {
     cents: AtomicU32,
     masks: AtomicU32,
     polyphonic: AtomicU32,
+    /// The held mask, with [`PLAYED`] set while it plays to played notes.
+    held: AtomicU32,
 }
+
+/// The bit of the held word that says notes are played to at all.
+const PLAYED: u32 = 1 << 16;
 
 impl Default for PitchMeter {
     fn default() -> Self {
@@ -84,6 +92,7 @@ impl PitchMeter {
             cents: AtomicU32::new(0),
             masks: AtomicU32::new(0),
             polyphonic: AtomicU32::new(0),
+            held: AtomicU32::new(0),
         }
     }
 
@@ -106,6 +115,7 @@ impl PitchMeter {
         self.cents.store(now.cents.to_bits(), Ordering::Relaxed);
         self.masks.store(u32::from(now.allowed) | u32::from(now.chord) << 16, Ordering::Relaxed);
         self.polyphonic.store(u32::from(now.polyphonic), Ordering::Relaxed);
+        self.held.store(now.held.map_or(0, |mask| PLAYED | u32::from(mask)), Ordering::Relaxed);
     }
 
     #[must_use]
@@ -118,6 +128,7 @@ impl PitchMeter {
             allowed: masks as u16,
             chord: (masks >> 16) as u16,
             polyphonic: self.polyphonic.load(Ordering::Relaxed) != 0,
+            held: Some(self.held.load(Ordering::Relaxed)).filter(|w| w & PLAYED != 0).map(|w| w as u16 & 0x0FFF),
         }
     }
 
@@ -171,8 +182,13 @@ mod tests {
     fn what_it_is_doing_now_comes_through() {
         let meter = PitchMeter::new();
         assert_eq!(meter.now(), PitchNow::default());
-        let now = PitchNow { target: Some(64), cents: -18.0, allowed: 0x0AB5, chord: 0x0091, polyphonic: true };
+        let now = PitchNow { target: Some(64), cents: -18.0, allowed: 0x0AB5, chord: 0x0091, polyphonic: true, held: None };
         meter.publish(now);
         assert_eq!(meter.now(), now);
+        // Played notes, some held and none held, each come through as such.
+        for held in [Some(0x0091), Some(0)] {
+            meter.publish(PitchNow { held, ..now });
+            assert_eq!(meter.now().held, held);
+        }
     }
 }

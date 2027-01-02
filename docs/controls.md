@@ -549,9 +549,12 @@ of it; the delay's repeats; a sketch of the reverb's decay.
 **Tune's panel** adds its note strip as the last row: `n` goes to it and
 back (or `j` past the last knob), `h`/`l` walks C to B, `H`/`L` jumps to C
 or B, `Enter` turns the note free (left alone), out (the next note
-nearest instead) or on, and `Backspace` gives it back to the song. Beside
-the knobs, where the pane is wide, the voice's pitch against the notes it
-may land on. See [Tune](mixing-and-effects.md#tune--auto-tune-that-follows-your-song).
+nearest instead) or on, and `Backspace` gives it back to the song; `r`
+learns it from notes played on the keyboard (`-- LEARN --`, `Enter` keeps,
+`Esc` cancels). After `key`, `from` says where played notes come from —
+`Enter` opens the list, as a sidechain's source does — and `rest` what the
+voice does with none held. Beside the knobs, where the pane is wide, the
+voice's pitch against the notes it may land on. See [Tune](mixing-and-effects.md#tune--auto-tune-that-follows-your-song).
 
 **The delay** keeps two axes apart that most delays conflate. `mode` is what
 the repeats sound like — `digital`, `bbd`, `tape` — and `route` is where they

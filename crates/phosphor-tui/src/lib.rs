@@ -113,6 +113,7 @@ mod test_fx_pitch;
 mod test_everyday_fx_song;
 mod test_fx_filter;
 mod test_fx_gate;
+mod test_tune_played;
 mod test_fx_saturator;
 mod test_fx_time;
 mod test_fx_utility;

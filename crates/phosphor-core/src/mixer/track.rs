@@ -16,7 +16,7 @@ use super::*;
 /// lanes of five-note chords, each with the note-off of whatever it replaced,
 /// across the two or three steps a callback can span — plus room for live
 /// MIDI on top.
-const PLUGIN_EVENT_CAPACITY: usize = 512;
+pub(crate) const PLUGIN_EVENT_CAPACITY: usize = 512;
 
 pub struct AudioTrack {
     pub id: usize,

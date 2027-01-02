@@ -98,7 +98,7 @@ pub(crate) mod tests {
             meter.push(PitchHop { input: Some(note + off + scoop + vibrato), output: Some(note + 0.15 * vibrato + 0.3 * scoop) });
         }
         // C minor, the Cm chord's tones lit.
-        meter.publish(PitchNow { target: Some(67), cents: 20.0, allowed: 0b1011_0101_1101, chord: 1 | 1 << 3 | 1 << 7, polyphonic: false });
+        meter.publish(PitchNow { target: Some(67), cents: 20.0, allowed: 0b1011_0101_1101, chord: 1 | 1 << 3 | 1 << 7, polyphonic: false, held: None });
         app
     }
 

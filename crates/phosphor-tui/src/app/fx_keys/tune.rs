@@ -12,12 +12,12 @@ use super::*;
 
 use phosphor_core::chord_vocab::KEY_SCALES;
 use phosphor_dsp::fx::tune::{
-    natural_param, note_rule, range_latency, range_of, recall, uses, NoteRule, Range, PARAM_FLEX, PARAM_HUMANIZE, PARAM_KEY,
-    PARAM_MIX, PARAM_NOTE_C, PARAM_RANGE, PARAM_REFERENCE, PARAM_SCALE, PARAM_SOUND, PARAM_SPEED, PARAM_VIBRATO, PARAM_WARBLE,
-    SOUNDS,
+    natural_param, note_rule, range_latency, range_of, recall, uses, NoteRule, Range, PARAM_FLEX, PARAM_FROM, PARAM_HUMANIZE,
+    PARAM_KEY, PARAM_MIX, PARAM_NOTE_C, PARAM_NO_NOTE, PARAM_RANGE, PARAM_REFERENCE, PARAM_SCALE, PARAM_SOUND, PARAM_SPEED,
+    PARAM_VIBRATO, PARAM_WARBLE, SOUNDS,
 };
 
-use crate::ui::fx::{tune_on_strip, tune_row, tune_why_not, TUNE_ROW_NOTES};
+use crate::ui::fx::{tune_on_strip, tune_why_not, TUNE_ROWS};
 
 /// The speed's round times, in milliseconds, a press apart.
 const SPEED_STEPS: [f32; 18] = [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 80.0, 100.0, 120.0, 150.0, 200.0, 250.0, 300.0, 400.0];
@@ -25,16 +25,27 @@ const SPEED_STEPS: [f32; 18] = [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50
 impl App {
     /// One key on Tune's panel.
     pub(super) fn handle_tune_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
+        // A learn listening has Enter and Esc; the rest work as ever.
+        if self.nav.tune_learn.is_some() && self.tune_learn_key(key.code) {
+            return;
+        }
         let band = self.nav.clip_view.fx.band;
-        if key.code == KeyCode::Char('n') && !self.nav.clip_view.fx.locked {
-            return self.tune_strip_toggle();
+        let locked = self.nav.clip_view.fx.locked;
+        match key.code {
+            KeyCode::Char('n') if !locked => return self.tune_strip_toggle(),
+            KeyCode::Char('r') if !locked => return self.start_tune_learn(),
+            _ => {}
         }
         if !tune_on_strip(band) {
-            // From the last knob, j steps onto the strip at its last note.
-            if matches!(key.code, KeyCode::Char('j') | KeyCode::Down) && tune_row(band) + 1 == TUNE_ROW_NOTES && !self.nav.clip_view.fx.locked {
-                return self.tune_strip_toggle();
-            }
-            return self.handle_knob_panel_keys(key, TUNE_ROW_NOTES, Self::adjust_tune_control);
+            return match key.code {
+                // From the last knob, j steps onto the strip at its last note.
+                KeyCode::Char('j') | KeyCode::Down if band == PARAM_MIX && !locked => self.tune_strip_toggle(),
+                KeyCode::Char('j') | KeyCode::Down => self.walk_tune_rows(1),
+                KeyCode::Char('k') | KeyCode::Up => self.walk_tune_rows(-1),
+                // Where the notes come from is a list, as a sidechain is.
+                KeyCode::Enter if band == PARAM_FROM && !locked => self.open_side_picker(),
+                _ => self.handle_knob_panel_keys(key, TUNE_ROWS, Self::adjust_tune_control),
+            };
         }
         let note = band - PARAM_NOTE_C;
         match key.code {
@@ -44,7 +55,7 @@ impl App {
             KeyCode::Char('L') => self.tune_strip_to(11),
             KeyCode::Char('k') | KeyCode::Up => {
                 self.nav.clip_view.fx.control = note;
-                self.nav.clip_view.fx.band = TUNE_ROW_NOTES - 1;
+                self.nav.clip_view.fx.band = PARAM_MIX;
             }
             KeyCode::Enter => self.tune_turn_note(note, None),
             KeyCode::Backspace | KeyCode::Delete => self.tune_turn_note(note, Some(NoteRule::Follow)),
@@ -63,7 +74,7 @@ impl App {
         let view = &mut self.nav.clip_view.fx;
         if tune_on_strip(view.band) {
             view.control = view.band - PARAM_NOTE_C;
-            view.band = TUNE_ROW_NOTES - 1;
+            view.band = PARAM_MIX;
         } else {
             view.band = PARAM_NOTE_C + view.control.min(11);
             self.flash("notes \u{00b7} h/l a note \u{00b7} enter on/free/out \u{00b7} \u{232b} follow");
@@ -100,12 +111,17 @@ impl App {
 
     /// Turn the knob under the cursor.
     pub(super) fn adjust_tune_control(&mut self, delta: i32, coarse: bool) {
-        let Some(control) = self.fx_param_here().filter(|&c| c < TUNE_ROW_NOTES) else { return };
+        let Some(control) = self.fx_param_here().filter(|&c| !tune_on_strip(c)) else { return };
         let Some(info) = natural_param(control) else { return };
         let Some(params) = self.fx_params() else { return };
         if !uses(params, control) {
-            self.flash(tune_why_not());
+            self.flash(tune_why_not(control));
             return;
+        }
+        match control {
+            PARAM_FROM => return self.step_tune_from(delta),
+            PARAM_NO_NOTE => return self.turn_tune_rest(delta),
+            _ => {}
         }
         let current = params.get(control).copied().unwrap_or(info.default);
         let next = match control {

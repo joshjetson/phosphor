@@ -55,7 +55,7 @@ pub(crate) use pitch::pitch_why_not;
 pub(crate) use utility::{utility_row_name, utility_why_not};
 pub(crate) use vocoder::{vocoder_hints, voc_row_live, voc_row_name, voc_why_not, VOC_LIST_ORDER, VOC_ROWS, VOC_ROW_KEY};
 pub(crate) use time::time_why_not;
-pub(crate) use tune::{tune_hints, tune_on_strip, tune_row, tune_row_name, tune_why_not, TUNE_ROWS, TUNE_ROW_NOTES};
+pub(crate) use tune::{tune_hints, tune_on_strip, tune_row_name, tune_why_not, TUNE_LIST_ORDER, TUNE_ROWS, TUNE_ROW_NOTES};
 pub(crate) use limiter::{listening as limiter_listening, LIMITER_ROWS, LIMITER_ROW_LISTEN};
 #[cfg(test)]
 pub(crate) use comp::comp_key_label;
@@ -400,6 +400,19 @@ impl ListOrder<'_> {
         self.row(at)
     }
 
+    /// The control the cursor `band` is on: itself where the order lists
+    /// it, else — a cursor inside a row that stands for several controls,
+    /// Tune's strip of notes — the order's last row; with no order of its
+    /// own, the nearest control there is.
+    #[must_use]
+    pub fn cursor(&self, band: usize, count: usize) -> usize {
+        match self.rows.last() {
+            None => band.min(count - 1),
+            Some(_) if self.rows.contains(&band) => band,
+            Some(&last) => last,
+        }
+    }
+
     /// The lines drawn, in order: each a control, or the heading.
     fn lines(&self, count: usize) -> Vec<Option<usize>> {
         let mut lines: Vec<Option<usize>> = (0..count).map(|at| Some(self.row(at))).collect();
@@ -428,7 +441,7 @@ pub(in crate::ui) fn render_knob_list(frame: &mut Frame, area: Rect, nav: &NavSt
     let (w, h) = (list_area.width as usize, list_area.height as usize);
     let view = &nav.clip_view.fx;
     let focused = panel_focused(nav);
-    let cursor = view.band.min(list.count - 1);
+    let cursor = list.order.cursor(view.band, list.count);
 
     let mut lines: Vec<Line> = vec![fit_line(list.readout, usize::from(area.width))];
     if let Some(meter) = list.meter {

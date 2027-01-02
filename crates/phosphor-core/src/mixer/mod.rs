@@ -60,6 +60,9 @@ pub struct Mixer {
     scratch_r: Vec<f32>,
     /// Pre-allocated buffer for live MIDI conversion.
     live_events: Vec<(MidiEvent, i64)>,
+    /// One track's notes on their way to a slot that plays to them: see
+    /// `Mixer::hand_out_notes`.
+    note_scratch: Vec<MidiEvent>,
     /// This block of the interface's input, its inputs interleaved —
     /// see [`crate::audio_input`]. Filled through [`Mixer::input_block`]
     /// before `process`, and only good for the block it was filled for.
@@ -276,6 +279,7 @@ impl Mixer {
             scratch_l: vec![0.0; max_buffer_size],
             scratch_r: vec![0.0; max_buffer_size],
             live_events: Vec::with_capacity(256),
+            note_scratch: Vec::with_capacity(PLUGIN_EVENT_CAPACITY),
             input: input_block::InputBlock::new(max_buffer_size, crate::audio_input::MAX_INPUTS),
             // The computer's sound is always stereo.
             computer: input_block::InputBlock::new(max_buffer_size, crate::audio_input::LEAST_WIDTH),
@@ -583,6 +587,7 @@ mod stems;
 mod takes;
 mod tempo_history;
 mod test_tone;
+mod notes;
 mod track;
 mod track_input;
 mod track_record;
@@ -597,6 +602,7 @@ pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};
 pub use midi_out::{pan_cc, volume_cc, MidiRoute};
 pub use protocol::{mixer_command_channel, MixerCommand, SamplerRange};
 pub(crate) use retire::retire_to;
+pub(crate) use track::PLUGIN_EVENT_CAPACITY;
 pub use retire::Retired;
 pub use takes::{clip_snapshot_channel, RawTake, TakeSender, Takes};
 pub use shape::TrackShape;
@@ -657,6 +663,8 @@ mod tests_clock_rough;
 mod tests_clock_sim;
 #[cfg(test)]
 mod tests_chordulator;
+#[cfg(test)]
+mod tests_notes;
 #[cfg(test)]
 mod tests_tonnetz;
 #[cfg(test)]

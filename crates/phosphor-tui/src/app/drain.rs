@@ -71,6 +71,7 @@ impl App {
         // panel — see `App::enforce_key_listen`.
         self.enforce_key_listen();
         self.enforce_fx_listen();
+        self.enforce_tune_learn();
         self.watch_pad_keys();
         self.enforce_key_lock();
         // The rows the roll draws, so its cursor scrolls the view where

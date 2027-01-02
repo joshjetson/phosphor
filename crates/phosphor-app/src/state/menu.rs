@@ -316,6 +316,23 @@ impl FxInstance {
         self.pitch = meters.pitch;
     }
 
+    /// Control `param` set to `value`. A built-in saved before it gained
+    /// that control — a song's older Tune with no `from` — takes the
+    /// controls it lacks at their defaults first, as the effect itself
+    /// reads them, so the new one has a place to land and saves; a song
+    /// that never turns it keeps its file as it was.
+    pub fn set_param(&mut self, param: usize, value: f32) {
+        if param >= self.params.len() && self.fx_type.plugin().is_none() {
+            let defaults = crate::fx::default_params(self.fx_type);
+            if param < defaults.len() {
+                self.params.extend_from_slice(&defaults[self.params.len()..=param]);
+            }
+        }
+        if let Some(stored) = self.params.get_mut(param) {
+            *stored = value;
+        }
+    }
+
     /// What the strip shows for this slot: `eq`, or `eq \u{00b7}` when it is
     /// bypassed.
     #[must_use]

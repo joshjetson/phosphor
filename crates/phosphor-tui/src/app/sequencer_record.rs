@@ -121,6 +121,16 @@ impl App {
         // the pad cursor off that zone or step-record. One key spends the
         // arming, and the note still sounds — the tap is a copy of a stream
         // the instrument already has.
+        // Tune learning a scale takes each key as a note of it, and the
+        // note still sounds.
+        if self.nav.tune_learn.is_some() {
+            if let MidiMessageType::NoteOn { note, velocity, .. } = event {
+                if velocity > 0 {
+                    self.tune_learn_hears(note);
+                }
+            }
+            return false;
+        }
         if self.sampler_root_learn_armed() {
             if let MidiMessageType::NoteOn { note, velocity, .. } = event {
                 if velocity > 0 {

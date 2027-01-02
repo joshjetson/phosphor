@@ -19,6 +19,7 @@
 //! the ramps, the joins — so a render cut into any blocks is the same
 //! render to the bit. Nothing allocates after [`Tune::set_sample_rate`].
 
+mod aim;
 mod engine;
 mod hiss;
 mod latency;
@@ -29,6 +30,7 @@ mod target;
 #[cfg(test)]
 mod tests;
 
+pub use aim::{notes_for, Aim, Follow};
 pub use latency::{latency, most_latency, range_latency};
 pub use params::*;
 pub use sounds::{matches_sound, recall, Sound, SOUNDS};
@@ -48,25 +50,6 @@ pub const BYPASS_SECONDS: f64 = 0.008;
 /// mixer's own time for crossing from one delay to another, so the tracks
 /// held back for this one move with it.
 pub const RETIME_SECONDS: f64 = 0.020;
-
-/// What the song says the notes are, where the caller is: the scale (0
-/// for none — every note) and the chord's tones (0 for none).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Follow {
-    pub scale: u16,
-    pub chord: u16,
-}
-
-/// The notes Tune may land on where the song says `follow`, with the
-/// strip's notes put in, made free and taken out (see [`strip_masks`])
-/// laid over it. A song that says nothing is every note. The one rule,
-/// for the corrector and for the face that lights the notes.
-#[must_use]
-pub fn notes_for(follow: Follow, (on, free, removed): (u16, u16, u16)) -> Notes {
-    let scale = if follow.scale & 0x0FFF == 0 { 0x0FFF } else { follow.scale };
-    let allowed = (scale | on) & !removed & !free & 0x0FFF;
-    Notes { allowed, chord: follow.chord & allowed, free: free & !removed }
-}
 
 /// One hop of the curve, as MIDI note numbers against the reference A.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -110,6 +93,10 @@ pub struct Tune {
     period: f64,
     mix: Ramp,
     engaged: Ramp,
+    /// What the notes handed in are (see [`Aim`]), and the crossing to or
+    /// from the dry at the same delay while it passes.
+    aiming: Aim,
+    passing: Ramp,
     mix_frames: f64,
     engage_frames: f64,
     /// The input's energy over the hop so far.
@@ -145,6 +132,8 @@ impl Tune {
             period: 0.0,
             mix: Ramp::at(1.0),
             engaged: Ramp::at(1.0),
+            aiming: Aim::Song,
+            passing: Ramp::at(1.0),
             mix_frames: 1.0,
             engage_frames: 1.0,
             energy: 0.0,
@@ -199,6 +188,7 @@ impl Tune {
         }
         self.mix.snap();
         self.engaged.snap();
+        self.passing.snap();
     }
 
     /// One control, in its own unit. Real-time safe.
@@ -226,6 +216,16 @@ impl Tune {
     /// delay, so the track never moves in time and nothing re-plans.
     pub fn set_bypassed(&mut self, bypassed: bool) {
         self.engaged.aim(if bypassed { 0.0 } else { 1.0 }, self.engage_frames);
+    }
+
+    /// What the notes handed in are, from the next sample. Passing or back,
+    /// the voice crosses over the bypass fade; passing, what comes out is
+    /// the input at the same delay, to the bit once the fade is over, and
+    /// the correction lets go, so the next note held starts from the voice
+    /// as sung.
+    pub fn set_aim(&mut self, aim: Aim) {
+        self.aiming = aim;
+        self.passing.aim(if aim == Aim::Pass { 0.0 } else { 1.0 }, self.engage_frames);
     }
 
     /// What it is doing now.
@@ -278,9 +278,10 @@ impl Tune {
         (f64::from(old.0) + w * (now.0 - f64::from(old.0)), f64::from(old.1) + w * (now.1 - f64::from(old.1)))
     }
 
-    /// The notes at a hop: what the song says, with the strip over it.
+    /// The notes at a hop: what the song says, with the strip over it; the
+    /// notes held, exactly, while it plays to them.
     fn notes(&self, follow: Follow) -> Notes {
-        notes_for(follow, self.strip)
+        notes_for(follow, if self.aiming == Aim::Played { (0, 0, 0) } else { self.strip })
     }
 
     /// Rewrite one block in place, the notes being `follow` throughout;
@@ -289,6 +290,10 @@ impl Tune {
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32], follow: Follow, on_hop: &mut impl FnMut(Hop)) {
         self.begin();
         let notes = self.notes(follow);
+        // A note played is where the voice is meant to go, however far it
+        // was sung from it: flex, which leaves notes sung well off alone,
+        // stands aside for played notes.
+        let shape = if self.aiming == Aim::Played { Shape { flex: 0.0, ..self.shape } } else { self.shape };
         let tracker = self.listening();
         let delay = self.latency();
         let most = ((self.sample_rate / self.range.hertz().0).ceil()).max(16.0);
@@ -300,7 +305,9 @@ impl Tune {
                 let hop_energy = std::mem::take(&mut self.energy) / self.hop as f64;
                 let polyphonic = self.chords.hear(hop_energy, reading);
                 let hissing = self.hiss.hop(self.hop, self.sample_rate, reading);
-                if hissing {
+                // A consonant, or nothing held to play to: the correction
+                // goes at once, not over a breath's release.
+                if hissing || self.aiming == Aim::Pass {
                     self.target.let_go();
                 }
                 let heard = reading.hz.filter(|_| !polyphonic && !hissing);
@@ -308,7 +315,7 @@ impl Tune {
                     self.period = (self.sample_rate / hz).clamp(16.0, most);
                 }
                 let sung = heard.map(|hz| 69.0 + 12.0 * (hz / self.reference).log2());
-                let decision = self.target.hop(sung, notes, self.shape, self.hop_ms);
+                let decision = self.target.hop(sung.filter(|_| self.aiming != Aim::Pass), notes, shape, self.hop_ms);
                 let wanted = decision.shift.clamp(-MOST_SHIFT, MOST_SHIFT);
                 self.step = (wanted - self.shift) / self.hop as f64;
                 self.ramp_left = self.hop;
@@ -330,7 +337,7 @@ impl Tune {
             let ratio = if self.shift == 0.0 { 1.0 } else { (self.shift / 12.0).exp2() };
             let wet = self.engine.next(*l, *r, ratio, self.period);
             let dry = self.dry(delay);
-            let amount = self.engaged.next() * self.mix.next();
+            let amount = self.engaged.next() * self.mix.next() * self.passing.next();
             *l = amount.mul_add(wet.0 - dry.0, dry.0) as f32;
             *r = amount.mul_add(wet.1 - dry.1, dry.1) as f32;
         }
@@ -351,6 +358,7 @@ impl Tune {
             && self.hiss.is_still()
             && self.mix.settled()
             && self.engaged.settled()
+            && self.passing.settled()
     }
 
     /// Stand in for [`Self::process`] over `frames` of silence while

@@ -197,6 +197,22 @@ fn round_a_loop_the_sound_from_its_end_keeps_its_chord() {
     assert_eq!(out(wrap + late + 2 * hop), Some(64.0), "the loop's start through: C's E");
 }
 
+/// **A song saved before played notes opens as it was**, its 23 controls
+/// and no more; `from` turned on it lands, the one between at its default.
+#[test]
+fn a_tune_saved_before_played_notes_opens_unchanged_and_takes_from() {
+    use phosphor_dsp::fx::tune::{PARAM_FROM, PARAM_NO_NOTE, STRIP_END};
+    let mut old = default_natural_params()[..STRIP_END].to_vec();
+    old[PARAM_SPEED] = 0.0;
+    let saved = crate::session::SessionFx { kind: "tune-1".into(), params: old.clone(), ..Default::default() };
+    let (mut chain, unknown) = crate::session::chain_from_session(&[saved]);
+    assert_eq!(unknown, 0);
+    assert_eq!(chain[0].params, old, "every saved control as it was, and no more");
+    chain[0].set_param(PARAM_NO_NOTE, 1.0);
+    assert_eq!((chain[0].params.len(), chain[0].params[PARAM_FROM], chain[0].params[PARAM_NO_NOTE]), (PARAM_COUNT, 0.0, 1.0));
+    assert_eq!(&chain[0].params[..STRIP_END], old.as_slice());
+}
+
 /// On a synth's track Tune starts at the instrument range; on an audio
 /// track at a voice's.
 #[test]

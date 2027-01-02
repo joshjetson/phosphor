@@ -410,6 +410,19 @@ impl Mixer {
                     }
                 }
                 track.live.settle(is_midi_active, &mut track.plugin_events);
+            } else if track.kind == TrackKind::Audio && Self::plays_to_own_keys(track) {
+                // An audio track whose insert plays to the keys — Tune on a
+                // voice, the melody played live — takes them by the same
+                // book while the keyboard reaches it. Only its inserts hear
+                // them: it has no instrument, and records no notes.
+                let hears = track.handle.config.is_midi_active();
+                track.live.arrive(hears, &mut track.plugin_events);
+                for (ev, _) in &live_events {
+                    if track.live.admit(hears, ev) && track.plugin_events.len() < track.plugin_events.capacity() {
+                        track.plugin_events.push(*ev);
+                    }
+                }
+                track.live.settle(hears, &mut track.plugin_events);
             }
 
             // ── Chance ──
@@ -573,6 +586,8 @@ impl Mixer {
         pad_keys::resolve(&mut self.tracks, num_frames);
         let retire = self.retire.as_ref();
         pad_keys::release_unused(&mut self.tracks, |taps| retire_to(retire, Retired::PadTaps(taps)));
+        // The notes an insert plays to, every track's list now complete.
+        Self::hand_out_notes(&mut self.tracks, &mut self.note_scratch);
 
         // Where the song is, for whatever syncs to it: a few binary searches
         // of the map, once a block. A song of one tempo is the transport's
@@ -588,6 +603,8 @@ impl Mixer {
             chords: &self.chord_map,
             tick: window.from(),
             ticks_per_sample,
+            // Each slot that plays to notes is handed its own by the chain.
+            notes: crate::fx::NO_NOTES,
         };
 
         // ── Every instrument, and every unkeyed strip, spread over the cores ──

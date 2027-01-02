@@ -33,6 +33,10 @@ pub struct SlotKey {
     /// Buffers sized off the audio thread, brought by a pad key and handed
     /// to its source the first block the source has none.
     pub(crate) spare: Option<Box<PadTaps>>,
+    /// This block's notes, for an effect that plays to them (see
+    /// [`super::NotesFrom`]): copied in before the strips run, never grown
+    /// on the audio thread — empty, with no room, for every other effect.
+    pub(crate) notes: Vec<phosphor_plugin::MidiEvent>,
 }
 
 impl SlotKey {

@@ -284,9 +284,7 @@ impl App {
         let rate = self.nav.sample_rate;
         let late = |instance: &phosphor_app::state::FxInstance| phosphor_app::fx::latency_of(instance.fx_type, &instance.params, rate);
         let before = late(instance);
-        if let Some(stored) = instance.params.get_mut(param) {
-            *stored = value;
-        }
+        instance.set_param(param, value);
         let wait = phosphor_app::fx::change_wait(instance.fx_type, &instance.params, rate);
         // A control that moves the effect's delay goes with the plan for
         // the new delay in one command, the lines told to wait what the

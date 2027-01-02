@@ -498,6 +498,8 @@ tune-1 G# switch
 tune-1 A switch
 tune-1 A# switch
 tune-1 B switch
+tune-1 from switch
+tune-1 rest switch
 ";
 
 #[test]

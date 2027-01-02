@@ -18,11 +18,19 @@ pub const PARAM_WARBLE: usize = 7;
 pub const PARAM_REFERENCE: usize = 8;
 pub const PARAM_RANGE: usize = 9;
 pub const PARAM_MIX: usize = 10;
-/// The first of the strip's twelve, C; B is the last control.
+/// The first of the strip's twelve, C.
 pub const PARAM_NOTE_C: usize = 11;
+/// One past the strip's last, B.
+pub const STRIP_END: usize = PARAM_NOTE_C + 12;
+/// Where played notes come from — none, the keyboard, a track — and what
+/// happens while none is held: after the strip, so a song saved before
+/// they were keeps every control where it was.
+pub const PARAM_FROM: usize = STRIP_END;
+pub const PARAM_NO_NOTE: usize = STRIP_END + 1;
 
-/// How many controls Tune has: eleven knobs and switches, twelve notes.
-pub const PARAM_COUNT: usize = PARAM_NOTE_C + 12;
+/// How many controls Tune has: eleven knobs and switches, twelve notes,
+/// and the two for played notes.
+pub const PARAM_COUNT: usize = STRIP_END + 2;
 
 /// The slowest speed: 400 ms, where a correction is heard only on long
 /// notes, as the studio units' slowest retune is.
@@ -108,7 +116,51 @@ const PARAMS: [NaturalParam; PARAM_COUNT] = [
     note("A"),
     note("A#"),
     note("B"),
+    NaturalParam { name: "from", unit: "", min: 0.0, max: (Played::ALL.len() - 1) as f32, default: 0.0 },
+    // A rest, in the musician's word: what the voice does between notes.
+    NaturalParam { name: "rest", unit: "", min: 0.0, max: (NoNote::ALL.len() - 1) as f32, default: 0.0 },
 ];
+
+/// Where played notes come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Played {
+    /// None: it follows the song, or its own key.
+    Off,
+    /// The keys played live while its track is the one the keyboard
+    /// reaches — on an instrument's track, that track's own notes too.
+    Keyboard,
+    /// The track its slot's key names, a melody held on it.
+    Track,
+}
+
+impl Played {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Keyboard, Self::Track];
+    pub const LABELS: [&'static str; 3] = ["off", "keyboard", "a track"];
+}
+
+/// What the voice does while played notes are asked for and none is held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoNote {
+    /// Through untouched, as the studio units do.
+    Pass,
+    /// Corrected to the key and the chords, as with no notes at all.
+    Key,
+}
+
+impl NoNote {
+    pub const ALL: [Self; 2] = [Self::Pass, Self::Key];
+    pub const LABELS: [&'static str; 2] = ["pass", "key"];
+}
+
+#[must_use]
+pub fn played_of(params: &[f32]) -> Played {
+    Played::ALL[position(params, PARAM_FROM, Played::ALL.len())]
+}
+
+#[must_use]
+pub fn no_note_of(params: &[f32]) -> NoNote {
+    NoNote::ALL[position(params, PARAM_NO_NOTE, NoNote::ALL.len())]
+}
 
 /// What control `index` is, or `None` past the end of the space.
 #[must_use]
@@ -179,7 +231,9 @@ pub fn label(index: usize, value: f32) -> Option<&'static str> {
         PARAM_SOUND => super::sounds::SOUNDS[at(super::sounds::SOUNDS.len())].name,
         PARAM_WARBLE => ["off", "on"][at(2)],
         PARAM_RANGE => Range::LABELS[at(Range::ALL.len())],
-        i if (PARAM_NOTE_C..PARAM_COUNT).contains(&i) =>NoteRule::LABELS[at(NoteRule::ALL.len())],
+        i if (PARAM_NOTE_C..STRIP_END).contains(&i) => NoteRule::LABELS[at(NoteRule::ALL.len())],
+        PARAM_FROM => Played::LABELS[at(Played::ALL.len())],
+        PARAM_NO_NOTE => NoNote::LABELS[at(NoNote::ALL.len())],
         _ => return None,
     })
 }
@@ -191,6 +245,7 @@ pub fn label(index: usize, value: f32) -> Option<&'static str> {
 pub fn uses(params: &[f32], index: usize) -> bool {
     match index {
         PARAM_SCALE => fixed_key(params).is_some(),
+        PARAM_NO_NOTE => played_of(params) != Played::Off,
         _ => true,
     }
 }

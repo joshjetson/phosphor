@@ -85,8 +85,15 @@ fn view(nav: &NavState, slot: &FxInstance, dot_columns: usize, rows: u16) -> Vie
     // About a row and a half a semitone where there is room, so each
     // note's line stands clear of the next; an octave or so in a panel.
     let span = (f64::from(rows) * 0.7).clamp(6.0, 15.0);
-    let notes = lit_notes(&slot.params, &nav.chord_map, nav.playhead_ticks);
-    View { sung, out, low: centre.round() - span / 2.0, span, allowed: notes.allowed, chord: notes.chord, target: now.target }
+    let song = lit_notes(&slot.params, &nav.chord_map, nav.playhead_ticks);
+    // Played notes, while it plays to them, are the lines; nothing held
+    // and the voice passing, there are none.
+    let (allowed, chord) = match now.held {
+        Some(held) if held != 0 => (held, 0),
+        Some(_) if phosphor_dsp::fx::tune::no_note_of(&slot.params) == phosphor_dsp::fx::tune::NoNote::Pass => (0, 0),
+        _ => (song.allowed, song.chord),
+    };
+    View { sung, out, low: centre.round() - span / 2.0, span, allowed, chord, target: now.target }
 }
 
 /// The picture over `area`, at any size from a chain tile's row up.

@@ -35,8 +35,16 @@ impl App {
             return;
         }
         let Some(at) = KeyAt::panel(&self.nav) else { return };
-        let choices = phosphor_app::sidechain::choices(&self.nav, at);
-        let line = phosphor_app::sidechain::position(&self.nav, at, &choices);
+        // Tune's list: off, the keyboard, the tracks with notes.
+        let (choices, line) = if self.is_tune_at(at) {
+            let choices = phosphor_app::fx::tune::played::choices(&self.nav, at);
+            let line = self.fx_params().map_or(0, |p| phosphor_app::fx::tune::played::position(&self.nav, at, p, &choices));
+            (choices, line)
+        } else {
+            let choices = phosphor_app::sidechain::choices(&self.nav, at);
+            let line = phosphor_app::sidechain::position(&self.nav, at, &choices);
+            (choices, line)
+        };
         self.nav.side_picker = Some(SidePicker::new(at, choices, line));
     }
 
@@ -75,6 +83,7 @@ impl App {
                     self.set_wingman_source(track, slot, index);
                 }
             }
+            None if self.is_tune_at(at) => self.set_tune_from(at, source),
             None => self.set_key(at, source, pad),
         }
     }
@@ -138,6 +147,8 @@ impl App {
             }
             Some(crate::state::FxType::Filter) => crate::ui::fx::FILTER_ROW_KEY,
             Some(crate::state::FxType::Gate) => crate::ui::fx::GATE_ROW_KEY,
+            // Where Tune's played notes come from.
+            Some(crate::state::FxType::Tune) => phosphor_dsp::fx::tune::PARAM_FROM,
             _ => return false,
         };
         target == Target::Control(Control::Fx(row)) && !self.nav.chain_borrowed()

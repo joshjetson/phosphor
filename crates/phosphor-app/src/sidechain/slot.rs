@@ -64,10 +64,11 @@ impl KeyAt {
 /// Whether an effect listens to a key: what the key row of its panel sets
 /// — the compressor's sidechain, the vocoder's voice (or, on the mic's own
 /// track, its carrier), what the filter's envelope follows, what opens the
-/// gate.
+/// gate; the track whose held notes Tune plays to — notes, not sound, but
+/// named, saved, copied and followed the same way.
 #[must_use]
 pub fn takes_key(fx_type: FxType) -> bool {
-    matches!(fx_type, FxType::Compressor | FxType::Vocoder | FxType::Filter | FxType::Gate)
+    matches!(fx_type, FxType::Compressor | FxType::Vocoder | FxType::Filter | FxType::Gate | FxType::Tune)
 }
 
 /// The key of the slot at `at`, when that slot takes one.
@@ -130,7 +131,12 @@ pub fn delete_question(tracks: &[TrackState], index: usize) -> Option<String> {
     Some(match keyed.as_slice() {
         [] => format!("Delete track '{name}'?  y/n"),
         [(on, fx)] => {
-            let what = if *fx == FxType::Vocoder { "vocoder" } else { "compressor" };
+            let what = match fx {
+                FxType::Vocoder => "vocoder",
+                // Its notes, not its sound: the track leads Tune's melody.
+                FxType::Tune => return Some(format!("'{name}' plays Tune's notes on '{}' \u{b7} delete?  y/n", crate::state::elide_right(&on.name, 12))),
+                _ => "compressor",
+            };
             format!("'{name}' keys the {what} on '{}' \u{b7} delete?  y/n", crate::state::elide_right(&on.name, 12))
         }
         many => format!("'{name}' keys {} effects \u{b7} delete?  y/n", many.len()),

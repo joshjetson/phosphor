@@ -534,7 +534,9 @@ section: [Vocoder](mixing-and-effects.md#vocoder--plug-in-a-mic-and-make-the-syn
 `fx` cell, `Enter`, `a`, *Pitch & voice*, *tune*, `Enter`. It follows the
 chord track and the key by itself; `w` picks a sound (`robot` for the hard
 snap); `n` opens the note strip, where `Enter` frees or takes out a note
-and `Backspace` gives it back. Full section:
+and `Backspace` gives it back; `r` learns the scale from notes you play.
+To play the melody it lands on, `Enter` on `from` and pick the keyboard or
+a track. Full section:
 [Tune](mixing-and-effects.md#tune--auto-tune-that-follows-your-song).
 
 **Master effects (an EQ, a limiter on the whole mix)** — `Space+2`, `j`

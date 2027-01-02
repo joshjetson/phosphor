@@ -59,6 +59,9 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         ("-- TOUR --", theme::amber_bright())
     } else if nav.midi_learn.armed.is_some() {
         ("-- LEARN --", blinking())
+    } else if nav.tune_learn.is_some() {
+        // Tune listening for a scale: the keys played are its notes.
+        ("-- LEARN --", theme::amber_bright())
     } else if nav.counting_in.is_some() {
         // The bars before a take: Esc calls them off from anywhere.
         ("-- COUNT-IN --", blinking())

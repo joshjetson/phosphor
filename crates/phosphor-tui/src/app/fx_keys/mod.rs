@@ -59,6 +59,7 @@ mod slot_key;
 mod tape;
 mod time;
 mod tune;
+mod tune_played;
 mod utility;
 mod vintage;
 mod vocoder;

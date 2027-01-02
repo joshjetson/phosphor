@@ -25,9 +25,12 @@ pub struct FxSlot {
 
 impl FxSlot {
     pub(super) fn new(effect: Box<dyn Effect>, sample_rate: f32) -> Self {
+        // Room for a whole block of a track's notes, made here, off the
+        // audio thread, for an effect that plays to notes only.
+        let notes = if effect.notes_from().is_some() { Vec::with_capacity(crate::mixer::PLUGIN_EVENT_CAPACITY) } else { Vec::new() };
         Self {
             effect,
-            key: SlotKey::default(),
+            key: SlotKey { notes, ..SlotKey::default() },
             bypass: false,
             inside: false,
             fade: 1.0,

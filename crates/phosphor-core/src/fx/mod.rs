@@ -25,6 +25,7 @@ mod band_meter;
 mod gain;
 mod key;
 mod meter;
+mod notes;
 mod pitch_meter;
 mod slot;
 pub mod tap;
@@ -33,6 +34,7 @@ pub use band_meter::{BandBlock, BandFlags, BandMeter, BAND_FLOOR_DB, BAND_LANES}
 pub use gain::Gain;
 pub use key::{window as key_window, ChainKeys, KeyListen, KeySignal, SlotKey, NO_KEYS};
 pub use meter::{GrBallistics, GrMeter};
+pub use notes::{NoteEvents, NotesFrom, NO_NOTES};
 pub use pitch_meter::{PitchHop, PitchMeter, PitchNow, PITCH_HISTORY};
 pub use slot::{FxScratch, FxSlot};
 
@@ -232,6 +234,9 @@ pub struct FxContext<'a> {
     /// where the playhead is.
     pub tick: i64,
     pub ticks_per_sample: f64,
+    /// The notes this slot's effect plays to, where it asked for some
+    /// ([`Effect::notes_from`]); none otherwise.
+    pub notes: NoteEvents<'a>,
 }
 
 impl FxContext<'_> {
@@ -248,6 +253,7 @@ impl FxContext<'_> {
             chords: &crate::chord_map::NO_CHORDS,
             tick: 0,
             ticks_per_sample: 0.0,
+            notes: NO_NOTES,
         }
     }
 }
@@ -330,6 +336,14 @@ pub trait Effect: Send {
     /// lookup, so the mixer only does it for chains that say yes.
     fn wants_key(&self) -> bool {
         false
+    }
+
+    /// Where this effect takes notes from now, or `None` for an effect
+    /// that never plays to notes. Fixed as `Some` or `None` for the
+    /// effect's life — its slot's note buffer is sized for it when the slot
+    /// is built — while the choice inside may change with a control.
+    fn notes_from(&self) -> Option<NotesFrom> {
+        None
     }
 
     /// The meter this effect publishes its gain reduction to, if it reduces
@@ -533,13 +547,18 @@ impl FxChain {
         let tapped = self.tap.as_ref().map_or(usize::MAX, |tap| tap.slot());
         for (at, (slot, &key)) in self.slots.iter_mut().zip(keys).enumerate() {
             let tap = self.tap.as_mut().filter(|_| at == tapped);
+            // The slot's own notes, moved out for the call and back: the
+            // list's header, not its events.
+            let own = std::mem::take(&mut slot.key.notes);
+            let slot_ctx = FxContext { key, notes: NoteEvents { events: &own, from: ctx.notes.from }, ..*ctx };
             if let Some(tap) = tap {
                 tap.before(left, right);
-                slot.process(left, right, &FxContext { key, ..*ctx }, scratch);
+                slot.process(left, right, &slot_ctx, scratch);
                 tap.after(left, right);
             } else {
-                slot.process(left, right, &FxContext { key, ..*ctx }, scratch);
+                slot.process(left, right, &slot_ctx, scratch);
             }
+            slot.key.notes = own;
         }
     }
 

@@ -11,6 +11,7 @@ mod follow;
 mod hard;
 mod hiss;
 mod natural;
+mod pass;
 mod take_tests;
 
 /// The session rate the tests run at.

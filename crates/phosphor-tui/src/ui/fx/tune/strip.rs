@@ -10,12 +10,14 @@
 //! dim where the key or the chord leaves it out, `~` after a note sung
 //! freely, `·` for a note taken out; underlined where the strip overrides
 //! what is followed; in reverse the note being corrected to now; in
-//! brackets the one under the cursor. Each cell is a click target.
+//! brackets the one under the cursor. Each cell is a click target. While
+//! played notes are held, or a learn listens, those notes are lit in the
+//! record colour and the rules stand back.
 
 use super::*;
 
 use phosphor_app::fx::tune::lit_notes;
-use phosphor_dsp::fx::tune::{note_rule, NoteRule, PARAM_NOTE_C};
+use phosphor_dsp::fx::tune::{no_note_of, note_rule, NoNote, NoteRule, PARAM_NOTE_C};
 use phosphor_midi::note::NOTE_NAMES;
 
 use crate::ui::kit::put_str;
@@ -31,7 +33,14 @@ pub(super) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, slot: &FxInst
     let band = nav.clip_view.fx.band;
     let editing = tune_on_strip(band) && panel_focused(nav);
     let notes = lit_notes(params, &nav.chord_map, nav.playhead_ticks);
-    let target = slot.pitch.as_ref().and_then(|m| m.now().target).map(|n| usize::from(n) % 12);
+    let now = slot.pitch.as_ref().map(|m| m.now()).unwrap_or_default();
+    let target = now.target.map(|n| usize::from(n) % 12);
+    // Played notes take the strip while any is held, and a learn while it
+    // listens: those notes lit in the record colour, the strip's own rules
+    // standing back. Nothing held and the voice passing, nothing is lit.
+    let learning = nav.tune_learn.filter(|l| Some(l.at) == KeyAt::panel(nav)).map(|l| l.notes);
+    let played = learning.or(now.held.filter(|&held| held != 0));
+    let passing = learning.is_none() && now.held == Some(0) && no_note_of(params) == NoNote::Pass;
     let label_style = if editing { theme::amber_bright() } else { theme::dim() };
     // Where it is narrow the label goes first, then the cells shrink to
     // the notes alone: all twelve always show.
@@ -47,19 +56,24 @@ pub(super) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, slot: &FxInst
         let rule = note_rule(params, class);
         let bit = 1u16 << class;
         let lands = notes.allowed & bit != 0;
-        let (name, mut style) = match rule {
-            NoteRule::Remove => ("\u{00b7}".to_string(), theme::dim()),
-            NoteRule::Bypass => (format!("{note}~"), theme::dim()),
+        let (name, mut style) = match (played, rule) {
+            (Some(mask), _) if mask & bit != 0 => ((*note).to_string(), Style::default().fg(theme::rec_active_val()).bg(theme::bg_val())),
+            (Some(_), _) => ((*note).to_string(), theme::dim()),
+            _ if passing => ((*note).to_string(), theme::dim()),
+            (None, NoteRule::Remove) => ("\u{00b7}".to_string(), theme::dim()),
+            (None, NoteRule::Bypass) => (format!("{note}~"), theme::dim()),
             _ if lands => ((*note).to_string(), theme::bright()),
             _ => ((*note).to_string(), theme::dim()),
         };
-        if notes.chord & bit != 0 {
-            style = Style::default().fg(theme::wingman_key()).bg(theme::bg_val());
+        if played.is_none() && !passing {
+            if notes.chord & bit != 0 {
+                style = Style::default().fg(theme::wingman_key()).bg(theme::bg_val());
+            }
+            if rule != NoteRule::Follow {
+                style = style.add_modifier(Modifier::UNDERLINED);
+            }
         }
-        if rule != NoteRule::Follow {
-            style = style.add_modifier(Modifier::UNDERLINED);
-        }
-        if target == Some(class) && lands {
+        if target == Some(class) && (lands || played.is_some_and(|mask| mask & bit != 0)) {
             style = style.add_modifier(Modifier::REVERSED);
         }
         let here = editing && band == PARAM_NOTE_C + class;

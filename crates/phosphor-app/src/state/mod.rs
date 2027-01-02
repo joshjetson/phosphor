@@ -416,6 +416,8 @@ pub struct NavState {
     /// The compressor's sidechain source picker, while it is up. See
     /// [`side_picker`].
     pub side_picker: Option<side_picker::SidePicker>,
+    /// Tune learning a scale from the keyboard, while it listens.
+    pub tune_learn: Option<crate::fx::tune::learn::Learn>,
     /// What the player's own MIDI controllers have been taught: the map of
     /// learned knobs and pads, a learn waiting for one, and the list of them.
     /// A preference of the machine's, never written to a session — see
@@ -583,6 +585,7 @@ impl NavState {
             playhead_ticks: 0,
             key_listen: None,
             side_picker: None,
+            tune_learn: None,
             midi_learn: crate::midi_learn::LearnState::default(),
             versions: crate::versions::Browser::default(),
             history: history::UndoHistory::default(),

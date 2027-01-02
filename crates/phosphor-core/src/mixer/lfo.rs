@@ -349,7 +349,14 @@ impl TrackLfos {
                     chain.modulate_parameter(slot, param, spec.value_at(spec.base, when));
                 }
             }
-            let ctx = FxContext { transport: context.transport.ahead(at as f64 * seconds_per_frame), ..*context };
+            // Each step where it stands in the song: its time, its tick and
+            // its place among the block's notes.
+            let ctx = FxContext {
+                transport: context.transport.ahead(at as f64 * seconds_per_frame),
+                tick: if context.playing { context.tick + (at as f64 * context.ticks_per_sample).floor() as i64 } else { context.tick },
+                notes: context.notes.ahead(at),
+                ..*context
+            };
             let step_keys = crate::fx::key_window(keys, at, end);
             chain.process_keyed(&mut work_l[at..end], &mut work_r[at..end], &ctx, &step_keys, scratch);
         }
