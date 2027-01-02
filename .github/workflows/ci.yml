@@ -30,6 +30,14 @@ env:
   # knowing why, and nobody watching this has a Windows machine to reproduce
   # it on.
   RUST_BACKTRACE: 1
+  # Every run here builds from scratch or from the cache, never from an
+  # edit a minute ago, so incremental compilation only adds work and
+  # fills the cache with files no run reads back.
+  CARGO_INCREMENTAL: 0
+  # File and line in a backtrace are all a failure here needs; full debug
+  # info made the test binaries several times larger, the Windows link of
+  # each one slow, and the cache big enough to be evicted between runs.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   test:
@@ -82,8 +90,17 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
 
-      - name: Check
-        run: cargo check --workspace --all-targets
+      # Every test, example, binary and bench built, once. A check of all
+      # targets used to come first, and then the test step compiled the
+      # lot over again (a check writes no code), so the build was paid for
+      # twice and the test step's clock ran through all of it. The benches
+      # are their own line: `cargo test` leaves them out, and asking for
+      # every target at once would build the examples as tests, which the
+      # test step would then build a second time the ordinary way.
+      - name: Build the tests
+        run: |
+          cargo test --workspace --no-run
+          cargo test --workspace --benches --no-run
 
       # The program with its optional window (`--gui`), as the Windows
       # download and `--features gui` installs build it. The window crate
@@ -94,18 +111,20 @@ jobs:
       # No audio device on a runner, and nothing here opens one: every test
       # builds its app with audio and MIDI disabled.
       #
-      # A test that hangs fails this step at thirty minutes with its log
+      # A test that hangs fails this step at twenty minutes with its log
       # kept, and cargo names any test running for over a minute. The
-      # Windows runner took about twelve minutes for the whole suite at the
-      # every-cell mouse tests and passed twenty by the comping release, as
-      # the factory-patch sweeps and new journeys grew it, and passed thirty
-      # once the click-and-drag audit walked every handle and row, so the
-      # limit leaves room again while the slowest sweeps are trimmed. (The macOS
-      # job that now and then shows "cancelled" after fifteen minutes is not
-      # this: it never got a machine — no runner, no steps — and a re-run of
-      # the failed job is the fix.)
+      # Windows runner's step passed thirty minutes once the click-and-drag
+      # audit walked every handle and row, most of it compiling and then
+      # drawing whole frames at debug speed; with the build in the step
+      # above, the terminal library optimized in dev builds, the mouse
+      # tests' idle passes dropped and the factory sweeps on every core, the
+      # same tests run in about a third of the time side by side on one
+      # machine, which puts this step near seven minutes. (The macOS job that now and then shows
+      # "cancelled" after fifteen minutes is not this: it never got a
+      # machine — no runner, no steps — and a re-run of the failed job is
+      # the fix.)
       - name: Test
-        timeout-minutes: 45
+        timeout-minutes: 20
         run: cargo test --workspace
 
       # The tests above run the engine on every core, which is how it runs

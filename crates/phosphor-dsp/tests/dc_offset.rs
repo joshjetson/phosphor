@@ -100,13 +100,18 @@ fn steady_offset(make: &dyn Fn() -> Box<dyn Plugin>, note: u8) -> Option<f64> {
 
 #[test]
 fn no_factory_patch_carries_an_offset() {
-    let mut offenders = Vec::new();
-    for patch in banks::every_patch() {
-        for note in [36, 60] {
-            if let Some(share) = steady_offset(&patch.make, note) {
-                offenders.push(format!("{} {} note {note}: {:.2}%", patch.instrument, patch.name, share * 100.0));
-            }
-        }
-    }
+    let patches = banks::every_patch();
+    let offenders: Vec<String> = banks::measure_each(&patches, |patch| {
+        [36, 60]
+            .into_iter()
+            .filter_map(|note| {
+                let share = steady_offset(&patch.make, note)?;
+                Some(format!("{} {} note {note}: {:.2}%", patch.instrument, patch.name, share * 100.0))
+            })
+            .collect::<Vec<_>>()
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     assert!(offenders.is_empty(), "{} notes carry an offset:\n{}", offenders.len(), offenders.join("\n"));
 }
