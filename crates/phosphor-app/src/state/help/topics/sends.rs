@@ -85,7 +85,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Gap,
         Heading("right-click menus"),
         Key("rename", "n \u{00b7} a return's"),
-        Key("effects", "spc 3 \u{00b7} the strip's rack"),
+        Key("effects", "enter on fx \u{00b7} the strip's rack"),
         Key("mute", "m"),
         Key("pre-fader sends", "enter on pst \u{00b7} a return's"),
         Key("mono check", "enter on mono \u{00b7} the master's"),

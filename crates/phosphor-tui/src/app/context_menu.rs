@@ -22,7 +22,7 @@ use crate::ui::hit::{MixHit, Target};
 use phosphor_app::state::mixer_view::MixControl;
 
 /// A key as the menu presses it.
-type Key = (KeyCode, KeyModifiers);
+pub(crate) type Key = (KeyCode, KeyModifiers);
 
 const fn ch(c: char) -> Key {
     (KeyCode::Char(c), KeyModifiers::NONE)
@@ -32,7 +32,8 @@ const ENTER: Key = (KeyCode::Enter, KeyModifiers::NONE);
 const ESC: Key = (KeyCode::Esc, KeyModifiers::NONE);
 
 /// Where an item's key wants the tracks pane's cursor.
-enum Spot {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Spot {
     /// On the clip, selected.
     Clip,
     /// On the clip, held with Enter — let go again after.
@@ -47,7 +48,7 @@ enum Spot {
 
 /// The keys an item of `scope`'s menu presses, and where the cursor has to
 /// be for them.
-fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
+pub(crate) fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
     let on_clip = |c: char| (Spot::Clip, vec![ch(c)]);
     let held = |c: char| (Spot::Held, vec![ch(c)]);
     let on_label = |c: char| (Spot::Cell(TrackElement::Label), vec![ch(c)]);
@@ -58,6 +59,7 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::Mute if scope == Scope::Mixer => in_mixer(ch('m')),
         MenuAction::Solo if scope == Scope::Mixer => in_mixer(ch('s')),
         MenuAction::Arm if scope == Scope::Mixer => in_mixer(ch('r')),
+        MenuAction::Rename if scope == Scope::Mixer => in_mixer(ch('n')),
         MenuAction::ResetControl => in_mixer((KeyCode::Backspace, KeyModifiers::NONE)),
         MenuAction::EqIn => in_mixer(ch('e')),
         MenuAction::CopyEq => in_mixer(ch('y')),
@@ -67,6 +69,9 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::PasteAfter => on_clip('p'),
         MenuAction::Duplicate => on_clip('d'),
         MenuAction::Join => on_clip('g'),
+        MenuAction::JoinNext => held('g'),
+        MenuAction::Chop => on_clip('C'),
+        MenuAction::Pattern => on_clip('"'),
         MenuAction::LinkedCopy => held('D'),
         MenuAction::SplitAtPlayhead => on_clip('S'),
         MenuAction::Loop => held('o'),
@@ -89,7 +94,11 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::Bounce => (Spot::Row, vec![ch('b')]),
         MenuAction::BounceInPlace => (Spot::Row, vec![ch('B')]),
         MenuAction::Group => (Spot::Row, vec![ch('g')]),
-        MenuAction::Effects => (Spot::Cell(TrackElement::Label), vec![ch(' '), ch('3')]),
+        MenuAction::Ungroup => (Spot::Row, vec![ch('G')]),
+        MenuAction::Fold => (Spot::Row, vec![ch('f')]),
+        // Enter on the header's `fx` cell opens the rack; Space 3 would only
+        // focus the clip view, which on a track of notes is the roll.
+        MenuAction::Effects => (Spot::Cell(TrackElement::Fx), vec![ENTER]),
         MenuAction::AddReturn => on_label('a'),
         MenuAction::PreFader => (Spot::Cell(TrackElement::PrePost), vec![ENTER]),
         MenuAction::Mono => (Spot::Cell(TrackElement::Mono), vec![ENTER]),
@@ -123,7 +132,11 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         | MenuAction::NextClip
         | MenuAction::NoteKey(_)
         | MenuAction::NoteCard(_)
-        | MenuAction::NoteTool(_) => return None,
+        | MenuAction::NoteTool(_)
+        | MenuAction::RackKey(_)
+        | MenuAction::PanelKey(_)
+        | MenuAction::TypeValue
+        | MenuAction::LaneKey(_) => return None,
     })
 }
 
@@ -142,8 +155,11 @@ impl App {
                 | Target::Section(_)
                 | Target::Overview
                 | Target::RollCell { .. }
+                | Target::TakeLane(..)
+                | Target::TakeHead(..)
                 | Target::Mixer(MixHit::Control(..) | MixHit::Strip(_))
         )
+            || self.device_menu_scope(target).is_some()
             || self.program_menu_control(target).is_some()
             || self.routed_knob(target).is_some()
             || self.is_side_source(target)
@@ -198,6 +214,11 @@ impl App {
         if let Some(knob) = self.routed_knob(target) {
             self.open_knob_routings(knob);
             return true;
+        }
+        // A device's control, a rack's slot, an automation lane's header —
+        // see `panel_menu`.
+        if let Some(scope) = self.device_menu_scope(target) {
+            return self.open_device_menu(scope, target, at);
         }
         // The count-in's cell has no menu: a right-click steps it back, as
         // a click steps it on, through four choices a menu would only list.
@@ -338,14 +359,17 @@ impl App {
         let empty = self.yanked_clips.is_empty();
         let linked = !self.nav.link_copies(track, clip).is_empty();
         let splits = tick.is_some_and(|t| self.nav.cut_refusal(track, clip, self.razor_line(t)).is_none());
+        let last = clip + 1 >= self.nav.tracks[track].clips.len();
         let standing = self.standing(scope, |action| match action {
             MenuAction::PasteAfter => (empty, None),
             MenuAction::LinkedCopy => (audio, None),
             MenuAction::Loop => (audio, Some(looped)),
             MenuAction::Unlink => (!linked, None),
             MenuAction::SplitHere => (!splits, None),
-            // Fades are an audio clip's.
-            MenuAction::Fades | MenuAction::FadeToPlayhead => (!audio, None),
+            MenuAction::JoinNext => (last, None),
+            // Fades and the chop are an audio clip's; a pattern is notes'.
+            MenuAction::Fades | MenuAction::FadeToPlayhead | MenuAction::Chop => (!audio, None),
+            MenuAction::Pattern => (audio, None),
             _ => (false, None),
         });
         let mut menu = ContextMenu::new(scope, title, track, at, standing);
@@ -377,9 +401,11 @@ impl App {
         };
         let title = if t.is_bus() { self.nav.strip_name(track) } else { title };
         let empty = self.yanked_clips.is_empty();
+        let group = t.is_group();
         let standing = self.standing(scope, |action| match action {
             MenuAction::PasteHere => (empty, None),
             MenuAction::NewClip => (!holds, None),
+            MenuAction::Ungroup | MenuAction::Fold => (!group, None),
             MenuAction::Rename => (!names, None),
             MenuAction::AddReturn => (full, None),
             MenuAction::Mute => (false, Some(muted)),
@@ -542,6 +568,12 @@ impl App {
             self.nav.context_menu = Some(menu);
             return;
         };
+        // A dim item chosen all the same runs its key, which says why in
+        // its own words — but for the few whose key, refused here, does
+        // something else: those say why instead.
+        if let Some(words) = Self::dim_words(action).filter(|_| !menu.runs(line)) {
+            return self.flash(words);
+        }
         let clip = menu.clip.and_then(|name| self.nav.named_clip(name));
         let track = clip.map_or(menu.track, |(t, _)| t);
         match action {
@@ -608,6 +640,10 @@ impl App {
             | MenuAction::PrevClip
             | MenuAction::NextClip => self.run_roll_item(action),
             MenuAction::NoteKey(_) | MenuAction::NoteCard(_) | MenuAction::NoteTool(_) => self.run_notes_item(action),
+            // A device's control's, a rack slot's, a lane's — see `panel_menu`.
+            MenuAction::RackKey(_) | MenuAction::PanelKey(_) | MenuAction::TypeValue | MenuAction::LaneKey(_) => {
+                self.run_device_item(action, &menu);
+            }
             MenuAction::OpenMixer if !self.nav.mixer.open => self.handle_space_action(SpaceAction::Mixer),
             MenuAction::OpenMixer => {}
             MenuAction::LowCut => {
@@ -615,6 +651,18 @@ impl App {
                 self.throw_mix_switch(phosphor_app::state::mixer_view::MixControl::LowCut);
             }
             _ => self.run_as_keys(action, menu.scope, track, clip),
+        }
+    }
+
+    /// Why a dim item does not run, for an item whose key would do
+    /// something else where the item is dim: `c` on a clip that is not a
+    /// linked copy prints its pattern, `{` and `}` with no notes
+    /// highlighted move the roll's cursor an octave.
+    fn dim_words(action: MenuAction) -> Option<&'static str> {
+        match action {
+            MenuAction::Unlink => Some("that clip is not a linked copy \u{00b7} nothing to unlink"),
+            MenuAction::NoteKey('{' | '}') => Some("highlight notes first \u{00b7} the octave moves them"),
+            _ => None,
         }
     }
 

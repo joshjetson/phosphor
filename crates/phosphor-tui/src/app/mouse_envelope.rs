@@ -38,10 +38,18 @@ impl App {
         self.nav.keep_cursor_in_view();
         let Some(tick) = self.lane_tick(event.column) else { return };
         let near = self.lane_point_near(event.column);
+        // The right button deletes the point under it; on empty lane it
+        // opens the lane's menu there (see `panel_menu`).
         if matches!(event.kind, MouseEventKind::Down(MouseButton::Right)) {
-            if let Some(i) = near {
-                self.nav.automation.held = Some(i);
-                self.press_code(KeyCode::Char('d'), KeyModifiers::NONE);
+            match near {
+                Some(i) => {
+                    self.nav.automation.held = Some(i);
+                    self.press_code(KeyCode::Char('d'), KeyModifiers::NONE);
+                }
+                None => {
+                    let at = self.grid_place(tick).max(0);
+                    self.open_lane_menu(track, Some(at), (event.column, event.row));
+                }
             }
             return;
         }

@@ -76,6 +76,9 @@ pub(crate) struct Mouse {
     /// does — see `phosphor_app::right_click`): the first press of the run
     /// says where its setting is, and that `?` opens the menu anyway.
     pub(crate) right_click_tip: bool,
+    /// The control a device's right-click menu is about, for its "type a
+    /// value" — the menu itself names no control (see `panel_menu`).
+    pub(crate) menu_for: Option<Target>,
 }
 
 impl Mouse {
