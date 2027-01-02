@@ -120,6 +120,8 @@ impl App {
                 // it and says so; a send types its amount, as Enter on its
                 // row does.
                 Control::Pad(_) | Control::Send(_) => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
+                // Behind the keys' gate, as Enter's typing is.
+                _ if self.clip_view_edit_refused() => {}
                 _ => self.ask_control_value(),
             }
         }

@@ -295,8 +295,8 @@ anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
 - **Click** a row of the Space menu or a help topic to run it; click
   outside the menu to close it.
 - **Double-click** is `Enter`: a clip opens in the piano roll, the tempo
-  holds for `h`/`l`. On a track's level or pan it puts it back — 0 dB,
-  the centre — as in the mixer. On an empty stretch of a track's lane it
+  holds for `h`/`l`. On a track's level, pan or send it puts it back
+  — 0 dB, the centre, off — as in the mixer. On an empty stretch of a track's lane it
   makes a new four-bar clip there (shorter if the next clip comes
   sooner), ready for notes.
 - **Click** off the what's-new card to close it, or its `esc`. The tour's

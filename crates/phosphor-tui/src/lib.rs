@@ -267,6 +267,8 @@ mod test_fx_handles;
 #[cfg(test)]
 mod test_menu_keys;
 #[cfg(test)]
+mod test_frozen_handles;
+#[cfg(test)]
 mod test_modal_rows;
 #[cfg(test)]
 mod test_analyser;

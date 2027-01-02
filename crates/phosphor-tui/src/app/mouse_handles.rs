@@ -73,7 +73,10 @@ impl App {
             return;
         }
         if matches!(first, Control::EqParam(..)) {
-            self.toggle_eq_band();
+            // Behind the keys' gate, as `o` is.
+            if !self.clip_view_edit_refused() {
+                self.toggle_eq_band();
+            }
         } else if first.types(&self.nav) {
             self.click_control(first, true);
         }

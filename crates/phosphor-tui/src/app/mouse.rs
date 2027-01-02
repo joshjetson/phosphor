@@ -369,7 +369,7 @@ impl App {
             Target::Ruler if self.nav.ruler.open => self.click_strip(self.nav.ruler.row, false),
             // A drawbar is pulled on the press (`press_drawbar`); a double
             // click let go there types the set, as Enter does.
-            Target::Drawbar { .. } if double => self.ask_control_value(),
+            Target::Drawbar { .. } if double && !self.clip_view_edit_refused() => self.ask_control_value(),
             Target::Drawbar { .. } => {}
             // The editors' places, answered on the press — see
             // `App::press_editor`.
@@ -628,15 +628,14 @@ impl App {
             None if matches!(element, TrackElement::PrePost | TrackElement::Mono | TrackElement::MoreSends) => {
                 self.press_code(KeyCode::Enter, KeyModifiers::NONE);
             }
-            // A double click on a level or a pan puts it back where a new
-            // track has it, as the same double click does in the mixer.
+            // One rule across the header, the mixer's: a double click puts
+            // a level, a pan or a send back where a new track has it — 0 dB,
+            // the centre, off. Typing a value stays on Enter.
             None if double && element == TrackElement::Volume => self.reset_level(track),
             None if double && element == TrackElement::Pan => self.centre_pan(track),
-            // A double click on a send types its amount, as on every other
-            // number a click can type into.
             None if double && matches!(element, TrackElement::SendA | TrackElement::SendB) => {
                 if let Some(phosphor_app::midi_learn::Mix::Send(slot)) = self.mix_of(element) {
-                    self.ask_send_amount(track, slot, None);
+                    self.set_send(track, slot, 0.0);
                 }
             }
             None if double => self.press_code(KeyCode::Enter, KeyModifiers::NONE),

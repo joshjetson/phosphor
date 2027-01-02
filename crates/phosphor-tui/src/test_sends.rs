@@ -511,8 +511,11 @@ mod tests {
         mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (cell.0 + 4, cell.1), KeyModifiers::NONE);
         assert!(app.nav.tracks[track].send(ReturnSlot::at(0)) > 0.0, "a drag on the send cell did not turn it");
         frame(&mut app);
+        // On the header a double click puts the send off, as it puts the
+        // level and the pan back — the mixer's rule; a digit types it.
         double_click(&mut app, Target::Track(track, TrackElement::SendA));
-        assert!(matches!(app.nav.input_modal.kind, InputModalKind::SendAmount { .. }) && app.nav.input_modal.open);
+        assert!(!app.nav.input_modal.open, "the header's double click asked for a number");
+        assert_eq!(app.nav.tracks[track].send(ReturnSlot::at(0)), 0.0, "a double click did not put send A off");
     }
 
     /// The track row's routing line says itself: the pan as `<C>`, each

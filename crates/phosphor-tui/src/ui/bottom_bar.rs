@@ -289,6 +289,14 @@ pub(super) fn render_bottom_bar(
             keys.insert(2, ("c", "write in"));
         }
         keys
+    } else if nav.practice.open && !nav.space_menu.open && !nav.export.open {
+        // The room's own keys: the song's behind it would act out of sight.
+        let mut keys = vec![("esc","back"),("enter", if nav.practice.run.is_some() { "stop" } else { "start" })];
+        if nav.practice.run.is_none() {
+            keys.push(("jk","drill"));
+        }
+        keys.extend([("[]","tempo"),("w","mode"),("c","click"),("<>","key"),("h","hands"),("spc","menu")]);
+        keys
     } else if !nav.space_menu.open
         && (nav.prog_editor.open || nav.midi_learn.list_open || nav.plugin_browser().is_some())
     {

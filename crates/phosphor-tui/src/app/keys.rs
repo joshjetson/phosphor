@@ -298,14 +298,16 @@ impl App {
         }
 
         // Quantize modal — j/k navigate, h/l adjust, Enter applies
-        // The practice room's keys, when it is open. Unclaimed keys fall
-        // through, so the space menu and the transport stay reachable.
+        // The practice room's keys, when it is open. Only Space falls
+        // through, so the space menu — and the transport through it — stays
+        // reachable; any other key would act on the song hidden behind the
+        // room, a track muted or a clip deleted out of sight.
         if self.nav.practice.open
             && !self.nav.input_modal.open
             && !self.nav.file_picker.open
             && !self.nav.export.open
             && !self.nav.space_menu.open
-            && self.handle_practice_keys(key)
+            && (self.handle_practice_keys(key) || key.code != KeyCode::Char(' '))
         {
             return;
         }

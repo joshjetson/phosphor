@@ -22,7 +22,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("click", "a Space menu row or help topic: runs it"),
         Key("click", "outside the Space menu: closes it"),
         Key("double-click", "Enter on it: a clip opens"),
-        Key("double-click", "a level or pan: back to 0 dB, to the centre"),
+        Key("double-click", "a level, pan or send: 0 dB, centre, off"),
         Key("double-click", "an empty lane: a new 4-bar clip there"),
         Key("click", "off the what's-new card: closes it"),
         Key("wheel", "tracks up and down, the piano roll's notes, a list"),

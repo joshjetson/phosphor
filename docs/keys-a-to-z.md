@@ -841,8 +841,9 @@ names a section there. `J`/`K` move it with its music, `Enter` loops it,
 
 **Send to a reverb or delay** — Select the track, `h`/`l` to its send
 cells (the third line: pan, send **A**, send **B**), `Enter`, then `h`/`l`
-1% or `H`/`L` 10% — or type the amount, `35` for 35%. Double-click a send
-to type it; drag it to turn it.
+1% or `H`/`L` 10% — or type the amount, `35` for 35%. Drag a send to
+turn it; double-click it to put it off, as a double-click puts the level
+and the pan back.
 
 **Sequencer** — `Space` then small `a`, the **Tracks** family, *Step sequencer*: it arrives with its
 grid open. On the grid `j`/`k`/`h`/`l` move, `n` writes a step, `a`

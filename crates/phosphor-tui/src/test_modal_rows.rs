@@ -55,6 +55,42 @@ fn the_export_panels_rows_click_and_step() {
     }
 }
 
+/// The practice room covers the song: a key it does not take — `m`, `d` —
+/// no longer reaches the song behind it, the hint bar offers the room's
+/// own keys (none of which is a song's), and Space still opens the menu.
+#[test]
+fn the_practice_room_keeps_the_songs_keys_away() {
+    use crossterm::event::KeyCode;
+    let mut app = crate::test_mouse_controls::inst_app(InstrumentType::Synth);
+    app.open_practice();
+    frame_at(&mut app, BIG.0, BIG.1);
+    let track = app.nav.track_cursor;
+    let (muted, tracks) = (app.nav.tracks[track].muted, app.nav.tracks.len());
+    for key in ['m', 's', 'd', 'x'] {
+        crate::test_support::press(&mut app, KeyCode::Char(key));
+    }
+    assert_eq!((app.nav.tracks[track].muted, app.nav.tracks.len()), (muted, tracks), "a key reached the hidden song");
+    assert!(!app.nav.confirm_modal.open, "a song key asked a question behind the room");
+    // A word on the bar takes the hints' place while it lives.
+    app.status_message = None;
+    frame_at(&mut app, BIG.0, BIG.1);
+    let hinted: Vec<char> = app
+        .mouse
+        .hits
+        .spots()
+        .filter_map(|(_, t)| match t {
+            Target::Key(crossterm::event::KeyCode::Char(c), _) => Some(c),
+            _ => None,
+        })
+        .collect();
+    for c in ['m', 'd', 'x', 'r'] {
+        assert!(!hinted.contains(&c), "the hint bar offers the song's {c} over the room");
+    }
+    assert!(hinted.contains(&'w') && hinted.contains(&'c'), "the room's own keys are not on the bar: {hinted:?}");
+    crate::test_support::press(&mut app, KeyCode::Char(' '));
+    assert!(app.nav.space_menu.open, "Space no longer opens the menu from the room");
+}
+
 fn card_app(size: (u16, u16)) -> App {
     let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
     app.create_instrument_track(InstrumentType::Synth);
