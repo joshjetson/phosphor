@@ -583,6 +583,11 @@ impl Mixer {
             playing,
             transport: self.tempo_map.transport_at(current_tick, bpm, playing),
             key: None,
+            // The chords as the MIDI effects read them, and where the block
+            // stands in the song, for an effect that follows them.
+            chords: &self.chord_map,
+            tick: window.from(),
+            ticks_per_sample,
         };
 
         // ── Every instrument, and every unkeyed strip, spread over the cores ──

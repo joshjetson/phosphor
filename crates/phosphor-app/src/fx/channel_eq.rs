@@ -149,7 +149,7 @@ mod tests {
         flat.init(44_100.0, 256);
         let input: Vec<f32> = (0..512).map(|i| (i as f32 * 0.05).sin() * 0.3).collect();
         let (mut l, mut r) = (input.clone(), input.clone());
-        let ctx = FxContext { sample_rate: 44_100.0, tempo_bpm: 120.0, playing: false, transport: Default::default(), key: None };
+        let ctx = FxContext::bare(44_100.0);
         flat.process(&mut l, &mut r, &ctx);
         assert_eq!(l, input, "a flat channel EQ changed the sound");
     }

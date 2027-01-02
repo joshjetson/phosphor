@@ -81,6 +81,24 @@ impl Svf {
         Self::default()
     }
 
+    /// Whether the section holds nothing: silence in puts silence out and
+    /// leaves it as it is — what an effect at rest asks of its filters.
+    #[must_use]
+    pub(crate) fn is_still(&self) -> bool {
+        self.ic1eq == 0.0 && self.ic2eq == 0.0
+    }
+
+    /// Let go of a memory smaller than `floor` either way. A tail dying
+    /// under flush-to-zero can stick just above the smallest normal
+    /// number, where each step's change is flushed away and the state
+    /// never reaches zero; this is the way out, far below hearing.
+    #[inline]
+    pub(crate) fn settle(&mut self, floor: f64) {
+        if self.ic1eq.abs() < floor && self.ic2eq.abs() < floor {
+            (self.ic1eq, self.ic2eq) = (0.0, 0.0);
+        }
+    }
+
     /// One sample through fixed coefficients: `(low, band, high)`.
     #[inline]
     pub fn tick_with(&mut self, x: f64, c: SvfCoeffs) -> (f64, f64, f64) {
