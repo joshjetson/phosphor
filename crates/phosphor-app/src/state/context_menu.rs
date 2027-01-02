@@ -33,6 +33,8 @@ pub enum MenuAction {
     Copy,
     PasteAfter,
     Duplicate,
+    /// The clips selected joined into one, as `g` joins them.
+    Join,
     LinkedCopy,
     SplitHere,
     SplitAtPlayhead,
@@ -90,6 +92,12 @@ pub enum MenuAction {
     AddSection,
     /// The song's end mark at the bar right-clicked, as `e` there sets it.
     SongEnd,
+    /// The section lifted with `y`, stamped at the place right-clicked:
+    /// the brace moved there, its editor on it, and `p` pressed.
+    PasteSection,
+    /// A key of the loop editor's, pressed with the editor on the brace
+    /// right-clicked — `\n` for Enter.
+    LoopKey(char),
     /// A key of the ruler's row right-clicked, pressed with the ruler's
     /// cursor on that row at the bar right-clicked.
     RulerKey(char),
@@ -165,6 +173,7 @@ pub const CLIPS: &[Line] = &[
     item(A::Cut, "cut", "^X"),
     item(A::Copy, "copy", "y"),
     item(A::Duplicate, "duplicate", "d"),
+    item(A::Join, "join clips", "g"),
     Line::Rule,
     item(A::Snap, "snap", "#"),
     item(A::Grid, "grid", "`"),
@@ -258,11 +267,28 @@ pub const MIXER: &[Line] = &[
 /// the end mark are the ruler's own keys on its sections row (Space T).
 pub const RULER: &[Line] = &[
     item(A::LoopBar, "loop this bar", "spc l"),
+    item(A::PasteSection, "paste section here", "p"),
     item(A::AddSection, "add section here", "a"),
     item(A::SongEnd, "song ends here", "e"),
     Line::Rule,
     item(A::Snap, "snap", "#"),
     item(A::Grid, "grid", "`"),
+];
+
+/// The loop brace's menu, on the bar numbers: the loop editor's keys, for
+/// the music of every track between its markers.
+pub const BRACE: &[Line] = &[
+    item(A::LoopKey('y'), "copy section", "y"),
+    item(A::LoopKey('x'), "cut section", "x"),
+    item(A::LoopKey('p'), "paste here", "p"),
+    item(A::LoopKey('P'), "paste layered", "P"),
+    item(A::LoopKey('D'), "duplicate after", "D"),
+    Line::Rule,
+    item(A::LoopKey('\n'), "loop", "enter"),
+    item(A::LoopKey('c'), "brace on clip", "c"),
+    item(A::LoopKey('a'), "whole song", "a"),
+    item(A::LoopKey('z'), "zoom to brace", "z"),
+    item(A::LoopKey('g'), "marker grid", "g"),
 ];
 
 /// The ruler strip's tempo row's menu, about the bar right-clicked: the
@@ -364,8 +390,8 @@ pub const NOTES: &[Line] = &[
 use super::note_card::{Card, Direct};
 
 /// Every menu, for the help card and the tests to read.
-pub const ALL: [&[Line]; 15] =
-    [CLIP, CLIPS, LANE, TRACK, RETURN, MASTER, MIXER, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL, TAKE, NOTES];
+pub const ALL: [&[Line]; 16] =
+    [CLIP, CLIPS, LANE, TRACK, RETURN, MASTER, MIXER, RULER, BRACE, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL, TAKE, NOTES];
 
 /// Which menu: what was right-clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -382,6 +408,8 @@ pub enum Scope {
     Mixer,
     /// The bar numbers over the lanes, and the strip's sections row.
     Ruler,
+    /// The loop brace on the bar numbers.
+    Brace,
     /// The rows of the ruler's strip (Space+T) under the sections.
     TempoRow,
     SignatureRow,
@@ -411,6 +439,7 @@ impl Scope {
             Self::Master => MASTER,
             Self::Mixer => MIXER,
             Self::Ruler => RULER,
+            Self::Brace => BRACE,
             Self::TempoRow => TEMPO_ROW,
             Self::SignatureRow => SIGNATURE_ROW,
             Self::ChordRow => CHORD_ROW,

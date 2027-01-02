@@ -1,13 +1,33 @@
-//! App methods: the mouse on the ruler's strip (Space+T) — a click puts
-//! the cursor on that row at that bar, a double click is `a` there, and a
-//! click on the bar numbers under the strip moves the cursor along its
-//! row. The right-click's menus are `context_menu`'s.
+//! App methods: the mouse on the bar numbers over the lanes — the loop
+//! line — and on the ruler's strip (Space+T).
 //!
-//! Every click moves the same cursor the keys move, so h/l and j/k carry
-//! on from wherever the pointer put it.
+//! The loop brace on the bar numbers is the loop editor's (Space then l)
+//! under the pointer. A press on it puts the editor on it (`-- LOOP --`),
+//! so its keys carry on from there — y, x, p, P, D, the counts. Its ends
+//! drag and its middle slides it on the lanes' grid, the one a clip's edge
+//! lands on: the zoom's on auto, so a close zoom reaches a sixteenth and a
+//! far one whole bars, or the grid `` ` `` picked; with snap off (`#`), or
+//! Alt held, where the pointer is. Never shorter than a thirty-second, the
+//! brace's floor everywhere. A double click on it is Enter: the loop on or
+//! off. A drag along the bar numbers off the brace draws a new one there,
+//! loop on, as a drag in Logic's cycle area does; a click there puts the
+//! playhead on the grid line under it, at the next bar line while the song
+//! plays, as a section's jump does.
+//!
+//! On the strip, a click puts the cursor on that row at that bar, a double
+//! click is `a` there, and a click on the bar numbers under the strip moves
+//! the cursor along its row. The right-click's menus are `context_menu`'s.
+//!
+//! Every click moves the same cursor or brace the keys move, so the keys
+//! carry on from wherever the pointer put it.
 
+use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+use super::mouse_drag::Grab;
 use super::*;
 use crate::state::ruler::RulerRow;
+use crate::state::MIN_LOOP_TICKS;
+use crate::ui::hit::{BracePart, Target};
 
 impl App {
     /// The cursor's tick for a click at column `x` on `row`: the bar under
@@ -36,5 +56,126 @@ impl App {
         if double {
             self.press_code(KeyCode::Char('a'), KeyModifiers::NONE);
         }
+    }
+
+    /// A press on the brace, a section's name or the bar numbers.
+    pub(super) fn press_ruler(&mut self, target: Target, event: &MouseEvent, double: bool) {
+        if !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
+            return;
+        }
+        let free = event.modifiers.contains(KeyModifiers::ALT);
+        // The lanes hold still under a brace being dragged, as under a
+        // clip: what the hand took stays under it.
+        self.mouse.hold_view = matches!(target, Target::Brace(_) | Target::Ruler);
+        match target {
+            // `'` and the section's digit — `0` for the tenth.
+            Target::Section(index) => self.jump_to_section((index as u32 + 1) % 10),
+            // Enter, from the mouse: the loop on or off.
+            Target::Brace(_) if double => {
+                self.nav.loop_editor.focus();
+                self.press_code(KeyCode::Enter, KeyModifiers::NONE);
+                self.flash(if self.nav.loop_editor.enabled { "loop on" } else { "loop off \u{00b7} the brace stays for y and p" });
+            }
+            // The press's tick, and the edge a drag moves from: the end
+            // for the end, the start for the start and the middle.
+            Target::Brace(part) => {
+                let Some(tick) = self.lane_tick(event.column) else { return };
+                self.focus_brace();
+                let le = &self.nav.loop_editor;
+                let edge = if part == BracePart::End { le.end } else { le.start };
+                self.take_hold(target, event, (tick, edge)).free = free;
+            }
+            // The press's tick, and whether the loop was on — Esc on the
+            // drag turns it back off (see `cancel_grab`).
+            Target::Ruler => {
+                let Some(tick) = self.lane_tick_within(event.column) else { return };
+                let on = i64::from(self.nav.loop_editor.enabled);
+                self.take_hold(target, event, (tick, on)).free = free;
+            }
+            _ => {}
+        }
+    }
+
+    /// The loop editor on the brace, as Space then l puts it, said once.
+    fn focus_brace(&mut self) {
+        if !self.nav.loop_editor.active {
+            self.nav.loop_editor.focus();
+            self.flash("loop brace \u{00b7} drag its ends \u{00b7} y copy \u{00b7} p stamp \u{00b7} D repeat \u{00b7} esc done");
+        }
+    }
+
+    /// The tick where column `x` of the lanes ends — the next column's
+    /// first, or the window's end past the last.
+    fn cell_end_tick(&self, x: u16) -> Option<i64> {
+        let (ruler, view) = self.lane_view()?;
+        let column = usize::from(x.saturating_sub(ruler.x)) + 1;
+        let width = usize::from(ruler.width);
+        Some(if column >= width { view.end_tick() } else { view.tick_at(column, width) })
+    }
+
+    /// Where the brace's edge goes for the pointer at `tick`: on the
+    /// lanes' grid line nearest it, or — snap off, or Alt held — there.
+    fn brace_place(&self, tick: i64, free: bool) -> i64 {
+        if free { tick } else { self.grid_place(tick) }.max(0)
+    }
+
+    /// The pointer moved with the brace held: the edge pressed, or the
+    /// whole brace, moved by as far as the pointer has come, onto the grid.
+    pub(super) fn drag_brace(&mut self, grab: &mut Grab) {
+        let Target::Brace(part) = grab.target else { return };
+        let Some(tick) = self.lane_tick(grab.at.0) else { return };
+        let (start, end) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
+        let at = self.brace_place(grab.origin.1 + tick - grab.origin.0, grab.free);
+        let region = match part {
+            BracePart::Start => (at.min(end - MIN_LOOP_TICKS).max(0), end),
+            BracePart::End => (start, at.max(start + MIN_LOOP_TICKS)),
+            BracePart::Body => (at, at + (end - start)),
+        };
+        if region != (start, end) {
+            self.edit_loop_range(|l, _| l.set_region(region.0, region.1));
+            self.say_brace();
+            self.fold_grab(grab);
+        }
+    }
+
+    /// The pointer moved with the bar numbers pressed off the brace: a new
+    /// brace from where the press was to the pointer, on the grid, the loop
+    /// on and its editor on it — at the least one grid step, the one under
+    /// the press.
+    pub(super) fn draw_brace(&mut self, grab: &mut Grab) {
+        // The cells from the press to the pointer, both taken.
+        let (from, to) = (grab.pressed.0.min(grab.at.0), grab.pressed.0.max(grab.at.0));
+        let (Some(a), Some(b)) = (self.lane_tick(from), self.cell_end_tick(to)) else { return };
+        let (a, b) = (self.brace_place(a, grab.free), self.brace_place(b, grab.free));
+        let b = if b > a { b } else { self.key_place(a, 1) }.max(a + MIN_LOOP_TICKS);
+        self.focus_brace();
+        if (self.nav.loop_editor.start, self.nav.loop_editor.end) != (a, b) {
+            self.edit_loop_range(|l, _| l.set_region(a, b));
+        }
+        if !self.nav.loop_editor.enabled {
+            self.nav.loop_editor.enabled = true;
+            self.sync_loop_to_transport();
+        }
+        self.say_brace();
+        self.fold_grab(grab);
+    }
+
+    /// The bar numbers let go of without a drag: the playhead to the grid
+    /// line under the press.
+    pub(super) fn click_bar_numbers(&mut self, grab: &Grab) {
+        if grab.target != Target::Ruler || grab.travelled {
+            return;
+        }
+        let at = self.brace_place(grab.origin.0, grab.free);
+        let words = phosphor_app::state::position_words(&self.nav.tempo, at);
+        self.jump_playhead(at, &words, &format!("bar {words}"));
+    }
+
+    /// Where the brace is now, on the status bar as a drag moves it:
+    /// "loop 1.2.3-1.3.1 · 1 sixteenth".
+    fn say_brace(&mut self) {
+        let le = &self.nav.loop_editor;
+        let words = format!("loop {} \u{00b7} {}", le.display(&self.nav.tempo), le.length_words(&self.nav.tempo));
+        self.flash(words);
     }
 }

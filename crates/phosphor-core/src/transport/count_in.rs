@@ -145,7 +145,7 @@ impl Transport {
         }
         self.count_in_remaining.store(0, ORD);
         self.count_in_residual.store(0, ORD);
-        self.count_in_lead.store(left as u32, ORD);
+        self.played_ahead.store(left as u32, ORD);
         match self.count_in_then.swap(THEN_NOTHING, ORD) {
             THEN_LOOP_RECORD => self.start_loop_record(),
             THEN_PLAY => self.play(),
@@ -155,9 +155,21 @@ impl Transport {
     }
 
     /// The frames of a block that played: all of them, less what the
-    /// count-in used of it before it fired (taken, so once).
+    /// count-in used of it before it fired, or the mixer moved the playhead
+    /// through itself up to a loop's wrap (taken, so once).
     pub(super) fn rolled_frames(&self, num_samples: u32) -> u32 {
-        num_samples - self.count_in_lead.swap(0, ORD).min(num_samples)
+        num_samples - self.played_ahead.swap(0, ORD).min(num_samples)
+    }
+
+    /// The playhead moved on `frames` frames of the block being played,
+    /// ahead of the callback's own advance, which then moves it only by the
+    /// rest: the mixer plays a block that goes round the loop as two, the
+    /// second starting on the very frame the playhead wraps, so what starts
+    /// the loop is heard there and not a block late. Audio thread: no
+    /// allocation.
+    pub fn advance_ahead(&self, frames: u32, sample_rate: u32, map: &crate::tempo_map::TempoMap) {
+        self.advance_on(frames, sample_rate, map);
+        self.played_ahead.fetch_add(frames, ORD);
     }
 }
 

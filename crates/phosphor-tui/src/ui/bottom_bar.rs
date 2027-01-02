@@ -405,11 +405,12 @@ pub(super) fn render_bottom_bar(
         keys
     } else if nav.loop_editor.active {
         let toggle = if nav.loop_editor.enabled { "off" } else { "on" };
-        // The switch and the way out early, so 60 columns keep them to
-        // click: the brace's ends are dragged on the bar numbers anyway.
+        // The switch, the way out and the copy and stamp early, so 60
+        // columns keep them to click: the brace's ends are dragged on the
+        // bar numbers anyway.
         vec![
-            ("hl","start"),("H/L","end"),("enter", toggle),("esc","done"),("jk","slide"),("g","grid"),
-            ("c","clip"),("a","all"),("y","lift"),("x","cut"),("p/P","stamp/layer"),("2-9","times"),("z","fit"),
+            ("hl","start"),("H/L","end"),("enter", toggle),("esc","done"),("y","copy"),("p","stamp"),("D","repeat"),
+            ("jk","slide"),("g","grid"),("x","cut"),("P","layer"),("c","clip"),("a","all"),("2-9","times"),("z","fit"),
         ]
     } else if nav.razor.on {
         vec![("hl","step"),("H/L","bar"),("jk","track"),("enter","cut"),("esc","done"),("z/Z","zoom")]

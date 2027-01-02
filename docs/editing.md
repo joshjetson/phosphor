@@ -12,6 +12,7 @@ This page is about changing what you have already made: looping, linking, moving
 - [Snap — clips on the grid, or free (#)](#snap--clips-on-the-grid-or-free-)
 - [Right-click menu — what you can do here (?)](#right-click-menu--what-you-can-do-here-)
 - [Cutting clips — the razor (S, t)](#cutting-clips--the-razor-s-t)
+- [Joining clips — several clips made one (g)](#joining-clips--several-clips-made-one-g)
 - [Long clips in the piano roll — zoom, the strip, go to a bar (z, w, G)](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g)
 - [Chance — notes that sometimes play](#chance--notes-that-sometimes-play)
 - [Velocity lane — how hard each note plays](#velocity-lane--how-hard-each-note-plays)
@@ -212,13 +213,14 @@ see [Right-click does nothing](troubleshooting.md#right-click-does-nothing-iterm
 | Right-click on | The menu |
 |---|---|
 | A clip | cut `^X`, copy `y`, paste after `p`, duplicate `d`, linked copy `D`, split here `t`, split at playhead `S`, loop `o`, unlink `c`, fades `f`, fade to playhead `F`, open in clip view `Space 3`, snap `#`, grid ▸ `` ` ``, delete… `Space d` |
-| Several clips | cut, copy, duplicate, snap, grid ▸, delete clips… |
+| Several clips | cut, copy, duplicate, join clips `g`, snap, grid ▸, delete clips… |
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
 | A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, bounce to audio `b`, bounce in place… `B`, group `g`, delete track… `Space d` |
 | A return's name | rename `n`, effects `Space 3`, mute `m`, pre-fader sends (`Enter` on `pst`), add return `a`, delete return… `Space d` |
 | The master's name | effects `Space 3`, mute `m`, mono check (`Enter` on `mono`), add return `a`, open the mixer `Space 4` |
 | A strip in the mixer (`Space 4`) | back to default `⌫`, EQ in or out `e`, low cut `LC`, copy EQ `y`, paste EQ `p`, mute `m`, solo `s`, arm `r`, effects `Space 3` |
-| The bar numbers | loop this bar `Space l` (small l), add section here `a`, song ends here `e`, snap `#`, grid ▸ `` ` `` |
+| The bar numbers | loop this bar `Space l` (small l), paste section here `p`, add section here `a`, song ends here `e`, snap `#`, grid ▸ `` ` `` |
+| The loop brace on the bar numbers | copy section `y`, cut section `x`, paste here `p`, paste layered `P`, duplicate after `D`, loop on/off `enter`, brace on clip `c`, whole song `a`, zoom to brace `z`, marker grid `g` |
 | The ruler's tempo row (`Space t`) | tempo here… `a`, ramp to the next `r`, delete change… `d` |
 | The ruler's time sig row | time sig here… `a`, delete change… `d` |
 | The ruler's chords row | chord here… `a`, progression… `P`, track follows chords `f`, delete chord… `d` |
@@ -240,7 +242,17 @@ turns the loop on and opens the brace's editor (`Space` then small `l`), so `h`/
 open the ruler (`Space t`) on that bar and press its `a` or `e`. On the
 ruler's own rows, a right-click first puts the cursor on that row and bar,
 and each item is that row's key there; its sections row has the bar
-numbers' menu.
+numbers' menu. **Paste section here** stamps the section you copied with
+the brace's `y` at the place you clicked, on the grid — the brace moves
+there first and leapfrogs on, so right-click, `p`, and the next copy goes
+after it.
+
+On the loop brace itself, the menu is the loop editor's keys, for the
+music of every track between its markers: **copy section**, **cut
+section**, **paste here**, **paste layered**, **duplicate after** (a copy
+right after it, the brace onto the copy), **loop** on or off, **brace on
+clip**, **whole song**, **zoom to brace** and its **marker grid**. See
+[Loop a small part, copy it, make a fill](arranging.md#loop-a-small-part-copy-it-make-a-fill).
 
 Move with `j` / `k` (or the arrows, or the mouse), press `Enter` or click
 to run an item, or press the item's own key. `Esc` or a click outside
@@ -303,6 +315,43 @@ Good to know:
   goes for shrinking, trimming or moving a clip while it plays.
 - Apart from a note ringing across the cut, a split song plays, exports
   and freezes exactly as it did before.
+
+## Joining clips — several clips made one (`g`)
+
+The razor's other half: glue pieces back together, or make one clip of a
+fill you stamped in sixteenths.
+
+1. Select the track, `h`/`l` to the first clip.
+2. `L` (capital L) widens the selection to the next clip; press it again
+   for more. Or Shift+click / Ctrl+click them, or draw a box round them.
+3. `g` — they become one clip, from the first one's start to the last
+   one's end. The bar says `3 clips joined into clip 2 · 4 bars`.
+
+Or right-click the selection and choose **join clips**. On a held clip
+(`Enter`), `g` joins it with the next clip, and it stays held, so `g g g`
+takes in one clip after another.
+
+What a join keeps:
+
+- Every note plays where it played. The stretches between the clips stay
+  silent in the new clip.
+- A note that was cut off by its clip's end stays cut off there.
+- A looped clip is laid out as real notes first. A pattern clip's notes
+  become ordinary notes. A linked copy leaves its group; its other copies
+  stay linked.
+- Clips that all swing with the same groove keep it. Clips with different
+  grooves have each one's swing written into its notes, so they still
+  sound the same.
+- Recordings (audio clips) are rendered into one new recording of exactly
+  what they play: their gain, fades, takes and time-stretch go into the
+  sound. The track's effects, fader and sends stay live on it. This runs
+  on its own with a progress line, `Esc` on the track's row cancels it,
+  and the song must be saved first — the new recording lives beside it.
+- One `u` gives the clips back.
+
+It says no, and why, when the clips are on two tracks (`join works on one
+track`), when notes and recordings are mixed, when only one clip is
+selected, or when a clip you didn't select sits between them.
 
 ---
 

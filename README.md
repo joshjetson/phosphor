@@ -124,7 +124,8 @@ it; `Space` then `h` brings it back.
    `h`/`l` move in time, `j`/`k` in pitch, and `n` draws a note (the first
    one makes the clip).
 5. **Loop it.** `Space` then small `l` opens the loop brace: `c` braces the
-   track's clip, `Enter` turns the loop on, `Esc` leaves.
+   track's clip, `Enter` turns the loop on, `Esc` leaves. Or drag along the
+   bar numbers over the lanes — as little as a sixteenth when zoomed in.
 6. **Keep it.** `Ctrl+S` saves the song. `Space` then small `b` opens the
    export panel: `Enter` on `▶ export` writes a WAV (or MP3, or MIDI).
 
@@ -182,13 +183,13 @@ Each page is one topic, in plain words, with a list of its sections at the top.
 | [Instruments](docs/instruments.md) | Every synth and its patches, patch highlights, CLAP and VST3 plugins |
 | [The drum rack and the sampler](docs/sampler-and-drums.md) | The drum kits, the sampler, keys mode, chop, your own kits |
 | [Sounds](docs/sounds.md) | Presets, favourites and the library |
-| [Editing](docs/editing.md) | Clips (loop, linked, moving, snap, the razor, the right-click menu), the piano roll, velocity, chance, note tools, Euclidean rhythms |
+| [Editing](docs/editing.md) | Clips (loop, linked, moving, snap, the razor, joining clips, the right-click menu), the piano roll, velocity, chance, note tools, Euclidean rhythms |
 | [Pattern lanes](docs/pattern-lanes.md) | Type a rhythm in Strudel's mini-notation — `bd*2 [~ sn] hh*4` — and it plays as a clip; change it while the song plays |
 | [Recording](docs/recording.md) | Count-in, keep what you played, audio tracks and inputs, fades, comping and punching in |
 | [Sample from your browser](docs/recording.md#sample-from-your-browser--record-what-the-computer-plays) | Record what the computer plays — a video, a song — onto a track, then chop it |
 | [Auto chop](docs/sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads) | Cut a clip — a recording, or chords you played — onto a sampler's keys or pads, with a clip that plays it back |
 | [Automation and movement](docs/automation.md) | LFOs on any knob, automation lanes, device faces, motion and the scope |
-| [Arranging a song](docs/arranging.md) | Tempo changes and time signatures, time-stretch, sections, groups, freeze and bounce |
+| [Arranging a song](docs/arranging.md) | Tempo changes and time signatures, time-stretch, looping a sixteenth and stamping it into a fill, sections, groups, freeze and bounce |
 | [Chords and scales](docs/chords-and-scales.md) | The chord track, Chordulator, Tonnetz, the song key |
 | [Mixing and effects](docs/mixing-and-effects.md) | Sends, returns and the master, the mixer, sidechain and every effect |
 | [Import and export](docs/import-export.md) | Exporting songs and stems, importing WAV and MP3, MIDI files |

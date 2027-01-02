@@ -53,8 +53,9 @@ impl App {
         if self.nav.ruler.open && !matches!(target, Target::Strip(_) | Target::Ruler) {
             self.close_ruler();
         }
-        // The brace's own mode lets its brace be dragged.
-        if self.nav.loop_editor.active && !matches!(target, Target::Brace(_)) {
+        // The brace's own mode lets its brace be dragged, and a new one be
+        // drawn on the bar numbers.
+        if self.nav.loop_editor.active && !matches!(target, Target::Brace(_) | Target::Ruler) {
             self.nav.loop_editor.unfocus();
         }
         if self.nav.clip_view.piano_roll.edit_mode {

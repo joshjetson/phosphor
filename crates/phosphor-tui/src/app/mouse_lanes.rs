@@ -13,11 +13,7 @@
 //! the drag is worked out from the clip as it was pressed, so a neighbour
 //! the edge passes over is given back whole as it leaves.
 //!
-//! A click on one of the first ten sections' names is its jump, `'` and its
-//! digit. The loop brace's ends drag along its grid, as h, l, H and L move
-//! them, and its span slides it, as j and k do.
-
-use std::sync::Arc;
+//! The bar numbers and the loop brace on them are `ruler_mouse`'s.
 
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
@@ -25,13 +21,7 @@ use ratatui::layout::Rect;
 use super::mouse_drag::Grab;
 use super::*;
 use crate::state::TrackElement;
-use crate::ui::hit::{BracePart, Edge, Target};
-
-/// A bound on the grid steps one settle of a brace drag walks. The walk
-/// stops on its own once the edge is at the pointer; the furthest a drag
-/// can ask for — the widest zoom at the finest grid, 128 bars of 32nds —
-/// is within it, so the edge always arrives in the one pass.
-const BRACE_WALK: usize = 4096;
+use crate::ui::hit::{Edge, Target};
 
 impl App {
     /// A press on a clip or one of its edges: the clip selected as a click
@@ -115,59 +105,6 @@ impl App {
             }
         }
         self.fold_grab(grab);
-    }
-
-    /// A press on the brace or a section's name. The bar numbers around
-    /// them take no click: no key puts the playhead on a bar.
-    pub(super) fn press_ruler(&mut self, target: Target, event: &MouseEvent) {
-        if !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
-            return;
-        }
-        match target {
-            // `'` and the section's digit — `0` for the tenth.
-            Target::Section(index) => self.jump_to_section((index as u32 + 1) % 10),
-            Target::Brace(_) => {
-                let Some(tick) = self.lane_tick(event.column) else { return };
-                let start = self.nav.loop_editor.start;
-                self.take_hold(target, event, (tick, start));
-            }
-            _ => {}
-        }
-    }
-
-    /// The pointer moved with the brace held: the edge walked along the
-    /// brace's grid towards it, or the whole brace slid.
-    pub(super) fn drag_brace(&mut self, grab: &mut Grab) {
-        let Target::Brace(part) = grab.target else { return };
-        let Some(tick) = self.lane_tick(grab.at.0) else { return };
-        let to = match part {
-            BracePart::Body => grab.origin.1 + tick - grab.origin.0,
-            _ => tick,
-        };
-        for _ in 0..BRACE_WALK {
-            let le = &self.nav.loop_editor;
-            let at = if part == BracePart::End { le.end } else { le.start };
-            let (map, step) = (Arc::clone(&self.nav.tempo), le.step);
-            // Towards the grid line nearest the pointer.
-            let (after, before) = (step.after(&map, at), step.before(&map, at));
-            let forward = 2 * (to - at) >= after - at && after > at;
-            let back = 2 * (at - to) >= at - before && before < at;
-            if !forward && !back {
-                break;
-            }
-            let was = (le.start, le.end);
-            match part {
-                BracePart::Start if forward => self.edit_loop_range(|l, m| l.move_start_right(m)),
-                BracePart::Start => self.edit_loop_range(|l, m| l.move_start_left(m)),
-                BracePart::End if forward => self.edit_loop_range(|l, m| l.move_end_right(m)),
-                BracePart::End => self.edit_loop_range(|l, m| l.move_end_left(m)),
-                BracePart::Body => self.slide_loop_brace(forward, false, 1),
-            }
-            self.fold_grab(grab);
-            if (self.nav.loop_editor.start, self.nav.loop_editor.end) == was {
-                break;
-            }
-        }
     }
 
     /// The lanes' columns as the bar numbers span them, and the window of

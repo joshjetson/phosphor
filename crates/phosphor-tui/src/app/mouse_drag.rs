@@ -57,6 +57,10 @@ pub(crate) struct Grab {
     /// selection or takes it away: Ctrl or Alt — on a Mac, Shift or
     /// Option, whichever the terminal passes through.
     pub(crate) toggle: bool,
+    /// The press held Alt (Option) on the bar numbers: the brace it drags
+    /// or draws goes free of the grid, as Ableton's Cmd and Logic's Ctrl
+    /// let a drag off the snap.
+    pub(crate) free: bool,
     /// A Mac's Ctrl+press, the right-click: let go where it was pressed —
     /// or a cell beside it on its row — it opens the menu, as a
     /// right-click there would.
@@ -153,6 +157,7 @@ impl App {
             cuts_before: None,
             copy: false,
             toggle: false,
+            free: false,
             menu: false,
             landing: None,
             refused: false,
@@ -234,8 +239,14 @@ impl App {
             return true;
         }
         let wave = grab.target == Target::Wave;
+        // A brace drawn on the bar numbers turned the loop on: off again.
+        let loop_was_off = grab.target == Target::Ruler && grab.origin.1 == 0;
         self.put_down(grab, false);
         self.undo_back_to(mark);
+        if loop_was_off && self.nav.loop_editor.enabled {
+            self.nav.loop_editor.enabled = false;
+            self.sync_loop_to_transport();
+        }
         if let Some(cuts) = cuts {
             self.restore_chop(cuts);
         }
@@ -299,6 +310,7 @@ impl App {
             Target::FadeHandle(..) => self.drag_fade(grab),
             Target::Track(_, crate::state::TrackElement::Label) => self.drag_band(grab),
             Target::Brace(_) => self.drag_brace(grab),
+            Target::Ruler => self.draw_brace(grab),
             Target::Wave => self.drag_wave(grab),
             Target::CurvePlot => self.drag_curve(grab),
             Target::TablePlot => self.drag_table(grab),
@@ -352,6 +364,7 @@ impl App {
             }
             self.click_after_short_note(&grab);
             self.click_side_source(grab.target, grab.travelled);
+            self.click_bar_numbers(&grab);
         }
         // A circle carried, a wire drawn, or the click a press on either
         // was — inside the gesture's one step.
@@ -415,7 +428,10 @@ impl App {
             {
                 self.press_band(target, event, track);
             }
-            Target::Brace(_) | Target::Section(_) => self.press_ruler(target, event),
+            Target::Brace(_) | Target::Section(_) => self.press_ruler(target, event, double),
+            // The bar numbers, when the ruler's strip is not up over them:
+            // a drag draws a brace, a click puts the playhead there.
+            Target::Ruler if !self.nav.ruler.open => self.press_ruler(target, event, double),
             Target::Wave => self.press_wave(event),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.press_crossfader(target, event),
             // A circle's name is its handle, as a clip's title bar is; its

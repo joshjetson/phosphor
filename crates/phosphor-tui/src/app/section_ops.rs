@@ -62,6 +62,7 @@ impl App {
             KeyCode::Char('x') | KeyCode::Char('d') => self.cut_loop_section(),
             KeyCode::Char('p') => self.paste_loop_section(true, times),
             KeyCode::Char('P') => self.paste_loop_section(false, times),
+            KeyCode::Char('D') => self.duplicate_loop_section(times),
             KeyCode::Char('c') => self.brace_to_clip(),
             KeyCode::Char('a') => self.brace_to_song(),
             KeyCode::Char('z') => {
@@ -144,7 +145,7 @@ impl App {
         let cargo = cargo_words(&section);
         self.nav.section_clip = Some(section);
         self.flash(format!(
-            "{} lifted \u{00b7} {cargo} on {tracks} track{} \u{00b7} p drops it at the brace",
+            "{} copied \u{00b7} {cargo} on {tracks} track{} \u{00b7} p stamps it at the brace",
             self.nav.loop_editor.length_words(&self.nav.tempo),
             if tracks == 1 { "" } else { "s" },
         ));
@@ -172,7 +173,7 @@ impl App {
         let cargo = cargo_words(&section);
         self.nav.section_clip = Some(section);
         self.nav.commit_undo(before, "cut section");
-        self.flash(format!("section cut \u{00b7} {cargo} lifted \u{00b7} u puts them back"));
+        self.flash(format!("section cut \u{00b7} {cargo} copied \u{00b7} u puts them back"));
     }
 
     /// `p` in the loop editor: drop the lifted section at the brace —
@@ -182,20 +183,64 @@ impl App {
     /// instead of clearing.
     pub(crate) fn paste_loop_section(&mut self, replace: bool, times: u32) {
         let Some(section) = self.nav.section_clip.clone() else {
-            self.flash("nothing lifted \u{00b7} y or x between the markers first");
+            self.flash("nothing copied \u{00b7} y or x between the markers first");
             return;
         };
-        let at = self.nav.loop_editor.start;
-        if self.refuse_if_frozen_music((at, at + section.len_ticks * i64::from(times)), Some(&section)) {
+        if !self.stamp_section(&section, replace, times, false) {
             return;
+        }
+        let copies = if times == 1 { String::new() } else { format!("{times} copies ") };
+        self.flash(format!(
+            "section {copies}{} \u{00b7} p again stamps the next",
+            if replace { "stamped" } else { "layered" },
+        ));
+    }
+
+    /// `D` in the loop editor: what is between the markers stamped straight
+    /// after them — replacing what is there, as `p` does — and the brace
+    /// onto the copy, so D D D (or `3D`) repeats it on down the song, one
+    /// undo step each. Ableton's Duplicate of a time selection, without
+    /// the shove: nothing after it moves. What was lifted with `y` stays
+    /// lifted.
+    pub(crate) fn duplicate_loop_section(&mut self, times: u32) {
+        let (start, end) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
+        let section = self.nav.yank_section(start, end);
+        if section.is_empty() {
+            self.flash("nothing between the markers \u{00b7} j/k or a drag moves the brace onto music");
+            return;
+        }
+        if !self.stamp_section(&section, true, times, true) {
+            return;
+        }
+        let copies = if times == 1 { "copied".to_string() } else { format!("copied {times} times") };
+        self.flash(format!("{} {copies} after itself \u{00b7} D again repeats it", self.nav.loop_editor.length_words(&self.nav.tempo)));
+    }
+
+    /// `section` stamped `times` over, back to back, from the brace —
+    /// replacing, or layered — the brace leapfrogging by the section's
+    /// length each time: after each stamp for `p`, before it for `D`,
+    /// which leaves the brace on the last copy. One undo step. Answers
+    /// whether anything landed (and said why not when nothing did).
+    fn stamp_section(&mut self, section: &crate::state::SectionClipboard, replace: bool, times: u32, leap_first: bool) -> bool {
+        let len = section.len_ticks;
+        let at = self.nav.loop_editor.start + if leap_first { len } else { 0 };
+        if self.refuse_if_frozen_music((at, at + len * i64::from(times)), Some(section)) {
+            return false;
         }
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::Song);
         let counts = self.clip_counts();
         let chords = self.nav.chords.clone();
+        let leap = |nav: &mut crate::state::NavState| {
+            let (s, e) = (nav.loop_editor.start, nav.loop_editor.end);
+            nav.loop_editor.set_region(s + len, e + len);
+        };
         let mut touched: Vec<usize> = Vec::new();
         for _ in 0..times {
+            if leap_first {
+                leap(&mut self.nav);
+            }
             let at = self.nav.loop_editor.start;
-            let landed = self.nav.paste_section(&section, at, replace);
+            let landed = self.nav.paste_section(section, at, replace);
             if landed.is_empty() && section.chords.is_empty() && section.lanes.is_empty() {
                 break;
             }
@@ -205,23 +250,19 @@ impl App {
                 }
             }
             // The leapfrog: brace forward by its own cargo, ready to stamp again.
-            let len = section.len_ticks;
-            let (s, e) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
-            self.nav.loop_editor.set_region(s + len, e + len);
+            if !leap_first {
+                leap(&mut self.nav);
+            }
         }
         if touched.is_empty() && self.nav.chords == chords && section.lanes.is_empty() {
-            self.flash("the lifted tracks are gone");
-            return;
+            self.flash("the copied tracks are gone");
+            return false;
         }
         self.resync_touched(&touched, &counts);
         self.resync_chords(&chords);
-        self.nav.commit_undo(before, "paste section");
+        self.nav.commit_undo(before, if leap_first { "duplicate section" } else { "paste section" });
         self.sync_loop_to_transport();
-        let copies = if times == 1 { String::new() } else { format!("{times} copies ") };
-        self.flash(format!(
-            "section {copies}{} \u{00b7} p again stamps the next",
-            if replace { "stamped" } else { "layered" },
-        ));
+        true
     }
 
     /// Slide the whole brace by `times` grid steps (j back, k forward), or

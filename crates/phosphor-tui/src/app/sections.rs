@@ -223,19 +223,27 @@ impl App {
         let Some(point) = map.sections().get(index) else {
             return self.flash(format!("no section {} \u{00b7} spc+t, then a on the sections row adds one", index + 1));
         };
-        let target = point.tick;
+        let (target, name) = (point.tick, point.name.to_string());
+        self.jump_playhead(target, &format!("{name} \u{00b7} {}", ruler::at_words(&map, target)), &name);
+    }
+
+    /// The playhead to `target` — a section's start, or a place clicked on
+    /// the bar numbers — called `said` when it goes there at once and
+    /// `name` in the words of a jump that waits. Stopped, it goes at once,
+    /// inside the loop or not, the way a locator works in Ableton: play
+    /// starts there, and the loop takes over once the playhead reaches it.
+    /// Playing, it goes at the next bar line, so the beat never trips.
+    pub(crate) fn jump_playhead(&mut self, target: i64, said: &str, name: &str) {
+        let map = Arc::clone(&self.nav.tempo);
         let transport = &self.engine.transport;
-        // Stopped, the playhead goes at once — inside the loop or not, the
-        // way a locator works in Ableton: play starts there, and the loop
-        // takes over once the playhead reaches it.
         if !transport.is_playing() {
             transport.set_position(target);
             self.nav.timeline.reveal(target, target + 1, &map);
-            return self.flash(format!("at {} \u{00b7} {}", point.name, ruler::at_words(&map, target)));
+            return self.flash(format!("at {said}"));
         }
         let le = &self.nav.loop_editor;
         if le.enabled && !(le.start..le.end).contains(&target) {
-            return self.flash(format!("{} is outside the loop \u{00b7} turn the loop off to go there", point.name));
+            return self.flash(format!("{name} is outside the loop \u{00b7} turn the loop off to go there"));
         }
         // A take is laid down where the playhead goes; one that jumped
         // mid-pass would land its notes and audio in the wrong bars.
@@ -250,7 +258,7 @@ impl App {
         }
         transport.queue_jump(at, target);
         crate::debug_log::system(&format!("jump queued: {at} -> {target}"));
-        self.flash(format!("{} at {} \u{00b7} esc cancels", point.name, ruler::at_words(&map, at)));
+        self.flash(format!("{name} at {} \u{00b7} esc cancels", ruler::at_words(&map, at)));
     }
 
     /// Esc while a jump waits: it does not happen.

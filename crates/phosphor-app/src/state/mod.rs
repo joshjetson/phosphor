@@ -16,6 +16,8 @@ pub mod audio_fade;
 pub mod audio_import;
 mod audio_landing;
 mod clip_loop;
+pub mod clip_join;
+pub mod clip_union;
 pub mod clip_link;
 pub mod clip_marks;
 pub mod comp;

@@ -168,6 +168,12 @@ mod test_ruler;
 #[cfg(test)]
 mod test_section;
 #[cfg(test)]
+mod test_join;
+#[cfg(test)]
+mod test_join_audio;
+#[cfg(test)]
+mod test_loop_line;
+#[cfg(test)]
 mod test_song_key;
 #[cfg(test)]
 mod test_standard_keys;

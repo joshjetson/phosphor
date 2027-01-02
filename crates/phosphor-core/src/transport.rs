@@ -65,10 +65,13 @@ pub struct Transport {
     /// `tick_residual` is, so the count runs at the song's tempo exactly
     /// rather than a little slow from a fraction dropped every block.
     count_in_residual: AtomicU64,
-    /// Frames of the current block the countdown used before it fired:
-    /// the next [`Transport::advance`] moves the playhead only by the
-    /// rest, so the take's first frame is the one after the last click.
-    count_in_lead: AtomicU32,
+    /// Frames of the current block already spent before the callback's own
+    /// [`Transport::advance`]: the countdown's before it fired — so the
+    /// take's first frame is the one after the last click — or the ones
+    /// the mixer played up to a loop's wrap and moved the playhead through
+    /// itself ([`Transport::advance_ahead`]). That advance moves the
+    /// playhead only by the rest.
+    played_ahead: AtomicU32,
     /// What the countdown fires at zero — one of the `THEN_*` constants.
     /// Decided by the gesture that began the count: `R` wants the full
     /// loop-record start, an armed `play` wants plain playback.
@@ -127,7 +130,7 @@ impl Transport {
             count_in_total: AtomicI64::new(0),
             count_in_remaining: AtomicI64::new(0),
             count_in_residual: AtomicU64::new(0),
-            count_in_lead: AtomicU32::new(0),
+            played_ahead: AtomicU32::new(0),
             count_in_then: AtomicU32::new(count_in::THEN_NOTHING),
             jump_at: AtomicI64::new(jump::NONE),
             jump_to: AtomicI64::new(0),

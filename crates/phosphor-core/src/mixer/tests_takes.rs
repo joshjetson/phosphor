@@ -53,9 +53,9 @@ fn play_pass(mixer: &mut Mixer, transport: &Transport, note: u8) {
     }
 }
 
-/// The pass that just ended plays its downbeat in the new pass's first
-/// block — before the front end has so much as read it — and that block
-/// reaches the allocator not once.
+/// The pass that just ended plays its downbeat on the next pass's first
+/// frame — in the block the loop wraps in, before the front end has so
+/// much as read it — and that block reaches the allocator not once.
 #[test]
 fn a_loop_take_plays_its_downbeat_on_the_next_pass_without_allocating() {
     let (mut mixer, tx, takes, transport, heard) = rig(64);
@@ -63,13 +63,27 @@ fn a_loop_take_plays_its_downbeat_on_the_next_pass_without_allocating() {
     mixer.process(&mut out, &[], &transport); // the commands applied
     transport.play();
     transport.toggle_record();
-    play_pass(&mut mixer, &transport, 60);
+    // The pass, struck on its downbeat and let go a beat later, up to the
+    // block the loop goes round in.
+    let mut block = 0;
+    while transport.frames_for_ticks(BAR - transport.position_ticks(), RATE) > BLOCK as u64 {
+        let midi = match block {
+            0 => vec![make_note_on(60, 100)],
+            80 => vec![off(60)],
+            _ => Vec::new(),
+        };
+        mixer.process(&mut out, &midi, &transport);
+        transport.advance(BLOCK as u32, RATE);
+        block += 1;
+    }
     heard.lock().unwrap().clear();
 
     let allocations = crate::alloc_count::allocations_during(|| mixer.process(&mut out, &[], &transport));
+    transport.advance(BLOCK as u32, RATE);
     assert_eq!(allocations, 0, "the wrap reached the allocator");
+    assert!(transport.position_ticks() < BAR / 4, "the block did not go round the loop");
     let first = heard.lock().unwrap().first().copied();
-    assert_eq!(first, Some((0x90, 60, 100)), "the take's downbeat was not played on the next pass's first block");
+    assert_eq!(first, Some((0x90, 60, 100)), "the take's downbeat was not played as the loop went round");
 
     // And the front end gets the take, committed, from what was played.
     let snap = takes.try_recv().expect("the take never arrived");

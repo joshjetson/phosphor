@@ -741,6 +741,7 @@ use live_midi::MAX_EVENT_AGE_MICROS;
 
 mod midi_stage;
 
+mod loop_split;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -749,6 +750,8 @@ mod retire_tests;
 mod tests_jump;
 #[cfg(test)]
 mod tests_audio;
+#[cfg(test)]
+mod tests_short_loops;
 #[cfg(test)]
 mod tests_fades;
 #[cfg(test)]
