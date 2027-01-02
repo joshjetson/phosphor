@@ -260,6 +260,32 @@ fn a_lane_made_on_an_instrument_this_build_does_not_know_waits_and_keeps_its_wor
     assert_eq!(to_session(&track)[0].instrument.as_deref(), Some("theremin-9000"), "saved back as it came");
 }
 
+/// The controls that set how late an effect plays — Tune's range and the
+/// pitch shifter's mode — are switches, so neither an LFO nor a lane can
+/// be put on one: the engine's delay only ever moves with a setting the
+/// front end plans the other tracks' compensation from. A lane on one in
+/// a song file (written by hand; no build has made one) loads, is kept
+/// and saves back as it came, and moves nothing.
+#[test]
+fn a_control_that_sets_the_delay_takes_no_lane_and_a_saved_one_moves_nothing() {
+    use phosphor_dsp::fx::{pitch::PARAM_MODE, tune::PARAM_RANGE};
+    for (fx_type, param) in [(FxType::PitchShifter, PARAM_MODE), (FxType::Tune, PARAM_RANGE)] {
+        let mut track = synth_track(1);
+        track.fx_chain = vec![FxInstance::new(fx_type, crate::fx::default_params(fx_type))];
+        let target = Target::Effect { slot: 0, param };
+        assert_eq!(crate::lfo::taper(&track, target), Err(crate::lfo::Refusal::Switch), "{fx_type:?}: no LFO");
+        assert_eq!(show_param(&mut track, Param::Control(target)), Err(Refusal::Switch), "{fx_type:?}: no lane");
+        let json = format!(r#"[{{"target": "fx/0/{param}", "points": [{{"t": 0, "v": 0.0}}, {{"t": 3840, "v": 1.0}}]}}]"#);
+        let saved: Vec<session::SessionLane> = serde_json::from_str(&json).unwrap();
+        from_session(&mut track, &saved);
+        assert_eq!(track.automation.get(0).map(|l| l.points.len()), Some(2), "{fx_type:?}: kept, not dropped");
+        assert!(engine_lanes(&track, false).is_empty(), "{fx_type:?}: it moves nothing");
+        assert_eq!(to_session(&track).len(), 1, "{fx_type:?}: saved back as it came");
+        track.lfos.add(crate::lfo::Lfo::new(target, 1));
+        assert!(crate::lfo::spec(&track, 0).is_none(), "{fx_type:?}: an LFO read from a file swings nothing");
+    }
+}
+
 #[test]
 fn an_edit_an_instrument_swap_and_a_track_gone_each_reach_the_engine_once() {
     let mut tracks = vec![synth_track(4), synth_track(5)];

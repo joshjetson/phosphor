@@ -58,6 +58,7 @@ mod saturator;
 mod slot_key;
 mod tape;
 mod time;
+mod tune;
 mod utility;
 mod vintage;
 mod vocoder;
@@ -258,6 +259,8 @@ impl App {
                 FxType::Filter | FxType::Saturator => "j/k picks, h/l turns \u{00b7} sound row recalls".into(),
                 FxType::Gate => "j/k picks, h/l turns \u{00b7} key row picks a track".into(),
                 FxType::Utility => "j/k picks, h/l turns \u{00b7} a wire as it starts".into(),
+                // Short enough to survive the mode tag at 60 columns.
+                FxType::Tune => "Tune follows your song \u{00b7} n notes \u{00b7} w sounds".into(),
                 FxType::Plugin(id) => {
                     let live = self.nav.fx_chain_here().get(slot).and_then(|i| i.plugin.as_ref()?.live);
                     crate::ui::plugin_fx_hint(id, live)
@@ -466,6 +469,7 @@ impl App {
             Some(FxType::Saturator) => self.handle_knob_panel_keys(key, SATURATOR_PARAMS, Self::adjust_saturator_control),
             Some(FxType::Gate) => self.handle_gate_panel_keys(key),
             Some(FxType::Utility) => self.handle_knob_panel_keys(key, UTILITY_PARAMS, Self::adjust_utility_control),
+            Some(FxType::Tune) => self.handle_tune_panel_keys(key),
             Some(FxType::Plugin(id)) => self.handle_plugin_fx_keys(key, id),
             Some(FxType::Eq) => self.handle_eq_panel_keys(key),
             None => {}
@@ -510,6 +514,8 @@ impl App {
             // Nor are the gate's key and listen rows.
             FxType::Gate => Some(view.band).filter(|&row| row < phosphor_dsp::fx::gate::PARAM_COUNT)?,
             FxType::Utility => view.band.min(UTILITY_PARAMS - 1),
+            // The strip's cursor is its note's own control.
+            FxType::Tune => view.band.min(phosphor_dsp::fx::tune::PARAM_COUNT - 1),
             FxType::Plugin(_) => view.band,
         })
     }
@@ -537,6 +543,7 @@ impl App {
             Some(FxType::Saturator) => SATURATOR_PARAMS,
             Some(FxType::Gate) => crate::ui::fx::GATE_ROWS,
             Some(FxType::Utility) => UTILITY_PARAMS,
+            Some(FxType::Tune) => crate::ui::fx::TUNE_ROWS,
             _ => 0,
         }
     }
@@ -557,6 +564,7 @@ impl App {
             Some(FxType::Saturator) => self.adjust_saturator_control(delta, coarse),
             Some(FxType::Gate) => self.adjust_gate_control(delta, coarse),
             Some(FxType::Utility) => self.adjust_utility_control(delta, coarse),
+            Some(FxType::Tune) => self.adjust_tune_control(delta, coarse),
             _ => {}
         }
     }
@@ -738,6 +746,16 @@ fn iso_step(hz: f32, delta: i32, coarse: bool) -> f32 {
         next = if delta > 0 { iso_step_up(next) } else { iso_step_down(next) };
     }
     next as f32
+}
+
+/// A value moved `presses` steps along a table of round values, from the
+/// nearest step to where it is: from between two, a press up lands on the
+/// step above and a press down on the one below. The pitch shifter's glide
+/// and Tune's speed walk their tables this way.
+fn table_step(table: &[f32], value: f32, presses: i32) -> f32 {
+    let above = table.iter().position(|&s| s >= value).unwrap_or(table.len() - 1) as i32;
+    let between_going_up = table[above as usize] != value && presses > 0;
+    table[(above + presses - i32::from(between_going_up)).clamp(0, table.len() as i32 - 1) as usize]
 }
 
 /// A counted control moved one place along its own list, stopping at both

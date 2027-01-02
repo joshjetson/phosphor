@@ -37,7 +37,7 @@ pub(crate) mod tests {
     ];
 
     /// Every effect a panel is drawn for.
-    pub(crate) const EFFECTS: [FxType; 14] = [
+    pub(crate) const EFFECTS: [FxType; 15] = [
         FxType::Eq,
         FxType::Compressor,
         FxType::Filter,
@@ -52,6 +52,7 @@ pub(crate) mod tests {
         FxType::TimeProcessor,
         FxType::PitchShifter,
         FxType::Vocoder,
+        FxType::Tune,
     ];
 
     /// A track playing `instrument`, its face in front on page `page`.
@@ -79,6 +80,25 @@ pub(crate) mod tests {
         app.nav.clip_view.fx_cursor = 0;
         press(&mut app, KeyCode::Enter);
         let _ = app.drain_mixer_commands();
+        app
+    }
+
+    /// Tune's panel while a voice sings: three notes heard off their pitch,
+    /// scooped into and swinging with a vibrato, and what it put out, in
+    /// its meter as the audio thread leaves it.
+    pub(crate) fn tune_singing() -> App {
+        use phosphor_core::fx::{PitchHop, PitchNow};
+        let app = effect(FxType::Tune);
+        let meter = app.nav.tracks.iter().flat_map(|t| t.fx_chain.iter()).find_map(|f| f.pitch.clone()).expect("Tune's meter");
+        for i in 0..900usize {
+            let (note, off) = [(60.0f32, 0.3f32), (63.0, -0.25), (67.0, 0.2)][i / 300];
+            let t = (i % 300) as f32 * 0.002_67;
+            let scoop = -0.9 * (-t / 0.06).exp();
+            let vibrato = if t > 0.3 { 0.45 * (std::f32::consts::TAU * 5.5 * t).sin() } else { 0.0 };
+            meter.push(PitchHop { input: Some(note + off + scoop + vibrato), output: Some(note + 0.15 * vibrato + 0.3 * scoop) });
+        }
+        // C minor, the Cm chord's tones lit.
+        meter.publish(PitchNow { target: Some(67), cents: 20.0, allowed: 0b1011_0101_1101, chord: 1 | 1 << 3 | 1 << 7, polyphonic: false });
         app
     }
 
@@ -180,6 +200,7 @@ pub(crate) mod tests {
         }
         scenes.push(("roll-playing".into(), Box::new(|| playing_roll(12))));
         scenes.push(("lanes-playing".into(), Box::new(lanes_playing)));
+        scenes.push(("tune-singing".into(), Box::new(tune_singing)));
         for (name, make) in scenes {
             // Each pair made just before it is drawn, and its bottom-bar
             // message stamped with one moment: a message runs out four
@@ -359,6 +380,7 @@ pub(crate) mod tests {
         }
         scenes.push(("lanes-motion".into(), Box::new(lanes_playing)));
         scenes.push(("face-playing".into(), Box::new(face_playing)));
+        scenes.push(("fx-tune-singing".into(), Box::new(tune_singing)));
         // `PHOS_PIXELS_ONLY` keeps the scenes whose names hold it, in the
         // default theme only: a quick look while working.
         let only = std::env::var("PHOS_PIXELS_ONLY").ok();

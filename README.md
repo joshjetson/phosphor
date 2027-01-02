@@ -194,6 +194,7 @@ Each page is one topic, in plain words, with a list of its sections at the top.
 | [Arranging a song](docs/arranging.md) | Tempo changes and time signatures, time-stretch, looping a sixteenth and stamping it into a fill, sections, groups, freeze and bounce |
 | [Chords and scales](docs/chords-and-scales.md) | The chord track, Chordulator, Tonnetz, the song key |
 | [Mixing and effects](docs/mixing-and-effects.md) | Sends, returns and the master, the mixer, sidechain and every effect |
+| [Tune](docs/mixing-and-effects.md#tune--auto-tune-that-follows-your-song) | Auto-tune that follows your chord track and key: natural or robot, a note strip, the voice's pitch drawn live |
 | [Import and export](docs/import-export.md) | Exporting songs and stems, importing WAV and MP3, MIDI files |
 | [Command-line tools](docs/command-line.md) | Without opening Phosphor: stems, loudness against Spotify and Apple targets, what changed between two saves, kept versions, a song's summary |
 | [Playing live](docs/live-performance.md) | Hardware synths (MIDI out), MIDI clock out, following another box's clock, the Dream Synth, Wingman, the playground, the Phosphor Deck |

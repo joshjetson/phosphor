@@ -36,7 +36,7 @@ pub mod osc_picture;
 pub mod oscillator;
 mod oversample;
 pub mod phatty;
-mod pitch_detect;
+mod pitch;
 pub mod prophet6;
 pub mod reading;
 pub mod resample;
@@ -48,6 +48,8 @@ pub mod sampler;
 mod slop;
 pub mod spectrum;
 pub mod stretch;
+#[cfg(test)]
+mod sung;
 mod switch;
 pub mod synth;
 pub mod teo5;

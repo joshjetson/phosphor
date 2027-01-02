@@ -120,6 +120,7 @@ const EFFECT_RESTS_WITHIN: &[(FxType, f64)] = &[
     (FxType::Tape, 1.5),
     (FxType::Utility, 0.1),
     (FxType::VintageSampler, 2.0),
+    (FxType::Tune, 0.5),
 ];
 
 /// An effect, a name for its settings, how soon it must rest at them if it

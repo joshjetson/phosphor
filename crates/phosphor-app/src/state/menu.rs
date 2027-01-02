@@ -38,6 +38,7 @@ pub enum FxType {
     Saturator,
     Gate,
     Utility,
+    Tune,
     Plugin(PluginId),
 }
 
@@ -59,6 +60,7 @@ impl FxType {
             Self::Saturator => "saturator",
             Self::Gate => "gate",
             Self::Utility => "utility",
+            Self::Tune => "tune",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::name(id)),
         })
     }
@@ -81,6 +83,7 @@ impl FxType {
             Self::Saturator => "sat",
             Self::Gate => "gat",
             Self::Utility => "utl",
+            Self::Tune => "tun",
             Self::Plugin(id) => {
                 return Cow::Owned(crate::plugins::name(id).to_lowercase().chars().take(3).collect())
             }
@@ -111,6 +114,7 @@ impl FxType {
             Self::Saturator => "saturator",
             Self::Gate => "gate",
             Self::Utility => "utility",
+            Self::Tune => "tune-1",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::session::foreign_key(id)),
         })
     }
@@ -148,25 +152,29 @@ impl FxType {
     /// pedal sits: what it sweeps is the sound as it has been made, drive
     /// and tape included, before the modulation and the space. The
     /// utility is the last trim before the limiter, after any plugin: the
-    /// gain staging and the image the limiter is handed. Ranks are only
-    /// ever compared, never saved, so they renumber freely.
+    /// gain staging and the image the limiter is handed. Tune follows the
+    /// gate and leads everything else, as pitch correction is the first
+    /// insert on a vocal: the compressor and the EQ work on the notes as
+    /// they will be heard, and a vocoder sings the corrected voice. Ranks
+    /// are only ever compared, never saved, so they renumber freely.
     pub fn canonical_rank(self) -> u8 {
         match self {
             Self::Gate => 0,
-            Self::Vocoder => 1,
-            Self::Eq => 2,
-            Self::Compressor => 3,
-            Self::Saturator => 4,
-            Self::VintageSampler => 5,
-            Self::Tape => 6,
-            Self::Filter => 7,
-            Self::TimeProcessor => 8,
-            Self::PitchShifter => 9,
-            Self::Delay => 10,
-            Self::Reverb => 11,
-            Self::Plugin(_) => 12,
-            Self::Utility => 13,
-            Self::Limiter => 14,
+            Self::Tune => 1,
+            Self::Vocoder => 2,
+            Self::Eq => 3,
+            Self::Compressor => 4,
+            Self::Saturator => 5,
+            Self::VintageSampler => 6,
+            Self::Tape => 7,
+            Self::Filter => 8,
+            Self::TimeProcessor => 9,
+            Self::PitchShifter => 10,
+            Self::Delay => 11,
+            Self::Reverb => 12,
+            Self::Plugin(_) => 13,
+            Self::Utility => 14,
+            Self::Limiter => 15,
         }
     }
 
@@ -196,6 +204,7 @@ impl FxType {
         Self::Saturator,
         Self::Gate,
         Self::Utility,
+        Self::Tune,
     ];
 }
 
@@ -231,6 +240,9 @@ pub struct FxInstance {
     /// bank with bands to show — the vocoder. A window like `gr`, attached
     /// the same way (see [`Meters`]).
     pub bands: Option<std::sync::Arc<phosphor_core::fx::BandMeter>>,
+    /// The pitch meter this slot's effect publishes to, when it follows a
+    /// voice's pitch — Tune. A window like `gr`, attached the same way.
+    pub pitch: Option<std::sync::Arc<phosphor_core::fx::PitchMeter>>,
     /// A plugin's saved state, when this slot holds a plugin. `None` for the
     /// built-ins, whose `params` are the whole of them.
     pub plugin: Option<crate::plugins::PluginSlot>,
@@ -265,18 +277,19 @@ impl PartialEq for FxInstance {
 }
 
 /// The windows onto the audio thread a slot's effect publishes to: its
-/// gain reduction and its bands. Taken from the effect that goes into the
-/// signal path, never from a twin of it.
+/// gain reduction, its bands and its pitch. Taken from the effect that
+/// goes into the signal path, never from a twin of it.
 #[derive(Clone, Default)]
 pub struct Meters {
     pub gr: Option<std::sync::Arc<phosphor_core::fx::GrMeter>>,
     pub bands: Option<std::sync::Arc<phosphor_core::fx::BandMeter>>,
+    pub pitch: Option<std::sync::Arc<phosphor_core::fx::PitchMeter>>,
 }
 
 impl Meters {
     #[must_use]
     pub fn of(effect: &dyn phosphor_core::fx::Effect) -> Self {
-        Self { gr: effect.gr_meter(), bands: effect.band_meter() }
+        Self { gr: effect.gr_meter(), bands: effect.band_meter(), pitch: effect.pitch_meter() }
     }
 }
 
@@ -289,6 +302,7 @@ impl FxInstance {
             params,
             gr: None,
             bands: None,
+            pitch: None,
             plugin: None,
             key: crate::sidechain::SlotKey::default(),
             preset: None,
@@ -299,6 +313,7 @@ impl FxInstance {
     pub fn watch(&mut self, meters: Meters) {
         self.gr = meters.gr;
         self.bands = meters.bands;
+        self.pitch = meters.pitch;
     }
 
     /// What the strip shows for this slot: `eq`, or `eq \u{00b7}` when it is

@@ -429,13 +429,11 @@ impl NavState {
                 effect.set_parameter(index, params[index]);
             }
         }
-        // A vocoder's voice is the key on a synth's track and the track
-        // itself on an audio track, where a carrier of its own talks at once.
-        if fx_type == FxType::Vocoder {
-            for (index, value) in crate::fx::vocoder::roles_for(track.kind) {
-                params[index] = value;
-                effect.set_parameter(index, value);
-            }
+        // What suits the track it lands on: a vocoder's voice and carrier,
+        // Tune's range on a synth's track.
+        for (index, value) in crate::fx::starts_for(fx_type, track.kind) {
+            params[index] = value;
+            effect.set_parameter(index, value);
         }
         // The meters are taken from the effect that is about to be sent, not
         // from a fresh one: the panel has to be watching the compressor that

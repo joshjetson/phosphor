@@ -151,6 +151,9 @@ impl Plugin for LayerSet {
             playing: self.transport.playing,
             transport: self.transport,
             key: None,
+            // A layer's effects hear no chord track: the instrument is
+            // handed none.
+            ..FxContext::bare(self.sample_rate)
         };
         for (at, layer) in self.layers.iter_mut().enumerate() {
             let frames = frames.min(layer.left.len());

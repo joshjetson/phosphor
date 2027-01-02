@@ -156,7 +156,7 @@ pub fn section_of(entry: Entry) -> Section {
             FxType::Compressor | FxType::Gate | FxType::Limiter | FxType::Utility => Section::Dynamics,
             FxType::Saturator | FxType::Tape | FxType::VintageSampler => Section::Drive,
             FxType::Delay | FxType::Reverb | FxType::TimeProcessor => Section::Space,
-            FxType::PitchShifter | FxType::Vocoder => Section::Pitch,
+            FxType::PitchShifter | FxType::Vocoder | FxType::Tune => Section::Pitch,
             FxType::Plugin(_) => Section::Plugins,
         },
         Entry::Midi(_) => Section::Midi,
@@ -203,6 +203,7 @@ impl Entry {
                 FxType::TimeProcessor => "BBD chorus, flanger, doubler",
                 FxType::PitchShifter => "moves the pitch, keeps the time",
                 FxType::Vocoder => "makes a synth talk",
+                FxType::Tune => "pitch correction that follows your song",
                 FxType::Plugin(_) => "a plugin",
             },
             Self::Midi(midi) => match midi {
@@ -226,6 +227,10 @@ impl Entry {
             }
             Self::Fx(FxType::VintageSampler) => {
                 "The grain of an old sampler: fewer bits, a lower rate and the filters they came with."
+            }
+            Self::Fx(FxType::Tune) => {
+                "Pitch correction for a voice or a lead line: it snaps to your chord track or key, \
+                 gently or hard, and shows the voice's pitch against the notes."
             }
             Self::Midi(_) => "A MIDI effect: it works on the notes before the instrument plays them.",
             Self::Process(Process::AutoChop) => {

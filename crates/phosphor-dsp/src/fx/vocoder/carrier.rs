@@ -5,7 +5,7 @@
 //! * `robot` — a saw with a little narrow pulse for bite, band-limited
 //!   with no aliasing at all (see [`crate::blit`]), on the `note`.
 //! * `follow` — the same, on the voice's own pitch: YIN every 5 ms
-//!   ([`crate::pitch_detect`]), the last confident pitch held through a
+//!   ([`crate::pitch`]), the last confident pitch held through a
 //!   breath, a 20 ms glide between pitches.
 //! * `tuned` — `follow` snapped to the nearest semitone: the sung robot.
 //!
@@ -17,7 +17,7 @@
 
 use crate::blit::BlitOsc;
 use crate::noise::Noise;
-use crate::pitch_detect::PitchDetector;
+use crate::pitch::PitchTracker;
 
 use super::params::Carrier;
 
@@ -35,7 +35,7 @@ const GLIDE_S: f64 = 0.020;
 pub(super) struct BuiltIn {
     noise: Noise,
     osc: BlitOsc,
-    detector: PitchDetector,
+    detector: PitchTracker,
     /// The pitch being sung, as log2 of hertz, and its glide coefficient.
     pitch: f64,
     glide: f64,
@@ -46,7 +46,7 @@ impl BuiltIn {
         Self {
             noise: Noise::new(0x5eed),
             osc: BlitOsc::new(fs),
-            detector: PitchDetector::new(fs),
+            detector: PitchTracker::follower(fs),
             pitch: note_hz(48.0).log2(),
             glide: f64::from(super::follow::one_pole(GLIDE_S, fs)),
         }

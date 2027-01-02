@@ -107,12 +107,7 @@ impl App {
 /// A glide moved `presses` steps along its table, from the nearest step to
 /// where it is.
 fn glide_step(value: f32, presses: i32) -> f32 {
-    let above = GLIDE_STEPS.iter().position(|&s| s >= value).unwrap_or(GLIDE_STEPS.len() - 1) as i32;
-    // From between two steps the first press up lands on the step above,
-    // which is already `above`, so it counts one press less.
-    let between_going_up = GLIDE_STEPS[above as usize] != value && presses > 0;
-    let next = above + presses - i32::from(between_going_up);
-    GLIDE_STEPS[next.clamp(0, GLIDE_STEPS.len() as i32 - 1) as usize]
+    table_step(&GLIDE_STEPS, value, presses)
 }
 
 #[cfg(test)]

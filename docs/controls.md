@@ -491,7 +491,7 @@ every change reaches the audio thread at once.
 Six insert slots on every track, every bus and the master. The `[trk fx]` tab
 is the chain; `Enter` on a slot opens that effect's panel in the wide pane
 beside it. Adding an effect drops it at its canonical place in the chain
-(`gate → vocoder → EQ → comp → saturator → vintage sampler → tape → filter → time processor → pitch shifter → delay → reverb → plugins → utility → limiter`) and never moves what
+(`gate → tune → vocoder → EQ → comp → saturator → vintage sampler → tape → filter → time processor → pitch shifter → delay → reverb → plugins → utility → limiter`) and never moves what
 is already there.
 
 | Key | Where | Action |
@@ -538,13 +538,20 @@ Their numbers are on the curve all the same, dim, and pick like any other.
 Turn an off band's frequency, gain, Q, slope or type and it switches on — one
 `u` takes back both the turn and the switch.
 
-**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder, filter, saturator, gate and utility panels** are
+**The compressor, reverb, delay, tape, vintage sampler, time processor, pitch shifter, limiter, vocoder, filter, saturator, gate, utility and Tune panels** are
 columns of knobs rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
 holding is what stops `j`/`k` walking off the control being turned. Beside
 the knobs, where the pane is wide enough: the compressor's curve with a dot
 where the input is hitting it, its gain reduction and the last few seconds
 of it; the delay's repeats; a sketch of the reverb's decay.
+
+**Tune's panel** adds its note strip as the last row: `n` goes to it and
+back (or `j` past the last knob), `h`/`l` walks C to B, `H`/`L` jumps to C
+or B, `Enter` turns the note free (left alone), out (the next note
+nearest instead) or on, and `Backspace` gives it back to the song. Beside
+the knobs, where the pane is wide, the voice's pitch against the notes it
+may land on. See [Tune](mixing-and-effects.md#tune--auto-tune-that-follows-your-song).
 
 **The delay** keeps two axes apart that most delays conflate. `mode` is what
 the repeats sound like — `digital`, `bbd`, `tape` — and `route` is where they

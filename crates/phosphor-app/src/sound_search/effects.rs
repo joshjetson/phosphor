@@ -12,7 +12,7 @@
 //! what a favourite can name.
 
 use crate::state::FxType;
-use phosphor_dsp::fx::{compressor, filter, gate, limiter, pitch, saturator, time_processor, vocoder};
+use phosphor_dsp::fx::{compressor, filter, gate, limiter, pitch, saturator, time_processor, tune, vocoder};
 
 /// One effect's named settings.
 pub struct EffectSounds {
@@ -45,6 +45,9 @@ fn filter_name(i: usize) -> (&'static str, &'static str) {
 }
 fn vocoder_name(i: usize) -> (&'static str, &'static str) {
     (vocoder::SOUNDS[i].name, "")
+}
+fn tune_name(i: usize) -> (&'static str, &'static str) {
+    (tune::SOUNDS[i].name, "")
 }
 fn limiter_name(i: usize) -> (&'static str, &'static str) {
     (limiter::STYLES[i].name, "")
@@ -89,6 +92,7 @@ pub const EFFECTS: &[EffectSounds] = &[
         recall: saturator::recall,
     },
     EffectSounds { fx: FxType::Gate, word: "sound", count: gate::SOUNDS.len(), name: gate_name, recall: gate::recall },
+    EffectSounds { fx: FxType::Tune, word: "sound", count: tune::SOUNDS.len(), name: tune_name, recall: tune::recall },
 ];
 
 /// The factory presets of the effects with no named row of their own

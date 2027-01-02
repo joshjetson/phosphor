@@ -25,6 +25,7 @@ mod band_meter;
 mod gain;
 mod key;
 mod meter;
+mod pitch_meter;
 mod slot;
 pub mod tap;
 
@@ -32,6 +33,7 @@ pub use band_meter::{BandBlock, BandFlags, BandMeter, BAND_FLOOR_DB, BAND_LANES}
 pub use gain::Gain;
 pub use key::{window as key_window, ChainKeys, KeyListen, KeySignal, SlotKey, NO_KEYS};
 pub use meter::{GrBallistics, GrMeter};
+pub use pitch_meter::{PitchHop, PitchMeter, PitchNow, PITCH_HISTORY};
 pub use slot::{FxScratch, FxSlot};
 
 /// How many effects one chain holds.
@@ -220,11 +222,21 @@ pub struct FxContext<'a> {
     /// are exactly as long as the block being rendered. Each slot has a key
     /// of its own (see [`SlotKey`]); the chain hands every slot its own.
     pub key: KeySignal<'a>,
+    /// The song's chord track and key, for an effect that follows them —
+    /// Tune snaps a voice to the chord in force. The same map the MIDI
+    /// effects read, borrowed for the block.
+    pub chords: &'a crate::chord_map::ChordMap,
+    /// The song tick the block's first sample stands for — after a loop
+    /// wrap, the loop's start — and how far a sample moves it, so an effect
+    /// finds where in the block a chord changes. Stopped, the tick stays
+    /// where the playhead is.
+    pub tick: i64,
+    pub ticks_per_sample: f64,
 }
 
 impl FxContext<'_> {
-    /// A context with no key and no transport, for tests and for effects
-    /// rendered outside the mixer.
+    /// A context with no key, no transport and no chords, for tests and for
+    /// effects rendered outside the mixer.
     #[must_use]
     pub fn bare(sample_rate: f32) -> Self {
         Self {
@@ -233,6 +245,9 @@ impl FxContext<'_> {
             playing: false,
             transport: phosphor_plugin::TransportInfo::default(),
             key: None,
+            chords: &crate::chord_map::NO_CHORDS,
+            tick: 0,
+            ticks_per_sample: 0.0,
         }
     }
 }
@@ -337,9 +352,17 @@ pub trait Effect: Send {
         None
     }
 
+    /// The meter this effect publishes a voice's pitch to, if it follows
+    /// one — Tune. Cloned once when the effect is built, as
+    /// [`Effect::gr_meter`] is.
+    fn pitch_meter(&self) -> Option<Arc<PitchMeter>> {
+        None
+    }
+
     /// Samples of delay this effect adds. Zero for every effect built in
-    /// but the pitch shifter and the limiter, which their tests hold them
-    /// to; a hosted plugin reports its own. The front end compensates from
+    /// but the few that hold their sound back — the pitch shifter, Tune,
+    /// the limiter among them — which their tests hold them to; a hosted
+    /// plugin reports its own. The front end compensates from
     /// the plugin's own report, and from a built-in's settings (see
     /// `phosphor_app::plugins::latency`).
     fn latency(&self) -> usize {

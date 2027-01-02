@@ -154,6 +154,14 @@ impl ChordMap {
         // A chord with no scale of its own stands on the key too.
         self.at(tick).map(|c| c.scale_mask).filter(|&m| m != 0).unwrap_or(self.key.unwrap_or(0))
     }
+
+    /// The first tick after `tick` where a chord starts or ends, if one
+    /// does: where an effect following the chords splits its block. One
+    /// binary search, like [`Self::at`].
+    #[must_use]
+    pub fn next_change(&self, tick: i64) -> Option<i64> {
+        self.ticks.get(self.ticks.partition_point(|&t| t <= tick)).copied()
+    }
 }
 
 /// A song with no chord track, for anything that needs one to point at.
@@ -202,6 +210,14 @@ mod tests {
         assert_eq!(map.at(3840), None, "no chord");
         assert_eq!(map.at(-1), None, "before the first chord");
         assert!(ChordMap::default().at(0).is_none());
+        // Where the next change is, from anywhere: the start of a chord or
+        // of a "no chord", and nothing past the last.
+        assert_eq!(map.next_change(-5), Some(0));
+        assert_eq!(map.next_change(0), Some(1920));
+        assert_eq!(map.next_change(1919), Some(1920));
+        assert_eq!(map.next_change(1920), Some(3840));
+        assert_eq!(map.next_change(3840), None);
+        assert_eq!(ChordMap::EMPTY.next_change(0), None);
     }
 
     #[test]
