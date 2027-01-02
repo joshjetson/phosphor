@@ -3,7 +3,7 @@
 //! against the notes it may land on.
 //!
 //! ```text
-//!  tun slot 1 · follows Dm7 · D dorian · 4.8 ms · speed 25 ms  (25 .. 400)
+//!  tun slot 1 · follows Dm7 · D dorian · 5.1 ms · speed 25 ms  (25 .. 400)
 //!  notes  C  C#  D  D#  E  F  F# ...             ┌ the curve ─────────────┐
 //!  A3 −18c  ─────────|──●──────                  │ D ─────────────        │
 //!   ▸sound  natural          ▸key   follow       │ C# ·········           │

@@ -60,9 +60,10 @@ fn the_planned_latency_is_the_reported_one() {
             assert!(fx.latency() <= crate::fx::reach_of(FxType::Tune, rate));
         }
     }
-    // A high voice is under 5 ms late at 48 kHz, a bass about 13.
-    assert!(range_latency(Range::HighVoice, 48_000.0) < 240);
-    assert!(range_latency(Range::Bass, 48_000.0) < 640);
+    // A high voice is about 5 ms late at 48 kHz, a bass about 13.5: the
+    // head's margin sized for a played note's tritone.
+    assert_eq!(range_latency(Range::HighVoice, 48_000.0), 244);
+    assert_eq!(range_latency(Range::Bass, 48_000.0), 644);
 }
 
 /// Where the notes come from: Tune's own key when it has one; else the

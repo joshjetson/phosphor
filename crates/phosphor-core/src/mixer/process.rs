@@ -387,116 +387,20 @@ impl Mixer {
             if early_window.is_none() {
                 track.early.clear();
             }
-            // Which track a live message reaches is the track's book's
-            // answer, not the target flag alone: a key's release and its
-            // pressure go where its strike went, a pedal lifts where it went
-            // down, even after the player has selected another track. See
-            // `live_held`. A bit test an event, on an instrument track only.
-            if track.kind == TrackKind::Instrument {
-                let heard_late = delay_ticks(self.pdc_total, ticks_per_sample);
-                track.live.arrive(is_midi_active, &mut track.plugin_events);
-                for (ev, age_ticks) in &live_events {
-                    if !track.live.admit(is_midi_active, ev) {
-                        continue;
-                    }
-                    track.plugin_events.push(*ev);
-                    if should_record {
-                        let played_tick =
-                            (current_tick - age_ticks - heard_late).max(track.record_buf.start_tick());
-                        track.record_buf.record(played_tick, ev.status, ev.data1, ev.data2);
-                    } else if counting_here {
-                        let before = early_window.unwrap_or(0) + age_ticks + heard_late;
-                        track.early.hear(ev.status, ev.data1, ev.data2, before <= RecordBuffer::ANTICIPATION);
-                    }
-                }
-                track.live.settle(is_midi_active, &mut track.plugin_events);
-            } else if track.kind == TrackKind::Audio && Self::plays_to_own_keys(track) {
-                // An audio track whose insert plays to the keys — Tune on a
-                // voice, the melody played live — takes them by the same
-                // book while the keyboard reaches it. Only its inserts hear
-                // them: it has no instrument, and records no notes.
-                let hears = track.handle.config.is_midi_active();
-                track.live.arrive(hears, &mut track.plugin_events);
-                for (ev, _) in &live_events {
-                    if track.live.admit(hears, ev) && track.plugin_events.len() < track.plugin_events.capacity() {
-                        track.plugin_events.push(*ev);
-                    }
-                }
-                track.live.settle(hears, &mut track.plugin_events);
-            }
-
-            // ── Chance ──
-            //
-            // Decided here, as the notes are gathered and before the chord
-            // follow and the MIDI effects, so a note that does not play never
-            // reaches an arpeggiator's pool. A note-off still owed to a
-            // skipped note belongs to a time a stop, a jump or the loop's
-            // wrap has left behind, so the book starts clean with the window.
-            let dice = crate::chance::Dice { seat: track.handle.config.seat(), pass: loop_pass };
-            // The clip notes sounding end with them — and, after an edit to
-            // the clips, any whose off is no longer coming. See `sounding`.
-            let edited = std::mem::take(&mut track.sounding.edited);
-            if !playing || !window.is_continuous() {
-                track.skipped.clear();
-                track.sounding.release_all(&mut track.plugin_events);
-            } else if edited {
-                track.sounding.release_orphans(&track.clips, window.from(), &mut track.plugin_events);
-            }
-
-            // ── Pattern playback ──
-            //
-            // Before the clips, and unconditionally: a player that has just
-            // been stopped still has note-offs to write, and the transport
-            // being stopped is exactly when it has to write them.
-            if let Some(ref mut player) = track.pattern {
-                let mut sink = TrackEventSink { events: &mut track.plugin_events, window: &window };
-                player.render(&window, playing, tempo_map, dice, &mut sink);
-                track.handle.pattern.publish(
-                    player.live_slot(),
-                    player.queued_slot(),
-                    player.current_step(),
-                    playing && player.is_playing(),
-                );
-            }
-
-            // ── Clip playback ──
-            //
-            // Same window, same `sample_offset`. The loop wrap needs no
-            // branch of its own any more: the window already starts at the
-            // loop point when the transport has just gone round. A track
-            // the playground is playing a clip of has that in place of its
-            // arrangement, the way a session clip overrides one.
-            // What the arrangement has sounding is released as a player
-            // takes the track — first, so the player's own notes on the
-            // same keys come after the releases — or they would hang.
-            let held = self.playground.holds_arrangement(track.id);
-            if held {
-                track.sounding.release_all(&mut track.plugin_events);
-            }
-            self.playground.track_events(track.id, &track.clips, &mut track.plugin_events);
-            if playing && !track.clips.is_empty() && !held {
-                for clip in &track.clips {
-                    for (tick, event) in clip.events_between(window.from(), window.to()) {
-                        if track.plugin_events.len() >= track.plugin_events.capacity() {
-                            break;
-                        }
-                        if !track.skipped.admit(dice, tick, event) {
-                            continue;
-                        }
-                        track.sounding.note(event.status, event.data1, event.data2);
-                        track.plugin_events.push(MidiEvent {
-                            sample_offset: window.sample_offset(tick),
-                            status: event.status,
-                            data1: event.data1,
-                            data2: event.data2,
-                        });
-                    }
-                }
-            }
-
-            if !track.plugin_events.is_empty() {
-                sort_events_by_offset(&mut track.plugin_events);
-            }
+            // The live keys, then the song's notes: see `gather`. An audio
+            // track hears the keys while they reach it, for its inserts.
+            let hears = is_midi_active || (track.kind == TrackKind::Audio && track.handle.config.is_midi_active());
+            let take = gather::LiveTake {
+                hears,
+                should_record,
+                counting: counting_here,
+                early_window,
+                heard_late: delay_ticks(self.pdc_total, ticks_per_sample),
+                current_tick,
+            };
+            track.take_live(&live_events, &take);
+            let song = gather::SongBlock { playing, window: &window, tempo_map, loop_pass };
+            let held = track.gather_song(&song, &mut self.playground);
 
             // ── Chord follow, then the MIDI effects ──
             //
@@ -527,61 +431,9 @@ impl Mixer {
         }
         self.live_events = live_events;
 
-        // ── The sidechain keys ──
-        //
-        // Every slot's, resolved from the stored identity to a position
-        // every block, never cached: a track that has been deleted must
-        // fall back to the internal key *this* block rather than reading
-        // whatever now sits where it used to. A key that names this same
-        // track is no key at all. Monitoring a slot's key needs it resolved
-        // whether or not its effect asked for one — the point of the switch
-        // is to hear what a compressor *would* be keying off.
-        //
-        // At most six slots a track, each a walk of the track list only
-        // when it names a key: the cost the one key a track had before.
-        //
-        // Settled before any sound is made, because it decides which
-        // strips can run alongside their own instrument.
+        // ── The sidechain keys ── see `inserts::resolve_keys`.
         let key_listen = self.key_listen;
-        for index in 0..self.tracks.len() {
-            let track = &self.tracks[index];
-            let listened = inserts::listened_slot(key_listen, track.id);
-            let mut from = [None; MAX_FX_SLOTS];
-            for (at, slot) in track.chain.slots().enumerate() {
-                // A frozen track's inserts are in its frozen audio: there
-                // is nothing left on it to key.
-                from[at] = slot
-                    .key()
-                    .source()
-                    .filter(|_| !track.is_frozen() && (slot.effect().wants_key() || listened == Some(at)))
-                    // A group is never a key: what a key reads is a track's
-                    // own sound before its inserts, and a group's is its
-                    // tracks' sum, which is not made until after every
-                    // keyed strip has run — a key on one would read
-                    // silence. The slot keys off its own track instead, as
-                    // with a key whose track is gone.
-                    //
-                    // Nor is a frozen track: its sound before its inserts
-                    // is gone, rendered into audio that is after them —
-                    // keying off that would duck differently from the song
-                    // as it was. The slot keys off its own track, and the
-                    // front end says so.
-                    .and_then(|id| {
-                        self.tracks.iter().position(|t| t.id == id && t.kind != TrackKind::Group && !t.is_frozen())
-                    })
-                    .filter(|&position| position != index);
-            }
-            let track = &mut self.tracks[index];
-            for (slot, from) in track.chain.slots_mut().zip(from) {
-                slot.key.from = from;
-                slot.key.tap = None;
-            }
-            track.keyed = from.iter().any(Option::is_some);
-            if track.work_l.len() < num_frames {
-                track.work_l.resize(num_frames, 0.0);
-                track.work_r.resize(num_frames, 0.0);
-            }
-        }
+        inserts::resolve_keys(&mut self.tracks, key_listen, num_frames);
         // A key that names one pad of its track: see `pad_keys`.
         pad_keys::resolve(&mut self.tracks, num_frames);
         let retire = self.retire.as_ref();

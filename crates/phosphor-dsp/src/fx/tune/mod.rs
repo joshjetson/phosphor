@@ -38,7 +38,7 @@ pub use target::Notes;
 
 use crate::glide::{Ramp, SMOOTH_SECONDS};
 use crate::pitch::PitchTracker;
-use engine::{Engine, MOST_SHIFT};
+use engine::{Engine, MOST_SHIFT, SONG_SHIFT};
 use hiss::Hiss;
 use poly::Chords;
 use target::{Shape, Target};
@@ -290,9 +290,9 @@ impl Tune {
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32], follow: Follow, on_hop: &mut impl FnMut(Hop)) {
         self.begin();
         let notes = self.notes(follow);
-        // A note played is where the voice is meant to go, however far it
-        // was sung from it: flex, which leaves notes sung well off alone,
-        // stands aside for played notes.
+        // A note played is where the voice is meant to go, up to the
+        // tritone the nearest held note can be: flex, which leaves notes
+        // sung well off alone, stands aside for played notes.
         let shape = if self.aiming == Aim::Played { Shape { flex: 0.0, ..self.shape } } else { self.shape };
         let tracker = self.listening();
         let delay = self.latency();
@@ -316,7 +316,8 @@ impl Tune {
                 }
                 let sung = heard.map(|hz| 69.0 + 12.0 * (hz / self.reference).log2());
                 let decision = self.target.hop(sung.filter(|_| self.aiming != Aim::Pass), notes, shape, self.hop_ms);
-                let wanted = decision.shift.clamp(-MOST_SHIFT, MOST_SHIFT);
+                let most = if self.aiming == Aim::Played { MOST_SHIFT } else { SONG_SHIFT };
+                let wanted = decision.shift.clamp(-most, most);
                 self.step = (wanted - self.shift) / self.hop as f64;
                 self.ramp_left = self.hop;
                 self.aim = wanted;

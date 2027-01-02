@@ -587,6 +587,7 @@ mod stems;
 mod takes;
 mod tempo_history;
 mod test_tone;
+mod gather;
 mod notes;
 mod track;
 mod track_input;

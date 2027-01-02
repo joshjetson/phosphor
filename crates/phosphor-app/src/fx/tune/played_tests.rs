@@ -116,7 +116,7 @@ fn of_several_held_the_nearest_to_the_voice_wins() {
     }
 }
 
-/// **A note played is where the voice goes, however far**: with the
+/// **A note played is where the voice goes, up to a tritone**: with the
 /// factory flex, which leaves a voice sung well off its song note alone,
 /// a G held two and a half semitones from the voice still takes it there.
 #[test]
@@ -126,6 +126,10 @@ fn flex_stands_aside_for_a_note_played() {
     fx.set_parameter(PARAM_FROM, 2.0);
     let outs = run(&mut fx, 48_000, &[on(1_000, 67)]);
     assert_eq!(hop_at(&outs, 44_000), Some(67.0), "the voice between E and F on G");
+    // A♯ held: five and a half semitones up, past the song's four, reached.
+    let mut fx = playing(0.0);
+    let outs = run(&mut fx, 48_000, &[on(1_000, 70)]);
+    assert_eq!(hop_at(&outs, 44_000), Some(70.0), "a held note five and a half semitones off");
 }
 
 /// **Nothing held, `no note` decides**: `pass` leaves the voice as sung;

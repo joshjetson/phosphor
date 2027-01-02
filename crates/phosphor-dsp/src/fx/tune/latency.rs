@@ -5,7 +5,7 @@
 //!
 //! The corrector's head stays within half a period of a fixed delay (see
 //! `engine`), so the delay is the head's margin plus half the longest
-//! period the range hears: 4.8 ms for a high voice, 13 ms for a bass at
+//! period the range hears: 5.1 ms for a high voice, 13.4 ms for a bass at
 //! 48 kHz. It moves only with the range, never with the pitch or a knob —
 //! turning the speed never re-plans the mix.
 

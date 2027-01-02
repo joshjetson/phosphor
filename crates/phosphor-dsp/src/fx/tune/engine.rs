@@ -17,10 +17,16 @@
 /// The crossfade over a join, seconds — or one period, if that is shorter.
 const JOIN_SECONDS: f64 = 0.002;
 
-/// The furthest a correction shifts, semitones either way: past any
-/// scale's widest gap and a vibrato doubled. The ring's margins are sized
-/// for it.
-pub(super) const MOST_SHIFT: f64 = 4.0;
+/// The furthest a correction shifts, semitones either way: a tritone, so a
+/// played note — a pitch class, never more than six semitones from the
+/// voice — is always reached. The ring's margins are sized for it, in
+/// every setting, so the delay never moves with what the notes are.
+pub(super) const MOST_SHIFT: f64 = 6.0;
+
+/// The furthest a correction to the song's notes shifts: past any scale's
+/// widest gap and a vibrato doubled, and no further — a voice further
+/// than that from every note of the song is singing something else.
+pub(super) const SONG_SHIFT: f64 = 4.0;
 
 /// Samples of margin the read head keeps behind the newest sample at its
 /// nearest, for a join at the fastest ratio and the interpolator's reach

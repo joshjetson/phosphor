@@ -23,6 +23,13 @@ fn keyboard_words(track: &TrackState) -> &'static str {
     if has_notes(track) { "this track \u{00b7} its notes and keys" } else { "keyboard" }
 }
 
+/// Whether a Tune on `track` plays to the track's own keys: the keyboard
+/// then reaches the track, an audio track's too, while it is selected.
+#[must_use]
+pub fn plays_to_own_keys(track: &TrackState) -> bool {
+    track.fx_chain.iter().any(|fx| fx.fx_type == crate::state::FxType::Tune && played_of(&fx.params) == Played::Keyboard)
+}
+
 /// The `from` row's list for the slot at `at`: off, the keyboard, then
 /// every other instrument track. The keyboard's line names this track, so
 /// the one list serves the picker and `h`/`l` alike.

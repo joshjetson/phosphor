@@ -195,6 +195,54 @@ mod tests {
         assert_eq!(app.nav.current_track().unwrap().fx_chain[0].params, before);
     }
 
+    /// **The computer keyboard plays a vocal's Tune**: on an audio track the
+    /// keys are refused until Tune plays to the keyboard; then Ctrl+K's
+    /// letters go out through the live door, reach the engine, and Tune
+    /// holds their notes.
+    #[test]
+    fn the_computer_keyboard_plays_a_vocals_tune() {
+        use crate::test_support::{press_ctrl, type_line};
+        use phosphor_midi::message::MidiMessage;
+        let (mut rig, voice, slot, _) = voice_and_lead();
+        rig.app.nav.track_cursor = voice;
+        rig.app.nav.route_live_input();
+        press_ctrl(&mut rig.app, 'k');
+        type_line(&mut rig.app, "a");
+        assert!(rig.app.live_sent.is_empty(), "with from off, an audio track's keys go nowhere");
+        press(&mut rig.app, KeyCode::Esc);
+        rig.app.set_tune_from(phosphor_app::sidechain::KeyAt { track: voice, slot }, rig.app.nav.tracks[voice].mixer_id);
+        press_ctrl(&mut rig.app, 'k');
+        type_line(&mut rig.app, "ad");
+        let sent: Vec<MidiMessage> = rig.app.live_sent.iter().filter_map(|b| MidiMessage::from_bytes(b)).collect();
+        assert!(sent.iter().any(|m| m.raw[0] & 0xF0 == 0x90), "the letters played notes: {:?}", rig.app.live_sent);
+        rig.settle_commands();
+        let mut out = vec![0.0f32; 64 * 2];
+        rig.mixer.process(&mut out, &sent, &rig.transport);
+        // Held from when their sound comes out, Tune's delay on.
+        let _ = rig.render(10);
+        let meter = rig.app.nav.tracks[voice].fx_chain[slot].pitch.clone().expect("Tune's meter");
+        let held = meter.now().held.expect("Tune plays to the keyboard");
+        // One note at a time on the keys: D let go of C, so E is held.
+        assert_eq!(held, 1 << 4, "E held in Tune: {held:#b}");
+    }
+
+    /// **`r` learns from the computer keyboard** on a vocal's Tune, from off
+    /// or not: Ctrl+K's letters are the scale, Enter keeps it.
+    #[test]
+    fn r_learns_the_scale_from_the_computer_keyboard() {
+        use crate::test_support::{press_ctrl, type_line};
+        let (mut rig, voice, slot, _) = voice_and_lead();
+        rig.app.nav.track_cursor = voice;
+        rig.app.nav.route_live_input();
+        press(&mut rig.app, KeyCode::Char('r'));
+        press_ctrl(&mut rig.app, 'k');
+        type_line(&mut rig.app, "asdfghj");
+        press_ctrl(&mut rig.app, 'k');
+        press(&mut rig.app, KeyCode::Enter);
+        let c_major: u16 = [0, 2, 4, 5, 7, 9, 11].iter().fold(0, |m, c| m | 1 << c);
+        assert_eq!(strip_masks(&params(&rig, voice, slot)), (c_major, 0, 0x0FFF & !c_major), "the white keys are the scale");
+    }
+
     /// **The panel says where the notes come from**, at 60×16 too, and a
     /// track deleted reads missing.
     #[test]

@@ -210,11 +210,15 @@ impl App {
         self.nav.tracks.iter().position(|t| t.is_midi_target() && records(t))
     }
 
-    /// Why a note would go nowhere: only an instrument track plays one,
-    /// and only the selected track, the one the keys are routed to.
+    /// Why a note would go nowhere: only the selected track, the one the
+    /// keys are routed to, hears one — an instrument's, or a track whose
+    /// Tune plays to the keyboard — and Tune learning a scale hears them
+    /// wherever it is.
     pub(crate) fn computer_keys_refusal(&self) -> Option<&'static str> {
-        let heard = self.nav.tracks.iter().any(|t| t.kind == TrackKind::Instrument && t.is_midi_target());
-        (!heard).then_some("keys play an instrument track \u{00b7} pick one")
+        let heard = self.nav.tracks.iter().any(|t| {
+            t.is_midi_target() && (t.kind == TrackKind::Instrument || phosphor_app::fx::tune::played::plays_to_own_keys(t))
+        });
+        (!heard && self.nav.tune_learn.is_none()).then_some("keys play an instrument track \u{00b7} pick one")
     }
 
     /// Each note through the doors a controller's notes take.

@@ -819,8 +819,8 @@ the loop's last chord.
 **Play the notes.** Want the voice on exactly the melody you have in
 mind? `Enter` on `from` and pick **keyboard**, or a track with the melody
 on it (it can be muted). Now the voice lands on whichever held note is
-nearest it, the moment the note starts, however far it was sung from it,
-and stays there through the small gaps between legato notes. With nothing held, `rest` decides: **pass**
+nearest it (in any octave, so never more than six semitones away), the
+moment the note starts, and stays there through the small gaps between legato notes. With nothing held, `rest` decides: **pass**
 leaves the voice exactly as sung, **key** goes back to the song's notes.
 The strip lights the held notes in red.
 
@@ -851,8 +851,8 @@ only; `vib` makes your own vibrato wider or steadier; `warble` chooses
 the note from the raw pitch, so a wide vibrato flips between two notes —
 the robot's trademark wobble, off unless you want it; `ref A` tunes to a
 band that isn't at 440; `range` is where the voice sits — high voice, low
-voice, instrument or bass — and sets Tune's small delay (4.8 ms for a
-high voice up to 13 ms for a bass), which the rest of the mix waits for,
+voice, instrument or bass — and sets Tune's small delay (5.1 ms for a
+high voice up to 13.4 ms for a bass), which the rest of the mix waits for,
 so everything stays in time.
 
 **The note strip** (`n`): the twelve notes, lit where Tune may land, the
