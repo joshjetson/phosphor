@@ -1520,6 +1520,7 @@ impl App {
                 (KeyCode::Char(']'), Some(clip)) => self.step_take(clip, 1),
                 (KeyCode::Char('j') | KeyCode::Down, Some(clip)) => self.step_clip_gain(clip, -1),
                 (KeyCode::Char('k') | KeyCode::Up, Some(clip)) => self.step_clip_gain(clip, 1),
+                (KeyCode::Backspace | KeyCode::Delete, Some(clip)) => self.reset_clip_gain(clip),
                 (KeyCode::Char('h') | KeyCode::Left, _) => self.nav.move_left(),
                 (KeyCode::Char('i'), _) => self.toggle_monitoring(),
                 // What the panel offers when there is no clip yet, for the

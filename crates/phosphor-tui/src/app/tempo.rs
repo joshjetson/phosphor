@@ -143,7 +143,8 @@ impl App {
         if self.nav.ruler.held && !carrying {
             return self.flash("holding \u{00b7} h/l move it \u{00b7} enter puts it down first");
         }
-        if self.nav.ruler.row == RulerRow::Section && self.handle_section_row_key(key) {
+        // A boundary held takes Enter and Esc to put it down, not to loop.
+        if self.nav.ruler.row == RulerRow::Section && !self.nav.ruler.held && self.handle_section_row_key(key) {
             return;
         }
         match key.code {
@@ -226,14 +227,16 @@ impl App {
 
     /// Enter on a point: pick it up, so h/l carry it. The map as it is now
     /// is the carry's one undo step, whatever it takes to get there.
-    fn hold_ruler_point(&mut self) {
+    pub(super) fn hold_ruler_point(&mut self) {
         let ruler = &self.nav.ruler;
         let map = &self.nav.tempo;
         let chords = ruler.row == RulerRow::Chords;
         let here = if chords { ruler::chord_index_at(&self.nav.chords, ruler.cursor) } else { ruler.point_here(map) };
         match here {
             None => self.flash(format!("no {} here \u{00b7} a adds one", ruler.row.noun())),
-            Some(0) if !chords => {
+            // The first section is a boundary like the rest; bar 1's tempo
+            // and signature are the song's own.
+            Some(0) if !chords && ruler.row != RulerRow::Section => {
                 self.flash(format!("bar 1's {} stays at bar 1 \u{00b7} a changes it", ruler.row.first_noun()))
             }
             Some(_) => {

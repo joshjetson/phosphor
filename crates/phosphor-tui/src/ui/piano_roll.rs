@@ -68,6 +68,10 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     let rows_for_notes = roll_lane::roll_rows(h, focused, lane_open);
 
     if roll_lane::header_row(h, focused, lane_open) {
+        // Its numbers are the columns' own: a click there is the column.
+        let y = area.y + lines.len() as u16;
+        let row = Rect::new(grid_x, y, (win.cells as u16).min(area.right().saturating_sub(grid_x)), 1);
+        hits.add(row, Target::RollHeader { first: win.first as u16, cols: win.cols as u16 });
         lines.push(header_line(nav, clip, notes, &win, key_w, snap));
     }
 

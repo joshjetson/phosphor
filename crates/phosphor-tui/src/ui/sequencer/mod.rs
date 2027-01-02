@@ -311,8 +311,17 @@ pub(super) fn render_sequencer(
         show[index] += spare.min(wanted - show[index]);
     }
 
-    // Where a click finds each lane's name and each of its steps.
+    // Where a click finds each step's number on the ruler, each lane's
+    // name and each of its steps.
     let grid_y = area.y + (show[HEADER] + show[STRIP] + show[RULER]) as u16;
+    if show[RULER] > 0 && grid_y > area.y {
+        for step in geometry.first..geometry.first + geometry.count {
+            if let Some(x) = geometry.x_of(step) {
+                let w = geometry.cell.saturating_sub(1).max(1) as u16;
+                hits.add(Rect::new(area.x + x as u16, grid_y - 1, w, 1).intersection(area), Target::SeqStep(step));
+            }
+        }
+    }
     for (row, &lane) in seq.lane_rows().iter().take(show[GRID]).enumerate() {
         let y = grid_y + row as u16;
         if y >= area.bottom() {

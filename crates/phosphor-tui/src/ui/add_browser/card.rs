@@ -166,6 +166,12 @@ fn patches(buf: &mut Buffer, nav: &NavState, r: Rect, count: usize, instrument: 
     text(buf, hx, r.y, &hint, theme::normal().bg(bg));
     if !open {
         text(buf, hx, r.y, "l", Style::default().fg(accent).bg(bg).add_modifier(Modifier::BOLD));
+        // The hint is a button for its key — not while a search takes the
+        // letters, where it would type an `l`.
+        if modal.filter.is_none() {
+            let key = Target::Key(crossterm::event::KeyCode::Char('l'), crossterm::event::KeyModifiers::NONE);
+            hits.add(Rect::new(hx, r.y, hint.chars().count() as u16, 1).intersection(r), key);
+        }
     }
     let rows = r.height.saturating_sub(1);
     if rows == 0 {

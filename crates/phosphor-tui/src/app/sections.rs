@@ -17,6 +17,9 @@ impl App {
     pub(crate) fn handle_section_row_key(&mut self, key: crossterm::event::KeyEvent) -> bool {
         match capital(key, Arrows::UpDown).code {
             KeyCode::Enter => self.brace_section(),
+            // Enter is the section's loop here, so `v` — the playground's
+            // carry — holds a boundary for h/l to move, its music staying.
+            KeyCode::Char('v') => self.hold_ruler_point(),
             KeyCode::Char('a') => self.ask_new_section(),
             KeyCode::Char('n') => self.ask_section_rename(),
             KeyCode::Char('J') => self.move_section(true),

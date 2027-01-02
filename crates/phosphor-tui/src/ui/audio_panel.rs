@@ -63,7 +63,7 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState, 
                         "\u{b7} take {} of {} \u{b7} gain {} \u{b7} {} beats",
                         audio.active + 1,
                         audio.takes.len(),
-                        gain_label(audio.gain),
+                        super::clip_gain::gain_label(audio.gain),
                         clip.length_ticks / phosphor_core::transport::Transport::PPQ,
                     ),
                     theme::normal(),
@@ -173,14 +173,6 @@ fn fades_words(clips: &[Clip], idx: usize, nav: &NavState) -> String {
     format!("{} \u{b7} {}", part(FadeEnd::In), part(FadeEnd::Out))
 }
 
-/// A clip gain as the panel says it.
-fn gain_label(gain: f32) -> String {
-    match phosphor_dsp::meter::db_of(gain) {
-        Some(db) if db.round() == 0.0 => "0 dB".to_string(),
-        Some(db) => format!("{:+.0} dB", db),
-        None => "off".to_string(),
-    }
-}
 
 /// The track's input level, as wide as the panel allows, red after a clip.
 /// With no input to read, why not, in words.

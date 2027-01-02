@@ -476,7 +476,10 @@ pub fn toggle_ramp(map: &TempoMap, tick: i64) -> Result<(TempoMap, bool), String
 /// J/K move one with its music ([`super::arrange`]).
 pub fn move_point(map: &TempoMap, row: RulerRow, from: i64, to: i64) -> Result<TempoMap, String> {
     match row {
-        RulerRow::Section => Err("sections move with their music \u{00b7} J/K".to_string()),
+        // A boundary alone, the music staying where it is: the section
+        // before it grows or shrinks, as a marker dragged in Logic's
+        // arrangement track. J/K move a section with its music.
+        RulerRow::Section => carry::<SectionPoint>(map, map, from, to),
         RulerRow::Tempo => carry::<TempoPoint>(map, map, from, to),
         RulerRow::Signature => carry::<MeterPoint>(map, map, from, to),
         // Chords live on the chord track: see [`move_chord`].

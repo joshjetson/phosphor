@@ -116,7 +116,7 @@ impl App {
     }
 
     /// j/k in the mode: the shape of the fade in focus, round the five.
-    fn step_fade_shape(&mut self, clip_idx: usize, end: FadeEnd, steps: i32) {
+    pub(super) fn step_fade_shape(&mut self, clip_idx: usize, end: FadeEnd, steps: i32) {
         let Some((_, fade, _)) = self.fade_slot(clip_idx, end) else { return };
         if !fade.is_on() {
             self.flash(format!("no {} yet \u{b7} {} makes one", end.words(), if end == FadeEnd::In { "l" } else { "H" }));

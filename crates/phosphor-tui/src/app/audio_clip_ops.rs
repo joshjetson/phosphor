@@ -94,6 +94,20 @@ impl App {
         self.flash(format!("clip gain {db:+.0} dB"));
     }
 
+    /// Backspace in the clip's view, and a double click on its gain tag on
+    /// the lanes: the clip's gain back to 0 dB, as the mixer's faders go
+    /// back to their default.
+    pub(crate) fn reset_clip_gain(&mut self, clip_idx: usize) {
+        if self.audio_clip(clip_idx).is_none() {
+            return;
+        }
+        let track_idx = self.nav.track_cursor;
+        self.edit_audio_clip(clip_idx, "clip gain", Some(UndoGesture::ClipGain { track_idx, clip_idx }), |a| {
+            a.gain = 1.0;
+        });
+        self.flash("clip gain 0 dB");
+    }
+
     /// The keys an audio clip answers about following the tempo, on the
     /// held clip and in its view alike: `w`/`W` steps its sync on and back,
     /// `<`/`>` its tempo a BPM, `{`/`}` halves or doubles it — the roll's

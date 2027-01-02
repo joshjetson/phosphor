@@ -384,12 +384,26 @@ impl App {
             }
             // The ruler's strip, and the bar numbers under it while it is
             // up: its cursor to the bar clicked (see `ruler_mouse`).
-            Target::Strip(row) => self.click_strip(row, double),
+            // The strip is answered on the press (`press_strip`).
+            Target::Strip(_) | Target::RollHeader { .. } | Target::ZoneRule { .. } => {}
+            // A column's number over the roll: the column cursor there, as
+            // typing the number does.
+            Target::RollColumn(col) => {
+                if self.take_roll_for(false) {
+                    let roll = &mut self.nav.clip_view.piano_roll;
+                    roll.column = usize::from(col).min(roll.column_count.saturating_sub(1));
+                }
+            }
             Target::Ruler if self.nav.ruler.open => self.click_strip(self.nav.ruler.row, false),
             // A drawbar is pulled on the press (`press_drawbar`); a double
             // click let go there types the set, as Enter does.
             Target::Drawbar { .. } if double && !self.clip_view_edit_refused() => self.ask_control_value(),
             Target::Drawbar { .. } => {}
+            // A fade handle's double click: its fades mode (`mouse_fades`).
+            Target::FadeHandle(_, clip, edge) if double => self.open_fades_at(clip, edge),
+            // A gain tag's: back to 0 dB, as Backspace in the clip's view.
+            Target::ClipGain(_, clip) if double => self.reset_clip_gain(clip),
+            Target::ClipGain(..) => {}
             // The editors' places, answered on the press — see
             // `App::press_editor`.
             Target::RollRow { .. }
@@ -406,6 +420,7 @@ impl App {
             | Target::GridKey(_)
             | Target::Step(..)
             | Target::SeqLane(_)
+            | Target::SeqStep(_)
             | Target::ClipEdge(..)
             | Target::FadeHandle(..)
             | Target::Ruler
@@ -437,6 +452,17 @@ impl App {
             }
             Target::Playground(spot) => self.wheel_playground(spot, down, sideways),
             _ if self.mode_has_the_keys() => {}
+            // The ruler over the lanes zooms them about the bar under the
+            // pointer, as z and Z do about the cursor; sideways, along the
+            // song as the lanes scroll.
+            Target::Ruler | Target::Brace(_) | Target::Section(_) | Target::Strip(_) if !sideways => {
+                if let Some(at) = self.mouse.at.and_then(|(x, _)| self.lane_tick(x)) {
+                    self.zoom_lanes_about(!down, at);
+                }
+            }
+            Target::Ruler | Target::Brace(_) | Target::Section(_) | Target::Strip(_) => {
+                self.nav.timeline.scroll_halves(if down { 1 } else { -1 });
+            }
             // The lane under the notes: that column a step, as k and j.
             Target::LaneCell { col, .. } if !sideways => self.lane_key_at(col, if down { 'j' } else { 'k' }),
             Target::Drawbar { param, .. } if !sideways => self.wheel_drawbar(param, down),

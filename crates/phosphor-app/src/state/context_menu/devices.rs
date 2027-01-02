@@ -71,6 +71,7 @@ pub const AUTOMATION: &[Line] = &[
     item(A::LaneKey('a'), "add a point here", "a"),
     item(A::LaneKey(','), "bend down", ","),
     item(A::LaneKey('.'), "bend up", "."),
+    item(A::LaneKey('0'), "straighten", "0"),
     item(A::LaneKey('|'), "hold to the next", "|"),
     Line::Rule,
     item(A::LaneKey('y'), "copy points", "y"),

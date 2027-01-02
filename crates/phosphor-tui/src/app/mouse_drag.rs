@@ -126,6 +126,9 @@ pub(crate) struct Grab {
     /// next pass pulls it on (see `mouse_handles`).
     pub(crate) chase: super::mouse_handles::Chase,
     pub(crate) chasing: bool,
+    /// A press on an automation lane's line between two points: the drag
+    /// bends that segment rather than drawing a ramp.
+    pub(crate) bends: bool,
 }
 
 /// The way a control's drag was started.
@@ -185,6 +188,7 @@ impl App {
             after_short: None,
             chase: super::mouse_handles::Chase::default(),
             chasing: false,
+            bends: false,
         })
     }
 
@@ -317,6 +321,7 @@ impl App {
             Target::Step(..) => self.drag_steps(grab),
             Target::Track(_, crate::state::TrackElement::Clip(_)) | Target::ClipEdge(..) => self.drag_clip(grab),
             Target::FadeHandle(..) => self.drag_fade(grab),
+            Target::ClipGain(..) => self.drag_gain(grab),
             Target::Track(_, crate::state::TrackElement::Label) => self.drag_band(grab),
             Target::Brace(_) => self.drag_brace(grab),
             Target::Ruler => self.draw_brace(grab),
@@ -324,6 +329,8 @@ impl App {
             Target::CurvePlot => self.drag_curve(grab),
             Target::TablePlot => self.drag_table(grab),
             Target::Envelope(_) => self.drag_envelope(grab),
+            Target::Strip(_) => self.drag_strip(grab),
+            Target::ZoneRule { .. } => self.drag_zone_rule(grab),
             Target::TakeLane(..) => self.drag_take(grab),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.drag_crossfader(grab),
             Target::Playground(crate::ui::hit::Spot::Name(i)) => self.drag_circle(grab, i),
@@ -354,6 +361,11 @@ impl App {
         }
         if matches!(grab.target, Target::TakeLane(..)) {
             self.put_down_take(&grab, keep);
+        }
+        // A ruler point carried is put down where it is, kept or not: Esc
+        // on the strip's keys puts it down too.
+        if matches!(grab.target, Target::Strip(_)) {
+            self.put_down_strip(&grab);
         }
         if keep {
             self.drop_carried_clip(&grab);
@@ -419,7 +431,7 @@ impl App {
             Target::PianoKey(_, note) => self.press_key(target, event, note),
             Target::Ribbon => self.press_ribbon(target, event),
             Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.press_triangle(target, event),
-            Target::Step(..) | Target::SeqLane(_) => self.press_step(target, event),
+            Target::Step(..) | Target::SeqLane(_) | Target::SeqStep(_) => self.press_step(target, event),
             Target::CurvePlot => self.press_curve(event),
             Target::TablePlot => self.press_table(event),
             Target::Envelope(track) => self.press_envelope(target, event, track),
@@ -430,7 +442,8 @@ impl App {
             Target::Track(track, crate::state::TrackElement::Clip(clip)) | Target::ClipEdge(track, clip, _) => {
                 self.press_clip(target, event, track, clip, double);
             }
-            Target::FadeHandle(track, clip, _) => self.press_fade(target, event, track, clip),
+            Target::FadeHandle(track, clip, _) => self.press_fade(target, event, track, clip, double),
+            Target::ClipGain(track, clip) => self.press_gain(target, event, track, clip, double),
             // An empty stretch of lane: a box drawn from it selects the
             // clips it meets. A double click there still makes a clip.
             Target::Track(track, crate::state::TrackElement::Label)
@@ -439,6 +452,8 @@ impl App {
                 self.press_band(target, event, track);
             }
             Target::Brace(_) | Target::Section(_) => self.press_ruler(target, event, double),
+            Target::Strip(row) => self.press_strip(target, event, row, double),
+            Target::ZoneRule { lo } => self.press_zone_rule(target, event, lo),
             // The bar numbers, when the ruler's strip is not up over them:
             // a drag draws a brace, a click puts the playhead there.
             Target::Ruler if !self.nav.ruler.open => self.press_ruler(target, event, double),

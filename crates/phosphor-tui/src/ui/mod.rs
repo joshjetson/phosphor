@@ -16,6 +16,7 @@ use crate::theme;
 mod add_browser;
 mod fx_browser;
 mod audio_panel;
+mod clip_gain;
 use audio_panel::*;
 mod audio_setup;
 mod bottom_bar;
@@ -84,7 +85,7 @@ mod history;
 mod practice;
 pub(crate) mod playground;
 mod sampler;
-pub(crate) use sampler::{wave_column, wave_frame};
+pub(crate) use sampler::{band_pad_at, wave_column, wave_frame};
 pub(crate) use params::{selector_label, value_text};
 pub(crate) mod meters;
 mod params;
@@ -415,8 +416,8 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
     }
     // The wavetable synth's source list and routings list, over its panel.
     if !nav.whats_new.open {
-        device::modulation::render_sources(frame, nav);
-        device::modulation::render_routings(frame, nav);
+        device::modulation::render_sources(frame, nav, hits);
+        device::modulation::render_routings(frame, nav, hits);
         device::curve::render_editor(frame, nav, hits);
         device::table_editor::render_editor(frame, nav, hits);
     }

@@ -122,6 +122,7 @@ mod mouse_roll;
 pub(crate) mod roll_nav;
 mod mouse_steps;
 mod mouse_wave;
+mod mouse_zones;
 mod organ_keys;
 mod pace;
 mod pace_signs;

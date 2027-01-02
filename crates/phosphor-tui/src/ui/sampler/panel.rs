@@ -107,9 +107,28 @@ pub(super) fn panel_view(map: &Map, width: usize, height: usize) -> (Vec<Line<'s
     }
 
     rows.extend(source_line(pad, width));
+    // Each sound's row under the list's heading, as a spot a click picks
+    // the sound by — `[`/`]` and its digit — its index the sound's place.
+    let first_sound = rows.len() + 1;
+    let sounds = (0..pad.rows()).map(|index| Spot { row: first_sound + index, x: 0, width, index });
+    spots.extend(sounds.map(|s| Spot { index: s.index + SOUND_SPOT, ..s }));
     rows.extend(sound_list(map, pad, width));
     let spots = window_spots(spots, rows.len(), height, cursor_row);
     (window(rows, height, cursor_row), spots)
+}
+
+/// Where a sound's spot starts counting among the panel's spots: past
+/// every knob, so the two never share an index. See [`target_of`].
+pub(super) const SOUND_SPOT: usize = 1 << 10;
+
+/// What a spot of [`panel_view`] is a click on: a knob, or a sound of the
+/// list under them.
+pub(super) fn target_of(index: usize) -> Target {
+    if index >= SOUND_SPOT {
+        Target::Row(crate::ui::hit::List::Layers, index - SOUND_SPOT)
+    } else {
+        Target::Control(Control::Pad(index))
+    }
 }
 
 /// What this pad was last recorded from, when it has been.

@@ -151,6 +151,7 @@ impl App {
             Target::Track(..)
                 | Target::ClipEdge(..)
                 | Target::FadeHandle(..)
+                | Target::ClipGain(..)
                 | Target::Ruler
                 | Target::Strip(_)
                 | Target::Brace(_)
@@ -265,7 +266,10 @@ impl App {
             return true;
         }
         let (track, clip) = match target {
-            Target::Track(t, TrackElement::Clip(c)) | Target::ClipEdge(t, c, _) | Target::FadeHandle(t, c, _) => (t, Some(c)),
+            Target::Track(t, TrackElement::Clip(c))
+            | Target::ClipEdge(t, c, _)
+            | Target::FadeHandle(t, c, _)
+            | Target::ClipGain(t, c) => (t, Some(c)),
             Target::Track(t, _) => (t, None),
             Target::Ruler | Target::Brace(_) | Target::Section(_) => return self.open_ruler_menu(target, at),
             Target::Strip(row) => return self.open_strip_menu(row, at),

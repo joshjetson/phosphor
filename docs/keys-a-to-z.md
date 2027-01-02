@@ -93,14 +93,16 @@ or **output** (or `i` / `O`) lists the devices to choose from — see
 
 **Audio track (record a voice or a guitar)** — `Space` then small `a`, the **Tracks**
 family, `Enter` on **Audio track**, then `R` to record and `R` to stop. Loop passes stack as takes: lock the
-clip and `[`/`]` pick one, `j`/`k` set its gain. `Enter` on `in1` picks the
+clip and `[`/`]` pick one, `j`/`k` set its gain, `Backspace` puts it back
+to 0 dB. `Enter` on `in1` picks the
 input, `i` turns monitoring on and off. Full section:
 [Audio tracks](recording.md#audio-tracks--record-a-voice-a-guitar-a-mic).
 
 **Automation** — Knobs moving over the whole song — a fader ride, a filter
 sweep, a send swell, a plugin's knob — are drawn on the tracks pane:
 `Space+2`, `A` shows the lanes, `j` onto one, `Enter`, then `h`/`l` and
-`k`/`j` draw; `c` picks the control. `Space` then capital `R` (or the orange `auto` on the
+`k`/`j` draw; `,`/`.` bend a segment and `0` straightens it; `c` picks
+the control. `Space` then capital `R` (or the orange `auto` on the
 transport) plays lanes you overrode by turning their knob. To record a
 ride instead of drawing it, `Space` then capital `A` arms the transport's
 `write` cell; play and turn the knob (`Space` then capital `W` picks touch
@@ -835,8 +837,9 @@ lists the actions and the keys from help that match. `Enter` runs an action
 or opens the help card for a key.
 
 **Sections (song parts)** — `Space+t`, `k` to the sections row, `a` on a bar
-names a section there. `J`/`K` move it with its music, `Enter` loops it,
-`y`/`p` copy and stamp it, `n` renames, `d` deletes. See
+names a section there. `J`/`K` move it with its music, `v` holds its start
+for `h`/`l` to move (the music stays), `Enter` loops it, `y`/`p` copy and
+stamp it, `n` renames, `d` deletes. See
 [Arranging](arranging.md#arranging--sections-groups-freeze).
 
 **Send to a reverb or delay** — Select the track, `h`/`l` to its send

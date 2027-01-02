@@ -2,7 +2,10 @@
 //! on the lane adds a point on the line there; a press on a point picks it
 //! up and a drag moves it — along the grid in time, a dot of height a row
 //! up or down, so the lane's three rows never cap how far it goes; a drag
-//! from empty lane draws a straight ramp; the right button deletes the
+//! from empty lane draws a straight ramp; a drag up or down that starts on
+//! the line between two points bends that segment, as `,` and `.` (a
+//! click there still adds a point, so `0` and the lane's menu straighten
+//! it); the right button deletes the
 //! point under it. A press gives the lane the keys, as Enter does, and each
 //! gesture is one undo step. Every edit is the keys' own
 //! (`envelope_keys`, `phosphor_app::envelope::edit`).
@@ -62,8 +65,42 @@ impl App {
         };
         self.nav.automation.held = near;
         self.nav.automation.cursor = at;
+        // A press on the line itself between two points bends that segment
+        // as the drag goes up or down, as `,` and `.` do.
+        let bends = near.is_none() && self.on_segment(track, tick, event.row);
+        if bends {
+            self.nav.automation.cursor = tick;
+        }
         let grab = self.take_hold(target, event, (at, (position * SCALE) as i64));
         grab.opened = near.is_some();
+        grab.bends = bends;
+    }
+
+    /// Whether row `y` at `tick` is where track `track`'s lane draws its
+    /// line, between two of its points — the drawing's own rounding, so
+    /// the cell the eye sees the line in is the one that takes it.
+    fn on_segment(&self, track: usize, tick: i64, y: u16) -> bool {
+        let Some(rect) = self.mouse.hits.tallest(Target::Envelope(track)) else { return false };
+        let Some(lane) = self.nav.tracks.get(track).and_then(|t| t.automation.shown_lane()) else { return false };
+        if !matches!(lane.neighbours(tick), (Some(_), Some(_))) {
+            return false;
+        }
+        let levels = usize::from(rect.height) * 4;
+        let position = self.lane_position_at(track, tick);
+        let level = ((1.0 - position.clamp(0.0, 1.0)) * (levels.saturating_sub(1)) as f32).round() as usize;
+        rect.y + (level / 4) as u16 == y
+    }
+
+    /// The line dragged up or down from where it was pressed: the segment
+    /// bent a step a row, through `,` and `.`.
+    fn drag_bend(&mut self, grab: &mut Grab) {
+        let up = i64::from(grab.pressed.1) - i64::from(grab.at.1);
+        let steps = up - grab.moved.1;
+        grab.moved.1 = up;
+        let key = if steps > 0 { '.' } else { ',' };
+        for _ in 0..steps.unsigned_abs() {
+            self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
+        }
     }
 
     /// The point of the cursor track's shown lane drawn nearest column `x`,
@@ -87,6 +124,9 @@ impl App {
     /// press each time, so a drag back over the way it came takes back
     /// what it drew.
     pub(super) fn drag_envelope(&mut self, grab: &mut Grab) {
+        if grab.bends {
+            return self.drag_bend(grab);
+        }
         let Some(tick) = self.lane_tick(grab.at.0) else { return };
         let to_tick = self.grid_place(tick).max(0);
         let rows = i64::from(grab.pressed.1) - i64::from(grab.at.1);

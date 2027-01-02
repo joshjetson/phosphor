@@ -28,6 +28,7 @@ use super::grid::octave_keys;
 use super::lattice::Mark;
 use super::{lattice_name, put, Live};
 use crate::theme;
+use crate::ui::hit::HitMap;
 
 /// The rows the twelve keys take, and the ribbon.
 const MAP_H: u16 = 3;
@@ -76,23 +77,23 @@ pub(super) fn height(live: &Live, room: u16) -> u16 {
     }
 }
 
-pub(super) fn draw(frame: &mut Frame, area: Rect, live: &Live, tc: Color) {
+pub(super) fn draw(frame: &mut Frame, area: Rect, live: &Live, tc: Color, hits: &mut HitMap) {
     if area.height == 0 {
         return;
     }
     let under = Rect { y: area.y + RIBBON_H, height: area.height.saturating_sub(RIBBON_H), ..area };
     match live.mode {
         Mode::Pads => {}
-        Mode::Simple => key_map(frame, area, live, Layer::Single),
+        Mode::Simple => key_map(frame, area, live, Layer::Single, hits),
         Mode::Layers | Mode::Grid => {
             ribbon(frame, Rect { height: RIBBON_H, ..area }, live);
             if under.height == 0 {
                 return;
             }
             if live.mode == Mode::Grid {
-                grid_map(frame, under, live, tc);
+                grid_map(frame, under, live, tc, hits);
             } else {
-                key_map(frame, under, live, live.played.layer);
+                key_map(frame, under, live, live.played.layer, hits);
             }
         }
     }
@@ -157,24 +158,30 @@ fn stretches(
 }
 
 /// One key's chip under the lattice: its name, a tag, the chord it plays,
-/// on the field it is tinted.
+/// on the field it is tinted; and the key it stands for, which a click on
+/// it plays, as the key pressed would.
 struct Chip {
     key: String,
     tag: String,
     lands: String,
     field: Color,
+    note: u8,
 }
 
 /// Twelve keys' chips, three rows deep, and `note` dim after the first
 /// row — the chips narrowed a cell each to make room for it where they
 /// can be, the note left out where they cannot.
-fn chips(frame: &mut Frame, area: Rect, chips: &[Chip], note: Option<&str>) {
+fn chips(frame: &mut Frame, area: Rect, chips: &[Chip], note: Option<&str>, hits: &mut HitMap) {
     let width = usize::from(area.width);
     let note_w = note.map_or(0, |n| n.chars().count() + 1);
     let room = chip_room(width.saturating_sub(note_w));
     let note = note.filter(|_| 1 + 12 * (room + 2) + note_w <= width);
     let mut rows: [Vec<Span>; 3] = [vec![Span::raw(" ")], vec![Span::raw(" ")], vec![Span::raw(" ")]];
-    for chip in chips {
+    for (i, chip) in chips.iter().enumerate() {
+        // Each chip a cell of space then its words, a cell between chips.
+        let x = area.x + 1 + (i * (room + 2)) as u16;
+        let at = Rect::new(x, area.y, room as u16 + 1, 3).intersection(area);
+        hits.add(at, crate::ui::hit::Target::GridKey(chip.note));
         let ink = Style::default().fg(theme::ink_on(chip.field)).bg(chip.field);
         let cut = |text: &str| {
             let text: String = text.chars().take(room).collect();
@@ -205,22 +212,22 @@ fn chip_room(width: usize) -> usize {
 /// cut name, "Cmaj" for Cmaj7, would name the wrong chord — the knob's
 /// colour then said once at the row's end ("+11th"), so a colour on is
 /// never hidden. The big letters and the status line carry the whole name.
-fn fitted_chips(frame: &mut Frame, area: Rect, live: &Live, row: impl Fn(bool) -> Vec<Chip>) {
+fn fitted_chips(frame: &mut Frame, area: Rect, live: &Live, row: impl Fn(bool) -> Vec<Chip>, hits: &mut HitMap) {
     let room = chip_room(usize::from(area.width));
     let (full, plain) = (row(true), row(false));
     let cut = |a: &str, b: &str| a != b && a.chars().count() > room;
     if !full.iter().zip(&plain).any(|(f, p)| cut(&f.tag, &p.tag) || cut(&f.lands, &p.lands)) {
-        return chips(frame, area, &full, None);
+        return chips(frame, area, &full, None, hits);
     }
     let base = live.colour(Colour::Plain);
     let note = (base != Colour::Plain).then(|| format!("+{}", base.label()));
-    chips(frame, area, &plain, note.as_deref());
+    chips(frame, area, &plain, note.as_deref(), hits);
 }
 
 /// The grid's octave last played, key by key: each key, its chord, and
 /// what that is in the start chord's key — the keys sounding lit, the
 /// start chord's warm.
-fn grid_map(frame: &mut Frame, area: Rect, live: &Live, tc: Color) {
+fn grid_map(frame: &mut Frame, area: Rect, live: &Live, tc: Color, hits: &mut HitMap) {
     let Ok(c) = u8::try_from((live.grid_focus() + 1) * 12) else { return };
     let lit = live.grid_lit();
     let row = |coloured: bool| -> Vec<Chip> {
@@ -241,16 +248,17 @@ fn grid_map(frame: &mut Frame, area: Rect, live: &Live, tc: Color) {
                 tag: live.named_if(coloured, triad, Colour::Plain, None),
                 lands: triad.numeral(live.home).to_string(),
                 field,
+                note: k,
             }
         })
         .collect()
     };
-    fitted_chips(frame, area, live, row);
+    fitted_chips(frame, area, live, row, hits);
 }
 
 /// A layer's twelve keys: each key's name, its move, and the chord it
 /// plays from here — the keys down now lit.
-fn key_map(frame: &mut Frame, area: Rect, live: &Live, layer: Layer) {
+fn key_map(frame: &mut Frame, area: Rect, live: &Live, layer: Layer, hits: &mut HitMap) {
     let down = layer_pcs(live, live.keys.pressed, layer);
     let again = layer_pcs(live, live.keys.again, layer);
     // The word where a chip has room for it, the mark where it has not.
@@ -283,11 +291,11 @@ fn key_map(frame: &mut Frame, area: Rect, live: &Live, layer: Layer) {
                 }
             };
             let field = if down & 1 << k != 0 { theme::glow().accent } else { field };
-            row.push(Chip { key: lattice_name(k).to_string(), tag, lands, field });
+            row.push(Chip { key: lattice_name(k).to_string(), tag, lands, field, note: layer.octave() + k });
         }
         row
     };
-    fitted_chips(frame, area, live, row);
+    fitted_chips(frame, area, live, row, hits);
 }
 
 /// The pitch classes of `set`'s keys on `layer` — above the split, in the

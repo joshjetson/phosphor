@@ -24,6 +24,10 @@ impl App {
                 self.point_at_circle(index);
                 self.finish_link(index);
             }
+            // The second click of a double is the first's, already
+            // launched: launching again would stop or restart what the
+            // first click just started.
+            Spot::Circle(_) if double => {}
             Spot::Circle(index) => {
                 self.point_at_circle(index);
                 self.launch_circle(index);

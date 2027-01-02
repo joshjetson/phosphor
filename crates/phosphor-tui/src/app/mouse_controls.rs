@@ -125,8 +125,6 @@ impl App {
                 self.walk_band_control(control);
             }
         }
-        // A band's double click holds it, as Enter does, and its controls
-        // come up under the chips to be clicked and dragged in turn.
         // A band's double click, and a row's of an external synth or a
         // Dream Synth, are Enter there: the band held, the port list, a
         // layer's picker, its pedal switched.
@@ -142,6 +140,9 @@ impl App {
                 Control::Pad(_) | Control::Send(_) => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
                 // Behind the keys' gate, as Enter's typing is.
                 _ if self.clip_view_edit_refused() => {}
+                // A switch with no number to type — a listen or key row —
+                // throws, as Enter on it does.
+                _ if self.reading_here().is_none() => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
                 _ => self.ask_control_value(),
             }
         }
@@ -240,7 +241,9 @@ impl App {
             }
             // A fade handle of the clip the keys are on — held, its handles
             // are what a press there is for, and the hold stays.
-            Target::FadeHandle(track, clip, _) => self.is_picked(Target::Track(track, TrackElement::Clip(clip))),
+            Target::FadeHandle(track, clip, _) | Target::ClipGain(track, clip) => {
+                self.is_picked(Target::Track(track, TrackElement::Clip(clip)))
+            }
             Target::Transport(element) => {
                 nav.focused_pane == Pane::Transport && nav.transport_ui.element == element
             }
@@ -298,7 +301,7 @@ impl App {
     pub(super) fn holds(&self, target: Target) -> bool {
         let cv = &self.nav.clip_view;
         match target {
-            Target::Track(..) | Target::ClipEdge(..) | Target::FadeHandle(..) => self.nav.element_locked,
+            Target::Track(..) | Target::ClipEdge(..) | Target::FadeHandle(..) | Target::ClipGain(..) => self.nav.element_locked,
             Target::Transport(_) => self.nav.transport_ui.editing,
             Target::Control(Control::Pad(_)) => cv.sampler.locked,
             Target::Control(Control::Seq(..)) => cv.sequencer.locked,
@@ -349,7 +352,7 @@ impl App {
     /// Whether a press on `target` takes hold of a control for a drag:
     /// the values a drag turns, and a slot the rack moves.
     pub(super) fn drags_control(target: Target) -> bool {
-        Self::turns(target) || matches!(target, Target::Row(List::Rack, _))
+        Self::turns(target) || matches!(target, Target::Row(List::Rack | List::Chop, _))
     }
 
     /// A press on a control: the click it is, and hold of it for a drag.
@@ -395,6 +398,13 @@ impl App {
             }
             // A slot dragged down the rack moves later in the chain.
             Target::Row(List::Rack, _) => self.drag_rack(-up),
+            // A chop setting turns as its row's h/l do, a key a cell.
+            Target::Row(List::Chop, _) => {
+                let key = if along > 0 { 'l' } else { 'h' };
+                for _ in 0..along.unsigned_abs() {
+                    self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
+                }
+            }
             _ => {}
         }
     }

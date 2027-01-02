@@ -13,6 +13,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("d", "delete this boundary (asks)"),
         Key("enter", "brace the section: the loop plays it"),
         Key("J / K", "swap it with the next / previous one"),
+        Key("v", "hold its start: h/l move it, the music stays"),
         Key("y / p", "copy it with its music \u{00b7} stamp at the cursor"),
         Key("e", "the song ends on this bar \u{00b7} e again: no end"),
         Key("' then 1-9", "jump to section 1-9 at the next bar"),

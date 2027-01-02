@@ -22,8 +22,10 @@ impl App {
             return;
         }
         // A section, a device and a pad are reached by the click alone:
-        // there is nothing more for Enter to do on them.
-        if double && !matches!(list, List::Sections | List::Devices | List::FxSections | List::Kit) {
+        // there is nothing more for Enter to do on them. A chop setting's
+        // Enter lands the chop, which a double click must never do by the
+        // way; `c` and its hint land it.
+        if double && !matches!(list, List::Sections | List::Devices | List::FxSections | List::Kit | List::Chop | List::Layers) {
             self.press_code(KeyCode::Enter, KeyModifiers::NONE);
         }
     }
@@ -54,7 +56,9 @@ impl App {
     /// have to take the keys from the pane that has them: the wheel never
     /// moves the keys from pane to pane.
     pub(super) fn wheel_list(&mut self, list: List, down: bool) {
-        if matches!(list, List::Sections | List::Rack | List::Devices | List::Slots | List::Ports | List::Kit) || !self.reach_list(list) {
+        if matches!(list, List::Sections | List::Rack | List::Devices | List::Slots | List::Ports | List::Kit | List::Layers)
+            || !self.reach_list(list)
+        {
             return;
         }
         self.press_code(if down { KeyCode::Down } else { KeyCode::Up }, KeyModifiers::NONE);
@@ -78,6 +82,8 @@ impl App {
             List::SetupTabs => (KeyCode::Tab, KeyCode::Tab),
             // The step grid's slots: h/l walk them on their band.
             List::Slots => (KeyCode::Char('l'), KeyCode::Char('h')),
+            // A pad's sounds: ] and [.
+            List::Layers => (KeyCode::Char(']'), KeyCode::Char('[')),
             _ => (KeyCode::Down, KeyCode::Up),
         };
         // Each press moves the cursor a row; one that does not move it has
@@ -104,7 +110,7 @@ impl App {
             List::Slots => Some(ViewTab::Main(ClipTab::Sequencer)),
             // An external synth's port list is its `[inst]` tab's.
             List::Ports => Some(ViewTab::Main(ClipTab::InstConfig)),
-            List::Kit => Some(ViewTab::Main(ClipTab::Pads)),
+            List::Kit | List::Chop | List::Layers => Some(ViewTab::Main(ClipTab::Pads)),
             _ => None,
         };
         // Refused — Tab is, past a held control: the keys stay put.
@@ -190,6 +196,16 @@ impl App {
             List::Chords => nav.prog_editor.row,
             List::Ports => nav.midi_out.chooser?,
             List::Slots => usize::from(nav.current_track()?.sequencer.as_deref()?.selected_slot()),
+            List::Layers => nav.clip_view.sampler.layer,
+            List::ModSources => match nav.wavetable_mod.mode {
+                phosphor_app::wavetable::gesture::Mode::Choosing { cursor, .. } => cursor,
+                _ => return None,
+            },
+            List::Routings => nav.routings_list()?.row,
+            List::Chop => {
+                let chop = nav.chop_here()?;
+                chop.rows().iter().position(|&r| r == chop.current())?
+            }
             // A zone's row is its lowest key: the zone under the caret
             // answers as that key, wherever in the zone the caret stands.
             List::Kit => {

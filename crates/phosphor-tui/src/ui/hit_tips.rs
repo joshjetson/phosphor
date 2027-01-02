@@ -71,6 +71,10 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 List::SetupPorts => ("port", "steps its clock"),
                 List::MidiMap => ("control", "learns it"),
                 List::Chords => ("chord", "uses the progression"),
+                List::ModSources => ("source", "routes it"),
+                List::Routings => ("routing", "holds it"),
+                List::Layers => return Some(format!("sound {d} click picks it {d} key [ ] or its digit")),
+                List::Chop => return Some(format!("chop setting {d} click picks it {d} drag turns it {d} key j/k, h/l")),
                 List::Kit => return Some(format!("pad {d} click picks it {d} key: play its note")),
                 List::Slots => return Some(format!("pattern slot {d} click picks it {d} dbl-click queues it {d} key h/l")),
             };

@@ -418,10 +418,31 @@ ends the drag and keeps it.
 - **The lane under the notes** (`A`). Click a column to set it — the top
   row is loudest — and drag across to draw a line through every column
   you cross. In the velocity lane, only highlighted notes change while
-  some are highlighted.
+  some are highlighted. The wheel on a column nudges it (as `k`/`j`), a
+  right-click puts it back (as `d`). Click a column's number over the roll
+  to put the cursor there, as typing the number does.
 - **Step grid.** Click a step to write or clear it (as `n`); drag along the
   row to paint the rest the same way. Right-click clears (as `x`). Click a
-  lane's name to pick it.
+  lane's name to pick it, or a step's number over the grid to put the
+  cursor on that step.
+- **Audio clips and automation.** Drag a fade's handle sideways for its
+  length or up and down for its shape; double-click it for the fades mode.
+  An audio clip you hold, or whose gain is not 0 dB, wears a small dB tag
+  on its top row: drag it up or down for the gain, double-click it for
+  0 dB (`Backspace` in the clip's view). On an automation lane, a drag up
+  or down that starts on the line between two points bends it (`,` and
+  `.`; `0` straightens it).
+- **The ruler.** The wheel over the bar numbers zooms the lanes about the
+  bar under the pointer; `Shift` and the wheel scroll along. On the ruler's
+  strip (`Space` `t`), press a tempo change, a signature, a chord or a
+  section's start and drag it along its row. A section's start moves on its
+  own, the music staying put — from the keys, `v` on the sections row holds
+  it for `h`/`l`.
+- **Sampler and synths.** Drag a zone's end on the rule under the sampler's
+  keys; click a sound in a pad's list or a chop setting (drag a chop setting
+  to turn it). On the wavetable synth, drag the frame that is playing
+  through the table; on the chordulator, drag the ▼ over the split along
+  the keys; on the Tonnetz, click a key's chip to play it.
 - **Clips.** Press anywhere on a clip and drag to move it: an outline
   follows the pointer, past any other clip, and it lands where you let go,
   covering what is there (see

@@ -239,7 +239,7 @@ see [Right-click does nothing](troubleshooting.md#right-click-does-nothing-iterm
 point still deletes the point) or its name for the lane's own keys, at the
 place you clicked:
 
-- add a point here `a`, bend down `,`, bend up `.`, hold to the next `` | ``
+- add a point here `a`, bend down `,`, bend up `.`, straighten `0`, hold to the next `` | ``
 - copy points `y`, paste points `p`
 - pick the control… `c`, lane before `[`, lane after `]`, play it again `⌫`
 - clear the lane… `D` (asks)

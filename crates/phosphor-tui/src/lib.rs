@@ -275,6 +275,10 @@ mod test_more_handles;
 #[cfg(test)]
 mod test_more_rows;
 #[cfg(test)]
+mod test_lane_drags;
+#[cfg(test)]
+mod test_editor_drags;
+#[cfg(test)]
 mod test_analyser;
 #[cfg(test)]
 mod test_program_banks;

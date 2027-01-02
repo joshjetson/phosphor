@@ -24,10 +24,12 @@ pub(crate) const STACK_ROWS: u16 = 12;
 const STACK_FRAMES: usize = 16;
 
 /// `table` at `position` (0..1) in `area`; `hot` lights it as the picture
-/// the cursor's control changes.
-pub(crate) fn table(buf: &mut Buffer, area: Rect, table: &Wavetable, position: f32, ink: Color, hot: bool) {
+/// the cursor's control changes. Answers the cell at the middle of the
+/// frame being played, and whether the frames are stacked — up the stack
+/// is further through the table — for a handle to ride it.
+pub(crate) fn table(buf: &mut Buffer, area: Rect, table: &Wavetable, position: f32, ink: Color, hot: bool) -> Option<((u16, u16), bool)> {
     if too_small(area, 4, 2) {
-        return;
+        return None;
     }
     let mut dots = Dots::new(usize::from(area.width), usize::from(area.height));
     let lit = if hot { theme::glow().accent } else { ink };
@@ -42,6 +44,26 @@ pub(crate) fn table(buf: &mut Buffer, area: Rect, table: &Wavetable, position: f
     }
     dots.blit(buf, area.x, area.y);
     crate::pixels::add(buf, area, crate::pixels::Takes::Plot, |pen| smooth(pen, area, table, position, lit, ink, stacked));
+    let middle = if stacked {
+        let (w, h) = (usize::from(area.width) * 2, usize::from(area.height) * 4);
+        let layers = table.frames().min(STACK_FRAMES);
+        let (corner, size) = stack_box(w, h, layers, position.clamp(0.0, 1.0) * (layers - 1) as f32);
+        ((corner.0 + size.0 / 2) / 2, (corner.1 + size.1 / 2) / 4)
+    } else {
+        (usize::from(area.width) / 2, usize::from(area.height) / 2)
+    };
+    Some(((area.x + middle.0 as u16, area.y + middle.1 as u16), stacked))
+}
+
+/// The box a frame of the stack is drawn in, in dots of a `w` by `h`
+/// picture of `layers` frames, at `depth` (0 the front): its top-left
+/// corner and its size. A third of the width and the height is the shift
+/// from the front frame (bottom left) to the back one (top right).
+fn stack_box(w: usize, h: usize, layers: usize, depth: f32) -> ((usize, usize), (usize, usize)) {
+    let (shift_x, shift_y) = (w / 3, h / 3);
+    let size = (w - shift_x, h - shift_y);
+    let at = depth / (layers.max(2) - 1) as f32;
+    (((at * shift_x as f32) as usize, h - size.1 - (at * shift_y as f32) as usize), size)
 }
 
 /// The table in full resolution: the same frames in the same places, each
@@ -78,17 +100,12 @@ fn smooth(pen: &mut crate::pixels::Pen, area: Rect, table: &Wavetable, position:
     frame(pen, box_at(depth), &blended_points(table, position, count), Ink::solid(lit), 2.0, true);
 }
 
-/// The stack: a third of the width and of the height given to the shift
-/// from the front frame (bottom left) to the back one (top right).
+/// The stack, each frame in its [`stack_box`].
 fn stack(dots: &mut Dots, table: &Wavetable, position: f32, bright: Style, dim: Style) {
     let (w, h) = (dots.dw(), dots.dh());
     let layers = table.frames().min(STACK_FRAMES);
-    let (shift_x, shift_y) = (w / 3, h / 3);
-    let size = (w - shift_x, h - shift_y);
-    let corner = |depth: f32| {
-        let at = depth / (layers - 1) as f32;
-        ((at * shift_x as f32) as usize, h - size.1 - (at * shift_y as f32) as usize)
-    };
+    let size = stack_box(w, h, layers, 0.0).1;
+    let corner = |depth: f32| stack_box(w, h, layers, depth).0;
     // Back to front, so a nearer frame is drawn over a farther one.
     for layer in (0..layers).rev() {
         let frame = layer * (table.frames() - 1) / (layers - 1);

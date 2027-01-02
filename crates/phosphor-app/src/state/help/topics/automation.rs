@@ -20,6 +20,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("a", "a point on the line here"),
         Key("enter", "hold a point: h/l move it, j/k set it"),
         Key(", / .", "bend the segment after the point"),
+        Key("0", "straighten that segment again"),
         Key("|", "make that segment a step"),
         Key("d", "delete the point \u{00b7} in the brace: asks"),
         Key("D", "clear the lane (asks first)"),

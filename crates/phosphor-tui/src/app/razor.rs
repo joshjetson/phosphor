@@ -195,7 +195,7 @@ impl App {
         }
         let lane = self.lane_view().is_some_and(|(ruler, _)| (ruler.x..ruler.right()).contains(&event.column));
         match target {
-            Target::Track(..) | Target::ClipEdge(..) | Target::FadeHandle(..) if lane => {
+            Target::Track(..) | Target::ClipEdge(..) | Target::FadeHandle(..) | Target::ClipGain(..) if lane => {
                 if let Some((track, at)) = self.razor_aim(target, event.column) {
                     self.razor_cut_at(track, at);
                 }
@@ -218,7 +218,10 @@ impl App {
     /// and its snapped tick, over a clip; `None` anywhere else.
     fn razor_aim(&self, target: Target, x: u16) -> Option<(usize, i64)> {
         let track = match target {
-            Target::Track(track, TrackElement::Clip(_)) | Target::ClipEdge(track, ..) | Target::FadeHandle(track, ..) => track,
+            Target::Track(track, TrackElement::Clip(_))
+            | Target::ClipEdge(track, ..)
+            | Target::FadeHandle(track, ..)
+            | Target::ClipGain(track, _) => track,
             _ => return None,
         };
         let tick = self.lane_tick(x)?;

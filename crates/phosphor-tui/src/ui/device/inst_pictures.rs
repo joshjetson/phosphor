@@ -97,9 +97,19 @@ fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, ki
             pic::wave(buf, area, &|x| lfo.level(x * span), ink, None);
         }
         Picture::Table => {
-            if let Some((table, position)) = wavetable(sound) {
-                pic::table::table(buf, area, &table, position, ink, hot);
-            }
+            use phosphor_dsp::wavetable::panel::{osc, osc_param};
+            let Some((table, position)) = wavetable(sound) else { return Vec::new() };
+            let Some((middle, stacked)) = pic::table::table(buf, area, &table, position, ink, hot) else { return Vec::new() };
+            // The frame being played is a handle for the position: up the
+            // stack it follows the pointer frame by frame, as Vital's
+            // picture scrubs; a lone frame drags across, a step a cell.
+            let pos = Control::Inst(osc_param(sound.layer, osc::POS));
+            let handle = if stacked {
+                Handle { across: None, up: Some(Pull::follow(pos)), wheel: Some(pos) }
+            } else {
+                Handle { across: Some(Pull::step(pos)), up: None, wheel: Some(pos) }
+            };
+            return vec![(middle, handle)];
         }
         Picture::Osc(n) => {
             if let Some(osc) = set.osc {
