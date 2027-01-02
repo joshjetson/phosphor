@@ -2,7 +2,8 @@
 //! it saying something — sparks where the playhead strikes a note
 //! ([`sparks`]), what the track under the cursor is sounding
 //! ([`sounding`]), how busy each kind of track is ([`groups`]), the clips
-//! that are playing lit, and the scope's picture of the mix ([`scope`]).
+//! that are playing lit, the scope's picture of the mix ([`scope`]), and
+//! how a window's lit lines flare, fade and pulse ([`light`]).
 //!
 //! One setting, kept in `config.json` as a preference of this computer:
 //! off, calm or full. Off draws the screen exactly as it was before any of
@@ -15,6 +16,7 @@
 //! and draws from what it holds.
 
 pub mod groups;
+pub mod light;
 pub mod scope;
 pub mod sounding;
 pub mod sparks;

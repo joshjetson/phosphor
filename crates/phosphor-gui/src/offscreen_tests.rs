@@ -224,6 +224,39 @@ fn shades_and_lights_reach_the_screen() {
     assert_eq!(far, [0, 0, 0], "and gone past its softness");
 }
 
+/// A slanted shape through the real pipeline: filled inside its slanting
+/// sides and empty outside them, shaded top to bottom; a rod is its middle
+/// colour down its middle and its side colour at its edges.
+#[test]
+fn slants_and_rods_reach_the_screen() {
+    let Some(mut painter) = painter() else {
+        eprintln!("no GPU here: the slants are not checked");
+        return;
+    };
+    let black = Color::Rgb(0, 0, 0);
+    let mut buffer = Buffer::empty(Rect::new(0, 0, 12, 4));
+    buffer.set_style(buffer.area, Style::default().bg(black));
+    let mut overlays = Overlays::new();
+    for c in &buffer.content {
+        overlays.cells.push(Owned { print: pixels::print(c), takes: true, ground: None });
+    }
+    let (red, blue) = (Ink::solid(Color::Rgb(255, 0, 0)), Ink::solid(Color::Rgb(0, 0, 255)));
+    // Narrow at the top, wide at the bottom: a lane seen in perspective.
+    overlays.shapes.push(Shape::Slant { y: [0.0, 4.0], top: [2.0, 4.0], bottom: [0.0, 6.0], shade: [red, blue], round: false });
+    overlays.shapes.push(Shape::Slant { y: [0.0, 4.0], top: [7.0, 11.0], bottom: [7.0, 11.0], shade: [red, blue], round: true });
+    overlays.overlays.push(Overlay { area: Area { x: 0, y: 0, w: 12, h: 4 }, cells: [0, 48], shapes: [0, 2], under: false });
+    let (px, w, h) = render(&mut painter, &buffer.content, 12, 4, &overlays, 13.0, 2.0);
+    let cell = grid::CellSize::from_metrics(Fonts::bundled().metrics(grid::pixels(13.0, 2.0)));
+    let (top, bottom) = (pixel(&px, w, 3 * cell.w, 2), pixel(&px, w, 3 * cell.w, h - 3));
+    assert!(top[0] > 230 && top[2] < 25, "the slant's top is red: {top:?}");
+    assert!(bottom[2] > 230 && bottom[0] < 25, "its bottom is blue: {bottom:?}");
+    assert_eq!(pixel(&px, w, cell.w / 2, 2), [0, 0, 0], "outside its slanting side, nothing");
+    assert!(pixel(&px, w, cell.w / 2, h - 3)[2] > 200, "inside it at the bottom, where it is wide");
+    let (middle, side) = (pixel(&px, w, 9 * cell.w, 2 * cell.h), pixel(&px, w, 7 * cell.w + 2, 2 * cell.h));
+    assert!(middle[0] > 230 && middle[2] < 25, "the rod is red down its middle: {middle:?}");
+    assert!(side[2] > 150 && side[0] < 110, "and blue at its sides: {side:?}");
+}
+
 /// The shader and the pipeline are what the device accepts. A mistake in
 /// either draws nothing at all rather than failing loudly, so it is asked
 /// for outright.

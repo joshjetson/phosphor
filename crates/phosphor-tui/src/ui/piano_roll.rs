@@ -410,7 +410,9 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     if let Some(roll) = picture {
         let buf = frame.buffer_mut();
         let glow = sounding_at.is_some();
-        let at = super::roll_pixels::Marks { gridlines: &gridlines, playhead, highlight, sparks: &sparks, glow };
+        let light = super::motion::beam::Lighting::of(nav, snap);
+        let ms_per_col = super::roll_pixels::ms_per_column(nav, snap, clip_len, visible_frac, note_w);
+        let at = super::roll_pixels::Marks { gridlines: &gridlines, playhead, highlight, sparks: &sparks, glow, light, ms_per_col };
         super::roll_pixels::add(buf, grid, &roll, &at);
         if let Some(lane) = lane_picture {
             super::roll_pixels::lane(buf, &lane, playhead);

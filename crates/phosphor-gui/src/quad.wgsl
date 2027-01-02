@@ -161,6 +161,33 @@ fn shade(f: Fragment) -> vec4<f32> {
         let d = box_distance(p, f.shape.xy, f.shape.zw, f.params.x);
         return vec4<f32>(m.rgb, m.a * clamp(0.5 - d, 0.0, 1.0));
     }
+    if (f.mode == 7u || f.mode == 8u) {
+        // Slanting sides between a flat top and bottom (`params` their
+        // heights; `shape` the top's left and right, the bottom's), shaded
+        // top to bottom — or, as a rod, from the middle out to the sides
+        // along a curve that stays bright across the middle and falls
+        // away at the edges. Each side's distance is measured square to
+        // it, so a slanted edge is as smooth as a straight one.
+        let y0 = f.params.x;
+        let y1 = f.params.y;
+        let h = max(y1 - y0, 1e-3);
+        let t = clamp((p.y - y0) / h, 0.0, 1.0);
+        let left = mix(f.shape.x, f.shape.z, t);
+        let right = mix(f.shape.y, f.shape.w, t);
+        let dl = (left - p.x) * h / length(vec2<f32>(h, f.shape.z - f.shape.x));
+        let dr = (p.x - right) * h / length(vec2<f32>(h, f.shape.w - f.shape.y));
+        let d = max(max(y0 - p.y, p.y - y1), max(dl, dr));
+        var k = t;
+        if (f.mode == 8u) {
+            let s = clamp((p.x - left) / max(right - left, 1e-3) * 2.0 - 1.0, -1.0, 1.0);
+            k = s * s;
+        }
+        var m = mix(f.colour, f.colour2, k);
+        if (g.linear == 1u) {
+            m = vec4<f32>(to_linear(m.rgb), m.a);
+        }
+        return vec4<f32>(m.rgb, m.a * clamp(0.5 - d, 0.0, 1.0));
+    }
     if (f.mode == 6u) {
         // A light: full over the box, falling away smoothly past it, the
         // fall squared so its edge is never seen.

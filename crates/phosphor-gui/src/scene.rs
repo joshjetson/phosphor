@@ -34,6 +34,14 @@ pub const GRADIENT: u32 = 5;
 /// A soft light round the box `shape`, gone `uv`'s first number of pixels
 /// out from it.
 pub const GLOW: u32 = 6;
+/// A flat-topped, flat-bottomed shape with slanting sides: `shape` the
+/// top edge's left and right, then the bottom edge's, `uv` the top's and
+/// the bottom's heights; shaded from `colour` at the top to `colour2` at
+/// the bottom.
+pub const SLANT: u32 = 7;
+/// [`SLANT`]'s shape shaded across rather than down: `colour` down its
+/// middle, `colour2` at its sides, as light lies on a rod.
+pub const ROD: u32 = 8;
 
 /// One rectangle the GPU draws.
 #[repr(C)]

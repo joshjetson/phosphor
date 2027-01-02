@@ -25,6 +25,7 @@ use ratatui::buffer::Buffer;
 
 mod gather;
 mod geometry;
+mod picture;
 
 use gather::{LaneNote, Lanes, Window};
 use geometry::Road;
@@ -85,6 +86,18 @@ fn label_level(notes: &[LaneNote], lane: usize) -> u16 {
         .unwrap_or(0)
 }
 
+/// How far in from each side of its lane a note's block stands, as a share
+/// of the lane's width.
+const NOTE_INSET: f64 = 0.18;
+
+/// A note's colour in `lane` at depth `t` (0 at the hit line, 1 at the far
+/// end): its track's, fading with distance as a road's far end does — or
+/// faded right down for a lane not heard.
+fn faded(lane: gather::Lane, t: f64) -> Color {
+    let tc = theme::track_color(lane.colour_index);
+    if lane.heard { theme::dim_color(tc, 100 - (t.clamp(0.0, 1.0) * 35.0).round() as u16) } else { theme::dim_color(tc, 30) }
+}
+
 /// The two tones the lanes alternate in, a little off the ground.
 fn lane_fill(lane: usize) -> Color {
     theme::blend(theme::bg_val(), theme::normal_val(), if lane.is_multiple_of(2) { 13 } else { 7 })
@@ -122,6 +135,11 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
         });
         draw_hit_line(buf, area, road, hit_y, &levels[..lanes.count]);
         draw_labels(buf, area, road, hit_y + 1, &lanes, &levels[..lanes.count]);
+        if crate::pixels::on() {
+            let light = super::motion::beam::Lighting::of(nav, snap);
+            let scene = picture::Scene { area, road, rows: road_rows, lanes: &lanes, notes, window, levels: &levels[..lanes.count], light };
+            picture::add(buf, &scene);
+        }
     });
     if let Some(text) = summary.filter(|_| strip == 1) {
         let y = area.bottom() - 1;
@@ -184,10 +202,7 @@ fn draw_blocks(buf: &mut Buffer, area: Rect, road: Road, rows: u16, lanes: &Lane
     // once a frame, so a note's rows look a colour up rather than fade one.
     let fades: [[Color; FADE_STEPS]; gather::MAX_LANES] = std::array::from_fn(|i| {
         let lane = lanes.list[i];
-        let tc = theme::track_color(lane.colour_index);
-        std::array::from_fn(|step| {
-            if lane.heard { theme::dim_color(tc, 100 - (step * 35 / (FADE_STEPS - 1)) as u16) } else { theme::dim_color(tc, 30) }
-        })
+        std::array::from_fn(|step| faded(lane, step as f64 / (FADE_STEPS - 1) as f64))
     });
     // The sounding notes last, so they lie over the ones still coming.
     for sounding_pass in [false, true] {
@@ -210,7 +225,7 @@ fn draw_blocks(buf: &mut Buffer, area: Rect, road: Road, rows: u16, lanes: &Lane
                     fades[n.lane][((t * (FADE_STEPS - 1) as f64).round() as usize).min(FADE_STEPS - 1)]
                 };
                 let (l, r) = road.lane(n.lane, t);
-                let inset = (r - l) * 0.18;
+                let inset = (r - l) * NOTE_INSET;
                 let (road_l, road_r) = road.edges(t);
                 let x0 = ((l + inset).round() as i32 - swell).max(road_l.floor() as i32).max(i32::from(area.x));
                 let x1 = ((r - inset).round() as i32 + swell).min(road_r.ceil() as i32).min(i32::from(area.right()));

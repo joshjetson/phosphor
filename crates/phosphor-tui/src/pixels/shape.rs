@@ -84,6 +84,14 @@ pub enum Shape {
     /// The largest circle the box `at` holds, `inset` hairs in from its
     /// edge, shaded from `top` to `bottom`: a knob's face.
     Disc { at: Span4, inset: f32, top: Ink, bottom: Ink },
+    /// A flat-topped, flat-bottomed shape with slanting sides — a lane of
+    /// a road seen in perspective, or a note or a beam on it: its top edge
+    /// across from `top[0]` to `top[1]` at height `y[0]`, its bottom edge
+    /// from `bottom[0]` to `bottom[1]` at `y[1]`, in cells; shaded from
+    /// `shade[0]` at the top to `shade[1]` at the bottom — or, `round`,
+    /// from `shade[0]` down its middle to `shade[1]` at its sides, softly,
+    /// as light lies on a rod.
+    Slant { y: [f32; 2], top: [f32; 2], bottom: [f32; 2], shade: [Ink; 2], round: bool },
 }
 
 /// A rectangle of cells.
