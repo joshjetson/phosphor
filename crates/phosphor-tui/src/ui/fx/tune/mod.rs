@@ -170,7 +170,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|row| value(nav, params, row),
             live: &|row| uses(params, row),
             alarm: &|row| row == PARAM_SPEED && at(params, PARAM_SPEED) <= 0.0,
-            picture: Some(&|buf, r| picture(buf, r, nav, slot, ink)),
+            picture: Some(&|buf, r, _hits| picture(buf, r, nav, slot, ink)),
             meter: None,
             order: ListOrder::PLAIN,
         },
