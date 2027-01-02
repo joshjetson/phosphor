@@ -357,6 +357,8 @@ impl App {
         match key.code {
             KeyCode::Esc | KeyCode::Tab | KeyCode::BackTab => true,
             _ if held => false,
+            // Onto Tune's strip and along its notes: moves, as j/k are.
+            _ if self.tune_key_moves(key.code) => true,
             KeyCode::Up | KeyCode::Down | KeyCode::Char('j') | KeyCode::Char('k') => true,
             KeyCode::Char('h') | KeyCode::Char('l') | KeyCode::Left | KeyCode::Right => sideways,
             // The roll's window — zoom, whole clip, a bar, another clip,

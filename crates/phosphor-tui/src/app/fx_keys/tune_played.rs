@@ -27,6 +27,21 @@ impl App {
         self.nav.tracks.get(at.track).and_then(|t| t.fx_chain.get(at.slot)).is_some_and(|fx| fx.fx_type == FxType::Tune)
     }
 
+    /// Whether `code` only moves about Tune's panel — `n` onto the strip
+    /// and back, `h`/`l`/`H`/`L` along its notes — so a frozen track's
+    /// Tune lets it through without asking to unfreeze.
+    pub(crate) fn tune_key_moves(&self, code: KeyCode) -> bool {
+        if self.open_fx_type() != Some(FxType::Tune) || self.nav.tune_learn.is_some() {
+            return false;
+        }
+        let on_strip = crate::ui::fx::tune_on_strip(self.nav.clip_view.fx.band);
+        match code {
+            KeyCode::Char('n') => true,
+            KeyCode::Char('h' | 'l' | 'H' | 'L') | KeyCode::Left | KeyCode::Right => on_strip,
+            _ => false,
+        }
+    }
+
     /// `h`/`l` on `from`: the list's next line or the one before.
     pub(super) fn step_tune_from(&mut self, delta: i32) {
         let Some(at) = KeyAt::panel(&self.nav) else { return };

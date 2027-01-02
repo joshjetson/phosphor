@@ -10,7 +10,8 @@
 //! dim where the key or the chord leaves it out, `~` after a note sung
 //! freely, `·` for a note taken out; underlined where the strip overrides
 //! what is followed; in reverse the note being corrected to now; in
-//! brackets the one under the cursor. Each cell is a click target. While
+//! brackets the one under the cursor. Each cell is a click target, a
+//! click turning its note round as Enter does; the label is not. While
 //! played notes are held, or a learn listens, those notes are lit in the
 //! record colour and the rules stand back.
 
@@ -46,7 +47,6 @@ pub(super) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, slot: &FxInst
     // the notes alone: all twelve always show.
     let label = if area.width >= LABEL.len() as u16 + 12 * 3 { LABEL } else { " " };
     let mut x = put_str(buf, area.x, area.y, label, label_style);
-    hits.add(Rect::new(area.x, area.y, label.len() as u16, 1).intersection(area), Target::Control(Control::Fx(PARAM_NOTE_C)));
     let room = area.width.saturating_sub(label.len() as u16) / 12;
     let cell_w = room.clamp(2, CELL_W);
     for (class, note) in NOTE_NAMES.iter().enumerate() {

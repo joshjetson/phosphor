@@ -125,6 +125,17 @@ impl App {
                 self.walk_band_control(control);
             }
         }
+        // A note of Tune's strip turns round on every press — on, free,
+        // out — as Enter on it does, behind the same gate; a double click's
+        // answer, when the button comes up, is not a press of its own.
+        if let Control::Fx(i) = control {
+            if self.open_fx_type() == Some(crate::state::FxType::Tune) && crate::ui::fx::tune_on_strip(i) {
+                if !double {
+                    self.press_code(KeyCode::Enter, KeyModifiers::NONE);
+                }
+                return;
+            }
+        }
         // A band's double click, and a row's of an external synth or a
         // Dream Synth, are Enter there: the band held, the port list, a
         // layer's picker, its pedal switched.

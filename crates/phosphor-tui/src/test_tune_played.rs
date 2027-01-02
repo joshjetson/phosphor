@@ -156,6 +156,45 @@ mod tests {
         assert!(bin(&held, 1_046.5) > 10.0 * bin(&held, 1_000.0), "C6 held: the tone at C6 ({} against {})", bin(&held, 1_046.5), bin(&held, 1_000.0));
     }
 
+    /// **A strip cell clicked turns its note round**, as Enter on it does;
+    /// on a frozen track the click asks to unfreeze and changes nothing,
+    /// while walking onto and along the strip only moves.
+    #[test]
+    fn a_strip_click_turns_the_note_and_a_frozen_track_asks() {
+        use crate::test_mouse::{click, frame_at};
+        use crate::test_picture_handles::BIG;
+        use crate::ui::hit::{Control, Target};
+        use phosphor_dsp::fx::tune::{note_rule, NoteRule};
+        let mut app = crate::test_mouse_controls::fx_app(&[FxType::Tune], false);
+        frame_at(&mut app, BIG.0, BIG.1);
+        let rule = |app: &crate::app::App, c: usize| note_rule(&app.nav.current_track().unwrap().fx_chain[0].params, c);
+        click(&mut app, Target::Control(Control::Fx(PARAM_NOTE_C + 4)));
+        assert_eq!(rule(&app, 4), NoteRule::Bypass, "a note it lands on goes free");
+        frame_at(&mut app, BIG.0, BIG.1);
+        click(&mut app, Target::Control(Control::Fx(PARAM_NOTE_C + 4)));
+        assert_eq!(rule(&app, 4), NoteRule::Remove, "free goes out");
+        assert_eq!(app.nav.clip_view.fx.band, PARAM_NOTE_C + 4, "the cursor on the note clicked");
+        // Frozen: the click asks, and nothing changes.
+        crate::test_frozen_handles::freeze(&mut app);
+        let before = app.nav.current_track().unwrap().fx_chain[0].params.clone();
+        // The button let go, as a terminal reports it after a click.
+        let at = crate::test_mouse::spot(&app, Target::Control(Control::Fx(PARAM_NOTE_C + 4)));
+        crate::test_mouse::mouse(&mut app, crossterm::event::MouseEventKind::Up(crossterm::event::MouseButton::Left), at, crossterm::event::KeyModifiers::NONE);
+        for key in ['n', 'n', 'l'] {
+            press(&mut app, KeyCode::Char(key));
+            assert!(
+                !app.nav.confirm_modal.open,
+                "{key} on the strip asked to unfreeze: {} (band {})",
+                app.nav.confirm_modal.message,
+                app.nav.clip_view.fx.band
+            );
+        }
+        frame_at(&mut app, BIG.0, BIG.1);
+        click(&mut app, Target::Control(Control::Fx(PARAM_NOTE_C + 7)));
+        assert!(app.nav.confirm_modal.open && app.nav.confirm_modal.message.contains("frozen"), "no unfreeze question");
+        assert_eq!(app.nav.current_track().unwrap().fx_chain[0].params, before);
+    }
+
     /// **The panel says where the notes come from**, at 60×16 too, and a
     /// track deleted reads missing.
     #[test]
