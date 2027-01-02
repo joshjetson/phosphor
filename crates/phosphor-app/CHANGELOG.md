@@ -5,6 +5,14 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.199 — See the sound go through an effect
+
+Open an effect while the song plays and you can see what it does: every effect has in and out meters, and the EQ and the filter show the live spectrum behind their curve — what goes in, dim, and what comes out, bright — so a boost or a cut is something you watch happen. The saturator shows a dot riding its curve; the compressor, limiter and gate keep their gain-reduction history. It works on tracks, returns, the master, Dream Synth layers and the loop-launch screen. i steps it between in and out, out alone, and off. Only the effect you have open is measured, and the sound is exactly the same with it on.
+
+The EQ's first band — a high-pass that starts switched off — now answers: turning any part of an off band switches it on, o switches a band on or off, an off band is drawn on the curve as a hollow ring, and a high-pass says plainly that it has no gain rather than doing nothing. A fresh EQ still changes nothing until you touch it.
+
+In the window, the piano roll's live lanes are a glowing 3D road while the song plays: notes shaded round like rods, a beam of light rising up each lane while its note sounds, a flare as each note lands, and a playhead with a white-hot core.
+
 ## 0.3.198 — The window glows
 
 The optional window (phosphor --gui) now glows like a phosphor screen: notes, curves, waveforms, knob arcs, meters and coloured words give off a soft neon light in their own colour while the background stays dark and the letters stay sharp. Whatever you're changing glows brightest — the knob you're turning, the notes under the cursor, the playhead. The transport lights up too: the bar·beat counter as a dot-matrix display, the beat lamps flaring on each beat, PLAY in green and REC in red, pulsing with the beat. Cmd+G (Ctrl+Shift+G on Windows and Linux) steps the glow between full, soft and off; light themes get only a faint ink bleed.

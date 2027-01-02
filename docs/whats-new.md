@@ -14,8 +14,12 @@ curious about what came when. The full list of every change is in
 
 ## What's new
 
-**0.3.182 to 0.3.188.**
+**0.3.182 to 0.3.193.**
 
+- **0.3.193 — Effect presets.** Save a reverb, a delay or an EQ as a preset
+  and put it on any track in any song — or start from a factory one like
+  `big hall` or `slapback`. Dream Synth layers get their own effects, sends
+  and hold. [More…](mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w)
 - **0.3.188 — Auto chop.** `C` on any clip cuts it onto a sampler's keys by
   the hits it hears. [More…](sampler-and-drums.md#auto-chop--cut-a-recording-onto-keys-or-pads)
 - **0.3.186 — Sample from your browser.** Record what the computer plays

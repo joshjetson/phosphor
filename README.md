@@ -151,7 +151,7 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
-- **Next — See the sound go through an effect.** Play the song with an
+- **0.3.199 — See the sound go through an effect.** Play the song with an
   effect open: in and out meters on every effect, and the spectrum behind
   the EQ's curve, so a boost or a cut is something you can see. `i` steps
   it. The EQ's high-pass and low-pass now switch on when you turn them.
@@ -165,10 +165,6 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 - **0.3.194 — Follow a drum machine's clock.** Phosphor plays in time with
   your gear: tempo, start, stop and song position from any MIDI input.
   [More…](docs/live-performance.md#following-a-clock--play-in-time-with-your-gear)
-- **0.3.193 — Effect presets.** Save a reverb, a delay or an EQ as a preset
-  and put it on any track in any song — or start from a factory one like
-  `big hall` or `slapback`. Dream Synth layers get their own effects, sends
-  and hold. [More…](docs/mixing-and-effects.md#effect-presets--keep-a-setting-use-it-in-any-song-w)
 
 Every release is in the [CHANGELOG](CHANGELOG.md); older highlights are in
 [Earlier highlights](docs/whats-new.md).
