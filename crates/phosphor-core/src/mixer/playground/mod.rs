@@ -322,6 +322,10 @@ pub struct Playground {
     crossfader: f32,
     crossfader_was: f32,
     meter: Arc<PlaygroundMeter>,
+    /// The effect tap, while a circle's panel is open, and the circle: lent
+    /// each block to the one player playing it (see `fx`).
+    tap: Option<Box<crate::fx::tap::FxTap>>,
+    tap_circle: u16,
 }
 
 impl Playground {
@@ -340,6 +344,8 @@ impl Playground {
             crossfader: 0.0,
             crossfader_was: 0.0,
             meter: Arc::new(PlaygroundMeter::default()),
+            tap: None,
+            tap_circle: 0,
         }
     }
 

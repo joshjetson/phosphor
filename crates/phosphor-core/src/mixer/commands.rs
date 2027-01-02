@@ -7,7 +7,9 @@
 
 use super::command_cost::{command_cost, COMMAND_BUDGET, MAX_RANGE_PADS};
 use super::*;
+use crate::fx::tap::{FxTap, TapAt};
 use crate::modulation::{ChainEdit, Target};
+use phosphor_plugin::PartTap;
 
 impl Mixer {
     /// Put a built track in the mix. Moves only: the track list has room
@@ -23,21 +25,35 @@ impl Mixer {
         self.resolve_groups();
     }
 
-    /// The effect tap moved to `target`, or taken away. The old one comes
-    /// out of whichever chain held it — a chain since removed holds none to
-    /// take — and every tap that leaves goes home to be dropped, as does a
-    /// new one with no chain to go in.
-    fn set_fx_tap(&mut self, target: FxTarget, tap: Option<crate::fx::tap::FxTap>) {
-        if let Some(gone) = self.fx_tap_at.take().and_then(|at| self.chain_mut(at)?.set_tap(None)) {
+    /// The effect tap moved to `at`, or taken away. The old one comes out
+    /// of whatever held it — a chain, the playground, a Dream instrument;
+    /// one since removed holds none to take — and every tap that leaves
+    /// goes home to be dropped, as does a new one with nowhere to go.
+    fn set_fx_tap(&mut self, at: TapAt, tap: Option<Box<FxTap>>) {
+        let gone: Option<PartTap> = match self.fx_tap_at.take() {
+            Some(TapAt::Strip(target)) => self.chain_mut(target).and_then(|c| c.set_tap(None)).map(|t| t as PartTap),
+            Some(TapAt::Circle(_)) => self.playground.set_tap(None).map(|t| t as PartTap),
+            Some(TapAt::Layer { track, part }) => self.instrument_mut(track).and_then(|i| i.swap_part_tap(part, None)),
+            None => None,
+        };
+        if let Some(gone) = gone {
             self.retire(Retired::FxTap(gone));
         }
         let Some(tap) = tap else { return };
-        match self.chain_mut(target) {
-            Some(chain) => {
-                chain.set_tap(Some(tap));
-                self.fx_tap_at = Some(target);
-            }
-            None => self.retire(Retired::FxTap(tap)),
+        let refused: Option<PartTap> = match at {
+            TapAt::Strip(target) => match self.chain_mut(target) {
+                Some(chain) => chain.set_tap(Some(tap)).map(|t| t as PartTap),
+                None => Some(tap),
+            },
+            TapAt::Circle(circle) => self.playground.set_tap(Some((circle, tap))).map(|t| t as PartTap),
+            TapAt::Layer { track, part } => match self.instrument_mut(track) {
+                Some(instrument) => instrument.swap_part_tap(part, Some(tap)),
+                None => Some(tap),
+            },
+        };
+        self.fx_tap_at = Some(at);
+        if let Some(refused) = refused {
+            self.retire(Retired::FxTap(refused));
         }
     }
 
@@ -623,7 +639,7 @@ impl Mixer {
                     self.retire(Retired::Tap(gone));
                 }
             }
-            MixerCommand::SetFxTap { target, tap } => self.set_fx_tap(target, tap),
+            MixerCommand::SetFxTap { at, tap } => self.set_fx_tap(at, tap),
             MixerCommand::SetMonoCheck(on) => self.mono_check = on,
             MixerCommand::RecordSet(on) => {
                 if let Some(tap) = self.set_tap.as_mut().filter(|_| on != self.recording_set) {

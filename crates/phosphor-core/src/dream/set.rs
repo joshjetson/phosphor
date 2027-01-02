@@ -11,11 +11,12 @@
 
 use phosphor_plugin::routed::RoutedEvent;
 use phosphor_plugin::sends::SendFeeds;
-use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo, TransportInfo};
+use phosphor_plugin::{MidiEvent, ParameterInfo, PartTap, Plugin, PluginCategory, PluginInfo, TransportInfo};
 
 use super::fields::{self, Extra, Field, BLOCK};
 use super::layers::{Layer, LayerSpec, RESTING_SECONDS};
 use super::{EVENT_ROOM, MAX_LAYERS};
+use crate::fx::tap::FxTap;
 use crate::fx::{FxContext, FxScratch, MAX_RETURNS};
 
 /// One patch's layers, mixed.
@@ -36,6 +37,9 @@ pub struct LayerSet {
     /// and sends as it arrives; its first block starts on them rather than
     /// gliding there from where a patch is made.
     started: bool,
+    /// The engine's listener on one layer's effects, lent by the host for
+    /// the block (see `DreamHost`).
+    tap: Option<(usize, PartTap)>,
 }
 
 impl LayerSet {
@@ -54,6 +58,7 @@ impl LayerSet {
             transport: TransportInfo::default(),
             scratch: FxScratch::new(0),
             started: false,
+            tap: None,
         };
         for layer in 0..set.layers.len() {
             set.retarget(layer);
@@ -147,9 +152,33 @@ impl Plugin for LayerSet {
             transport: self.transport,
             key: None,
         };
-        for layer in &mut self.layers {
+        for (at, layer) in self.layers.iter_mut().enumerate() {
             let frames = frames.min(layer.left.len());
-            if !layer.play(frames, rest_after, &ctx, &mut self.scratch) {
+            // The listener in this layer's chain while it plays, if it is
+            // this layer's: a box's pointer moved in and out, nothing freed.
+            let lent = match self.tap.take() {
+                Some((part, tap)) if part == at => match tap.downcast::<FxTap>() {
+                    Ok(tap) => {
+                        // A layer's chain holds no tap of its own, so
+                        // nothing comes back to drop.
+                        let _none = layer.chain.set_tap(Some(tap));
+                        Some(part)
+                    }
+                    Err(tap) => {
+                        self.tap = Some((part, tap));
+                        None
+                    }
+                },
+                other => {
+                    self.tap = other;
+                    None
+                }
+            };
+            let played = layer.play(frames, rest_after, &ctx, &mut self.scratch);
+            if let Some(part) = lent {
+                self.tap = layer.chain.set_tap(None).map(|tap| (part, tap as PartTap));
+            }
+            if !played {
                 continue;
             }
             // The gain glides from where it was to where it is going
@@ -251,5 +280,14 @@ impl Plugin for LayerSet {
         if let Some(layer) = self.layers.get_mut(part) {
             layer.chain.set_bypass(slot, bypass);
         }
+    }
+
+    /// A layer this patch has takes the listener; one it lacks hands it
+    /// back.
+    fn swap_part_tap(&mut self, part: usize, tap: Option<PartTap>) -> Option<PartTap> {
+        if tap.is_some() && part >= self.layers.len() {
+            return tap;
+        }
+        std::mem::replace(&mut self.tap, tap.map(|tap| (part, tap))).map(|(_, tap)| tap)
     }
 }

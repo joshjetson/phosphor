@@ -2,6 +2,7 @@
 //! own frequency, an EQ's boost stands over its input by the boost, and
 //! silence falls to the floor and rests.
 
+use phosphor_core::fx::tap::TapAt;
 use phosphor_core::fx::{Effect, FxChain, FxContext, FxScratch, FxTarget};
 use phosphor_dsp::fx::eq::BandParam;
 
@@ -13,7 +14,7 @@ const BLOCK: usize = 256;
 
 /// An analyser on slot 0 of a chain holding `effect`, the chain tapped.
 fn rig(effect: Box<dyn Effect>) -> (Analyser, FxChain) {
-    let (analyser, tap, _keep) = Analyser::open(Aim { target: FxTarget::Master, slot: 0 }, RATE);
+    let (analyser, tap, _keep) = Analyser::open(Aim { at: TapAt::Strip(FxTarget::Master), slot: 0 }, RATE);
     let mut chain = FxChain::new(RATE);
     assert!(chain.insert(0, effect).is_none());
     chain.set_tap(Some(tap));

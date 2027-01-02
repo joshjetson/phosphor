@@ -380,7 +380,7 @@ pub struct FxChain {
     /// The signal either side of the slot whose panel is open, when it is
     /// one of this chain's: see [`tap`]. It listens at a place, not at an
     /// effect, as the panel is open on a place.
-    tap: Option<tap::FxTap>,
+    tap: Option<Box<tap::FxTap>>,
 }
 
 impl FxChain {
@@ -507,7 +507,7 @@ impl FxChain {
         scratch: &mut FxScratch,
     ) {
         // One compare a slot for the tap: the slot it listens at, or none.
-        let tapped = self.tap.as_ref().map_or(usize::MAX, tap::FxTap::slot);
+        let tapped = self.tap.as_ref().map_or(usize::MAX, |tap| tap.slot());
         for (at, (slot, &key)) in self.slots.iter_mut().zip(keys).enumerate() {
             let tap = self.tap.as_mut().filter(|_| at == tapped);
             if let Some(tap) = tap {

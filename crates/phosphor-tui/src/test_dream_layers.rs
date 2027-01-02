@@ -211,4 +211,28 @@ mod tests {
         assert_eq!(phosphor_app::midi_learn::Target::from_key(&target.key()), Some(target));
         assert_eq!(target.label(), "Dream layer 2 hold");
     }
+
+    /// A layer's effect panel has the signal too: the analyser listens at
+    /// that layer of the track's patch.
+    #[test]
+    fn a_layers_effect_panel_taps_the_layer() {
+        use phosphor_core::fx::tap::TapAt;
+        let computer = Computer::new("layer-tap");
+        let mut app = run(&computer);
+        let idx = one_layer(&mut app);
+        app.nav.dream.column = Column::Fx;
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('a'));
+        pick_fx(&mut app, Entry::Fx(FxType::Reverb));
+        press(&mut app, KeyCode::Enter);
+        app.open_fx_panel(0);
+        app.nav.clip_view_visible = true;
+        let track = app.nav.tracks[idx].mixer_id.expect("a registered track");
+        let _ = app.drain_mixer_commands();
+        app.follow_analyser(0);
+        let tapped = app.drain_mixer_commands().into_iter().any(|c| {
+            matches!(c, MixerCommand::SetFxTap { at: TapAt::Layer { track: t, part: 0 }, tap: Some(ref tap) } if t == track && tap.slot() == 0)
+        });
+        assert!(tapped, "no tap at the layer's effect");
+    }
 }

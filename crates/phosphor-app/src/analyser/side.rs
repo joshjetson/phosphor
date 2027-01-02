@@ -44,6 +44,9 @@ impl Side {
     /// Take what came, the newest `most` frames of it at most — a stall
     /// lets the oldest go rather than reading them all — through `chunk`.
     pub(super) fn take(&mut self, chunk: &mut [f32], most: usize) {
+        // A ring that filled while the screen stalled says so with a mark;
+        // nothing here needs one, and a full mark ring would stop the tap.
+        while self.reader.pop_mark().is_some() {}
         self.reader.skip_to_latest(most);
         loop {
             let got = self.reader.read(chunk);

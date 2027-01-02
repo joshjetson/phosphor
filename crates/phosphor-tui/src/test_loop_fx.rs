@@ -256,3 +256,26 @@ fn the_fx_panel_fits_every_screen() {
     let shown = screen(&app, 80, 24);
     assert!(shown.matches("fx").count() >= 2, "the circle with effects shows no fx mark:\n{shown}");
 }
+
+/// A circle's effect panel has the signal too: the analyser listens at
+/// the circle, by its id, and lets go when the panel does.
+#[test]
+fn a_circles_panel_taps_the_circle() {
+    use phosphor_core::fx::tap::TapAt;
+    let mut app = on_a_circle();
+    add(&mut app, FxType::Eq);
+    if app.nav.clip_view.fx.slot.is_none() {
+        press(&mut app, KeyCode::Enter);
+    }
+    let id = app.nav.loop_fx().expect("the circle's rack").id;
+    let _ = app.drain_mixer_commands();
+    app.follow_analyser(0);
+    let tapped = app.drain_mixer_commands().into_iter().any(|c| {
+        matches!(c, MixerCommand::SetFxTap { at: TapAt::Circle(circle), tap: Some(ref t) } if circle == id && t.slot() == 0)
+    });
+    assert!(tapped, "no tap at the circle's effect");
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Tab);
+    app.follow_analyser(16);
+    assert!(app.nav.analyser.is_none(), "the tap stayed with the panel gone");
+}

@@ -30,8 +30,7 @@ mod side;
 #[cfg(test)]
 mod tests;
 
-use phosphor_core::fx::tap::{fx_tap, FxTap};
-use phosphor_core::fx::FxTarget;
+use phosphor_core::fx::tap::{fx_tap, FxTap, TapAt};
 use phosphor_core::record_tap::TapKeep;
 use phosphor_dsp::spectrum::{band_centre, Spectrum, SILENT_DB};
 
@@ -65,8 +64,10 @@ pub const RELEASE_DB_PER_S: f32 = 30.0;
 /// How often a spectrum is read: about thirty times a second.
 pub const READ_MS: u64 = 33;
 
-/// The most frames read a side a frame. More waiting means the screen
-/// stalled, and the oldest are let go.
+/// The most frames read a side a frame, and what each ring holds: four
+/// spectra's worth, a third of a second at 48 kHz, longer than the screen
+/// waits at rest. More waiting means the screen stalled, and the oldest
+/// are let go.
 pub const MOST_FRAMES: usize = 16_384;
 
 /// The preference the view is kept under.
@@ -138,10 +139,11 @@ impl View {
     }
 }
 
-/// Where the analyser listens: the insert `slot` of the chain `target`.
+/// Where the analyser listens: effect `slot` of the chain `at` — a
+/// strip's, a playground circle's or a Dream layer's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Aim {
-    pub target: FxTarget,
+    pub at: TapAt,
     pub slot: usize,
 }
 
@@ -173,10 +175,11 @@ impl std::fmt::Debug for Analyser {
 impl Analyser {
     /// An analyser for `aim` at `sample_rate`; the mixer's end of its tap,
     /// and what the screen must keep of the tap's rings while the mixer
-    /// holds them. Built here, off the audio thread, every buffer with it.
+    /// holds them. Built here, off the audio thread, every buffer with it;
+    /// the rings hold what a frame reads at most, a few spectra's worth.
     #[must_use]
-    pub fn open(aim: Aim, sample_rate: u32) -> (Self, FxTap, [TapKeep; 2]) {
-        let (tap, reader, keep) = fx_tap(aim.slot, sample_rate);
+    pub fn open(aim: Aim, sample_rate: u32) -> (Self, Box<FxTap>, [TapKeep; 2]) {
+        let (tap, reader, keep) = fx_tap(aim.slot, MOST_FRAMES);
         let tilt = Box::new(std::array::from_fn(|b| TILT_DB_PER_OCT * (band_centre(b, BANDS, RANGE) / 1000.0).log2()));
         let analyser = Self {
             aim,

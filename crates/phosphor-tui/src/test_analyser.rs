@@ -46,8 +46,8 @@ pub(crate) mod tests {
     pub(crate) fn playing(app: &mut App, mut signal: impl FnMut(usize) -> f32) {
         let index = app.nav.clip_view.fx.slot.expect("a panel is open");
         let fx = app.nav.fx_chain_here()[index].clone();
-        let target = app.nav.current_track().and_then(|t| t.fx_target()).expect("a strip");
-        let (mut analyser, tap, _keep) = Analyser::open(Aim { target, slot: index }, RATE);
+        let at = app.nav.analyser_aim().expect("a panel the analyser listens at").at;
+        let (mut analyser, tap, _keep) = Analyser::open(Aim { at, slot: index }, RATE);
         let mut effect = phosphor_app::fx::build(fx.fx_type).expect("a built-in");
         effect.init(f64::from(RATE), 256);
         for (param, &value) in fx.params.iter().enumerate() {
@@ -222,6 +222,24 @@ pub(crate) mod tests {
             }
         }
         crate::theme::set_theme(0);
+    }
+
+    /// A window draws the live panels from the very cells the terminal
+    /// gets — the EQ's, the compressor's and the limiter's, panel and face,
+    /// at both sizes — and the terminal keeps no picture.
+    #[test]
+    fn the_live_panels_keep_the_terminals_cells() {
+        for fx in [FxType::Eq, FxType::Compressor, FxType::Limiter] {
+            for face in [false, true] {
+                for (w, h) in [(140, 42), (60, 16)] {
+                    let terminal = draw(&mut scene(fx, face), w, h);
+                    assert!(crate::pixels::tests::sink_untouched(), "{fx:?}: the terminal kept a picture");
+                    let _window = Window::open();
+                    let (window, _) = drawn_in_a_window(&mut scene(fx, face), w, h);
+                    assert!(terminal == window, "{fx:?} (face {face}) at {w}x{h}: the window's cells differ from the terminal's");
+                }
+            }
+        }
     }
 
     /// The screen keeps moving while the signal shows, and rests once it

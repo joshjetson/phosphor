@@ -383,3 +383,37 @@ fn a_chain_swap_never_allocates_or_frees_on_the_audio_thread() {
     drop(back);
     assert!(drops.load(Ordering::SeqCst) > before, "dropped where they were received");
 }
+
+/// The effect tap on a circle hears its chain on the deck playing it —
+/// the gain's input and, six decibels down, its output — lent to that
+/// chain a block at a time without the mix allocating, and goes home
+/// when it is taken away.
+#[test]
+fn a_circles_tap_hears_its_chain_on_the_deck_playing_it() {
+    let pcm = steady(BAR_FRAMES, 0.5);
+    let mut rig = Rig::new(120.0);
+    let (retire_tx, retired) = crossbeam_channel::bounded(64);
+    rig.mixer.retire_into(retire_tx);
+    stage(&rig, PlayerId::A, 0, gain(-6.0));
+    launch(&rig, PlayerId::A, audio(0, &pcm, BAR));
+    let (tap, mut reader, _keep) = crate::fx::tap::fx_tap(0, 16_384);
+    rig.tx.send(MixerCommand::SetFxTap { at: crate::fx::tap::TapAt::Circle(0), tap: Some(tap) }).unwrap();
+    rig.run(1_024, 256);
+    let mut out = vec![0.0f32; 256 * 2];
+    let allocations = crate::alloc_count::allocations_during(|| {
+        for _ in 0..8 {
+            rig.mixer.process(&mut out, &[], &rig.transport);
+        }
+    });
+    assert_eq!(allocations, 0, "the circle's tap reached the allocator");
+    let mut pre = vec![0.0; 8_192];
+    let mut post = vec![0.0; 8_192];
+    let (a, b) = (reader.pre.read(&mut pre), reader.post.read(&mut post));
+    assert!(a > 1_000 && a == b, "{a} frames in, {b} out");
+    let last = |v: &[f32], n: usize| v[(n - 1) * 2];
+    assert!(last(&pre, a) > 0.4, "the tap did not hear the loop");
+    assert!((last(&post, b) / last(&pre, a) - db_to_gain(-6.0)).abs() < 1e-3, "not the chain's -6 dB");
+    rig.tx.send(MixerCommand::SetFxTap { at: crate::fx::tap::TapAt::Circle(0), tap: None }).unwrap();
+    rig.run(256, 256);
+    assert!(retired.try_iter().any(|r| matches!(r, Retired::FxTap(_))), "the tap did not go home");
+}

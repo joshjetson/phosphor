@@ -4,6 +4,7 @@
 
 use super::*;
 use phosphor_app::analyser::{Analyser, View, VIEW_PREF};
+use phosphor_core::fx::tap::TapAt;
 use phosphor_core::fx::FxTarget;
 
 impl App {
@@ -23,14 +24,15 @@ impl App {
                     for part in keep.into_iter().flat_map(|k| k.into_parts()) {
                         self.audio_pins.hold_any(part);
                     }
-                    self.send_built(|out| out.push(MixerCommand::SetFxTap { target: aim.target, tap: Some(tap) }));
+                    self.send_built(|out| out.push(MixerCommand::SetFxTap { at: aim.at, tap: Some(tap) }));
                     self.nav.analyser = Some(Box::new(analyser));
                 }
                 None => {
                     self.nav.analyser = None;
-                    // Wherever the tap is, it comes out: the target only
+                    // Wherever the tap is, it comes out: the place only
                     // says where a new one goes.
-                    self.send_built(|out| out.push(MixerCommand::SetFxTap { target: FxTarget::Master, tap: None }));
+                    let at = TapAt::Strip(FxTarget::Master);
+                    self.send_built(|out| out.push(MixerCommand::SetFxTap { at, tap: None }));
                 }
             }
         }

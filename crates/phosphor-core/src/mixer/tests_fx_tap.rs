@@ -11,10 +11,14 @@ use crate::record_tap::TapKeep;
 use phosphor_dsp::synth::PhosphorSynth;
 
 /// A tap at `slot`, its rings kept in `keep` as the screen keeps them.
-fn tap_at(slot: usize, keep: &mut Vec<TapKeep>) -> (crate::fx::tap::FxTap, crate::fx::tap::FxTapReader) {
-    let (tap, reader, keeps) = fx_tap(slot, 48_000);
+fn tap_at(slot: usize, keep: &mut Vec<TapKeep>) -> (Box<crate::fx::tap::FxTap>, crate::fx::tap::FxTapReader) {
+    let (tap, reader, keeps) = fx_tap(slot, 16_384);
     keep.extend(keeps);
     (tap, reader)
+}
+
+fn strip(target: FxTarget) -> crate::fx::tap::TapAt {
+    crate::fx::tap::TapAt::Strip(target)
 }
 
 fn gone(retired: &Receiver<Retired>) -> usize {
@@ -33,10 +37,10 @@ fn a_tap_moves_in_and_out_without_touching_the_allocator() {
     let (second, _b) = tap_at(0, &mut keep);
     let (stray, _c) = tap_at(0, &mut keep);
     let steps = vec![
-        vec![MixerCommand::SetFxTap { target: FxTarget::Track(0), tap: Some(first) }],
-        vec![MixerCommand::SetFxTap { target: FxTarget::Master, tap: Some(second) }],
-        vec![MixerCommand::SetFxTap { target: FxTarget::Master, tap: None }],
-        vec![MixerCommand::SetFxTap { target: FxTarget::Track(9), tap: Some(stray) }],
+        vec![MixerCommand::SetFxTap { at: strip(FxTarget::Track(0)), tap: Some(first) }],
+        vec![MixerCommand::SetFxTap { at: strip(FxTarget::Master), tap: Some(second) }],
+        vec![MixerCommand::SetFxTap { at: strip(FxTarget::Master), tap: None }],
+        vec![MixerCommand::SetFxTap { at: strip(FxTarget::Track(9)), tap: Some(stray) }],
     ];
     for (step, commands) in steps.into_iter().enumerate() {
         assert_eq!(touched_applying(&mut mixer, commands), (0, 0), "step {step} touched the allocator");
@@ -53,7 +57,7 @@ fn a_removed_track_takes_its_tap_home() {
     mixer.apply_command(MixerCommand::AddFx { target: FxTarget::Track(0), slot: 0, effect: Box::new(Gain::at(0.0)) });
     let mut keep = Vec::new();
     let (tap, _reader) = tap_at(0, &mut keep);
-    mixer.apply_command(MixerCommand::SetFxTap { target: FxTarget::Track(0), tap: Some(tap) });
+    mixer.apply_command(MixerCommand::SetFxTap { at: strip(FxTarget::Track(0)), tap: Some(tap) });
     assert_eq!(frees_applying(&mut mixer, vec![MixerCommand::RemoveTrack { track_id: 0 }]), 0);
     let track = retired.try_iter().find_map(|r| match r {
         Retired::Track(track) => Some(track),
@@ -61,7 +65,7 @@ fn a_removed_track_takes_its_tap_home() {
     });
     assert!(track.is_some_and(|t| t.chain.tap().is_some()), "the track went home without its tap");
     let (next, _r) = tap_at(0, &mut keep);
-    assert_eq!(touched_applying(&mut mixer, vec![MixerCommand::SetFxTap { target: FxTarget::Master, tap: Some(next) }]), (0, 0));
+    assert_eq!(touched_applying(&mut mixer, vec![MixerCommand::SetFxTap { at: strip(FxTarget::Master), tap: Some(next) }]), (0, 0));
 }
 
 /// Six synths, each through a −6 dB insert, the mix on every core: the
@@ -87,7 +91,7 @@ fn the_tap_hears_its_slot_on_any_core_and_changes_nothing_heard() {
         let mut keep = Vec::new();
         let reader = tapped.then(|| {
             let (tap, reader) = tap_at(0, &mut keep);
-            tx.send(MixerCommand::SetFxTap { target: FxTarget::Track(3), tap: Some(tap) }).unwrap();
+            tx.send(MixerCommand::SetFxTap { at: strip(FxTarget::Track(3)), tap: Some(tap) }).unwrap();
             reader
         });
         while !mixer.command_rx.is_empty() {
@@ -138,4 +142,59 @@ fn the_tap_hears_its_slot_on_any_core_and_changes_nothing_heard() {
     let (into, out) = (rms(&pre[tail..]), rms(&post[tail..]));
     assert!(into > 1e-3, "the note did not reach the tap");
     assert!((out / into - 0.5).abs() < 0.01, "out {out} over in {into}: not the insert's -6 dB");
+}
+
+/// A Dream layer's effect, tapped: the host holds the tap and lends it to
+/// the patch sounding, which lends it to the layer's chain — a note on
+/// that layer heard either side of its −6 dB insert, no allocation in the
+/// mix on any thread; taking it away sends it home.
+#[test]
+fn a_dream_layers_tap_hears_its_effect() {
+    use crate::dream::{DreamHost, LayerSet, LayerSpec};
+    let (tx, rx) = mixer_command_channel();
+    let (clip_tx, _clip_rx) = clip_snapshot_channel();
+    let mut mixer = Mixer::new(rx, Arc::new(VuLevels::new()), clip_tx, 48_000, 128);
+    let (retire_tx, retired) = crossbeam_channel::bounded(64);
+    mixer.retire_into(retire_tx);
+    let handle = Arc::new(TrackHandle::new(0, TrackKind::Instrument));
+    handle.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
+    tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle }).unwrap();
+    let layer = LayerSpec {
+        plugin: Some(Box::new(PhosphorSynth::new())),
+        effects: vec![(Box::new(Gain::at(-6.0)), false)],
+        ..LayerSpec::default()
+    };
+    let patch = LayerSet::new(vec![layer]);
+    tx.send(MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(DreamHost::new(Some(Box::new(patch)))) }).unwrap();
+    let mut keep = Vec::new();
+    let (tap, mut reader) = tap_at(0, &mut keep);
+    tx.send(MixerCommand::SetFxTap { at: crate::fx::tap::TapAt::Layer { track: 0, part: 0 }, tap: Some(tap) }).unwrap();
+    while !mixer.command_rx.is_empty() {
+        mixer.drain_commands();
+    }
+    let transport = Transport::new(120.0);
+    let mut out = vec![0.0f32; 256];
+    mixer.process(&mut out, &[super::tests::make_note_on(57, 100)], &transport);
+    let on_workers = mixer.workers.worker_allocations();
+    let here = crate::alloc_count::allocations_during(|| {
+        for _ in 0..30 {
+            mixer.process(&mut out, &[], &transport);
+        }
+    });
+    assert_eq!(here, 0, "the mix allocated with a layer tapped");
+    assert_eq!(mixer.workers.worker_allocations() - on_workers, 0, "a worker allocated");
+    let frames = reader.pre.available();
+    assert_eq!(frames, 31 * 128, "every block of the layer heard");
+    let mut pre = vec![0.0; frames * 2];
+    let mut post = vec![0.0; frames * 2];
+    reader.pre.read(&mut pre);
+    reader.post.read(&mut post);
+    let rms = |v: &[f32]| (v.iter().map(|s| s * s).sum::<f32>() / v.len() as f32).sqrt();
+    let tail = frames * 2 - 10 * 256;
+    let (into, outof) = (rms(&pre[tail..]), rms(&post[tail..]));
+    assert!(into > 1e-3, "the layer's note did not reach the tap");
+    assert!((outof / into - 0.5).abs() < 0.01, "out {outof} over in {into}: not the layer's -6 dB");
+    tx.send(MixerCommand::SetFxTap { at: crate::fx::tap::TapAt::Layer { track: 0, part: 0 }, tap: None }).unwrap();
+    mixer.drain_commands();
+    assert_eq!(gone(&retired), 1, "the layer's tap did not go home");
 }

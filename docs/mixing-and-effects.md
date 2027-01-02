@@ -106,7 +106,8 @@ Good to know:
 ## See the sound go through an effect (`i`)
 
 Open any of Phosphor's own effects and play the song: the panel shows the
-sound going through it as it plays.
+sound going through it as it plays — on a track, a return, the master, a
+playground circle or a Dream Synth layer alike.
 
 - **Every effect** has two meters along the bottom: **in**, what reaches
   the effect, and **out**, what it passes on. A compressor's out sits under
