@@ -138,6 +138,8 @@ impl App {
             }
             Some(FxType::Gate) => rows(crate::ui::fx::GATE_ROWS, &crate::ui::fx::gate_row_name),
             Some(FxType::Utility) => rows(phosphor_dsp::fx::utility::PARAM_COUNT, &crate::ui::fx::utility_row_name),
+            // The knobs; the strip is notes, not a knob to turn.
+            Some(FxType::Tune) => rows(crate::ui::fx::TUNE_ROW_NOTES, &crate::ui::fx::tune_row_name),
             Some(FxType::Filter) => {
                 use crate::ui::fx::{filter_row_name, FILTER_LIST_ORDER, FILTER_ROWS};
                 paged((0..FILTER_ROWS).map(|at| FILTER_LIST_ORDER.row(at)).map(|i| knob(filter_row_name(i), Ctl::FxRow(i))).collect())

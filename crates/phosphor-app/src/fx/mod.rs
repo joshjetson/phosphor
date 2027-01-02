@@ -30,6 +30,7 @@ pub mod saturator;
 pub mod tape;
 pub mod time_processor;
 pub mod trail;
+pub mod tune;
 pub mod utility;
 pub mod vintage_sampler;
 pub mod vocoder;
@@ -45,6 +46,7 @@ pub use reverb::Reverb;
 pub use saturator::Saturator;
 pub use tape::Tape;
 pub use time_processor::TimeProcessor;
+pub use tune::Tune;
 pub use utility::Utility;
 pub use vintage_sampler::VintageSampler;
 pub use vocoder::Vocoder;
@@ -74,6 +76,18 @@ pub fn refused_on(track: &crate::state::TrackState, fx_type: FxType) -> Option<&
     vocoder::refused_on(track, fx_type)
 }
 
+/// The controls a new effect of `fx_type` starts at on a track of `kind`,
+/// beyond its defaults: a vocoder's voice and carrier (see
+/// [`vocoder::roles_for`]), Tune's range (see [`tune::range_for`]).
+#[must_use]
+pub fn starts_for(fx_type: FxType, kind: phosphor_core::project::TrackKind) -> Vec<(usize, f32)> {
+    match fx_type {
+        FxType::Vocoder => vocoder::roles_for(kind),
+        FxType::Tune => tune::range_for(kind),
+        _ => Vec::new(),
+    }
+}
+
 /// The effect behind a menu entry, or `None` if this build cannot make one.
 ///
 /// The landing point for each built-in, and every one is here. The
@@ -98,6 +112,7 @@ pub fn build(fx_type: FxType) -> Option<Box<dyn Effect>> {
         FxType::Saturator => Some(Box::new(Saturator::new())),
         FxType::Gate => Some(Box::new(Gate::new())),
         FxType::Utility => Some(Box::new(Utility::new())),
+        FxType::Tune => Some(Box::new(Tune::new())),
         // Not one of this build's: a plugin is made from its saved state by
         // `crate::plugins::build`, never from its type alone.
         FxType::Plugin(_) => None,
@@ -173,6 +188,7 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
         FxType::Saturator => info!(phosphor_dsp::fx::saturator::natural_param),
         FxType::Gate => info!(phosphor_dsp::fx::gate::natural_param),
         FxType::Utility => info!(phosphor_dsp::fx::utility::natural_param),
+        FxType::Tune => info!(phosphor_dsp::fx::tune::natural_param),
         FxType::Plugin(_) => None,
     }
 }
@@ -181,28 +197,30 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
 /// worked out from its settings without building one — so the mixer's
 /// delay compensation can be planned on the screen's thread, from the
 /// mirror, as a plugin's is from its own report. Zero for every built-in
-/// but the pitch shifter, the limiter, a gate looking ahead and the two
-/// whose oversampling holds the sound back a fraction of a millisecond —
-/// the saturator and the vintage sampler — and for a plugin, whose delay is
-/// its own report (see [`crate::plugins::latency`]). Each pins this to
+/// but the pitch shifter, Tune, the limiter, a gate looking ahead and the
+/// two whose oversampling holds the sound back a fraction of a millisecond
+/// — the saturator and the vintage sampler — and for a plugin, whose delay
+/// is its own report (see [`crate::plugins::latency`]). Each pins this to
 /// what the effect reports in its own test.
 #[must_use]
 pub fn latency_of(fx_type: FxType, params: &[f32], sample_rate: u32) -> usize {
     match fx_type {
         FxType::PitchShifter => phosphor_dsp::fx::pitch::latency(params, f64::from(sample_rate)),
+        FxType::Tune => phosphor_dsp::fx::tune::latency(params, f64::from(sample_rate)),
         FxType::Gate => phosphor_dsp::fx::gate::latency(params, f64::from(sample_rate)),
         fixed => reach_of(fixed, sample_rate),
     }
 }
 
 /// The most delay a built-in effect can take on by turning its controls,
-/// at `sample_rate`: for the pitch shifter, its slowest mode's; for the
-/// gate, its longest lookahead; for the rest, the one delay each always
-/// has, which is none for most.
+/// at `sample_rate`: for the pitch shifter, its slowest mode's; for Tune,
+/// its lowest range's; for the gate, its longest lookahead; for the rest,
+/// the one delay each always has, which is none for most.
 #[must_use]
 pub fn reach_of(fx_type: FxType, sample_rate: u32) -> usize {
     match fx_type {
         FxType::PitchShifter => phosphor_dsp::fx::pitch::most_latency(f64::from(sample_rate)),
+        FxType::Tune => phosphor_dsp::fx::tune::most_latency(f64::from(sample_rate)),
         FxType::Limiter => phosphor_dsp::fx::limiter::latency(f64::from(sample_rate)),
         FxType::Gate => phosphor_dsp::fx::gate::most_latency(f64::from(sample_rate)),
         FxType::Saturator => phosphor_dsp::fx::saturator::LATENCY,
@@ -240,7 +258,7 @@ pub fn change_wait(fx_type: FxType, params: &[f32], sample_rate: u32) -> usize {
 /// [`latency_of`] can answer more than zero for.
 #[must_use]
 pub fn delays(fx_type: FxType) -> bool {
-    matches!(fx_type, FxType::PitchShifter | FxType::Limiter | FxType::Gate | FxType::Saturator | FxType::VintageSampler)
+    matches!(fx_type, FxType::PitchShifter | FxType::Tune | FxType::Limiter | FxType::Gate | FxType::Saturator | FxType::VintageSampler)
 }
 
 /// Whether this build can actually make one of these.
@@ -354,6 +372,7 @@ pub fn wet_dry_index(fx_type: FxType) -> Option<usize> {
         FxType::Vocoder => Some(phosphor_dsp::fx::vocoder::PARAM_MIX),
         FxType::Filter => Some(phosphor_dsp::fx::filter::PARAM_MIX),
         FxType::Saturator => Some(phosphor_dsp::fx::saturator::PARAM_MIX),
+        FxType::Tune => Some(phosphor_dsp::fx::tune::PARAM_MIX),
         FxType::Eq | FxType::Compressor | FxType::Limiter | FxType::Gate | FxType::Utility | FxType::Plugin(_) => None,
     }
 }
@@ -412,6 +431,7 @@ mod tests {
                 "saturator",
                 "gate",
                 "utility",
+                "tune",
             ]
         );
         // The trim is real, and deliberately not in the menu.
@@ -481,20 +501,20 @@ mod tests {
         assert_eq!(insert_position(&[FxInstance::new(FxType::Limiter, vec![])], FxType::Reverb), 0, "before a limiter");
     }
 
-    /// Only the pitch shifter, the limiter, the gate, the saturator and the
-    /// vintage sampler can delay their sound; every other built-in plans as
-    /// zero, whatever its settings. The gate's lookahead starts off, so a
-    /// new gate plans none. A loop refuses the three that can be late by
-    /// more than a millisecond and takes the two that never are.
+    /// Only the pitch shifter, Tune, the limiter, the gate, the saturator
+    /// and the vintage sampler can delay their sound; every other built-in
+    /// plans as zero, whatever its settings. The gate's lookahead starts
+    /// off, so a new gate plans none. A loop refuses the four that can be
+    /// late by more than a millisecond and takes the two that never are.
     #[test]
     fn only_the_effects_that_delay_have_a_latency() {
-        let delaying = |t: FxType| matches!(t, FxType::PitchShifter | FxType::Limiter | FxType::Gate | FxType::Saturator | FxType::VintageSampler);
+        let delaying = |t: FxType| matches!(t, FxType::PitchShifter | FxType::Tune | FxType::Limiter | FxType::Gate | FxType::Saturator | FxType::VintageSampler);
         for &fx_type in FxType::ALL {
             let late = latency_of(fx_type, &default_params(fx_type), 48_000);
             assert_eq!(late > 0, delays(fx_type) && fx_type != FxType::Gate, "{fx_type:?} plans {late}");
             assert_eq!(delays(fx_type), delaying(fx_type));
             assert_eq!(reach_of(fx_type, 48_000) > 0, delays(fx_type));
-            assert_eq!(too_late_for_a_loop(fx_type), matches!(fx_type, FxType::PitchShifter | FxType::Limiter | FxType::Gate), "{fx_type:?}");
+            assert_eq!(too_late_for_a_loop(fx_type), matches!(fx_type, FxType::PitchShifter | FxType::Tune | FxType::Limiter | FxType::Gate), "{fx_type:?}");
             if !delays(fx_type) {
                 assert_eq!(build(fx_type).unwrap().latency(), 0, "{fx_type:?} reports a delay");
             }

@@ -153,7 +153,7 @@ mod tests {
         let mut out = [PitchHop { input: None, output: None }; 8];
         assert_eq!(meter.history(&mut out), 0);
         for i in 0..(PITCH_HISTORY + 5) {
-            let input = (i % 3 != 0).then_some(i as f32);
+            let input = (!i.is_multiple_of(3)).then_some(i as f32);
             meter.push(PitchHop { input, output: Some(i as f32 + 0.5) });
         }
         assert_eq!(meter.history(&mut out), 8);
@@ -161,7 +161,7 @@ mod tests {
         for (k, hop) in out.iter().enumerate() {
             let i = last - 7 + k;
             assert_eq!(hop.output, Some(i as f32 + 0.5));
-            assert_eq!(hop.input, (i % 3 != 0).then_some(i as f32));
+            assert_eq!(hop.input, (!i.is_multiple_of(3)).then_some(i as f32));
         }
         meter.reset();
         assert_eq!(meter.history(&mut out), 0);

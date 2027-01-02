@@ -23,6 +23,7 @@ one section apiece.
 - [Saturator — warmth, grit and fuzz at the same loudness](#saturator--warmth-grit-and-fuzz-at-the-same-loudness)
 - [Gate — cut the spill and the hum, or key a snare off the kick](#gate--cut-the-spill-and-the-hum-or-key-a-snare-off-the-kick)
 - [Utility — gain, width, mono bass and phase](#utility--gain-width-mono-bass-and-phase)
+- [Tune — auto-tune that follows your song](#tune--auto-tune-that-follows-your-song)
 
 ---
 
@@ -785,6 +786,71 @@ until you turn something — not even the last bit of a sample changes.
 
 Every change glides or crosses over, so nothing clicks, and a control
 turned back to where it started takes its stage out again.
+
+---
+
+## Tune — auto-tune that follows your song
+
+Put it on a vocal and it lands every note on your song's notes: gently,
+so the voice still sounds like the singer, or hard, for the robot sound
+of a thousand records. You don't tell it the key: it already knows.
+
+**Put it on:**
+
+1. Select the vocal's track, `h`/`l` to its `fx` cell, `Enter`, `a`,
+   then **Pitch & voice** and **tune**, `Enter`. It lands first, after a
+   gate.
+2. Play the song. The panel shows what Tune is following right now —
+   `follows Dm7 · D dorian` — the note it is putting the voice on and how
+   far off the voice was (`A3 −18c`), and, where the pane is wide, the
+   voice's pitch over the last seconds against the notes it may land on.
+
+**What it follows.** The chord in force on your chord track, with the
+scale that chord implies; the chord's own notes pull the voice from
+further away than the passing notes, so a note sung between a chord tone
+and its neighbour lands on the chord. Before the first chord, and under
+"no chord", it uses the song's key. With no key and no chords it uses
+every note. To hold it to a key of its own, turn `key` off **follow** to
+the key and pick a `scale`. A chord change is heard from its own moment,
+not a block later.
+
+**The sounds** (`w`, or the `sound` row):
+
+| Sound | What it is |
+|-------|------------|
+| `natural` | Lands every note and keeps the singer's vibrato and scoops — the start |
+| `gentle` | Slower and looser: only notes sung well off are moved |
+| `tight` | Every note landed quickly, still a voice |
+| `robot` | The hard snap: no glide, the vibrato gone, a note sung between two flipping between them |
+| `steady notes` | Long notes held straight |
+| `wide vibrato` | The singer's own vibrato half as wide again |
+| `instrument` | A sax, a violin, a whistle, a lead synth |
+| `bass line` | A fretless or a sung bass |
+
+**The knobs.** `speed` is how fast a note lands (0 is instant); `flex`
+leaves notes sung far off alone; `human` slows the landing on long notes
+only; `vib` makes your own vibrato wider or steadier; `warble` chooses
+the note from the raw pitch, so a wide vibrato flips between two notes —
+the robot's trademark wobble, off unless you want it; `ref A` tunes to a
+band that isn't at 440; `range` is where the voice sits — high voice, low
+voice, instrument or bass — and sets Tune's small delay (4.8 ms for a
+high voice up to 13 ms for a bass), which the rest of the mix waits for,
+so everything stays in time.
+
+**The note strip** (`n`): the twelve notes, lit where Tune may land, the
+chord's notes in the Wingman's colour. `h`/`l` walks it; `Enter` turns a
+note **free** (the voice is left alone near it), then **out** (the next
+nearest note instead), then back **on**; `Backspace` gives it back to the
+song. Your changes stay over every chord. Each note can take an
+automation lane too.
+
+**Instruments and bass.** On a synth's track Tune starts at the
+instrument range. It follows one voice: play a chord into it and it
+passes the chord through untouched, and the meter says `chord heard ·
+passing through · Tune hears one voice`.
+
+Settings save with the song and export exactly as you hear them, and
+every change undoes with `u`.
 
 ---
 

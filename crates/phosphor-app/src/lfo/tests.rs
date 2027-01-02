@@ -475,6 +475,29 @@ utility chans switch
 utility inv l switch
 utility inv r switch
 utility dc switch
+tune-1 sound switch
+tune-1 key switch
+tune-1 scale switch
+tune-1 speed linear
+tune-1 flex linear
+tune-1 human linear
+tune-1 vib linear
+tune-1 warble switch
+tune-1 ref A log
+tune-1 range switch
+tune-1 mix linear
+tune-1 C switch
+tune-1 C# switch
+tune-1 D switch
+tune-1 D# switch
+tune-1 E switch
+tune-1 F switch
+tune-1 F# switch
+tune-1 G switch
+tune-1 G# switch
+tune-1 A switch
+tune-1 A# switch
+tune-1 B switch
 ";
 
 #[test]

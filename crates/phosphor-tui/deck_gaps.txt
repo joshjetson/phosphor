@@ -251,6 +251,9 @@ lane_edit_key	Char('Z')	let through to the lanes' zoom out: not a key of the lan
 lane_picker_key	Backspace	a letter of the picker's find taken back: needs a keyboard, as the find does
 lane_picker_key	Char('N')	the picker's find back a match: needs a keyboard, as the find does
 handle_vocoder_panel_keys	Char('f')	the vocoder's hold: its hold row on the panel turns it from the deck too
+handle_tune_panel_keys	Backspace	a note of Tune's strip back to following: its control turned to follow from the deck does the same
+handle_tune_panel_keys	Delete	alias of Backspace on Tune's strip
+handle_tune_panel_keys	Char('q')	alias of Esc: BACK does the same
 note_tool_key	Char(';')	the groove card: editing a clip's feel at the roll needs a keyboard, as the roll's other tools do
 handle_tracks_keys	Char('"')	a pattern clip: the pattern is typed text, which needs a keyboard
 roll_pattern_key	Char('"')	a pattern clip's text from the roll: typed, which needs a keyboard

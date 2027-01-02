@@ -95,8 +95,9 @@ pub(crate) fn hz_midi(hz: f64) -> f64 {
 /// A phrase in a register from `base` (a MIDI number): twelve notes with
 /// a singer's errors, in C major when `base` is a C.
 pub(crate) fn melody(base: f64) -> Vec<Note> {
-    // (semitones, seconds, off, scoop, vibrato, vowel, fricative, glide)
-    const PHRASE: [(f64, f64, f64, f64, f64, usize, f64, f64); 12] = [
+    /// Semitones, seconds, off, scoop, vibrato, vowel, fricative, glide.
+    type Spec = (f64, f64, f64, f64, f64, usize, f64, f64);
+    const PHRASE: [Spec; 12] = [
         (0.0, 0.40, 12.0, 80.0, 0.0, 0, 0.0, 0.0),
         (2.0, 0.30, -25.0, 0.0, 0.0, 3, 0.0, 0.08),
         (4.0, 0.90, 18.0, 60.0, 55.0, 0, 0.06, 0.0),

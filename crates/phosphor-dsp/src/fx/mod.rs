@@ -4,7 +4,7 @@
 //! as distinct from the instruments in the crate root. They share three
 //! properties that the instruments do not need:
 //!
-//! * **Zero latency, with five exceptions.** Nothing else here reports a
+//! * **Zero latency, with six exceptions.** Nothing else here reports a
 //!   delay, so the mixer never has to compensate for one. That rules out
 //!   linear-phase filtering and lookahead, and both were given up
 //!   deliberately. The pitch shifter is one exception: moving a pitch while
@@ -18,7 +18,9 @@
 //!   the switch's. The saturator and the vintage sampler are the last two:
 //!   their oversampling and converter kernels hold the sound back a fixed
 //!   fraction of a millisecond, which each declares, so a dry copy beside
-//!   them lines up rather than combing.
+//!   them lines up rather than combing. Tune is a sixth: its corrector
+//!   reads the voice within half a period of a fixed delay, the range's
+//!   longest period, which it declares.
 //! * **Bit-exact bypass.** An effect that is bypassed, or whose wet/dry sits
 //!   at zero, must return the input untouched — not "run with neutral
 //!   settings", which is only neutral to within a rounding error. The dry
@@ -46,6 +48,7 @@ mod song_phase;
 mod sound_table;
 pub mod tape;
 pub mod time_processor;
+pub mod tune;
 pub mod utility;
 pub mod vintage_sampler;
 pub mod vocoder;

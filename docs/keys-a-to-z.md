@@ -530,6 +530,13 @@ it takes. Full section:
 add a voice track. Put on headphones, sing into input 1 and play. Full
 section: [Vocoder](mixing-and-effects.md#vocoder--plug-in-a-mic-and-make-the-synth-talk).
 
+**Tune a vocal (auto-tune)** — Select the vocal's track, `h`/`l` to its
+`fx` cell, `Enter`, `a`, *Pitch & voice*, *tune*, `Enter`. It follows the
+chord track and the key by itself; `w` picks a sound (`robot` for the hard
+snap); `n` opens the note strip, where `Enter` frees or takes out a note
+and `Backspace` gives it back. Full section:
+[Tune](mixing-and-effects.md#tune--auto-tune-that-follows-your-song).
+
 **Master effects (an EQ, a limiter on the whole mix)** — `Space+2`, `j`
 down to the master (row **M**), `Enter`, `l` to `fx`, `Enter`: its rack,
 with the add menu on it. See

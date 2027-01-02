@@ -123,7 +123,7 @@ fn score(notes: &[Note], voice: Voice, range: (f64, f64), seed: u64) -> Score {
             alarms += usize::from(reading.hz.is_some());
             continue;
         }
-        if span.iter().any(|&f| f == 0.0) {
+        if span.contains(&0.0) {
             continue;
         }
         voiced_hops += 1;
