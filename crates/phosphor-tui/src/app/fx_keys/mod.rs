@@ -438,6 +438,11 @@ impl App {
         if !self.nav.clip_view.fx.locked && slot.is_some_and(|slot| self.fx_sound_keys(key, slot)) {
             return;
         }
+        // What every built-in effect's panel shows of the signal through
+        // it, on its face or its panel.
+        if key.code == KeyCode::Char('i') && !matches!(self.open_fx_type(), Some(FxType::Plugin(_)) | None) {
+            return self.step_analyser_view();
+        }
         // The EQ's band switch, the same on its face and its panel, held
         // or not.
         if key.code == KeyCode::Char('o') && self.open_fx_type() == Some(FxType::Eq) {

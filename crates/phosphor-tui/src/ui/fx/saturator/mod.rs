@@ -30,9 +30,22 @@ pub(crate) fn sat_row_name(row: usize) -> &'static str {
 /// The curve as the sound is bent through it, input −1..1 across, output
 /// scaled to fill the height with the automatic gain's view of it: at a
 /// quiet drive a straight line, at a loud one a knee or a fold.
-pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color) {
+///
+/// `input_db`, while the signal plays, marks where its peaks are riding the
+/// curve, as Ableton's saturator rides a dot on its: right of the middle by
+/// the input's level, so a dot in the bend is a sound being driven.
+pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color, input_db: Option<f32>) {
     let top = (0..=64).map(|i| transfer(params, f64::from(i) / 32.0 - 1.0).abs()).fold(1.0e-9, f64::max);
-    crate::ui::kit::pictures::wave(buf, area, &|x| transfer(params, 2.0 * x - 1.0) / top, ink, None);
+    let riding = input_db
+        .filter(|&db| db > phosphor_app::analyser::LEVEL_FLOOR_DB)
+        .map(|db| 0.5 + 0.5 * f64::from(10f32.powf(db / 20.0).min(1.0)));
+    crate::ui::kit::pictures::wave(buf, area, &|x| transfer(params, 2.0 * x - 1.0) / top, ink, riding);
+}
+
+/// The input's level while the analyser listens at the open panel's
+/// `index`: where the picture's dot rides.
+fn input_db(nav: &NavState, index: usize) -> Option<f32> {
+    super::signal::listening(nav, index).map(|a| a.level_db(phosphor_app::analyser::Which::In))
 }
 
 /// One row, in the unit a person reads it in.
@@ -99,7 +112,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             value: &|row| value(params, row),
             live: &|_| true,
             alarm: &|_| false,
-            picture: Some(&|buf, r| picture(buf, r, params, ink)),
+            picture: Some(&|buf, r| picture(buf, r, params, ink, input_db(nav, index))),
             meter: None,
             order: ListOrder::PLAIN,
         },

@@ -14,6 +14,7 @@
 //! thumbnail are the same code.
 
 pub(crate) mod fx;
+pub(crate) mod signal;
 pub(crate) mod smooth;
 pub(crate) mod smooth_fm;
 pub(crate) mod smooth_fx;
@@ -124,8 +125,15 @@ const FILTER_BOTTOM_DB: f64 = -36.0;
 
 /// A filter's response across 20 Hz to 20 kHz, `response` its level in dB
 /// at a frequency, the corner marked; `hot` when a filter control is the one
-/// being turned.
-pub(crate) fn filter(buf: &mut Buffer, area: Rect, corner_hz: f64, response: &dyn Fn(f64) -> f64, ink: Color, hot: bool) {
+/// being turned; the signal through it `behind` the curve while it plays.
+pub(crate) fn filter(
+    buf: &mut Buffer,
+    area: Rect,
+    (corner_hz, response): (f64, &dyn Fn(f64) -> f64),
+    ink: Color,
+    hot: bool,
+    behind: Option<signal::Behind<'_>>,
+) {
     // One row is enough for the line alone: a chain list's picture.
     if too_small(area, 4, 1) {
         return;
@@ -149,12 +157,15 @@ pub(crate) fn filter(buf: &mut Buffer, area: Rect, corner_hz: f64, response: &dy
     if words {
         decade_ticks(buf, plot_area, area.bottom() - 1);
     }
+    if let Some(behind) = behind {
+        signal::tint(buf, plot_area, behind);
+    }
     pixels::add(buf, plot_area, Takes::Plot, |pen| {
         let levels: &[f64] = if words { &[frac(12.0), frac(0.0), frac(-24.0)] } else { &[] };
         let decades = decades();
         let decades: &[f64] = if words { &decades } else { &[] };
         let corner = hz_frac(corner_hz).filter(|_| words);
-        smooth::filter(pen, &smooth::FilterPicture { plot: plot_area, levels, decades, corner, line, hot, curve: &curve });
+        smooth::filter(pen, &smooth::FilterPicture { plot: plot_area, levels, decades, corner, line, hot, curve: &curve, behind });
     });
 }
 
@@ -345,7 +356,7 @@ mod tests {
         for area in [Rect::new(0, 0, 30, 6), Rect::new(0, 0, 80, 14), Rect::new(0, 0, 10, 2), Rect::new(0, 0, 3, 1), Rect::new(0, 0, 0, 0)] {
             let mut buf = Buffer::empty(Rect::new(0, 0, 80, 14));
             envelope(&mut buf, area, &shape, ink, Some(Stage::Decay), Some(0.5));
-            filter(&mut buf, area, 1_200.0, &response, ink, true);
+            filter(&mut buf, area, (1_200.0, &response), ink, true, None);
             wave(&mut buf, area, &|x| (x * 6.0).sin(), ink, Some(0.3));
             algorithm(&mut buf, area, [true, false, true, false, false, false], [[false; 6]; 6], 5, Some(0), ink);
             if area.width >= 10 {
@@ -362,7 +373,7 @@ mod tests {
         let mut buf = Buffer::empty(area);
         let corner = 1_000.0;
         let response = |hz: f64| phosphor_dsp::synth::ladder_response_db(hz, corner, 0.8, 48_000.0);
-        filter(&mut buf, area, corner, &response, Color::Rgb(9, 9, 9), false);
+        filter(&mut buf, area, (corner, &response), Color::Rgb(9, 9, 9), false, None);
         let braille = |x: u16, y: u16| buf[(x, y)].symbol().chars().next().is_some_and(|c| ('\u{2801}'..='\u{28FF}').contains(&c));
         let top = (0..area.height).find(|&y| (4..area.width).any(|x| braille(x, y))).unwrap();
         let xs: Vec<u16> = (4..area.width).filter(|&x| braille(x, top)).collect();

@@ -63,7 +63,7 @@ fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, ki
         }
         Picture::Filter => {
             let response = |hz: f64| (set.filter_db)(p, hz, sound.sample_rate);
-            pic::filter(buf, area, (set.corner_hz)(p), &response, ink, hot);
+            pic::filter(buf, area, ((set.corner_hz)(p), &response), ink, hot, None);
         }
         Picture::Lfo => {
             let ink = if hot { crate::theme::glow().accent } else { ink };

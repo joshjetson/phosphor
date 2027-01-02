@@ -5,6 +5,7 @@
 //! the TUI and GUI frontends. It has no dependency on any rendering framework.
 
 pub mod actions;
+pub mod analyser;
 pub mod audio_file;
 pub mod audio_track;
 pub mod benchmark;

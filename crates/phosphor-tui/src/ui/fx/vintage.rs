@@ -26,7 +26,7 @@ const BRILLIANCE_READ_HZ: f64 = 16_000.0;
 /// the brilliance tilt, marked at whichever corner is lower.
 pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color) {
     let corner = f64::from(at(params, PARAM_BANDWIDTH_HZ)).min(filter_hz(f64::from(at(params, PARAM_FILTER))));
-    crate::ui::kit::pictures::filter(buf, area, corner, &|hz| response_db(params, hz), ink, false);
+    crate::ui::kit::pictures::filter(buf, area, (corner, &|hz| response_db(params, hz)), ink, false, None);
 }
 
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, hits: &mut HitMap) {

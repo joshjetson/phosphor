@@ -151,6 +151,11 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
+- **Next — See the sound go through an effect.** Play the song with an
+  effect open: in and out meters on every effect, and the spectrum behind
+  the EQ's curve, so a boost or a cut is something you can see. `i` steps
+  it. The EQ's high-pass and low-pass now switch on when you turn them.
+  [More…](docs/mixing-and-effects.md#see-the-sound-go-through-an-effect-i)
 - **0.3.196 — Song tools on the command line.** `phosphor --stems`,
   `--loudness`, `--diff` and `--info` work on a song without opening it.
   [More…](docs/command-line.md)

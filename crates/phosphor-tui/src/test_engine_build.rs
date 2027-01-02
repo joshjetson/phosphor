@@ -228,6 +228,7 @@ pub(crate) mod tests {
             MixerCommand::SetSetTap(_) => "SetSetTap".into(),
             MixerCommand::RecordSet(on) => format!("RecordSet {on}"),
             MixerCommand::SetScopeTap(tap) => format!("SetScopeTap {}", tap.is_some()),
+            MixerCommand::SetFxTap { target, tap } => format!("SetFxTap {target:?} {:?}", tap.as_ref().map(|t| t.slot())),
             MixerCommand::SetMonoCheck(on) => format!("SetMonoCheck {on}"),
             MixerCommand::SetTempoMap(map) => format!("SetTempoMap {map:?}"),
             MixerCommand::SetChordMap(map) => format!("SetChordMap {map:?}"),

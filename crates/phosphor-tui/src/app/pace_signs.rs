@@ -15,7 +15,9 @@
 //!   the full rate until it ends, as every frame was before.
 //! - **Screens that are live by nature** — the practice room running, the
 //!   scope, the audio setup's input meters, the note lanes lingering after
-//!   a key — drawn at the full rate while they are up.
+//!   a key — drawn at the full rate while they are up; an effect's signal
+//!   while it shows something or is still falling, and no longer once it
+//!   has fallen to nothing.
 //!
 //! Anything else that moves on its own (a warning's blink, an age ticking
 //! in the history, an effect's LFO swinging) keeps itself drawn because
@@ -142,6 +144,8 @@ impl App {
     fn live_screen_up(&self) -> bool {
         (self.nav.practice.open && self.nav.practice.run.is_some())
             || self.nav.motion.scope.is_some()
+            // An effect's signal, while there is any to see or falling.
+            || self.nav.analyser.as_ref().is_some_and(|a| a.moving())
             || self.nav.audio_setup.open
             || crate::ui::keys_recently_held(&self.nav)
     }

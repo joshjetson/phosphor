@@ -23,6 +23,24 @@ impl Mixer {
         self.resolve_groups();
     }
 
+    /// The effect tap moved to `target`, or taken away. The old one comes
+    /// out of whichever chain held it — a chain since removed holds none to
+    /// take — and every tap that leaves goes home to be dropped, as does a
+    /// new one with no chain to go in.
+    fn set_fx_tap(&mut self, target: FxTarget, tap: Option<crate::fx::tap::FxTap>) {
+        if let Some(gone) = self.fx_tap_at.take().and_then(|at| self.chain_mut(at)?.set_tap(None)) {
+            self.retire(Retired::FxTap(gone));
+        }
+        let Some(tap) = tap else { return };
+        match self.chain_mut(target) {
+            Some(chain) => {
+                chain.set_tap(Some(tap));
+                self.fx_tap_at = Some(target);
+            }
+            None => self.retire(Retired::FxTap(tap)),
+        }
+    }
+
     /// The instrument on track `track_id`, when there is one — what every
     /// sampler command is addressed to.
     fn instrument_mut(&mut self, track_id: usize) -> Option<&mut Box<dyn Plugin>> {
@@ -605,6 +623,7 @@ impl Mixer {
                     self.retire(Retired::Tap(gone));
                 }
             }
+            MixerCommand::SetFxTap { target, tap } => self.set_fx_tap(target, tap),
             MixerCommand::SetMonoCheck(on) => self.mono_check = on,
             MixerCommand::RecordSet(on) => {
                 if let Some(tap) = self.set_tap.as_mut().filter(|_| on != self.recording_set) {

@@ -29,6 +29,7 @@ use phosphor_app::fx::eq_from_natural_params;
 use phosphor_dsp::fx::eq::{natural_param, q_to_octaves, BandType, ParametricEq, Slope, PARAM_COUNT};
 
 use crate::ui::device::face::{self, Face, FaceKnob};
+use crate::ui::kit::pictures::signal::Behind;
 use crate::ui::kit::plot::{hz_at, hz_frac, plot, Dots};
 
 /// Decibels the curve spans, above and below unity.
@@ -312,15 +313,19 @@ fn then_solo(params: &[f32], band: usize, sample_rate: f64) -> Option<Parametric
     Some(eq_from_natural_params(&solo, sample_rate))
 }
 
-/// The curve drawn into `area`, every row of it — and, on the panel, each
-/// band's number a handle a click picks and a drag moves.
-fn curve(buf: &mut Buffer, area: Rect, params: &[f32], rate: f64, view: &FxView, hits: Option<&mut HitMap>) {
+/// The curve drawn into `area`, every row of it, the signal through the EQ
+/// behind it while it plays — and, on the panel, each band's number a
+/// handle a click picks and a drag moves.
+fn curve(buf: &mut Buffer, area: Rect, (params, rate): (&[f32], f64), view: &FxView, behind: Option<Behind<'_>>, hits: Option<&mut HitMap>) {
     let (lines, handles) = curve_lines(params, rate, view, usize::from(area.width), usize::from(area.height.saturating_sub(1)));
     for (row, line) in lines.iter().enumerate() {
         buf.set_line(area.x, area.y + row as u16, line, area.width);
     }
     if !lines.is_empty() {
-        curve_picture(buf, area, params, rate, view, &handles);
+        if let Some(behind) = behind {
+            crate::ui::kit::pictures::signal::tint(buf, plot_of(area), behind);
+        }
+        curve_picture(buf, area, (params, rate), view, &handles, behind);
     }
     if let Some(hits) = hits {
         for (band, at) in handles.iter().enumerate() {
@@ -332,12 +337,18 @@ fn curve(buf: &mut Buffer, area: Rect, params: &[f32], rate: f64, view: &FxView,
     }
 }
 
+/// The plot inside a curve's `area`: right of the decibel labels, above
+/// the frequency ticks.
+fn plot_of(area: Rect) -> Rect {
+    const LABEL: u16 = 5;
+    Rect { x: area.x + LABEL, width: area.width.saturating_sub(LABEL), height: area.height.saturating_sub(1), ..area }
+}
+
 /// The curve's picture for a window, from the same designs, rows and
 /// columns the cells were drawn from (see `eq_pixels`).
-fn curve_picture(buf: &Buffer, area: Rect, params: &[f32], rate: f64, view: &FxView, handles: &Handles) {
-    const LABEL: u16 = 5;
-    let rows = usize::from(area.height.saturating_sub(1));
-    let plot = Rect { x: area.x + LABEL, width: area.width.saturating_sub(LABEL), height: rows as u16, ..area };
+fn curve_picture(buf: &Buffer, area: Rect, (params, rate): (&[f32], f64), view: &FxView, handles: &Handles, behind: Option<Behind<'_>>) {
+    let plot = plot_of(area);
+    let rows = usize::from(plot.height);
     crate::pixels::add(buf, plot, crate::pixels::Takes::Plot, |pen| {
         let composite = eq_from_natural_params(params, rate);
         let solo = (view.band < FxView::TRIM).then(|| then_solo(params, view.band, rate)).flatten();
@@ -375,6 +386,7 @@ fn curve_picture(buf: &Buffer, area: Rect, params: &[f32], rate: f64, view: &FxV
                 composite: &whole,
                 solo: solo.is_some().then_some(solo_ref),
                 handles: &cells,
+                behind,
             },
         );
     });
@@ -408,7 +420,12 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
     const STRIP: u16 = 2;
     let spare = area.height.saturating_sub(used + STRIP);
     if usize::from(spare) > CURVE_MIN_ROWS {
-        curve(buf, Rect { y: area.y + used, height: spare, ..area }, params, rate, view, Some(hits));
+        let behind = super::signal::behind(nav, index);
+        curve(buf, Rect { y: area.y + used, height: spare, ..area }, (params, rate), view, behind, Some(hits));
+    } else if let Some(behind) = super::signal::behind(nav, index).filter(|_| spare >= 2) {
+        // Too short for the curve: the signal alone, under the chips.
+        let rows = Rect { y: area.y + used + STRIP, height: spare, ..area };
+        crate::ui::kit::pictures::signal::alone(buf, rows, behind);
     }
     let strip_y = area.y + used + if usize::from(spare) > CURVE_MIN_ROWS { spare } else { 0 };
     if usize::from(strip_y - area.y) < h {
@@ -580,7 +597,8 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
     let rest = Rect { y: area.y + chain, height: area.height.saturating_sub(chain), ..area };
     let readout = eq_readout(params, &FxView { band, ..view.clone() }, nav.clip_view.fx.slot.unwrap_or(0));
     // The face's curve is a picture: its bands are turned by the knobs.
-    let picture = |buf: &mut Buffer, r: Rect| curve(buf, r, params, rate, &FxView { band, ..view.clone() }, None);
+    let behind = nav.clip_view.fx.slot.and_then(|slot| super::signal::behind(nav, slot));
+    let picture = |buf: &mut Buffer, r: Rect| curve(buf, r, (params, rate), &FxView { band, ..view.clone() }, behind, None);
     face::draw(
         frame.buffer_mut(),
         rest,

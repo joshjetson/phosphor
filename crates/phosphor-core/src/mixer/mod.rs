@@ -76,6 +76,9 @@ pub struct Mixer {
     /// Where the scope's copy of the master leaves, while the scope is
     /// open: see [`MixerCommand::SetScopeTap`].
     scope_tap: Option<crate::record_tap::RecordTap>,
+    /// The chain holding the effect tap, while a panel is open on one of
+    /// its slots: see [`MixerCommand::SetFxTap`].
+    fx_tap_at: Option<FxTarget>,
     /// One scratch buffer for the whole MIDI-FX layer. Pass 1 is
     /// sequential, so one is enough for every track's chain.
     midi_fx_scratch: Vec<MidiEvent>,
@@ -261,6 +264,8 @@ pub enum Retired {
     /// A record tap a newer one replaced: the last handles on a ring are
     /// the free of the ring.
     Tap(crate::record_tap::RecordTap),
+    /// An effect's tap a newer one replaced, or a closed panel let go of.
+    FxTap(crate::fx::tap::FxTap),
     /// A bus's or the master's handle a newer one replaced.
     Handle(Arc<TrackHandle>),
     /// A circle's chain a playground player is done with — see
@@ -358,6 +363,7 @@ impl Mixer {
             set_tap: None,
             recording_set: false,
             scope_tap: None,
+            fx_tap_at: None,
             midi_fx_scratch: Vec::with_capacity(crate::midi_fx::MIDI_FX_EVENT_CAPACITY),
             last_window: None,
             loop_pass: 0,
@@ -507,6 +513,7 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
         | Retired::Envelopes(_)
         | Retired::ChordMap(_)
         | Retired::Tap(_)
+        | Retired::FxTap(_)
         | Retired::Input(_)
         | Retired::Handle(_) => {}
     }
@@ -803,5 +810,7 @@ mod tests_returns;
 mod tests_computer;
 #[cfg(test)]
 mod tests_channel_eq;
+#[cfg(test)]
+mod tests_fx_tap;
 #[cfg(test)]
 mod tests_pad_keys;

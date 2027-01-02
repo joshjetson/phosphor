@@ -88,7 +88,7 @@ impl VuLevels {
 /// playing. Twenty decibels a second is a peak meter's usual fall (IEC
 /// 60268-10's is 20 dB in 1.5 to 2.8 s, a DAW channel's a little quicker):
 /// a hit holds a cell for half a second, so a groove reads as a level.
-const VU_RELEASE_DB_PER_SEC: f32 = 20.0;
+pub const VU_RELEASE_DB_PER_SEC: f32 = 20.0;
 
 /// The factor a meter falls by over a block of `frames` at `sample_rate`:
 /// a time, not a count of blocks, so it falls at the same speed whatever

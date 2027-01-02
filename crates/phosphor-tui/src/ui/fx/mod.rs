@@ -38,6 +38,7 @@ mod rack;
 mod reverb;
 mod saturator;
 mod sends;
+mod signal;
 mod slots;
 mod tape;
 mod time;
@@ -90,8 +91,8 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
         FxType::PitchShifter => pitch::picture(buf, area, fx, ink),
         FxType::Limiter => limiter::picture(buf, area, fx, ink),
         FxType::Vocoder => vocoder::picture(buf, area, fx, ink),
-        FxType::Filter => filter::picture(buf, area, fx, nav.sample_rate, ink),
-        FxType::Saturator => saturator::picture(buf, area, params, ink),
+        FxType::Filter => filter::picture(buf, area, fx, nav.sample_rate, ink, None),
+        FxType::Saturator => saturator::picture(buf, area, params, ink, None),
         FxType::Gate => gate::picture(buf, area, fx, ink),
         FxType::Utility => utility::picture(buf, area, params, ink),
         FxType::Plugin(_) => {}
@@ -177,7 +178,16 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
         return;
     };
     let (Some(slot), Some(ink)) = (nav.fx_chain_here().get(index), crate::ui::device::ink_here(nav)) else { return };
+    // The signal's meters take the bottom row, where the analyser listens.
+    let (area, meters) = signal::split(area, nav, index);
+    panel_or_face(frame, area, nav, (slot, index), ink, hits);
+    if let Some((row, analyser)) = meters {
+        signal::strip(frame.buffer_mut(), row, nav, analyser);
+    }
+}
 
+/// The open slot's face, where it has one and it is shown, else its panel.
+fn panel_or_face(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index): (&FxInstance, usize), ink: Color, hits: &mut HitMap) {
     if nav.face_here().is_some() {
         match slot.fx_type {
             FxType::Eq => return eq::render_face(frame, area, nav, slot, ink, hits),

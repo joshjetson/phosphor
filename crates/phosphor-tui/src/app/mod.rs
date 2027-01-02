@@ -27,6 +27,7 @@ use standard_keys::Cut;
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
 mod add_browser_keys;
 mod add_track;
+mod analyser;
 mod arrows;
 pub(crate) mod audio_chop;
 pub(crate) mod auto_chop;
@@ -923,6 +924,9 @@ impl App {
             // Which devices this player looks at as panels rather than faces.
             let views = phosphor_app::config::read(phosphor_app::device::VIEWS_PREF);
             nav.device_views = phosphor_app::device::DeviceViews::from_pref(views.as_ref());
+            // What the effect panels show of the signal through them.
+            let analyser = phosphor_app::config::read(phosphor_app::analyser::VIEW_PREF);
+            nav.analyser_view = phosphor_app::analyser::View::from_pref(analyser.as_ref());
             // Where the MIDI clock goes is how this studio is wired.
             nav.midi_out.clock = midi_out::clock_prefs();
         }
@@ -1483,6 +1487,8 @@ impl App {
                 self.nav.meters.update(&self.nav.tracks, snapshot.playing, phosphor_midi::clock::now_micros() / 1_000);
             // ...and motion's sparks, readouts and scope, the same way.
             self.follow_motion(&snapshot, frame_ms);
+            // ...and the signal through the effect whose panel is open.
+            self.follow_analyser(phosphor_midi::clock::now_micros() / 1_000);
             // ...and the keys a wingman lights on the roll.
             self.follow_wingman(&snapshot);
             // ...and the automation lanes: overrides seen, the engine told.

@@ -1,5 +1,6 @@
 //! The EQ's curve in full resolution, for a window: the gridlines where
-//! the cells put them, the band's frequency a line down, the whole EQ a
+//! the cells put them, the signal through the EQ behind everything while
+//! it plays, the band's frequency a line down, the whole EQ a
 //! smooth line with its body shaded toward 0 dB, the band under the cursor
 //! lit over it, and each band's number on a rounded key at its place on
 //! the curve. Everything is what `eq` worked out for the cells.
@@ -8,6 +9,7 @@ use ratatui::layout::Rect;
 
 use crate::pixels::{Ink, Pen, Shape};
 use crate::theme::{self, blend};
+use crate::ui::kit::pictures::signal::{self, Behind};
 use crate::ui::kit::pictures::smooth::{body, level_line, plain_ground, span, upright, x_of};
 
 pub(super) struct EqPicture<'a> {
@@ -22,6 +24,8 @@ pub(super) struct EqPicture<'a> {
     pub solo: Option<&'a dyn Fn(f64) -> Option<f64>>,
     /// Each band's number's cell.
     pub handles: &'a [Handle],
+    /// The signal through the EQ, behind the curve, while it plays.
+    pub behind: Option<Behind<'a>>,
 }
 
 /// A band's number on the curve: its cell, whether it is the band under
@@ -41,6 +45,9 @@ pub(super) fn picture(pen: &mut Pen, p: &EqPicture) {
         let y = f32::from(p.plot.y) + row as f32 + 0.5;
         let colour = if zero { theme::grid_major() } else { theme::grid_minor() };
         level_line(pen, at, y, !zero, colour);
+    }
+    if let Some(behind) = p.behind {
+        signal::picture(pen, at, behind);
     }
     let lit = theme::amber_bright_val();
     if let Some(x) = p.cursor {

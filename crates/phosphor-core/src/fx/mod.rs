@@ -26,6 +26,7 @@ mod gain;
 mod key;
 mod meter;
 mod slot;
+pub mod tap;
 
 pub use band_meter::{BandBlock, BandFlags, BandMeter, BAND_FLOOR_DB, BAND_LANES};
 pub use gain::Gain;
@@ -376,6 +377,10 @@ pub trait Effect: Send {
 pub struct FxChain {
     slots: Vec<FxSlot>,
     sample_rate: f32,
+    /// The signal either side of the slot whose panel is open, when it is
+    /// one of this chain's: see [`tap`]. It listens at a place, not at an
+    /// effect, as the panel is open on a place.
+    tap: Option<tap::FxTap>,
 }
 
 impl FxChain {
@@ -386,6 +391,7 @@ impl FxChain {
             // the audio thread, and a seventh is refused rather than grown.
             slots: Vec::with_capacity(MAX_FX_SLOTS),
             sample_rate: sample_rate.max(1) as f32,
+            tap: None,
         }
     }
 
@@ -500,8 +506,17 @@ impl FxChain {
         keys: &ChainKeys<'_>,
         scratch: &mut FxScratch,
     ) {
-        for (slot, &key) in self.slots.iter_mut().zip(keys) {
-            slot.process(left, right, &FxContext { key, ..*ctx }, scratch);
+        // One compare a slot for the tap: the slot it listens at, or none.
+        let tapped = self.tap.as_ref().map_or(usize::MAX, tap::FxTap::slot);
+        for (at, (slot, &key)) in self.slots.iter_mut().zip(keys).enumerate() {
+            let tap = self.tap.as_mut().filter(|_| at == tapped);
+            if let Some(tap) = tap {
+                tap.before(left, right);
+                slot.process(left, right, &FxContext { key, ..*ctx }, scratch);
+                tap.after(left, right);
+            } else {
+                slot.process(left, right, &FxContext { key, ..*ctx }, scratch);
+            }
         }
     }
 

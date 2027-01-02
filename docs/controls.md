@@ -502,6 +502,7 @@ is already there.
 | `b` | chain, panel | Bypass — the slot stays, the effect steps aside |
 | `[` / `]` | chain | Move the slot earlier / later |
 | `~` | panel | An LFO on the control under the cursor · `~` again shapes it |
+| `i` | panel, face | The sound going through the effect: in and out, out alone, or off — meters on every built-in effect, the spectrum behind the EQ's and the filter's curve |
 | `f` | vocoder panel | Hold: the voice frozen where it is · `f` again lets go |
 | `Enter` / `m` / `d` | an LFO's row, under the slots | Open its panel / mute it / remove it (it asks) |
 

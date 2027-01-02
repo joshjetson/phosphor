@@ -27,11 +27,18 @@ pub const HIGH_HZ: f32 = 16_000.0;
 /// The quietest level drawn, in dBFS: a reading of 0 is this or quieter.
 pub const FLOOR_DB: f32 = -72.0;
 
-/// The centre frequency of band `band`.
+/// The centre frequency of the scope's band `band`.
 #[must_use]
 pub fn band_hz(band: usize) -> f32 {
-    let t = (band as f32 + 0.5) / BANDS as f32;
-    LOW_HZ * (HIGH_HZ / LOW_HZ).powf(t)
+    band_centre(band, BANDS, (LOW_HZ, HIGH_HZ))
+}
+
+/// The centre frequency of band `band` of `bands` spaced evenly by octave
+/// across `range`, low to high.
+#[must_use]
+pub fn band_centre(band: usize, bands: usize, (low_hz, high_hz): (f32, f32)) -> f32 {
+    let t = (band as f32 + 0.5) / bands.max(1) as f32;
+    low_hz * (high_hz / low_hz).powf(t)
 }
 
 /// Where `hz` falls across the bands, from 0 at [`LOW_HZ`] to 1 at
@@ -41,55 +48,92 @@ pub fn position_of(hz: f32) -> f32 {
     ((hz / LOW_HZ).ln() / (HIGH_HZ / LOW_HZ).ln()).clamp(0.0, 1.0)
 }
 
-/// The spectrum reader: a forward FFT of [`FFT_LEN`] under a Hann window.
+/// The level [`Spectrum::read_db`] gives silence: far under anything drawn.
+pub const SILENT_DB: f32 = -200.0;
+
+/// The spectrum reader: a forward FFT under a Hann window, read into bands
+/// spaced evenly by octave. The scope's is [`FFT_LEN`] long over [`BANDS`]
+/// bands from [`LOW_HZ`] to [`HIGH_HZ`]; an effect's analyser asks for its
+/// own with [`Spectrum::with`].
 pub struct Spectrum {
     fft: Arc<dyn Fft<f32>>,
     window: Box<[f32]>,
     buf: Box<[Complex<f32>]>,
     scratch: Box<[Complex<f32>]>,
     /// Each band's centre, in bins.
-    centres: [f32; BANDS],
+    centres: Box<[f32]>,
 }
 
 impl Spectrum {
-    /// A reader for audio at `sample_rate`.
+    /// The scope's reader, for audio at `sample_rate`.
     #[must_use]
     pub fn new(sample_rate: u32) -> Self {
-        let fft = FftPlanner::new().plan_fft_forward(FFT_LEN);
+        Self::with(sample_rate, FFT_LEN, (LOW_HZ, HIGH_HZ), BANDS)
+    }
+
+    /// A reader of `len` samples for audio at `sample_rate`, into `bands`
+    /// bands spaced evenly by octave across `range`: band `b` is the
+    /// stretch from `b / bands` to `(b + 1) / bands` of the way across it,
+    /// read at its middle — [`band_centre`].
+    #[must_use]
+    pub fn with(sample_rate: u32, len: usize, range: (f32, f32), bands: usize) -> Self {
+        let len = len.max(2);
+        let fft = FftPlanner::new().plan_fft_forward(len);
         let scratch = vec![Complex::default(); fft.get_inplace_scratch_len()].into_boxed_slice();
-        let window = (0..FFT_LEN)
-            .map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / FFT_LEN as f32).cos())
-            .collect();
-        let bin_hz = sample_rate.max(1) as f32 / FFT_LEN as f32;
+        let window = (0..len).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / len as f32).cos()).collect();
+        let bin_hz = sample_rate.max(1) as f32 / len as f32;
         Self {
             fft,
             window,
-            buf: vec![Complex::default(); FFT_LEN].into_boxed_slice(),
+            buf: vec![Complex::default(); len].into_boxed_slice(),
             scratch,
-            centres: std::array::from_fn(|b| band_hz(b) / bin_hz),
+            centres: (0..bands).map(|b| band_centre(b, bands, range) / bin_hz).collect(),
         }
     }
 
-    /// Read `samples` — [`FFT_LEN`] of them, oldest first; fewer are
+    /// How many samples a reading takes.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.buf.len()
+    }
+
+    /// Whether a reading takes no samples: never, a reader is two or more.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.buf.is_empty()
+    }
+
+    /// Read `samples` — [`Spectrum::len`] of them, oldest first; fewer are
     /// padded with silence — into `out`: each band's level from 0 at
-    /// [`FLOOR_DB`] to 1 at full scale. A band is the loudest bin between
-    /// its neighbours' centres, or — low down, where bands are narrower
-    /// than a bin — the level at its centre read between the two bins
-    /// either side, so the bottom octaves are a slope rather than steps.
-    pub fn read(&mut self, samples: impl Iterator<Item = f32>, out: &mut [f32; BANDS]) {
+    /// [`FLOOR_DB`] to 1 at full scale.
+    pub fn read(&mut self, samples: impl Iterator<Item = f32>, out: &mut [f32]) {
+        self.read_db(samples, out);
+        for slot in out.iter_mut() {
+            *slot = ((*slot - FLOOR_DB) / -FLOOR_DB).clamp(0.0, 1.0);
+        }
+    }
+
+    /// [`Spectrum::read`] in dBFS: a full-scale sine reads 0 in its band,
+    /// silence [`SILENT_DB`]. A band is the loudest bin between its
+    /// neighbours' centres, or — low down, where bands are narrower than a
+    /// bin — the level at its centre read between the two bins either
+    /// side, so the bottom octaves are a slope rather than steps.
+    pub fn read_db(&mut self, samples: impl Iterator<Item = f32>, out: &mut [f32]) {
         self.buf.fill(Complex::default());
         for ((slot, s), w) in self.buf.iter_mut().zip(samples).zip(self.window.iter()) {
             slot.re = s * w;
         }
         self.fft.process_with_scratch(&mut self.buf, &mut self.scratch);
         // A full-scale sine under a Hann window peaks at N/4.
-        let scale = 4.0 / FFT_LEN as f32;
-        let half = FFT_LEN / 2;
+        let len = self.buf.len();
+        let scale = 4.0 / len as f32;
+        let half = len / 2;
         let level = |bin: usize| self.buf[bin.min(half)].norm() * scale;
-        for (b, slot) in out.iter_mut().enumerate() {
+        let last = self.centres.len().min(out.len()).saturating_sub(1);
+        for (b, slot) in out.iter_mut().enumerate().take(self.centres.len()) {
             let centre = self.centres[b];
             let lo = if b == 0 { centre } else { (self.centres[b - 1] + centre) / 2.0 };
-            let hi = if b + 1 == BANDS { centre } else { (centre + self.centres[b + 1]) / 2.0 };
+            let hi = if b == last { centre } else { (centre + self.centres[b + 1]) / 2.0 };
             let (a, z) = (lo.ceil() as usize, hi.floor() as usize);
             let amp = if z > a {
                 (a..=z).map(level).fold(0.0, f32::max)
@@ -98,17 +142,9 @@ impl Spectrum {
                 let t = centre - i as f32;
                 level(i) * (1.0 - t) + level(i + 1) * t
             };
-            *slot = normalised(amp);
+            *slot = if amp > 0.0 { (20.0 * amp.log10()).max(SILENT_DB) } else { SILENT_DB };
         }
     }
-}
-
-/// A linear level as a reading: 0 at [`FLOOR_DB`] or below, 1 at 0 dBFS.
-fn normalised(amp: f32) -> f32 {
-    if amp <= 0.0 {
-        return 0.0;
-    }
-    ((20.0 * amp.log10() - FLOOR_DB) / -FLOOR_DB).clamp(0.0, 1.0)
 }
 
 /// A stretch of stereo, pictured.
