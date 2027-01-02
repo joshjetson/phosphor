@@ -63,14 +63,15 @@ mod tests {
     #[test]
     fn the_field_reads_a_line_once_not_every_frame() {
         let dense = format!("[{}]", "hh*128 ".repeat(8));
-        let first = std::time::Instant::now();
         let said = cached_words(&dense, Voice::Drums(None), false);
-        let once = first.elapsed();
-        let again = std::time::Instant::now();
+        // What was kept is swapped for a mark no reading could give: the
+        // frames that follow answer with the mark, so none read the line.
+        let mark: Reading = Ok("kept".to_string());
+        LAST.with(|last| last.borrow_mut().as_mut().expect("the reading was kept").3 = mark.clone());
         for _ in 0..50 {
-            assert_eq!(cached_words(&dense, Voice::Drums(None), false), said);
+            assert_eq!(cached_words(&dense, Voice::Drums(None), false), mark, "a frame read the line again");
         }
-        assert!(again.elapsed() < once.max(std::time::Duration::from_millis(5)), "fifty frames cost less than one reading");
+        assert_ne!(said, mark);
         assert!(cached_words("bd", Voice::Drums(None), false).is_ok());
         assert!(cached_words("bd", Voice::Keys, false).is_err(), "another instrument reads afresh");
         assert_eq!(cached_words("bd ]", Voice::Drums(None), true), Err("`]` without `[` at col 4".to_string()));

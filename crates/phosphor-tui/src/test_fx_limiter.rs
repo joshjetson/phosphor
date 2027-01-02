@@ -142,13 +142,10 @@ mod tests {
         assert!(rig.app.nav.confirm_modal.open && rig.app.nav.confirm_modal.kind == ConfirmKind::AimLimiter, "aim did not ask");
         rig.app.nav.confirm_modal.open = false;
         rig.app.execute_confirm(ConfirmKind::AimLimiter);
-        for _ in 0..600 {
+        crate::test_support::wait_until("the aim never finished", || {
             rig.app.poll_aim();
-            if rig.app.aim_job.is_none() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
+            rig.app.aim_job.is_none()
+        });
         let gain = rig.app.nav.tracks[master].fx_chain[slot].params[PARAM_GAIN];
         let status = rig.app.live_status().unwrap_or_default().to_string();
         assert!(gain > 0.0 && status.contains("LUFS") && status.contains("u undoes"), "gain {gain}, status {status:?}");

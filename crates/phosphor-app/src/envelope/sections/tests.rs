@@ -124,22 +124,23 @@ fn twenty_splits_near_one_spot_stay_within_tolerance() {
     }
 }
 
-/// A split's cost is bounded whatever the segment: the worst over every
-/// bend and a segment a hundred thousand ticks long.
+/// A split's cost is bounded whatever the segment: over every bend and a
+/// segment a hundred thousand ticks long, it draws at most
+/// [`MOST_PIECES`] pieces, each found by a fixed number of trials — so it
+/// is counted in pieces, not timed.
 #[test]
 fn a_split_costs_a_bounded_time() {
-    let mut worst_time = std::time::Duration::ZERO;
     for bend in [-1.0, -0.5, 0.5, 1.0] {
         for at in [1, 25_000, 50_000, 99_999] {
             let mut l = lane(&[(0, 0.0), (100_000, 1.0)]);
             l.points[0].bend = bend;
-            let started = std::time::Instant::now();
             cut_at(&mut l.points, at);
-            worst_time = worst_time.max(started.elapsed());
+            // Past the segment's two ends: the pieces drawn again, the
+            // split among them.
+            let added = l.points.len() - 2;
+            assert!(added as i64 <= MOST_PIECES, "bend {bend} at {at}: a split drew {added} points");
         }
     }
-    // Debug builds run the arithmetic many times slower than a release.
-    assert!(worst_time < std::time::Duration::from_millis(40), "a split took {worst_time:?}");
 }
 
 #[test]

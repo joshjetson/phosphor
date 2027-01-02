@@ -234,14 +234,14 @@ mod tests {
         Arc::new(SamplePcm { data: vec![0.25; 48_000], channels: 1, sample_rate: 48_000.0 })
     }
 
+    /// Polled as the frame loop polls it. The two minutes guard against a
+    /// render that never lands; a busy machine only makes it poll longer.
     fn wait_for(renders: &mut Renders) {
-        for _ in 0..2_000 {
-            if renders.poll() {
-                return;
-            }
+        let guard = Instant::now() + Duration::from_secs(120);
+        while !renders.poll() {
+            assert!(Instant::now() < guard, "the render never landed");
             std::thread::sleep(Duration::from_millis(1));
         }
-        panic!("the render never landed");
     }
 
     #[test]

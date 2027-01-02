@@ -187,10 +187,15 @@ fn knob_torture_leaves_a_tail_that_dies() {
 }
 
 /// **Test 12.** A loud burst into full feedback, then a minute of silence:
-/// nothing that comes out is subnormal, and no block takes much longer than
-/// the typical one — a memory falling into subnormal numbers would.
+/// nothing that comes out is subnormal.
 #[test]
 fn a_long_tail_never_turns_subnormal() {
+    let _ = long_tail_block_times();
+}
+
+/// A loud burst into full feedback, then a minute of silence, a block at a
+/// time: how long each silent block took, with nothing subnormal out.
+fn long_tail_block_times() -> Vec<f64> {
     let mut tp = processor(HOST, &[(PARAM_FEEDBACK, 100.0), (PARAM_DEPTH_A, 0.0), (PARAM_DEPTH_B, 0.0), (PARAM_MIX, 100.0)]);
     let (burst, _) = run(&mut tp, host_sine(220.0, 0.9), (0.2 * HOST) as usize, 512);
     assert!(burst.iter().all(|v| v.is_finite()));
@@ -204,6 +209,17 @@ fn a_long_tail_never_turns_subnormal() {
         times.push(start.elapsed().as_secs_f64());
         assert!(left.iter().chain(&right).all(|v| *v == 0.0 || v.abs() >= f32::MIN_POSITIVE), "a subnormal came out");
     }
+    times
+}
+
+/// The same tail: no block takes much longer than the typical one — a
+/// memory falling into subnormal numbers would. Timed, which a loaded
+/// machine can't promise, so it runs on purpose:
+/// `cargo test --release -p phosphor-dsp a_long_tail_never_slows_down -- --ignored --nocapture`.
+#[test]
+#[ignore = "timing: run alone in a release build"]
+fn a_long_tail_never_slows_down() {
+    let times = long_tail_block_times();
     // The median of the last ten seconds against the first ten: a memory
     // falling into subnormal numbers slows the end of a tail, and a median
     // shrugs off the odd block another test running alongside stole.

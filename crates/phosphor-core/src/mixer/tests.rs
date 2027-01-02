@@ -801,42 +801,57 @@ fn event_age_only_believes_believable_stamps() {
     assert!(expected > 0, "the 10ms case must actually move the event");
 }
 
+/// The clock the stamp tests' blocks are read at: a steady one of their
+/// own, a block's length a block, so the ages the mixer reads are the ages
+/// the tests wrote, however slowly a busy machine runs them.
+struct Steady {
+    micros: u64,
+}
+
+impl Steady {
+    /// Far enough in that any stamp a test writes is after zero.
+    fn new() -> Self {
+        Self { micros: 10_000_000 }
+    }
+
+    /// One 256-frame block at the clock's moment, then the song and the
+    /// clock on a block.
+    fn block(&mut self, mixer: &mut Mixer, output: &mut [f32], messages: &[MidiMessage], transport: &Transport) {
+        mixer.process_at(output, messages, transport, self.micros);
+        transport.advance(256, 44_100);
+        self.micros += 256 * 1_000_000 / 44_100;
+    }
+}
+
 /// A note that arrived 20ms before the callback drained it must land
 /// 20ms earlier in the take than the block edge — the whole point of
 /// stamping arrivals.
 #[test]
 fn recorded_note_lands_where_it_was_played() {
-    // In a fresh test process the arrival clock's anchor is minutes
-    // younger than in any real session, and a 20ms-old stamp would
-    // saturate to zero. Age the anchor past the stamps this test builds.
-    phosphor_midi::clock::init();
-    std::thread::sleep(std::time::Duration::from_millis(30));
     let (mut mixer, tx, clip_rx, transport) = setup_mixer();
     let _handle = add_armed_synth(&tx, 0);
     let tps = 120.0 * Transport::PPQ as f64 / (60.0 * 44_100.0);
     transport.play();
     transport.toggle_record();
     let mut output = vec![0.0f32; 512];
+    let mut clock = Steady::new();
 
     // Roll well past the believable-age window before playing.
     for _ in 0..100 {
-        mixer.process(&mut output, &[], &transport);
-        transport.advance(256, 44_100);
+        clock.block(&mut mixer, &mut output, &[], &transport);
     }
     let pos = transport.position_ticks();
     let age_ticks = (0.020 * 44_100.0 * tps) as i64;
-    let on = stamped(&[0x90, 60, 100], phosphor_midi::clock::now_micros() - 20_000);
-    mixer.process(&mut output, &[on], &transport);
-    transport.advance(256, 44_100);
+    let on = stamped(&[0x90, 60, 100], clock.micros - 20_000);
+    clock.block(&mut mixer, &mut output, &[on], &transport);
 
     for _ in 0..30 {
-        mixer.process(&mut output, &[], &transport);
-        transport.advance(256, 44_100);
+        clock.block(&mut mixer, &mut output, &[], &transport);
     }
-    let off = stamped(&[0x80, 60, 0], phosphor_midi::clock::now_micros());
-    mixer.process(&mut output, &[off], &transport);
+    let off = stamped(&[0x80, 60, 0], clock.micros);
+    mixer.process_at(&mut output, &[off], &transport, clock.micros);
     transport.toggle_record();
-    mixer.process(&mut output, &[], &transport);
+    mixer.process_at(&mut output, &[], &transport, clock.micros);
 
     let snap = clip_rx.try_recv().expect("commit produced no snapshot");
     let note = snap.notes.first().expect("the note was not recorded");
@@ -856,24 +871,21 @@ fn recorded_note_lands_where_it_was_played() {
 /// before the take exists — it clamps to the start.
 #[test]
 fn aged_note_on_the_first_block_clamps_to_the_take_start() {
-    phosphor_midi::clock::init();
-    std::thread::sleep(std::time::Duration::from_millis(60));
     let (mut mixer, tx, clip_rx, transport) = setup_mixer();
     let _handle = add_armed_synth(&tx, 0);
     transport.play();
     transport.toggle_record();
     let mut output = vec![0.0f32; 512];
+    let mut clock = Steady::new();
 
-    let on = stamped(&[0x90, 60, 100], phosphor_midi::clock::now_micros().saturating_sub(50_000));
-    mixer.process(&mut output, &[on], &transport);
-    transport.advance(256, 44_100);
+    let on = stamped(&[0x90, 60, 100], clock.micros - 50_000);
+    clock.block(&mut mixer, &mut output, &[on], &transport);
     for _ in 0..30 {
-        mixer.process(&mut output, &[], &transport);
-        transport.advance(256, 44_100);
+        clock.block(&mut mixer, &mut output, &[], &transport);
     }
-    mixer.process(&mut output, &[stamped(&[0x80, 60, 0], phosphor_midi::clock::now_micros())], &transport);
+    mixer.process_at(&mut output, &[stamped(&[0x80, 60, 0], clock.micros)], &transport, clock.micros);
     transport.toggle_record();
-    mixer.process(&mut output, &[], &transport);
+    mixer.process_at(&mut output, &[], &transport, clock.micros);
 
     let snap = clip_rx.try_recv().expect("commit produced no snapshot");
     let note = snap.notes.first().expect("the note was not recorded");
@@ -888,31 +900,25 @@ fn aged_note_on_the_first_block_clamps_to_the_take_start() {
 /// broken clock must not move notes — the block edge is the fallback.
 #[test]
 fn stale_stamps_fall_back_to_the_block_edge() {
-    // The anchor must be older than the stale stamp being tested, or the
-    // stamp saturates to zero and reads as merely a few ms old.
-    phosphor_midi::clock::init();
-    std::thread::sleep(std::time::Duration::from_millis(130));
     let (mut mixer, tx, clip_rx, transport) = setup_mixer();
     let _handle = add_armed_synth(&tx, 0);
     transport.play();
     transport.toggle_record();
     let mut output = vec![0.0f32; 512];
+    let mut clock = Steady::new();
 
     for _ in 0..100 {
-        mixer.process(&mut output, &[], &transport);
-        transport.advance(256, 44_100);
+        clock.block(&mut mixer, &mut output, &[], &transport);
     }
     let pos = transport.position_ticks();
-    let on = stamped(&[0x90, 60, 100], phosphor_midi::clock::now_micros().saturating_sub(500_000));
-    mixer.process(&mut output, &[on], &transport);
-    transport.advance(256, 44_100);
+    let on = stamped(&[0x90, 60, 100], clock.micros - 500_000);
+    clock.block(&mut mixer, &mut output, &[on], &transport);
     for _ in 0..30 {
-        mixer.process(&mut output, &[], &transport);
-        transport.advance(256, 44_100);
+        clock.block(&mut mixer, &mut output, &[], &transport);
     }
-    mixer.process(&mut output, &[stamped(&[0x80, 60, 0], phosphor_midi::clock::now_micros())], &transport);
+    mixer.process_at(&mut output, &[stamped(&[0x80, 60, 0], clock.micros)], &transport, clock.micros);
     transport.toggle_record();
-    mixer.process(&mut output, &[], &transport);
+    mixer.process_at(&mut output, &[], &transport, clock.micros);
 
     let snap = clip_rx.try_recv().expect("commit produced no snapshot");
     let note = snap.notes.first().expect("the note was not recorded");

@@ -219,15 +219,23 @@ mod tests {
         app
     }
 
-    /// Twenty keys waiting are twenty keys handled, in one pass.
+    /// Twenty keys waiting are twenty keys handled. A pass also stops at
+    /// its time budget, which a loaded debug run can spend on a key or two,
+    /// so the passes are run as the real loop runs them, until the keys run
+    /// out: every key lands, none twice.
     #[test]
-    fn twenty_keys_land_in_one_pass() {
+    fn twenty_waiting_keys_all_land() {
         let mut app = app();
         app.nav.open_clip_view(app.nav.track_cursor, 1);
         app.nav.focused_pane = Pane::ClipView;
         app.follow_layout(SIZE.0, SIZE.1);
         let before = app.nav.clip_view.piano_roll.column;
-        assert_eq!(app.drain_input(SIZE, queue(keys(&"l".repeat(20)))), 20);
+        let mut waiting = queue(keys(&"l".repeat(20)));
+        let mut handled = 0;
+        while let n @ 1.. = app.drain_input(SIZE, &mut waiting) {
+            handled += n;
+        }
+        assert_eq!(handled, 20);
         assert_eq!(app.nav.clip_view.piano_roll.column, before + 20);
     }
 
@@ -308,12 +316,20 @@ mod tests {
         assert_eq!(app.nav.track_cursor, cursor);
     }
 
-    /// A resize ends it too, so the next key is handled at the new size.
+    /// A resize ends it too, so the next key is handled at the new size:
+    /// whatever the time budget cuts, a pass ends right after the resize.
     #[test]
     fn a_resize_ends_the_burst() {
         let mut app = app();
         let mut burst = vec![press(KeyCode::Char('l')), Event::Resize(60, 16)];
         burst.extend(keys("ll"));
-        assert_eq!(app.drain_input(SIZE, queue(burst)), 2);
+        let mut waiting = queue(burst);
+        let (mut handled, mut ends) = (0, Vec::new());
+        while let n @ 1.. = app.drain_input(SIZE, &mut waiting) {
+            handled += n;
+            ends.push(handled);
+        }
+        assert_eq!(handled, 4);
+        assert!(ends.contains(&2), "a pass carried on past the resize: passes ended at {ends:?}");
     }
 }

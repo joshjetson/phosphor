@@ -132,6 +132,41 @@ pub(crate) fn screen_ansi(app: &App, width: u16, height: u16) -> Vec<u8> {
     out.into_bytes()
 }
 
+/// Poll `done` as the frame loop polls a job, until it says the job is
+/// over. The two minutes guard against a job that never ends; they are
+/// not a timing — a busy machine only makes it poll longer.
+pub(crate) fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    let guard = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while !done() {
+        assert!(std::time::Instant::now() < guard, "{what}");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// A freeze the keys started, run out as the frame loop polls it.
+pub(crate) fn finish_freeze(app: &mut App) {
+    wait_until("the freeze never finished", || {
+        app.poll_freeze();
+        app.freeze_job.is_none()
+    });
+}
+
+/// A bounce or a join, run out as the frame loop polls it.
+pub(crate) fn finish_bounce(app: &mut App) {
+    wait_until("the bounce never finished", || {
+        app.poll_bounce();
+        app.bounce_job.is_none()
+    });
+}
+
+/// An export the panel started, run out as the frame loop polls it.
+pub(crate) fn finish_export(app: &mut App) {
+    wait_until("the export never finished", || {
+        app.poll_export();
+        app.export_job.is_none()
+    });
+}
+
 /// Frames, as the main loop runs them, until no loop on any pad and no
 /// recording is waiting for its tempo render — and every synced one is
 /// playing one, so a test built on this cannot pass by never having
