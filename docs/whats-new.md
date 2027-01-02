@@ -14,8 +14,11 @@ curious about what came when. The full list of every change is in
 
 ## What's new
 
-**0.3.182 to 0.3.193.**
+**0.3.182 to 0.3.194.**
 
+- **0.3.194 — Follow a drum machine's clock.** Phosphor plays in time with
+  your gear: tempo, start, stop and song position from any MIDI input.
+  [More…](live-performance.md#following-a-clock--play-in-time-with-your-gear)
 - **0.3.193 — Effect presets.** Save a reverb, a delay or an EQ as a preset
   and put it on any track in any song — or start from a factory one like
   `big hall` or `slapback`. Dream Synth layers get their own effects, sends

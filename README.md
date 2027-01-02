@@ -152,6 +152,10 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 
 ## What's new
 
+- **0.3.200 — Join clips, and loop a sixteenth.** `g` joins selected clips;
+  drag the loop on the bar numbers down to a sixteenth and copy it across
+  every track to build a fill.
+  [More…](docs/arranging.md#loop-a-small-part-copy-it-make-a-fill)
 - **0.3.199 — See the sound go through an effect.** Play the song with an
   effect open: in and out meters on every effect, and the spectrum behind
   the EQ's curve, so a boost or a cut is something you can see. `i` steps
@@ -163,9 +167,6 @@ There is a [twelve-click version](docs/getting-started.md#make-a-beat-with-the-m
 - **0.3.195 — Pattern lanes.** Type a rhythm like `bd*2 [~ sn] hh*8` and it
   plays as a clip; change it while the song plays.
   [More…](docs/pattern-lanes.md)
-- **0.3.194 — Follow a drum machine's clock.** Phosphor plays in time with
-  your gear: tempo, start, stop and song position from any MIDI input.
-  [More…](docs/live-performance.md#following-a-clock--play-in-time-with-your-gear)
 
 Every release is in the [CHANGELOG](CHANGELOG.md); older highlights are in
 [Earlier highlights](docs/whats-new.md).

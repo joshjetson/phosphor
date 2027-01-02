@@ -5,6 +5,14 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.200 — Join clips, and loop a sixteenth
+
+Join clips: select two or more clips on one track and press g, or right-click and choose join clips — on a held clip, g joins the next one, so g g g keeps going. Clips of notes join at once with every note where it played; recordings are rendered into one new recording of exactly what played, with a progress line and Esc to cancel.
+
+Loop a small part: drag the loop's ends on the bar numbers and they snap to the grid you can see — zoom in and the loop goes down to a sixteenth, or a thirty-second. Drag on an empty part of the bar numbers to draw a new loop; double-click the loop to turn it on or off; click a bar number to move the playhead there. Right-click the loop to copy, cut, paste, paste layered or duplicate everything in it across every track — stamp a sixteenth of drums a few times at the end of bar 8 and you have a fill. Pasting ends held notes only on the tracks it lays notes on, so a pad ringing through a fill keeps ringing; a copied loop cuts notes at its end, while whole sections moved on the sections row keep their ringing notes.
+
+Fixed: on a short loop, the notes at the start of the loop played up to one audio buffer late — an audible flam on a sixteenth loop. The loop now wraps exactly on time at any tempo and buffer size. Dream Synth layer panels keep showing live signal when the track's instrument is swapped.
+
 ## 0.3.199 — See the sound go through an effect
 
 Open an effect while the song plays and you can see what it does: every effect has in and out meters, and the EQ and the filter show the live spectrum behind their curve — what goes in, dim, and what comes out, bright — so a boost or a cut is something you watch happen. The saturator shows a dot riding its curve; the compressor, limiter and gate keep their gain-reduction history. It works on tracks, returns, the master, Dream Synth layers and the loop-launch screen. i steps it between in and out, out alone, and off. Only the effect you have open is measured, and the sound is exactly the same with it on.
