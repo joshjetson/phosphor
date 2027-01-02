@@ -381,6 +381,9 @@ pub(crate) mod tests {
         scenes.push(("lanes-motion".into(), Box::new(lanes_playing)));
         scenes.push(("face-playing".into(), Box::new(face_playing)));
         scenes.push(("fx-tune-singing".into(), Box::new(tune_singing)));
+        for step in ["opened", "moved", "card"] {
+            scenes.push((format!("pitch-{step}"), Box::new(move || crate::test_pitch_edit::tests::scene(step))));
+        }
         // `PHOS_PIXELS_ONLY` keeps the scenes whose names hold it, in the
         // default theme only: a quick look while working.
         let only = std::env::var("PHOS_PIXELS_ONLY").ok();

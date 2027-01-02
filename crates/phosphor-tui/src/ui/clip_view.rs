@@ -38,8 +38,13 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
         },
         ClipTab::Settings => render_settings(frame, cols[2], nav),
         // An audio track has no notes: its clip view is the recording's.
+        // Its take editor, while it is open on the clip shown.
         ClipTab::PianoRoll if nav.clip_view_is_audio() => {
-            render_audio_panel(frame, cols[2], nav, hits);
+            if nav.pitch_is_shown() {
+                super::pitch_view::render_pitch_view(frame, cols[2], nav, snap, hits);
+            } else {
+                render_audio_panel(frame, cols[2], nav, hits);
+            }
         }
         ClipTab::PianoRoll => {
             // The note inspector, on a screen wide enough to spare it.

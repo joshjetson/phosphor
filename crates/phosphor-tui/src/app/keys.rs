@@ -592,6 +592,11 @@ impl App {
             self.cancel_aim();
             return;
         }
+        // And while the take editor listens to a take: nothing is kept.
+        if key.code == KeyCode::Esc && self.esc_reaches_pitch_listen() {
+            self.cancel_pitch_listen();
+            return;
+        }
         if key.code == KeyCode::Esc && self.esc_reaches_freeze() {
             self.nav.confirm_modal.show(ConfirmKind::CancelFreeze, "Cancel the freeze?  y/n");
             return;
@@ -1512,9 +1517,14 @@ impl App {
         // An audio track has no notes to edit: its clip view is the clip's
         // takes and gain, and takes those keys alone.
         if self.nav.clip_view.focus == ClipViewFocus::PianoRoll && self.nav.clip_view_is_audio() {
+            // The take editor, while it is open over the panel.
+            if self.pitch_key(key) {
+                return;
+            }
             let clip = self.nav.clip_view_target.map(|(_, clip)| clip);
             match (key.code, clip) {
                 (KeyCode::Esc | KeyCode::Char('q'), _) => self.nav.escape(),
+                (KeyCode::Enter, Some(clip)) => self.open_pitch(clip),
                 (code, Some(clip)) if self.audio_clip_tempo_key(clip, code) => {}
                 (KeyCode::Char('['), Some(clip)) => self.step_take(clip, -1),
                 (KeyCode::Char(']'), Some(clip)) => self.step_take(clip, 1),

@@ -69,6 +69,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
     topics::export::TOPIC,
     topics::audio_tracks::TOPIC,
     topics::comping::TOPIC,
+    topics::pitch_edit::TOPIC,
     topics::midi_files::TOPIC,
     topics::tempo_ruler::TOPIC,
     topics::time_stretch::TOPIC,

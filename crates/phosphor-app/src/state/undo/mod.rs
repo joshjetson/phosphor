@@ -100,6 +100,9 @@ pub enum UndoGesture {
     ClipGain { track_idx: usize, clip_idx: usize },
     /// One audio clip's own tempo, nudged.
     ClipTempo { track_idx: usize, clip_idx: usize },
+    /// The take editor's notes moved by held keys: a run of `k` on the
+    /// notes picked, from the first of them, is one step back.
+    PitchNotes { track_idx: usize, clip_idx: usize, first: usize },
     /// One LFO's settings, turned on its panel.
     Lfo { track_idx: usize, slot: usize },
     /// A point on a track's automation lane raised, lowered, bent or moved

@@ -79,6 +79,10 @@ mod keys;
 mod kits;
 mod lane_keys;
 mod limiter_aim;
+mod mouse_pitch;
+mod pitch_card;
+mod pitch_edit;
+mod pitch_keys;
 mod fx_browser_keys;
 mod fx_clipboard;
 mod fx_presets;
@@ -411,6 +415,9 @@ pub struct App {
     /// waits on a question. See `limiter_aim`.
     pub(crate) aim_job: Option<limiter_aim::AimJob>,
     pub(crate) aim_pending: Option<limiter_aim::PendingAim>,
+    /// The take the `-- PITCH --` view is listening to, while it does. See
+    /// `pitch_edit`.
+    pub(crate) pitch_listen: Option<phosphor_app::retune::analyses::Listening>,
     /// The loops' tempo renders: made on a thread of their own, kept for
     /// the sounds that play them. See `stretch_ops`.
     pub(crate) stretch: phosphor_app::stretch::Renders,
@@ -1041,6 +1048,7 @@ impl App {
             listen_watch: None,
             aim_job: None,
             aim_pending: None,
+            pitch_listen: None,
             stretch: phosphor_app::stretch::Renders::default(),
             loop_tempo_for: None,
             freeze_job: None,
@@ -1324,6 +1332,7 @@ impl App {
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
         self.abandon_aim();
+        self.abandon_pitch_listen();
         self.abandon_freeze();
         self.abandon_bounce();
         self.abandon_note_render();
@@ -1423,6 +1432,7 @@ impl App {
             self.poll_note_render();
             self.poll_print();
             self.poll_aim();
+            self.poll_pitch();
             self.poll_table_import();
             self.poll_audio_import();
             self.follow_computer();

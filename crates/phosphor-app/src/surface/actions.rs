@@ -212,6 +212,17 @@ pub fn actions(screen: Screen, shift: bool) -> &'static [Action] {
             ("ADD", k!('a')),
             ("LEARN", k!('r')),
         ],
+        (S::Pitch, false) => &[
+            ("FORMANT", k!('o')),
+            ("CUT", k!('t')),
+            ("JOIN", k!('g')),
+            ("SONG KEY", k!('r')),
+            ("◀ OCTAVE", k!('{')),
+            ("OCTAVE ▶", k!('}')),
+            ("CENTS −", k!(',')),
+            ("CENTS +", k!('.')),
+        ],
+        (S::Pitch, true) => &[("COPY", k!('y')), ("PASTE", k!('p')), ("PASTE MOVE", k!('P')), ("RESET ALL", k!('X'))],
         _ => &[],
     }
 }

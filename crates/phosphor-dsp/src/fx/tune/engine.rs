@@ -14,6 +14,8 @@
 //! pitch: a fast voice jumps often, a slow one seldom, and the track stays
 //! where the mix expects it, give or take half a period.
 
+use crate::resample::hermite;
+
 /// The crossfade over a join, seconds — or one period, if that is shorter.
 const JOIN_SECONDS: f64 = 0.002;
 
@@ -53,15 +55,6 @@ pub(super) struct Engine {
     centre: f64,
     /// Samples since the last one in that was not silence, up to the ring.
     quiet: usize,
-}
-
-/// Four-point Hermite between `x1` and `x2`, `f` of the way.
-#[inline]
-fn hermite(x0: f64, x1: f64, x2: f64, x3: f64, f: f64) -> f64 {
-    let c1 = 0.5 * (x2 - x0);
-    let c2 = x0 - 2.5 * x1 + 2.0 * x2 - 0.5 * x3;
-    let c3 = 0.5 * (x3 - x0) + 1.5 * (x1 - x2);
-    ((c3 * f + c2) * f + c1) * f + x1
 }
 
 impl Engine {

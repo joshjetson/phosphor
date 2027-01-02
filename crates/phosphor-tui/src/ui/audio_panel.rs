@@ -124,7 +124,7 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState, 
     // button for its key on this tab.
     let keys_at = (lines.len() < h).then(|| {
         lines.push(Line::from(Span::styled(
-            " [ ] take \u{b7} j/k gain \u{b7} r arm \u{b7} R record \u{b7} i monitoring \u{b7} spc+g audio setup \u{b7} w sync \u{b7} < > bpm",
+            " [ ] take \u{b7} j/k gain \u{b7} r arm \u{b7} R record \u{b7} i monitoring \u{b7} spc+g audio setup \u{b7} w sync \u{b7} < > bpm \u{b7} enter pitch",
             theme::muted(),
         )));
         lines.len() - 1
@@ -136,6 +136,9 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState, 
         for (x, key) in [(1, '['), (3, ']'), (12, 'j'), (14, 'k'), (23, 'r'), (31, 'R'), (42, 'i'), (77, 'w'), (86, '<'), (88, '>')] {
             hits.add(Rect::new(area.x + x, y, 1, 1).intersection(area), Target::TabKey(ClipTab::PianoRoll, key));
         }
+        // "enter pitch": the take editor, as Enter opens it.
+        let enter = Target::Key(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::NONE);
+        hits.add(Rect::new(area.x + 96, y, 11, 1).intersection(area), enter);
     }
     if let Some((rect, window, fades, clip, audio)) = waveform {
         super::lane_pixels::audio_clip(frame.buffer_mut(), rect.intersection(area), &window, clip, audio, &nav.tempo, &fades, tc);

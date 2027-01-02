@@ -30,6 +30,7 @@ pub(super) mod presets_sessions;
 pub(super) mod export;
 pub(super) mod audio_tracks;
 pub(super) mod comping;
+pub(super) mod pitch_edit;
 pub(super) mod midi_files;
 pub(super) mod tempo_ruler;
 pub(super) mod time_stretch;

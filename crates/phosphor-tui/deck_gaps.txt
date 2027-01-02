@@ -275,3 +275,14 @@ dream_keys	Char('v')	the stage view: a screen to look at, not a control; the dec
 dream_hardware_keys	Char('q')	alias of Esc: BACK does the same
 run_device_item	Backspace	the automation lane's right-click menu pressing the lane's own Backspace: a mouse menu, not a key; the lane's Backspace is listed where the lane answers it
 source_picker_key	Backspace	typing a find in the computer-audio app list: needs the on-screen keyboard; the deck walks the list without one
+pitch_key	Backspace	the take editor's notes picked back as sung: RESET ALL (SHIFT) on the deck, or j/k back to where they were
+pitch_key	Delete	alias of Backspace in the take editor
+pitch_key	Char('Q')	the take editor's correct card: needs a keyboard for now; a button for it would make Q sendable on every screen the audit counts
+pitch_key	Char('~')	the take editor's drift steps: needs a keyboard for now, as the LFO's ~ does
+pitch_key	Char('f')	the take editor's fold: j/k by semitones reach every note without it
+pitch_key	Char('F')	the take editor's fit: needs a keyboard for now; j/k onto the note, or the correct card, do the same
+pitch_key	Char('q')	alias of Esc: BACK does the same
+is_editor_key	Backspace	the take editor's list of its own keys, not a handler: Backspace is listed where pitch_key answers it
+is_editor_key	Delete	the take editor's list of its own keys, not a handler: Delete is listed where pitch_key answers it
+pitch_cut_key	Char('q')	alias of Esc: BACK does the same
+correct_card_key	Char('q')	alias of Esc: BACK does the same

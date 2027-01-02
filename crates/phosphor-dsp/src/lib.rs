@@ -40,6 +40,7 @@ mod pitch;
 pub mod prophet6;
 pub mod reading;
 pub mod resample;
+pub mod retune;
 #[cfg(test)]
 mod rest_check;
 pub mod rhodes;
@@ -48,8 +49,10 @@ pub mod sampler;
 mod slop;
 pub mod spectrum;
 pub mod stretch;
-#[cfg(test)]
-mod sung;
+// The synthetic singer: this crate's tests, and the app's tests of the
+// take editor, sing with it.
+#[doc(hidden)]
+pub mod sung;
 mod switch;
 pub mod synth;
 pub mod teo5;

@@ -589,6 +589,11 @@ pub enum ConfirmKind {
     /// A pattern typed onto a clip of notes drawn or played: the notes
     /// would go. Undoable, but asked about — they are work.
     ReplaceWithPattern,
+    /// Every note of a take in the take editor put back as sung. Undoable,
+    /// and asked about: the moves are work.
+    ResetPitch,
+    /// The song's key set to the key a take sounds in.
+    TakeKey,
 }
 
 #[derive(Debug)]

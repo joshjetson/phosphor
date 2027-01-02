@@ -44,6 +44,14 @@ pub fn follow_at(params: &[f32], chords: &ChordMap, tick: i64) -> Follow {
         let scale = fixed_scale(params).and_then(|i| KEY_SCALES.get(i)).map_or(EVERY_NOTE, |(_, steps)| scale_mask(tonic, steps));
         return Follow { scale, chord: 0 };
     }
+    song_follow(chords, tick)
+}
+
+/// What the song says the notes are at `tick`: the chord in force — its
+/// implied scale, its tones pulling harder — else the song's key, else
+/// every note. Tune's when it follows the song, and the take editor's.
+#[must_use]
+pub fn song_follow(chords: &ChordMap, tick: i64) -> Follow {
     Follow { scale: chords.scale_at(tick), chord: chords.at(tick).map_or(0, |c| c.tones) }
 }
 

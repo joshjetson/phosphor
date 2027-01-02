@@ -326,6 +326,7 @@ impl App {
             Target::Brace(_) => self.drag_brace(grab),
             Target::Ruler => self.draw_brace(grab),
             Target::Wave => self.drag_wave(grab),
+            Target::PitchNote(_) => self.drag_pitch(grab),
             Target::CurvePlot => self.drag_curve(grab),
             Target::TablePlot => self.drag_table(grab),
             Target::Envelope(_) => self.drag_envelope(grab),
@@ -458,6 +459,7 @@ impl App {
             // a drag draws a brace, a click puts the playhead there.
             Target::Ruler if !self.nav.ruler.open => self.press_ruler(target, event, double),
             Target::Wave => self.press_wave(event),
+            Target::PitchNote(note) => self.press_pitch(target, event, note),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.press_crossfader(target, event),
             // A circle's name is its handle, as a clip's title bar is; its
             // ring launches on the press. A link being made takes either

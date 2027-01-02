@@ -131,8 +131,9 @@ pub(super) struct Decision {
 }
 
 /// The nearest note to `m` among `notes`, a chord tone counted nearer than
-/// it is. `None` when no note is allowed at all.
-pub(super) fn nearest(m: f64, notes: Notes) -> Option<i32> {
+/// it is. `None` when no note is allowed at all. Tune's choice live, and
+/// the take editor's when it puts a note in tune.
+pub fn nearest(m: f64, notes: Notes) -> Option<i32> {
     let candidates = notes.allowed | notes.free;
     if candidates & 0x0FFF == 0 {
         return None;

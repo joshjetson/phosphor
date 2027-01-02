@@ -120,6 +120,7 @@ impl App {
             && !nav.instrument_modal.open
             && !nav.fx_menu.open
             && nav.note_card.is_none()
+            && nav.pitch.open.as_ref().is_none_or(|o| o.card.is_none())
             && !nav.preset_modal.open
             && !nav.favourites_view.open
             && !nav.library.open

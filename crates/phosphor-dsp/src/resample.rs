@@ -341,6 +341,18 @@ fn read_table(table: &[f32], x: f64) -> f32 {
     table[i] + w * (table[i + 1] - table[i])
 }
 
+/// Four-point Hermite between `x1` and `x2`, `f` of the way: the cheap
+/// reader for a head that moves through audio in real time (Tune's
+/// engine) or grain by grain (the take editor's), where a sinc would cost
+/// too much and a straight line would dull the top.
+#[inline]
+pub(crate) fn hermite(x0: f64, x1: f64, x2: f64, x3: f64, f: f64) -> f64 {
+    let c1 = 0.5 * (x2 - x0);
+    let c2 = x0 - 2.5 * x1 + 2.0 * x2 - 0.5 * x3;
+    let c3 = 0.5 * (x3 - x0) + 1.5 * (x1 - x2);
+    ((c3 * f + c2) * f + c1) * f + x1
+}
+
 /// The modified Bessel function of the first kind, order zero, by its
 /// series, which converges fast for the arguments a window uses. Shared
 /// with the tests' Kaiser window.

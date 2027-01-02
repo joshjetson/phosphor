@@ -123,6 +123,8 @@ impl App {
             ConfirmKind::DeleteReturn => self.delete_return_here(),
             ConfirmKind::AimLimiter => self.start_aim(),
             ConfirmKind::AimSquashed => self.apply_pending_aim(),
+            ConfirmKind::ResetPitch => self.reset_all_pitch(),
+            ConfirmKind::TakeKey => self.take_key_yes(),
             ConfirmKind::ClearLanePoints => self.clear_lane_points_asked(),
             ConfirmKind::DeleteTake => self.delete_take_asked(),
             ConfirmKind::VoiceTrack => self.accept_voice_offer(),
@@ -200,6 +202,8 @@ impl App {
             | ConfirmKind::DeleteReturn
             | ConfirmKind::AimLimiter
             | ConfirmKind::AimSquashed
+            | ConfirmKind::ResetPitch
+            | ConfirmKind::TakeKey
             | ConfirmKind::ClearLanePoints
             | ConfirmKind::DeleteTake
             | ConfirmKind::VoiceTrack
