@@ -20,6 +20,7 @@
 //! render to the bit. Nothing allocates after [`Tune::set_sample_rate`].
 
 mod engine;
+mod hiss;
 mod latency;
 mod params;
 mod poly;
@@ -36,6 +37,7 @@ pub use target::Notes;
 use crate::glide::{Ramp, SMOOTH_SECONDS};
 use crate::pitch::PitchTracker;
 use engine::{Engine, MOST_SHIFT};
+use hiss::Hiss;
 use poly::Chords;
 use target::{Shape, Target};
 
@@ -112,6 +114,7 @@ pub struct Tune {
     engage_frames: f64,
     /// The input's energy over the hop so far.
     energy: f64,
+    hiss: Hiss,
     chords: Chords,
     now: Now,
     /// The dry's last delay after a change of range, how far through the
@@ -145,6 +148,7 @@ impl Tune {
             mix_frames: 1.0,
             engage_frames: 1.0,
             energy: 0.0,
+            hiss: Hiss::default(),
             chords: Chords::default(),
             now: Now::default(),
             dry_leaving: None,
@@ -178,6 +182,7 @@ impl Tune {
         self.engine.clear(self.latency());
         self.target.reset();
         (self.shift, self.step, self.ramp_left, self.aim, self.energy) = (0.0, 0.0, 0, 0.0, 0.0);
+        self.hiss = Hiss::default();
         self.period = latency::longest_period(self.range, self.sample_rate) as f64 / 2.0;
         self.chords = Chords::default();
         self.now = Now::default();
@@ -290,10 +295,15 @@ impl Tune {
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             let mono = 0.5 * (f64::from(*l) + f64::from(*r));
             self.energy += mono * mono;
+            self.hiss.sample(mono);
             if let Some(reading) = self.trackers[tracker].push(mono) {
                 let hop_energy = std::mem::take(&mut self.energy) / self.hop as f64;
                 let polyphonic = self.chords.hear(hop_energy, reading);
-                let heard = reading.hz.filter(|_| !polyphonic);
+                let hissing = self.hiss.hop(self.hop, self.sample_rate, reading);
+                if hissing {
+                    self.target.let_go();
+                }
+                let heard = reading.hz.filter(|_| !polyphonic && !hissing);
                 if let Some(hz) = heard {
                     self.period = (self.sample_rate / hz).clamp(16.0, most);
                 }
@@ -338,6 +348,7 @@ impl Tune {
             && self.shift == 0.0
             && self.step == 0.0
             && self.energy == 0.0
+            && self.hiss.is_still()
             && self.mix.settled()
             && self.engaged.settled()
     }

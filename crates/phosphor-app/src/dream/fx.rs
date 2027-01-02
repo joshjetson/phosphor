@@ -151,6 +151,8 @@ mod tests {
         assert_eq!(add(&mut l, new(FxType::Eq)), Ok(0), "the EQ did not go before the reverb");
         assert!(add(&mut l, new(FxType::Limiter)).unwrap_err().contains("holds its sound back"));
         assert!(add(&mut l, new(FxType::Saturator)).unwrap_err().contains("holds its sound back"));
+        // Tune too: and a layer's chain hears no chords to follow.
+        assert!(add(&mut l, new(FxType::Tune)).unwrap_err().contains("holds its sound back"));
         assert!(add(&mut l, new(FxType::Vocoder)).unwrap_err().contains("voice"));
         assert_eq!(add(&mut l, new(FxType::Delay)).map(|_| l.fx.len()), Ok(3));
         assert!(add(&mut l, new(FxType::Tape)).unwrap_err().contains("most"));

@@ -96,6 +96,10 @@ pub(crate) struct PitchTracker {
     voiced: bool,
     period: f64,
     voiced_at: u64,
+    /// A new note read once, coarse samples, waiting for a second reading.
+    pending: Option<f64>,
+    /// When the voice last came in after a gap.
+    onset_at: u64,
 }
 
 impl PitchTracker {
@@ -126,6 +130,8 @@ impl PitchTracker {
             voiced: false,
             period: 0.0,
             voiced_at: 0,
+            pending: None,
+            onset_at: 0,
         }
     }
 
@@ -162,6 +168,8 @@ impl PitchTracker {
             voiced: false,
             period: 0.0,
             voiced_at: 0,
+            pending: None,
+            onset_at: 0,
         }
     }
 
@@ -174,6 +182,8 @@ impl PitchTracker {
         self.voiced = false;
         self.period = 0.0;
         self.voiced_at = 0;
+        self.pending = None;
+        self.onset_at = 0;
     }
 
     /// One sample of the voice, and a reading when it ends a hop. Real
@@ -221,6 +231,7 @@ impl PitchTracker {
         }
         self.until_update -= left;
         self.voiced = false;
+        self.pending = None;
         hops
     }
 
@@ -278,6 +289,7 @@ impl PitchTracker {
         }
         if energy / span as f64 <= self.gate {
             self.voiced = false;
+            self.pending = None;
             return Reading { hz: None, clarity: 0.0 };
         }
         if let Some(reading) = cycle::locked(self) {
@@ -286,16 +298,54 @@ impl PitchTracker {
         yin::search(self)
     }
 
-    /// A voiced reading of `period` full-rate samples with difference `dip`.
+    /// A voiced reading of `period` full-rate samples with difference `dip`
+    /// — said once it is believed. A reading that is a new note, coming in
+    /// from silence or a jump of more than a quarter tone from the last,
+    /// must be read again the next hop before it is said: a voice's first
+    /// cycles, and a vowel whose first formant rings near twice its pitch,
+    /// give a hop or two of a wrong note that one more look sees through.
+    /// Meanwhile the hop is unvoiced, a hop's lag on a new note.
     fn heard(&mut self, period: f64, dip: f64) -> Reading {
+        let coarse = period / self.front.decimate as f64;
+        let near = |a: f64, b: f64| (a / b).log2().abs() < AGREE_OCTAVES;
+        // Half the period is the same note an octave up: the lock moving off
+        // twice the period it slipped onto, said at once. The other way, an
+        // octave down, is the slip itself, and waits like a new note.
+        let continues = self.voiced && self.period > 0.0 && (near(coarse, self.period) || near(2.0 * coarse, self.period));
+        let confirmed = self.pending.is_some_and(|p| near(coarse, p));
+        if !continues && !confirmed {
+            self.pending = Some(coarse);
+            self.voiced = false;
+            return Reading { hz: None, clarity: 1.0 - dip };
+        }
+        self.pending = None;
+        // A voice coming in after a gap: its first cycles ring through
+        // the formants before the folds settle, and a reading then is
+        // said only if it is clear. The tracking goes on underneath.
+        if self.clock.saturating_sub(self.voiced_at) > (ONSET_GAP_S * self.front.full_rate) as u64 {
+            self.onset_at = self.clock;
+        }
+        let settling = self.clock - self.onset_at < (ONSET_S * self.front.full_rate) as u64;
         let hz = self.front.full_rate / period;
         self.pitch = Some(hz);
         self.voiced = true;
-        self.period = period / self.front.decimate as f64;
+        self.period = coarse;
         self.voiced_at = self.clock;
-        Reading { hz: Some(hz), clarity: 1.0 - dip }
+        let said = !settling || dip <= ONSET_DIP;
+        Reading { hz: said.then_some(hz), clarity: 1.0 - dip }
     }
 }
+
+/// How near two readings must be to be the same note, in octaves: a
+/// quarter tone.
+const AGREE_OCTAVES: f64 = 0.5 / 12.0;
+
+/// A voice that was silent or unvoiced this long, seconds, is coming in
+/// afresh; for its first `ONSET_S` a reading is said only if its
+/// normalised difference is under `ONSET_DIP`.
+const ONSET_GAP_S: f64 = 0.020;
+const ONSET_S: f64 = 0.030;
+const ONSET_DIP: f64 = 0.08;
 
 /// A parabola's vertex through three equally spaced values, as an offset
 /// from the middle one, held to the neighbours; none where the three are

@@ -37,18 +37,23 @@ pub(super) fn refine_window(window: usize, decimate: usize) -> usize {
     (window * decimate).min(MOST_REFINE)
 }
 
-/// `d′(τ)` for `τ` in `1..=longest` into the tracker's scratch, the window
-/// the oldest `window` samples of the newest `window + longest`; `stop`
-/// is asked after each lag and ends the walk early. Answers the last lag
-/// written.
-fn normalised(t: &mut PitchTracker, window: usize, longest: usize, mut stop: impl FnMut(usize, &[f64]) -> bool) -> usize {
+/// `d′(τ)` for `τ` in `1..=longest` into the tracker's scratch, over the
+/// `newest` `window` samples each against the one `τ` before it, or, as
+/// YIN has it, the oldest `window` of the newest `window + longest` each
+/// against the one `τ` after it; `stop` is asked after each lag and ends
+/// the walk early. Answers the last lag written.
+fn normalised(t: &mut PitchTracker, (window, longest): (usize, usize), newest: bool, mut stop: impl FnMut(usize, &[f64]) -> bool) -> usize {
     let start = window + longest;
     t.diff[0] = 0.0;
     let mut running = 0.0;
     for tau in 1..=longest {
         let mut d = 0.0;
         for j in 0..window {
-            let e = t.front.coarse_at(start - j) - t.front.coarse_at(start - j - tau);
+            let e = if newest {
+                t.front.coarse_at(j) - t.front.coarse_at(j + tau)
+            } else {
+                t.front.coarse_at(start - j) - t.front.coarse_at(start - j - tau)
+            };
             d += e * e;
         }
         running += d;
@@ -73,7 +78,7 @@ pub(super) fn first_dip(t: &mut PitchTracker) -> Option<(usize, f64)> {
         return None;
     }
     let mut found = None;
-    normalised(t, window, longest, |tau, diff| {
+    normalised(t, (window, longest), false, |tau, diff| {
         if found.is_none() && tau >= shortest && diff[tau] < THRESHOLD {
             found = Some(tau);
         }
@@ -95,7 +100,10 @@ pub(super) fn first_dip(t: &mut PitchTracker) -> Option<(usize, f64)> {
 /// the plausible dip that costs least once nearness to it is counted.
 pub(super) fn search(t: &mut PitchTracker) -> Reading {
     let (window, longest, shortest) = (t.window, t.longest, t.shortest);
-    normalised(t, window, longest + 1, |_, _| false);
+    // On the newest samples, as the lock reads them, so a search in the
+    // middle of a glide hears where the voice is, not where it was a
+    // window ago. The follower keeps YIN's own, bit for bit.
+    normalised(t, (window, longest + 1), true, |_, _| false);
     let d = &t.diff;
     let dips = || (shortest..=longest).filter(|&tau| d[tau] < d[tau - 1] && d[tau] <= d[tau + 1]);
     let Some(lowest) = dips().min_by(|&a, &b| d[a].total_cmp(&d[b])) else {

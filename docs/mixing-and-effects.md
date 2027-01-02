@@ -812,7 +812,12 @@ and its neighbour lands on the chord. Before the first chord, and under
 "no chord", it uses the song's key. With no key and no chords it uses
 every note. To hold it to a key of its own, turn `key` off **follow** to
 the key and pick a `scale`. A chord change is heard from its own moment,
-not a block later.
+not a block later, and round a loop the last moment of the loop keeps
+the loop's last chord.
+
+**Consonants pass through.** An s, an sh, an f or a breath is left
+exactly as sung: Tune lets go the moment it hears one, so nothing lisps
+or smears.
 
 **The sounds** (`w`, or the `sound` row):
 

@@ -18,6 +18,10 @@ use phosphor_core::chord_vocab::{scale_mask, KEY_SCALES};
 use phosphor_core::fx::{Effect, FxContext, FxParamInfo, PitchHop, PitchMeter, PitchNow};
 use phosphor_dsp::fx::tune::{fixed_key, fixed_scale, notes_for, strip_masks, Follow, Hop, Notes, Tune as Core, PARAM_COUNT};
 
+mod heard_at;
+
+use heard_at::{frame_of, HeardAt};
+
 /// The rate it is built at before the mixer installs it at the device's.
 const DESIGN_RATE: f64 = 48_000.0;
 
@@ -86,6 +90,7 @@ fn follows_chords(params: &[f32]) -> bool {
 pub struct Tune {
     core: Core,
     meter: Arc<PitchMeter>,
+    heard_at: HeardAt,
 }
 
 impl Tune {
@@ -95,7 +100,7 @@ impl Tune {
 
     #[must_use]
     pub fn new() -> Self {
-        Self { core: Core::new(DESIGN_RATE), meter: Arc::new(PitchMeter::new()) }
+        Self { core: Core::new(DESIGN_RATE), meter: Arc::new(PitchMeter::new()), heard_at: HeardAt::default() }
     }
 
     fn params(&self) -> [f32; PARAM_COUNT] {
@@ -121,23 +126,6 @@ fn hop(hop: Hop) -> PitchHop {
     PitchHop { input: hop.heard, output: hop.out }
 }
 
-/// The song tick the sound at frame `frame` of the block was heard at:
-/// the corrected sound is `late` frames behind what comes in, and the
-/// chord that matters is the one that sound was sung over. Stopped, the
-/// playhead.
-fn tick_at(ctx: &FxContext<'_>, frame: usize, late: usize) -> i64 {
-    if !ctx.playing || ctx.ticks_per_sample <= 0.0 {
-        return ctx.tick;
-    }
-    ctx.tick + ((frame as f64 - late as f64) * ctx.ticks_per_sample).floor() as i64
-}
-
-/// The first frame whose sound was heard at or after `tick`.
-fn frame_of(ctx: &FxContext<'_>, tick: i64, late: usize) -> usize {
-    let frames = (tick - ctx.tick) as f64 / ctx.ticks_per_sample + late as f64;
-    frames.ceil().max(0.0) as usize
-}
-
 impl Effect for Tune {
     fn name(&self) -> &'static str {
         Self::NAME
@@ -159,25 +147,31 @@ impl Effect for Tune {
         let frames = left.len().min(right.len());
         let late = self.core.latency();
         let cuts = ctx.playing && ctx.ticks_per_sample > 0.0 && follows_chords(&params);
+        self.heard_at.begin(ctx);
         let mut start = 0;
         while start < frames {
-            let tick = tick_at(ctx, start, late);
-            let end = if cuts {
-                ctx.chords.next_change(tick).map_or(frames, |change| frame_of(ctx, change, late)).clamp(start + 1, frames)
-            } else {
-                frames
+            let (tick, seam) = self.heard_at.tick_at(ctx, start, late);
+            // Sound from before a seam holds the chord it was sung over
+            // until the seam; a chord changing in those last milliseconds
+            // before a loop's end waits for the next pass.
+            let end = match seam {
+                Some(seam) => seam.clamp(start + 1, frames),
+                None if cuts => ctx.chords.next_change(tick).map_or(frames, |change| frame_of(ctx, change, late)).clamp(start + 1, frames),
+                None => frames,
             };
             let follow = follow_at(&params, ctx.chords, tick);
             let meter = &self.meter;
             self.core.process(&mut left[start..end], &mut right[start..end], follow, &mut |h| meter.push(hop(h)));
             start = end;
         }
+        self.heard_at.ran(ctx, frames);
         self.publish();
     }
 
     fn reset(&mut self) {
         self.core.reset();
         self.meter.reset();
+        self.heard_at = HeardAt::default();
     }
 
     fn at_rest(&self, _ctx: &FxContext<'_>) -> bool {
@@ -185,9 +179,12 @@ impl Effect for Tune {
     }
 
     fn rest(&mut self, frames: usize, ctx: &FxContext<'_>) {
-        let follow = follow_at(&self.params(), ctx.chords, tick_at(ctx, 0, self.core.latency()));
+        self.heard_at.begin(ctx);
+        let (tick, _) = self.heard_at.tick_at(ctx, 0, self.core.latency());
+        let follow = follow_at(&self.params(), ctx.chords, tick);
         let meter = &self.meter;
         self.core.rest(frames, follow, &mut |h| meter.push(hop(h)));
+        self.heard_at.ran(ctx, frames);
         self.publish();
     }
 

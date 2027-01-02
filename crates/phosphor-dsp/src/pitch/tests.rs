@@ -167,11 +167,12 @@ fn the_tracker_follows_sung_voices_without_octave_errors() {
                 s.octave, s.wrong_class, s.recall, s.false_alarm
             );
             assert!(s.octave <= 1.0, "{register} {kind}: {:.2} % octave errors", s.octave);
-            // What is left is the edges of glides and of notes dying into
-            // a fricative, where the voice itself is between notes — and,
-            // on the high voice, a few hops at the start of an /a/ whose
-            // first formant rings near twice the pitch.
-            let most = if register == "female E4" { 2.5 } else { 1.0 };
+            // Half a percent, but for the high voice: what is left there
+            // (0.62 %) is a dozen clean readings in the first 60 ms of
+            // notes whose vowel glides its first formant across the pitch
+            // as the voice comes in, the waveform's period itself moving a
+            // semitone period to period, and two in a fast glide.
+            let most = if register == "female E4" { 0.75 } else { 0.5 };
             assert!(s.wrong_class <= most, "{register} {kind}: {:.2} % wrong pitch class", s.wrong_class);
             assert!(s.recall >= 93.0, "{register} {kind}: heard {:.1} % of the voiced hops", s.recall);
         }

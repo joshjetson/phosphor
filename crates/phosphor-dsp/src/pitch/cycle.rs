@@ -26,8 +26,10 @@ const WIDEST: f64 = 1.25;
 /// and the search, which sees every lag, decides that hop instead.
 const MATCH: f64 = 0.08;
 
-/// How much worse half the lag may match and still be the voice's period.
-const AS_WELL: f64 = 0.02;
+/// How much worse half the lag may match and still be the voice's period:
+/// a rough voice's alternate periods differ, so its true period matches a
+/// little worse than the two-period lag it slips onto.
+const AS_WELL: f64 = 0.04;
 
 /// The shortest full-rate window the lock refines over.
 const LEAST_REFINE: usize = 64;

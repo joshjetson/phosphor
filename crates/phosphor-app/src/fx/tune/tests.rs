@@ -1,6 +1,7 @@
 use super::*;
 use crate::state::FxType;
 use phosphor_core::chord_map::{ChordMap, ChordTones};
+use phosphor_core::fx::PITCH_HISTORY;
 use phosphor_dsp::fx::tune::{
     default_natural_params, range_latency, Range, PARAM_FLEX, PARAM_HUMANIZE, PARAM_KEY, PARAM_RANGE, PARAM_SCALE, PARAM_SPEED,
 };
@@ -141,6 +142,59 @@ fn a_chord_change_mid_block_retargets_at_its_sample() {
     let index = got - (written - first_after);
     assert_eq!(hops[index].output.map(f32::round), Some(65.0), "the first hop after the change");
     assert_eq!(hops[index - 1].output.map(f32::round), Some(64.0), "the hop before it");
+}
+
+/// **Round a loop, the sound from its end keeps its chord**: the loop is
+/// C then F, the bar before it D. Just after the wrap the corrected sound
+/// is still the voice sung over the loop's last F, and lands on F — not on
+/// E, as D, the chord before the loop's start, would have it — then on E,
+/// C's tone, once the sound from the loop's start comes through. The wrap
+/// falls inside a block, cut there as the mixer cuts it.
+#[test]
+fn round_a_loop_the_sound_from_its_end_keeps_its_chord() {
+    let rate = 48_000.0;
+    let tps = 1.0 / 32.0;
+    let bar = 1920i64;
+    let d = ChordTones::new(2, 2, &[0, 4, 7], &IONIAN);
+    let c = ChordTones::new(0, 0, &[0, 4, 7], &IONIAN);
+    let f = ChordTones::new(5, 5, &[0, 4, 7], &IONIAN);
+    let map = ChordMap::new(vec![(0, Some(d)), (bar, Some(c)), (2 * bar, Some(f))]);
+    let (loop_start, loop_end) = (bar, 3 * bar);
+    let mut fx = installed(rate);
+    for (index, value) in [(PARAM_SPEED, 0.0), (PARAM_FLEX, 0.0), (PARAM_HUMANIZE, 0.0)] {
+        fx.set_parameter(index, value);
+    }
+    let late = fx.latency();
+    let meter = fx.pitch_meter().unwrap();
+    let voice = between_e_and_f(80_000, rate);
+    // Half a bar before the loop's end, in blocks of 100 frames: the wrap
+    // lands 40 frames into one.
+    let first = loop_end - bar / 2;
+    let wrap = ((loop_end - first) as f64 / tps) as usize;
+    let (mut done, mut tick) = (0usize, first as f64);
+    while done < voice.len() {
+        let mut part = 100.min(voice.len() - done);
+        if done < wrap && done + part > wrap {
+            part = wrap - done;
+        }
+        let (mut l, mut r) = (voice[done..done + part].to_vec(), voice[done..done + part].to_vec());
+        let ctx = FxContext { playing: true, chords: &map, tick: tick.floor() as i64, ticks_per_sample: tps, ..FxContext::bare(rate as f32) };
+        fx.process(&mut l, &mut r, &ctx);
+        done += part;
+        tick += part as f64 * tps;
+        if done == wrap {
+            tick = loop_start as f64;
+        }
+    }
+    let mut hops = vec![PitchHop { input: None, output: None }; PITCH_HISTORY];
+    let got = meter.history(&mut hops);
+    let written = meter.written() as usize;
+    let hop = 128;
+    // Hop `j` ends at frame `(j + 1) · hop − 1`.
+    let out = |frame: usize| hops[got - (written - ((frame + 1).div_ceil(hop) - 1))].output.map(f32::round);
+    assert_eq!(out(wrap - hop), Some(65.0), "before the wrap, under F");
+    assert_eq!(out(wrap + late - hop), Some(65.0), "just after it, the loop's end still sounding: F");
+    assert_eq!(out(wrap + late + 2 * hop), Some(64.0), "the loop's start through: C's E");
 }
 
 /// On a synth's track Tune starts at the instrument range; on an audio

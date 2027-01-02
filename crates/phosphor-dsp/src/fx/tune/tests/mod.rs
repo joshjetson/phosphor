@@ -9,6 +9,7 @@ mod accuracy;
 mod engineering;
 mod follow;
 mod hard;
+mod hiss;
 mod natural;
 mod take_tests;
 

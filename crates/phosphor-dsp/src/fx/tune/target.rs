@@ -157,6 +157,12 @@ impl Target {
         *self = Self::default();
     }
 
+    /// Let go of the correction at once, not over a breath's release: a
+    /// consonant passes as it came.
+    pub fn let_go(&mut self) {
+        self.correction = 0.0;
+    }
+
     /// Whether it has let go of everything: no note, no correction.
     pub fn is_released(&self) -> bool {
         self.note.is_none() && self.correction == 0.0 && self.centre.is_none()
