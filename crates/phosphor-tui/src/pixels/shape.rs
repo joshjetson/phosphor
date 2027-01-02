@@ -142,6 +142,24 @@ pub struct Cover {
     pub after: u32,
 }
 
+/// What the player is working on, for the window's glow to light more
+/// brightly: the cells the terminal marks as the cursor, the focus or the
+/// control held — `strength` times the glow everything else has.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Lit {
+    pub area: Area,
+    pub strength: f32,
+}
+
+/// The screen's ground, as the window's glow needs it: light themes are
+/// glowed as ink soaking into paper rather than light on a dark screen.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Ground {
+    #[serde(with = "colour")]
+    pub colour: Color,
+    pub light: bool,
+}
+
 /// A frame's pictures, each in the order drawn, and what covers them.
 /// Kept in lists rather than one per picture, so a frame reuses the room
 /// the last one made.
@@ -153,12 +171,18 @@ pub struct Overlays {
     pub values: Vec<f32>,
     #[serde(default)]
     pub covers: Vec<Cover>,
+    /// What the player is working on, glowing brighter.
+    #[serde(default)]
+    pub lit: Vec<Lit>,
+    /// The theme's ground the frame was drawn on.
+    #[serde(default)]
+    pub ground: Option<Ground>,
 }
 
 impl Overlays {
     #[must_use]
     pub const fn new() -> Self {
-        Self { overlays: Vec::new(), cells: Vec::new(), shapes: Vec::new(), values: Vec::new(), covers: Vec::new() }
+        Self { overlays: Vec::new(), cells: Vec::new(), shapes: Vec::new(), values: Vec::new(), covers: Vec::new(), lit: Vec::new(), ground: None }
     }
 
     pub fn clear(&mut self) {
@@ -167,6 +191,8 @@ impl Overlays {
         self.shapes.clear();
         self.values.clear();
         self.covers.clear();
+        self.lit.clear();
+        self.ground = None;
     }
 
     #[must_use]

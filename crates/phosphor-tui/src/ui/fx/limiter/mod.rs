@@ -140,19 +140,36 @@ pub(super) fn loudness_line(nav: &NavState, width: usize) -> Option<Line<'static
     Some(Line::from(spans))
 }
 
+/// The meter line's indent and label, before its bar.
+const INDENT: &str = "  ";
+const METER_INDENT: u16 = INDENT.len() as u16;
+const METER_LABEL: &str = "GR";
+
+/// How wide the meter line's bar is in a line `width` wide: as wide as the
+/// room allows up to a big meter, never so narrow it cannot say anything.
+fn meter_bar_width(width: u16) -> usize {
+    // The label, the bar's ends, the reading and "· max -00.0".
+    const AROUND: usize = 2 + 3 + 2 + 9 + 12;
+    const WIDEST: usize = 64;
+    usize::from(width).saturating_sub(AROUND).clamp(4, WIDEST.max(GR_PANEL_WIDTH))
+}
+
+/// The meter line's bar in a window, drawn over the line at row `y` of
+/// `area` — see [`meter_line`].
+pub(super) fn meter_picture(buf: &Buffer, area: Rect, y: u16, slot: &FxInstance) {
+    let (current, peak) = slot.gr.as_ref().map_or((0.0, 0.0), |m| m.get());
+    let x = crate::ui::meters::gr_bar_x(area.x + METER_INDENT, METER_LABEL);
+    let width = (meter_bar_width(area.width) as u16).min(area.right().saturating_sub(x));
+    crate::ui::meters::gr_bar_picture(buf, (x, y), current, peak, width);
+}
+
 /// The line that survives at any size: the reduction now, as the house's
 /// meter bar, and the most it took lately — the bar as wide as `width`
 /// leaves room for, so the numbers are never cut off.
 pub(super) fn meter_line(slot: &FxInstance, width: u16) -> Line<'static> {
-    // The label, the bar's ends, the reading and "· max -00.0".
-    const AROUND: usize = 2 + 3 + 2 + 9 + 12;
     let (current, peak) = slot.gr.as_ref().map_or((0.0, 0.0), |m| m.get());
-    // As wide as the room allows up to a big meter, never so narrow it
-    // cannot say anything.
-    const WIDEST: usize = 64;
-    let bar = usize::from(width).saturating_sub(AROUND).clamp(4, WIDEST.max(GR_PANEL_WIDTH));
-    let mut spans = vec![Span::styled("  ", theme::bg())];
-    spans.extend(gr_meter_spans("GR", current, peak, bar));
+    let mut spans = vec![Span::styled(INDENT, theme::bg())];
+    spans.extend(gr_meter_spans(METER_LABEL, current, peak, meter_bar_width(width)));
     if peak <= -0.05 {
         spans.push(Span::styled(format!(" \u{00b7} max {peak:.1}"), theme::muted()));
     }
@@ -168,6 +185,7 @@ pub(super) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance, _ink: Col
     let width = usize::from(area.width.saturating_sub(2)).min(GR_PANEL_WIDTH);
     let text = crate::ui::meters::gr_bar_text(current, peak, width);
     crate::ui::kit::put_str(buf, area.x, area.y, &text, theme::amber());
+    crate::ui::meters::gr_bar_picture(buf, (area.x, area.y), current, peak, width as u16);
 }
 
 /// One control, in the unit a person reads it in.

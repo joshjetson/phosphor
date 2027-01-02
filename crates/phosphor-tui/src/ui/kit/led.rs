@@ -65,6 +65,23 @@ pub(crate) fn led(buf: &mut Buffer, x: u16, y: u16, text: &str, fg: Color) -> u1
     let width = led_width(text);
     let mut dots = Dots::new(usize::from(width), 2);
     let ink = Style::default().fg(fg);
+    each_dot(text, |dx, dy| dots.set(dx, dy, ink, 1));
+    dots.blit(buf, x, y);
+    // In a window, each dot a round lamp where its braille dot is, so the
+    // digits read as a lit dot-matrix display rather than printed dots.
+    crate::pixels::add(buf, ratatui::layout::Rect::new(x, y, width, 2), crate::pixels::Takes::Braille, |pen| {
+        let (left, top) = (f32::from(x), f32::from(y));
+        each_dot(text, |dx, dy| {
+            let (cx, cy) = (left + (dx as f32 + 0.5) / 2.0, top + (dy as f32 + 0.5) / 4.0);
+            pen.shape(crate::pixels::Shape::Dot { x: cx, y: cy, size: 2.4, ink: crate::pixels::Ink::solid(fg) });
+        });
+    });
+    width
+}
+
+/// Every dot `text` lights, in braille dots across and down from its top
+/// left: the one layout the cells and a window's lamps are both drawn from.
+fn each_dot(text: &str, mut dot: impl FnMut(i32, i32)) {
     let mut dx = 0i32;
     for ch in text.chars() {
         if let Some(rows) = glyph(ch) {
@@ -73,25 +90,23 @@ pub(crate) fn led(buf: &mut Buffer, x: u16, y: u16, text: &str, fg: Color) -> u1
                     if bits & (0b10000 >> col) != 0 {
                         // One dot of headroom above, so a row of text over
                         // the display does not touch it.
-                        dots.set(dx + col, row as i32 + 1, ink, 1);
+                        dot(dx + col, row as i32 + 1);
                     }
                 }
             }
             dx += 6;
         } else {
             match ch {
-                '.' => dots.set(dx, 7, ink, 1),
+                '.' => dot(dx, 7),
                 ':' => {
-                    dots.set(dx, 3, ink, 1);
-                    dots.set(dx, 6, ink, 1);
+                    dot(dx, 3);
+                    dot(dx, 6);
                 }
                 _ => {}
             }
             dx += 2;
         }
     }
-    dots.blit(buf, x, y);
-    width
 }
 
 #[cfg(test)]

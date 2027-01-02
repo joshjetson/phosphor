@@ -216,7 +216,10 @@ pub(crate) mod tests {
         let _window = Window::open();
         let mut app = timeline();
         let (cells, o) = banded(&mut app);
-        let band = o.overlays.iter().find(|p| o.cells_of(p).iter().all(|c| !c.takes)).expect("no box");
+        // Other pictures take no cells either (the play state's aura): the
+        // box is the one of them with a box in it.
+        let see_through = |p: &&crate::pixels::Overlay| o.cells_of(p).iter().all(|c| !c.takes);
+        let band = o.overlays.iter().filter(see_through).find(|p| o.shapes_of(p).iter().any(|s| matches!(s, Shape::Box { .. }))).expect("no box");
         assert!(o.shapes_of(band).iter().any(|s| matches!(s, Shape::Box { ink, .. } if ink.alpha < 100)));
         assert!(cells.area.width == 140);
     }

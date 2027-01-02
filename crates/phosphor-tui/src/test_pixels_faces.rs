@@ -214,6 +214,56 @@ pub(crate) mod tests {
         assert_eq!(keys, 6, "{keys} operator keys");
     }
 
+    /// Every face page that draws an oscillator's wave, as (instrument,
+    /// page): the terminal's only change from the last release is these
+    /// pages' big picture, the wave where the filter was, the filter moved
+    /// into the small picture's place.
+    const OSC_PAGES: [(InstrumentType, usize); 20] = [
+        (InstrumentType::Synth, 1),
+        (InstrumentType::Synth, 2),
+        (InstrumentType::Synth, 3),
+        (InstrumentType::Synth, 4),
+        (InstrumentType::Juno60, 2),
+        (InstrumentType::Juno106, 2),
+        (InstrumentType::Jupiter8, 2),
+        (InstrumentType::Jupiter8, 3),
+        (InstrumentType::Odyssey, 1),
+        (InstrumentType::Odyssey, 2),
+        (InstrumentType::Odyssey, 3),
+        (InstrumentType::Odyssey, 4),
+        (InstrumentType::LittlePhatty, 2),
+        (InstrumentType::LittlePhatty, 3),
+        (InstrumentType::Prophet6, 1),
+        (InstrumentType::Prophet6, 2),
+        (InstrumentType::Teo5, 1),
+        (InstrumentType::Teo5, 2),
+        (InstrumentType::Teo5, 3),
+        (InstrumentType::Teo5, 4),
+    ];
+
+    /// Each oscillator page shows its wave: titled, in braille in the
+    /// terminal, and in a window a smooth line over a body shaded out from
+    /// the middle line. No other page draws one.
+    #[test]
+    fn the_oscillator_pages_draw_their_wave() {
+        let text = |b: &Buffer| b.content.iter().map(|c| c.symbol()).collect::<String>();
+        for (instrument, page) in OSC_PAGES {
+            let cells = draw(&mut face(instrument, page), 140, 42);
+            assert!(text(&cells).contains("WAVE  "), "{instrument:?} page {page} has no wave");
+            let _window = Window::open();
+            let (_, o) = drawn_in_a_window(&mut face(instrument, page), 140, 42);
+            let shaded = o.shapes.iter().any(|s| matches!(s, Shape::Fill { base, .. } if *base == 0.5));
+            assert!(shaded, "{instrument:?} page {page}: no smooth wave in a window");
+        }
+        for instrument in INSTRUMENTS {
+            for page in pages(instrument) {
+                if !OSC_PAGES.contains(&(instrument, page)) {
+                    assert!(!text(&draw(&mut face(instrument, page), 140, 42)).contains("WAVE  "), "{instrument:?} page {page}");
+                }
+            }
+        }
+    }
+
     /// At rest a window draws nothing new: the same face, or the roll with
     /// motion full but the song stopped, a frame later is no news.
     #[test]
@@ -275,7 +325,7 @@ pub(crate) mod tests {
 
     /// Every face page, effect panel and motion frame, drawn in a window and
     /// saved for `phosphor-gui`'s `draw_a_terminal_dump`: 140×42 and 60×16
-    /// in the default theme, and 140×42 in three others. `PHOS_PIXELS_DUMP`
+    /// in the default theme, and 140×42 in four others. `PHOS_PIXELS_DUMP`
     /// is the folder; run by hand with `--ignored`.
     #[test]
     #[ignore]
@@ -301,7 +351,7 @@ pub(crate) mod tests {
         let only = std::env::var("PHOS_PIXELS_ONLY").ok();
         scenes.retain(|(name, _)| only.as_ref().is_none_or(|o| o.split(',').any(|o| name.contains(o))));
         let themes: &[(usize, &str)] =
-            if only.is_some() { &[(0, "")] } else { &[(0, ""), (2, "-gruvbox"), (10, "-synthwave"), (15, "-paper")] };
+            if only.is_some() { &[(0, "")] } else { &[(0, ""), (2, "-gruvbox"), (10, "-synthwave"), (14, "-scope"), (15, "-paper")] };
         for &(theme, tag) in themes {
             crate::theme::set_theme(theme);
             for (name, scene) in &scenes {

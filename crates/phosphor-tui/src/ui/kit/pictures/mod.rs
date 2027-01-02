@@ -1,5 +1,6 @@
 //! The pictures a panel draws beside its knobs: an envelope, a filter's
-//! response, an LFO's wave and an FM algorithm here; a wavetable in
+//! response, an LFO's wave, an oscillator's wave and an FM algorithm here;
+//! a wavetable in
 //! [`table`]; a compressor's transfer curve, the gain it has been taking
 //! off, a tape's loop, a delay's repeats and a reverb's decay in [`fx`].
 //!
@@ -174,8 +175,26 @@ pub(crate) fn decade_ticks(buf: &mut Buffer, plot_area: Rect, y: u16) {
 /// A wave across the area, `level` its height −1..1 at x 0..1, the middle
 /// ruled, and where it is now (0..1 across the drawing) marked.
 pub(crate) fn wave(buf: &mut Buffer, area: Rect, level: &dyn Fn(f64) -> f64, ink: Color, now: Option<f64>) {
+    let Some(ruled) = wave_cells(buf, area, level, ink) else { return };
+    let height = wave_height(level);
+    if let Some(t) = now {
+        marker(buf, area, t, height(t).unwrap_or(0.5));
+    }
+    pixels::add(buf, area, Takes::Plot, |pen| smooth::wave(pen, area, ruled, &height, ink, now));
+}
+
+/// A wave's height in its box, 0..1 up, from its level −1..1: 0.46 keeps
+/// the peaks off the frame.
+fn wave_height(level: &dyn Fn(f64) -> f64) -> impl Fn(f64) -> Option<f64> + '_ {
+    move |x| Some(0.5 + 0.46 * level(x))
+}
+
+/// A wave's cells: the middle ruled where there is room for it, and the
+/// wave in braille. `None` where there is no room for a wave at all, else
+/// whether it was ruled.
+fn wave_cells(buf: &mut Buffer, area: Rect, level: &dyn Fn(f64) -> f64, ink: Color) -> Option<bool> {
     if too_small(area, 4, 2) {
-        return;
+        return None;
     }
     let ruled = labelled(area);
     if ruled {
@@ -184,13 +203,29 @@ pub(crate) fn wave(buf: &mut Buffer, area: Rect, level: &dyn Fn(f64) -> f64, ink
             put_char(buf, x, mid, '\u{2508}', Style::default().fg(theme::grid_minor()).bg(theme::bg_val()));
         }
     }
-    // 0.46 keeps the peaks off the frame.
-    let height = |x: f64| Some(0.5 + 0.46 * level(x));
-    plot(buf, area, &height, Style::default().fg(ink), None);
-    if let Some(t) = now {
-        marker(buf, area, t, height(t).unwrap_or(0.5));
-    }
-    pixels::add(buf, area, Takes::Plot, |pen| smooth::wave(pen, area, ruled, &height, ink, now));
+    plot(buf, area, &wave_height(level), Style::default().fg(ink), None);
+    Some(ruled)
+}
+
+// ── Oscillator ──
+
+/// An oscillator's wave, two of its cycles across the middle line, as the
+/// oscillator itself played it (see `phosphor_dsp::osc_picture`); dimmed
+/// when it is not reaching the mixer. In a window its body is shaded from
+/// the middle line, and a synced wave's restarts are marked.
+pub(crate) fn oscillator(buf: &mut Buffer, area: Rect, osc: &phosphor_dsp::osc_picture::OscPicture, ink: Color, hot: bool) {
+    let ink = match (osc.heard, hot) {
+        (false, _) => theme::dim_val(),
+        (true, true) => theme::glow().accent,
+        (true, false) => ink,
+    };
+    let level = |x: f64| osc.level(x);
+    let Some(ruled) = wave_cells(buf, area, &level, ink) else { return };
+    let height = wave_height(&level);
+    pixels::add(buf, area, Takes::Plot, |pen| {
+        let restarts: Vec<f64> = osc.restarts().collect();
+        smooth::oscillator(pen, area, ruled, &height, ink, &restarts);
+    });
 }
 
 // ── FM ──
@@ -222,6 +257,10 @@ fn algorithm_layout(carriers: [bool; 6], modulates: [[bool; 6]; 6]) -> [(usize, 
     placed
 }
 
+/// The fewest cells across and down an algorithm is drawn in: six numbers
+/// and the lines between them need four rows, and a chain tile has two.
+pub(crate) const ALGORITHM_MIN: (u16, u16) = (12, 4);
+
 /// An FM algorithm: six numbered operators, the carriers along the bottom
 /// with a line down to the output, each modulator joined to what it
 /// modulates, the feedback loop marked, and `selected` lit.
@@ -234,7 +273,7 @@ pub(crate) fn algorithm(
     selected: Option<usize>,
     ink: Color,
 ) {
-    if too_small(area, 12, 4) {
+    if too_small(area, ALGORITHM_MIN.0, ALGORITHM_MIN.1) {
         return;
     }
     let placed = algorithm_layout(carriers, modulates);

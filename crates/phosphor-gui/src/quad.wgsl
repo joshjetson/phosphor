@@ -8,7 +8,10 @@ struct Globals {
     // 1 when the window's surface wants linear colour, so the theme's
     // sRGB values are converted on the way out and land unchanged.
     linear: u32,
-    pad: u32,
+    // 1 on a light ground: the glow is the ink's darkness.
+    light: u32,
+    // The screen's ground, as the theme writes it.
+    ground: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -25,6 +28,8 @@ struct Instance {
     @location(5) shape: vec4<f32>,
     // A gradient's colour at the bottom, packed as `colour` is.
     @location(6) colour2: u32,
+    // How much light it gives off, against its colour (`scene`).
+    @location(7) emit: f32,
 };
 
 struct Fragment {
@@ -35,6 +40,7 @@ struct Fragment {
     @location(3) @interpolate(flat) shape: vec4<f32>,
     @location(4) @interpolate(flat) params: vec2<f32>,
     @location(5) @interpolate(flat) colour2: vec4<f32>,
+    @location(6) @interpolate(flat) emit: f32,
 };
 
 const TAU: f32 = 6.2831853;
@@ -52,6 +58,7 @@ fn vs(i: Instance) -> Fragment {
     out.shape = i.shape;
     out.params = i.uv;
     out.colour2 = unpack4x8unorm(i.colour2);
+    out.emit = i.emit;
     return out;
 }
 
@@ -92,8 +99,39 @@ fn arc_distance(p: vec2<f32>, c: vec2<f32>, r: f32, start: f32, stop: f32) -> f3
     return min(length(p - a), length(p - b));
 }
 
+struct Out {
+    @location(0) colour: vec4<f32>,
+    // The light this pixel gives off, for the glow (`bloom.wgsl`).
+    @location(1) light: vec4<f32>,
+};
+
+// The pixel, and the light it gives off: its colour by the quad's own
+// weight, past a knee in how bright it is against the ground — the ground
+// itself, the panels a shade off it, the grid's lines and the quiet greys
+// give off nothing, so the background stays deep and only the bright and
+// coloured things glow, in their own colour. On a light ground it is the
+// ink's darkness that spreads.
 @fragment
-fn fs(f: Fragment) -> @location(0) vec4<f32> {
+fn fs(f: Fragment) -> Out {
+    let c = shade(f);
+    var ground = g.ground.rgb;
+    if (g.linear == 1u) {
+        ground = to_linear(ground);
+    }
+    var light = c.rgb;
+    var over = max(c.r, max(c.g, c.b)) - max(ground.r, max(ground.g, ground.b));
+    if (g.light == 1u) {
+        light = max(ground - c.rgb, vec3<f32>(0.0));
+        over = max(light.r, max(light.g, light.b));
+    }
+    let stands = smoothstep(0.3, 0.72, over);
+    var out: Out;
+    out.colour = c;
+    out.light = vec4<f32>(light * stands * f.emit, c.a);
+    return out;
+}
+
+fn shade(f: Fragment) -> vec4<f32> {
     var c = f.colour;
     if (g.linear == 1u) {
         c = vec4<f32>(to_linear(c.rgb), c.a);

@@ -57,6 +57,8 @@ pub(crate) fn transfer(pen: &mut Pen, t: &Transfer) {
 pub(crate) fn gain_reduction(pen: &mut Pen, area: Rect, depths: &[f32], columns: usize) {
     let at = span(area);
     plain_ground(pen, area);
+    // Nothing taken off: the line the body hangs from — a limiter's ceiling.
+    pen.shape(Shape::Line { at: [at[0], at[1] + 0.06, at[2], at[1] + 0.06], width: 1.0, ink: Ink::solid(theme::grid_minor()) });
     if depths.is_empty() || columns == 0 {
         return;
     }

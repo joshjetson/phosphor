@@ -31,16 +31,29 @@ const SPAN_DB: f32 = 48.0;
 /// A cell filled by eighths, from the bottom.
 const EIGHTHS: [char; 9] = [' ', '\u{2581}', '\u{2582}', '\u{2583}', '\u{2584}', '\u{2585}', '\u{2586}', '\u{2587}', '\u{2588}'];
 
+/// How much of a bar's height a level of `db` fills, with `top` at the top.
+fn fraction(db: f32, top: f32) -> f32 {
+    ((db - top + SPAN_DB) / SPAN_DB).clamp(0.0, 1.0)
+}
+
 /// How many eighths of `rows` a level of `db` fills, with `top` at the top.
 fn eighths(db: f32, top: f32, rows: u16) -> u16 {
-    let fraction = ((db - top + SPAN_DB) / SPAN_DB).clamp(0.0, 1.0);
-    (fraction * f32::from(rows) * 8.0).round() as u16
+    (fraction(db, top) * f32::from(rows) * 8.0).round() as u16
 }
 
 /// The character for row `row` (from the bottom) of a bar `filled` eighths
 /// tall.
 fn cell(filled: u16, row: u16) -> char {
     EIGHTHS[usize::from(filled.saturating_sub(row * 8).min(8))]
+}
+
+/// The band column `x` of a bank `width` cells wide shows, or `None` for
+/// the cell of space left between bands when each has three or more.
+fn band_at(x: u16, width: u16, bands: usize) -> Option<usize> {
+    let (x, width) = (usize::from(x), usize::from(width));
+    let band = x * bands / width;
+    let per = width / bands.max(1);
+    (per < 3 || (x + 1) * bands / width == band).then_some(band)
 }
 
 /// What the face says in place of bars when the vocoder has nothing to
@@ -77,12 +90,7 @@ pub(in crate::ui::fx) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance
     let top = (0..bands).map(|b| read(b).0.max(read(b).1)).fold(TOP_DB, f32::max);
 
     for x in 0..width {
-        let band = usize::from(x) * bands / usize::from(width);
-        // A cell of space between bands when each has three or more.
-        let per = usize::from(width) / bands.max(1);
-        if per >= 3 && (usize::from(x) + 1) * bands / usize::from(width) != band {
-            continue;
-        }
+        let Some(band) = band_at(x, width, bands) else { continue };
         let (level, carrier) = read(band);
         let (lit, behind) = (eighths(level, top, rows), eighths(carrier, top, rows));
         // A band at rest is a dot on the floor, so the bank reads as bands
@@ -109,8 +117,11 @@ pub(in crate::ui::fx) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance
             }
         }
     }
+    let bank = Bank { area: Rect { height: rows, ..area }, width, bands, top, consonants: unvoiced };
+    let level_ink = level_style.fg.unwrap_or(ink);
+    crate::pixels::add(buf, bank.area, crate::pixels::Takes::Ink, |pen| smooth(pen, &bank, &read, level_ink, meter.map_or(0.0, BandMeter::unvoiced)));
     if labels {
-        label_row(buf, Rect { y: area.bottom() - 1, height: 1, width, ..area }, slot, bands);
+        label_row(buf,Rect { y: area.bottom() - 1, height: 1, width, ..area }, slot, bands);
         if unvoiced {
             put_char(buf, area.right() - 1, area.bottom() - 1, 's', theme::dim());
         }
@@ -123,6 +134,68 @@ pub(in crate::ui::fx) fn picture(buf: &mut Buffer, area: Rect, slot: &FxInstance
         if w <= area.width {
             put_str(buf, area.x + (area.width - w) / 2, area.y + rows / 2, words, theme::muted());
         }
+    }
+}
+
+/// Where the bars were drawn: their rows, the columns the bands share, how
+/// many bands, the level at the top, and whether the consonants' bar has
+/// the last column.
+struct Bank {
+    area: Rect,
+    width: u16,
+    bands: usize,
+    top: f32,
+    consonants: bool,
+}
+
+/// The bars in full resolution, for a window: each band a slim rounded bar
+/// over the columns its cells took, the carrier's level a faint bar behind
+/// the voice's lit one, a band at rest a dot on the floor, and the
+/// consonants the amber bar at the right — every height from the same
+/// reading and scale as the eighth blocks, only not rounded to an eighth.
+fn smooth(pen: &mut crate::pixels::Pen, bank: &Bank, read: &dyn Fn(usize) -> (f32, f32), ink: Color, unvoiced: f32) {
+    use crate::pixels::{Ink, Shape};
+    let (x0, floor, tall) = (f32::from(bank.area.x), f32::from(bank.area.bottom()), f32::from(bank.area.height));
+    let bar = |from: f32, to: f32, height: f32| [from, floor - height * tall, to, floor];
+    let behind = theme::quiet().fg.unwrap_or(ink);
+    let mut x = 0;
+    while x < bank.width {
+        let Some(band) = band_at(x, bank.width, bank.bands) else {
+            x += 1;
+            continue;
+        };
+        // The band's run of columns.
+        let start = x;
+        while x < bank.width && band_at(x, bank.width, bank.bands) == Some(band) {
+            x += 1;
+        }
+        // Slim, in the middle of the band's columns, as an LED ladder
+        // stands in its slot; the carrier's a little wider behind it.
+        let middle = x0 + (f32::from(start) + f32::from(x)) / 2.0;
+        let half = (f32::from(x - start) * 0.22).clamp(0.2, 0.6);
+        let (from, to) = (middle - half, middle + half);
+        let (level, carrier) = read(band);
+        let (lit, back) = (fraction(level, bank.top), fraction(carrier, bank.top));
+        // At rest where the cells are: under an eighth of a row.
+        let rows = bank.area.height;
+        if eighths(level, bank.top, rows) == 0 && eighths(carrier, bank.top, rows) == 0 {
+            pen.shape(Shape::Dot { x: (from + to) / 2.0, y: floor - 0.2, size: 2.5, ink: Ink::solid(theme::dim_val()) });
+            continue;
+        }
+        if back > 0.0 {
+            pen.shape(Shape::Box { at: bar(from - 0.15, to + 0.15, back), inset: 0.0, round: 2.0, hollow: 0.0, ink: Ink::faded(behind, 70) });
+        }
+        if lit > 0.0 {
+            let at = bar(from, to, lit);
+            pen.shape(Shape::Glow { at, soft: 4.0, ink: Ink::faded(ink, 45) });
+            pen.shape(Shape::Shade { at, round: 2.0, top: Ink::solid(theme::lighten(ink, 20)), bottom: Ink::solid(ink) });
+        }
+    }
+    let height = unvoiced.clamp(0.0, 1.0);
+    if bank.consonants && height > 0.0 {
+        let x = x0 + f32::from(bank.area.width) - 1.0;
+        let amber = theme::amber_bright_val();
+        pen.shape(Shape::Shade { at: bar(x + 0.2, x + 0.8, height), round: 2.0, top: Ink::solid(amber), bottom: Ink::faded(amber, 160) });
     }
 }
 

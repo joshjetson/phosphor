@@ -326,14 +326,33 @@ as always. A build without the window says so and tells you how to get it.
   in full resolution, in the same places and answering the same keys and
   clicks: smooth waveforms, rounded notes, a playhead that glides.
 - The synths' and effects' pictures are drawn smooth too: envelopes and
-  filter curves shaded with handles on them, the DX7's algorithm as keys,
+  filter curves shaded with handles on them, oscillator waves as a smooth
+  line with a synced wave's restarts marked, the DX7's algorithm as keys,
   the organ's drawbars as real sticks, EQ and compressor curves, and the
-  boxes round the knobs as panels.
+  boxes round the knobs as panels. The CS-80's keys are little keys and its
+  ribbon a strip, the vocoder's bands slim lit bars, the pitch shifter's and
+  the time processor's marks and the limiter's meter drawn fine, the
+  parameter lists' bars slim sliders, and the DX7's tile in the chain shows
+  its carriers' envelopes.
 - **Motion** (the sparks, the glowing notes and the lit clips while a song
   plays) is on full in the window, drawn as soft light. The window keeps its
   own setting: Space+* there changes the window's and leaves the
   terminal's alone. If you turned motion off in the terminal, the window
-  starts off too.
+  starts off too, and so it does on a Mac set to reduce motion (System
+  Settings, Accessibility, Display) until you choose otherwise with Space+*.
+  Sparks there are small glowing embers with fading trails.
+- **The glow:** everything drawn glows softly, like a phosphor screen or
+  neon — text, lines, knobs, meters — and the thing you are changing glows
+  brightest: the knob or setting under the cursor (more while it is held),
+  the notes or clip you are on, the playhead. The transport bar glows as a
+  whole, its position a display of lit dots and its beat lights real lamps;
+  while the song plays PLAY burns green, the position brightens and each
+  beat's lamp flares, and while recording REC throbs red with the beat.
+  Switches that are off stay dim. The background stays dark and the
+  letters stay sharp. **Cmd+G** (Ctrl+Shift+G elsewhere) steps it
+  full, soft, off; it is remembered. On a light theme (Paper, Manila,
+  Contrast Light) the glow is a faint darkening round the ink instead, so the
+  page stays clean. The terminal has no glow, so the key does nothing there.
 - **Text size:** Cmd `=` / Cmd `-` / Cmd `0` on a Mac, Ctrl+Shift `=` / `-` /
   `0` elsewhere. It is remembered, and so is the window's size.
 - **Right-click** always reaches Phosphor — no terminal setting needed.

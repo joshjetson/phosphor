@@ -169,6 +169,10 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, device: Device
     match device {
         DeviceRef::Instrument => {
             let Some(view) = nav.panel() else { return };
+            if matches!(phosphor_app::device::pictures::pictures(view.instrument, 0), Some(phosphor_app::device::pictures::Pictures::Fm)) {
+                super::fm::tile(buf, area, view.params, ink);
+                return;
+            }
             // The thumbnail draws the first layer: a CS-80's Channel I.
             let sound = Sound {
                 instrument: view.instrument,

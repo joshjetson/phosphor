@@ -5,7 +5,8 @@
 //! text size, Cmd+Q and Cmd+W to close (the app asks about unsaved
 //! changes), Cmd+Shift+V to paste the clipboard's text. Elsewhere Ctrl+V
 //! is the app's own paste, so the window's are Ctrl+Shift with = - 0 and V,
-//! and Shift+Insert, as in a Linux terminal; F11 fills the screen.
+//! and Shift+Insert, as in a Linux terminal; F11 fills the screen. Cmd+G
+//! (Ctrl+Shift+G) steps the glow, which only a window has.
 
 use std::path::PathBuf;
 
@@ -19,6 +20,8 @@ pub enum Shortcut {
     Paste,
     Close,
     FullScreen,
+    /// The glow: full, soft, off.
+    Glow,
 }
 
 /// The window's shortcut `base` (the key with no modifiers) is with `mods`
@@ -43,6 +46,7 @@ pub fn shortcut(base: &Key, mods: ModifiersState, mac: bool) -> Option<Shortcut>
         '-' | '_' => Some(Shortcut::Smaller),
         '0' | ')' => Some(Shortcut::ActualSize),
         'v' if !mac || shift => Some(Shortcut::Paste),
+        'g' if !shift || !mac => Some(Shortcut::Glow),
         'q' | 'w' if mac && !shift => Some(Shortcut::Close),
         _ => None,
     }
@@ -121,6 +125,15 @@ mod tests {
         assert_eq!(shortcut(&ch("q"), CMD, true), Some(Shortcut::Close));
         assert_eq!(shortcut(&ch("w"), CMD, true), Some(Shortcut::Close));
         assert_eq!(shortcut(&Key::Named(NamedKey::F11), ModifiersState::empty(), false), Some(Shortcut::FullScreen));
+    }
+
+    /// Cmd+G on a Mac, Ctrl+Shift+G elsewhere; plain Ctrl+G is the app's.
+    #[test]
+    fn the_glow_key() {
+        assert_eq!(shortcut(&ch("g"), CMD, true), Some(Shortcut::Glow));
+        assert_eq!(shortcut(&ch("G"), CTRL_SHIFT, false), Some(Shortcut::Glow));
+        assert_eq!(shortcut(&ch("g"), ModifiersState::CONTROL, false), None);
+        assert_eq!(shortcut(&ch("g"), ModifiersState::empty(), true), None);
     }
 
     #[test]

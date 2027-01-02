@@ -8,6 +8,7 @@ use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 
+use crate::glow::{self, Glow};
 use crate::glyphs::Fonts;
 use crate::gpu::{self, Painter};
 use crate::grid;
@@ -15,10 +16,17 @@ use crate::renderer::Frame;
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-fn painter() -> Option<Painter> {
+pub(crate) fn painter() -> Option<Painter> {
+    painter_with(None)
+}
+
+/// A painter whose glow keeps its light in `light`, or in what the adapter
+/// offers ([`crate::bloom::light_format`]).
+pub(crate) fn painter_with(light: Option<wgpu::TextureFormat>) -> Option<Painter> {
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-    let (_, device, queue, _) = gpu::device(&instance, None).ok()?;
-    Some(Painter::new(device, queue, FORMAT))
+    let (adapter, device, queue, _) = gpu::device(&instance, None).ok()?;
+    let light = light.unwrap_or_else(|| crate::bloom::light_format(&adapter));
+    Some(Painter::new(device, queue, FORMAT, light))
 }
 
 /// An error the GPU reports is noted for the renderer to act on — start
@@ -46,8 +54,14 @@ fn a_gpu_error_is_noted_not_a_panic() {
 }
 
 /// `cells` and the `overlays`' pictures drawn at `points` on a display of
-/// `scale`, read back as RGBA rows, with the frame's width and height.
+/// `scale`, read back as RGBA rows, with the frame's width and height. The
+/// glow is laid as the window lays it, on the ground the overlays name: a
+/// frame that names none (most of these tests') has none.
 fn render(painter: &mut Painter, cells: &[Cell], cols: u16, rows: u16, overlays: &Overlays, points: f32, scale: f64) -> (Vec<u8>, u32, u32) {
+    render_glowing(painter, cells, cols, rows, overlays, (points, scale), Glow::Full)
+}
+
+pub(crate) fn render_glowing(painter: &mut Painter, cells: &[Cell], cols: u16, rows: u16, overlays: &Overlays, (points, scale): (f32, f64), glow: Glow) -> (Vec<u8>, u32, u32) {
     let mut frame = Frame::new(Fonts::bundled(), grid::pixels(points, scale));
     let (w, h) = (cols as u32 * frame.cell.w, rows as u32 * frame.cell.h);
     frame.build(cells, cols, rows, overlays, (w, h), painter);
@@ -64,7 +78,8 @@ fn render(painter: &mut Painter, cells: &[Cell], cols: u16, rows: u16, overlays:
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
     let quads = std::mem::take(&mut frame.quads);
-    painter.paint(&view, (w, h), &quads, crate::colour::DEFAULT_BG);
+    let look = glow::look(glow, overlays.ground, frame.cell);
+    painter.paint(&view, (w, h), &quads, crate::colour::DEFAULT_BG, &look);
     let stride = (w * 4).div_ceil(256) * 256;
     let buffer = painter.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("readback"),
@@ -93,7 +108,7 @@ fn render(painter: &mut Painter, cells: &[Cell], cols: u16, rows: u16, overlays:
     (out, w, h)
 }
 
-fn pixel(px: &[u8], w: u32, x: u32, y: u32) -> [u8; 3] {
+pub(crate) fn pixel(px: &[u8], w: u32, x: u32, y: u32) -> [u8; 3] {
     let i = ((y * w + x) * 4) as usize;
     [px[i], px[i + 1], px[i + 2]]
 }
@@ -215,12 +230,12 @@ fn shades_and_lights_reach_the_screen() {
 #[test]
 fn the_pipeline_is_valid() {
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-    let Ok((_, device, queue, _)) = gpu::device(&instance, None) else {
+    let Ok((adapter, device, queue, _)) = gpu::device(&instance, None) else {
         eprintln!("no GPU here: the pipeline is not checked");
         return;
     };
     device.push_error_scope(wgpu::ErrorFilter::Validation);
-    let _painter = Painter::new(device.clone(), queue, FORMAT);
+    let _painter = Painter::new(device.clone(), queue, FORMAT, crate::bloom::light_format(&adapter));
     let error = pollster::block_on(device.pop_error_scope());
     assert!(error.is_none(), "{error:?}");
 }
@@ -253,6 +268,19 @@ fn draw_a_terminal_dump() {
 }
 
 fn draw_dump(painter: &mut Painter, cells: &str, out: &str, scale: f64) {
+    let (cells, cols, rows, overlays) = load_dump(cells);
+    // `PHOS_GUI_GLOW` off, soft or full (the window's first setting).
+    let glow = Glow::from_word(std::env::var("PHOS_GUI_GLOW").ok().as_deref());
+    let (px, w, h) = render_glowing(painter, &cells, cols, rows, &overlays, (13.0, scale), glow);
+    let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
+    for p in px.chunks(4) {
+        ppm.extend_from_slice(&p[..3]);
+    }
+    std::fs::write(out, ppm).unwrap();
+}
+
+/// A saved frame (`test_pixels.rs`'s dump): its cells, size and pictures.
+pub(crate) fn load_dump(cells: &str) -> (Vec<Cell>, u16, u16, Overlays) {
     let dump: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(cells).unwrap()).unwrap();
     let (cols, rows) = (dump["cols"].as_u64().unwrap() as u16, dump["rows"].as_u64().unwrap() as u16);
     let colour = |v: &serde_json::Value| match v.as_str().unwrap_or("default") {
@@ -284,10 +312,5 @@ fn draw_dump(painter: &mut Painter, cells: &str, out: &str, scale: f64) {
         })
         .collect();
     let overlays: Overlays = dump.get("overlays").map_or_else(Overlays::new, |o| serde_json::from_value(o.clone()).unwrap());
-    let (px, w, h) = render(painter, &cells, cols, rows, &overlays, 13.0, scale);
-    let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
-    for p in px.chunks(4) {
-        ppm.extend_from_slice(&p[..3]);
-    }
-    std::fs::write(out, ppm).unwrap();
+    (cells, cols, rows, overlays)
 }

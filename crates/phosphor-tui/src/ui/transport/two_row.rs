@@ -60,7 +60,23 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     let (word, style) = state_word(snap.playing, snap.recording, counting, nav.audio_struggling, outside);
     let state = Rect::new(x, y0, STATE_W.min(w.saturating_sub(x - x0)), 1);
     frame.render_widget(Paragraph::new(Span::styled(word, style)), state);
-    hits.add(Rect { width: (word.chars().count() as u16).min(state.width), ..state }, Target::PlayStop);
+    let word_at = Rect { width: (word.chars().count() as u16).min(state.width), ..state };
+    hits.add(word_at, Target::PlayStop);
+    // In a window the state burns brightest while something is happening;
+    // a recording throbs with the beat, brightest as each one lands.
+    if snap.playing || snap.recording || counting {
+        let throb = if snap.recording || counting { pulse.map_or(1.0, |p| 0.55 + 0.45 * (1.0 - p.frac)) } else { 1.0 };
+        crate::pixels::light(word_at, crate::pixels::HOT * throb);
+        // Words take little of a light (so they stay sharp), so the state
+        // gets an aura of its own colour behind its letters.
+        if let Some(colour) = style.fg {
+            crate::pixels::add(frame.buffer_mut(), word_at, crate::pixels::Takes::Nothing, |pen| {
+                let (x0, y) = (f32::from(word_at.x) + 0.3, f32::from(word_at.y) + 0.5);
+                let at = [x0, y, f32::from(word_at.right()) - 0.3, y];
+                pen.shape(crate::pixels::Shape::Glow { at, soft: 8.0, ink: crate::pixels::Ink::faded(colour, (55.0 * throb) as u8) });
+            });
+        }
+    }
     x += STATE_W;
 
     // The beat lights, or — a bar too long for them — its beat as a number.
@@ -85,6 +101,11 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     let led_w = display_width(&shown);
     if x + led_w + 2 < buf_right {
         draw_display(frame.buffer_mut(), x, y0, &shown, counting);
+        if snap.playing || counting {
+            // Brighter than at rest, short of the state's heat: lamps this
+            // close together run into one blur if lit any harder.
+            crate::pixels::light(Rect::new(x, y0, led_w, 2), crate::pixels::PANEL * 1.35);
+        }
         x += led_w + 2;
     }
 

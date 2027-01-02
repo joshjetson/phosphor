@@ -82,6 +82,11 @@ fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, ki
                 pic::table::table(buf, area, &table, position, ink, hot);
             }
         }
+        Picture::Osc(n) => {
+            if let Some(osc) = set.osc {
+                pic::oscillator(buf, area, &osc(p, usize::from(n)), ink, hot);
+            }
+        }
     }
 }
 
@@ -143,6 +148,11 @@ pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
         Picture::Table => wavetable(sound).map_or_else(String::new, |(table, position)| {
             let at = phosphor_dsp::wavetable::frame_number(position, table.frames());
             format!("TABLE  {}  {at}/{}{}", table.name(), table.frames(), read_unheard(sound))
+        }),
+        Picture::Osc(n) => set.osc.map_or_else(String::new, |osc| {
+            let picture = osc(p, usize::from(n));
+            let off = if picture.heard { "" } else { " \u{b7} not heard" };
+            format!("WAVE  {}{off}", picture.words)
         }),
     }
 }

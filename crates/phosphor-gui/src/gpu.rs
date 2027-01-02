@@ -12,6 +12,7 @@ use bytemuck::{Pod, Zeroable};
 use winit::window::Window;
 
 use crate::atlas;
+use crate::bloom::{self, Bloom, Look};
 use crate::colour::Rgb;
 use crate::scene::Quad;
 
@@ -20,11 +21,12 @@ use crate::scene::Quad;
 struct Globals {
     screen: [f32; 2],
     linear: u32,
-    pad: u32,
+    light: u32,
+    ground: [f32; 4],
 }
 
-const ATTRIBUTES: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
-    0 => Float32x2, 1 => Float32x2, 2 => Float32x2, 3 => Uint32, 4 => Uint32, 5 => Float32x4, 6 => Uint32
+const ATTRIBUTES: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![
+    0 => Float32x2, 1 => Float32x2, 2 => Float32x2, 3 => Uint32, 4 => Uint32, 5 => Float32x4, 6 => Uint32, 7 => Float32
 ];
 
 /// Raised when the device is lost or reports an error nobody caught.
@@ -84,10 +86,13 @@ pub struct Painter {
     room: usize,
     /// The target stores linear colour: the shader converts.
     linear: bool,
+    bloom: Bloom,
 }
 
 impl Painter {
-    pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
+    /// The painter for targets of `format`, its glow's light kept in
+    /// `light` ([`bloom::light_format`]).
+    pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, light: wgpu::TextureFormat) -> Self {
         let atlas = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("atlas"),
             size: wgpu::Extent3d { width: atlas::SIZE, height: atlas::SIZE, depth_or_array_layers: 1 },
@@ -156,11 +161,13 @@ impl Painter {
                 module: &shader,
                 entry_point: Some("fs"),
                 compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
+                targets: &[
+                    Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL }),
+                    // The light each pixel gives off, for the glow: what is
+                    // drawn over covers the light under it, as it covers
+                    // the colour.
+                    Some(wgpu::ColorTargetState { format: light, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL }),
+                ],
             }),
             primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
             depth_stencil: None,
@@ -170,7 +177,8 @@ impl Painter {
         });
         let room = 4096;
         let instances = instance_buffer(&device, room);
-        Self { device, queue, pipeline, globals, bind_group, atlas, instances, room, linear: format.is_srgb() }
+        let bloom = Bloom::new(&device, format, light);
+        Self { device, queue, pipeline, globals, bind_group, atlas, instances, room, linear: format.is_srgb(), bloom }
     }
 
     /// Send the atlas's rows `top..bottom` to its texture.
@@ -193,14 +201,21 @@ impl Painter {
         );
     }
 
-    /// Draw `quads` over `clear` into `view`, `size` device pixels.
-    pub fn paint(&mut self, view: &wgpu::TextureView, size: (u32, u32), quads: &[Quad], clear: Rgb) {
+    /// Draw `quads` over `clear` into `view`, `size` device pixels, with
+    /// the glow `look` asks for laid over them.
+    pub fn paint(&mut self, view: &wgpu::TextureView, size: (u32, u32), quads: &[Quad], clear: Rgb, look: &Look) {
         if quads.len() > self.room {
             self.room = quads.len().next_power_of_two();
             self.instances = instance_buffer(&self.device, self.room);
         }
         self.queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(quads));
-        let globals = Globals { screen: [size.0 as f32, size.1 as f32], linear: u32::from(self.linear), pad: 0 };
+        let ground = look.ground.map(|c| f32::from(c) / 255.0);
+        let globals = Globals {
+            screen: [size.0 as f32, size.1 as f32],
+            linear: u32::from(self.linear),
+            light: u32::from(look.light),
+            ground: [ground[0], ground[1], ground[2], 1.0],
+        };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&globals));
         let linear = self.linear;
         let channel = |v: u8| {
@@ -213,19 +228,28 @@ impl Painter {
                 ((v + 0.055) / 1.055).powf(2.4)
             }
         };
+        let light = self.bloom.light(&self.device, size, look.cell_w);
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("frame"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color { r: channel(clear[0]), g: channel(clear[1]), b: channel(clear[2]), a: 1.0 }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
+                color_attachments: &[
+                    Some(wgpu::RenderPassColorAttachment {
+                        view,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color { r: channel(clear[0]), g: channel(clear[1]), b: channel(clear[2]), a: 1.0 }),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    }),
+                    Some(wgpu::RenderPassColorAttachment {
+                        view: light,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    }),
+                ],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
                 occlusion_query_set: None,
@@ -235,6 +259,7 @@ impl Painter {
             pass.set_vertex_buffer(0, self.instances.slice(..));
             pass.draw(0..4, 0..quads.len() as u32);
         }
+        self.bloom.lay(&self.queue, &mut encoder, view, look);
         self.queue.submit([encoder.finish()]);
     }
 }
@@ -279,7 +304,8 @@ impl Gpu {
             view_formats: vec![],
         };
         surface.configure(&device, &config);
-        Ok(Self { surface, config, painter: Painter::new(device, queue, format), failed })
+        let light = bloom::light_format(&adapter);
+        Ok(Self { surface, config, painter: Painter::new(device, queue, format, light), failed })
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -288,8 +314,8 @@ impl Gpu {
         self.surface.configure(&self.painter.device, &self.config);
     }
 
-    /// Draw `quads` over `clear` and show them.
-    pub fn render(&mut self, quads: &[Quad], clear: Rgb) -> Result<()> {
+    /// Draw `quads` over `clear`, glowing as `look` says, and show them.
+    pub fn render(&mut self, quads: &[Quad], clear: Rgb, look: &Look) -> Result<()> {
         let frame = match self.surface.get_current_texture() {
             Ok(frame) => frame,
             Err(wgpu::SurfaceError::Outdated | wgpu::SurfaceError::Lost) => {
@@ -299,7 +325,7 @@ impl Gpu {
             Err(e) => return Err(e.into()),
         };
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        self.painter.paint(&view, (self.config.width, self.config.height), quads, clear);
+        self.painter.paint(&view, (self.config.width, self.config.height), quads, clear, look);
         frame.present();
         Ok(())
     }

@@ -68,6 +68,23 @@ pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
         }
 }
 
+/// The DCO and its mixer, the one oscillator page: the voice's own DCO,
+/// its ramp rising as the 106's does, through the mixer at the panel's
+/// switches and faders, at the width the firmware sets. With the LFO
+/// sweeping the width it is drawn at the far end of the sweep.
+#[must_use]
+pub fn osc_picture(params: &[f32], _osc: usize) -> crate::osc_picture::OscPicture {
+    use super::super::dco::{picture, Polarity};
+    use super::panel::{PARAM_COUNT, P_PWM, P_PWM_MODE};
+    let mut full = [0.0; PARAM_COUNT];
+    let n = params.len().min(PARAM_COUNT);
+    full[..n].copy_from_slice(&params[..n]);
+    let levels = super::Tone::from_panel(&full).levels;
+    let depth = curves::pwm_depth(byte(knob(params, P_PWM)));
+    let lfo = selector(knob(params, P_PWM_MODE), 2) == 0;
+    picture(levels, 0.5 + curves::PW_SWING * depth, Polarity::Rising, (lfo && depth > 0.0).then_some("lfo"))
+}
+
 /// The triangle LFO from the first key: held silent, faded in, and running
 /// from its centre upward, as the counter starts.
 #[must_use]

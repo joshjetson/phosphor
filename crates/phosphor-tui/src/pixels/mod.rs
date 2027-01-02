@@ -25,7 +25,7 @@ use ratatui::buffer::{Buffer, Cell as Glyph};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier};
 
-pub use shape::{Area, Cover, Ink, Overlay, Overlays, Owned, Shape, Span4, GAP};
+pub use shape::{Area, Cover, Ground, Ink, Lit, Overlay, Overlays, Owned, Shape, Span4, GAP};
 
 thread_local! {
     /// On in a window, for the thread the app draws on.
@@ -60,10 +60,42 @@ pub(crate) fn columns_per_cell() -> usize {
     usize::from(CELL_PX.with(Cell::get))
 }
 
-/// A new frame: the last one's pictures go.
+/// A new frame: the last one's pictures go, and the theme's ground is noted
+/// for the window's glow.
 pub(crate) fn begin() {
     if on() {
-        SINK.with(|s| s.borrow_mut().clear());
+        SINK.with(|s| {
+            let mut sink = s.borrow_mut();
+            sink.clear();
+            sink.ground = Some(Ground { colour: crate::theme::bg_val(), light: crate::theme::light_ground() });
+        });
+    }
+}
+
+/// How much brighter than everything else the window's glow lights what
+/// the player is changing or holding: the focused knob or value, a note
+/// or clip under the cursor, a control locked for turning.
+pub(crate) const FOCUS: f32 = 2.6;
+/// A control held or locked for turning: brighter still, as the one thing
+/// the keys are changing.
+pub(crate) const HELD: f32 = 3.4;
+/// And what moves on its own that the eye follows: the playhead.
+pub(crate) const MOVING: f32 = 1.6;
+/// The transport bar at rest, a panel's worth brighter than the screen:
+/// its values, its lamps and its meter softly lit, and whatever is off
+/// (drawn dim) still giving off nothing.
+pub(crate) const PANEL: f32 = 2.2;
+/// What the transport says is happening now — playing, recording, the beat
+/// being played: the brightest light on the screen.
+pub(crate) const HOT: f32 = 3.4;
+
+/// The cells `area` are what the player is working on — the very cells the
+/// terminal marks as the cursor or the focus — and glow `strength` times
+/// brighter in a window. Nothing happens outside a window.
+#[inline]
+pub(crate) fn light(area: Rect, strength: f32) {
+    if on() && !area.is_empty() {
+        SINK.with(|s| s.borrow_mut().lit.push(Lit { area: area.into(), strength }));
     }
 }
 

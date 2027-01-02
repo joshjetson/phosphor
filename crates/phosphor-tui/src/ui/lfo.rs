@@ -100,6 +100,7 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open, sn
     }
     lines.truncate(inner.height as usize);
     frame.render_widget(Paragraph::new(lines), inner);
+    crate::ui::kit::slider_px::sliders(frame.buffer_mut(), inner);
     if wave_rows > 0 && wave_at + wave_rows <= inner.bottom() {
         wave(frame.buffer_mut(), Rect::new(inner.x + 2, wave_at, inner.width.saturating_sub(4), wave_rows), lfo, snap);
     }

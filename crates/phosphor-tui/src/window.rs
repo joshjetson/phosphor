@@ -38,6 +38,12 @@ pub trait Host: Backend {
         std::thread::sleep(time);
     }
 
+    /// Whether the computer's accessibility settings ask for less motion
+    /// on screen (a Mac's "Reduce motion").
+    fn reduce_motion(&self) -> bool {
+        false
+    }
+
     /// Whether the player asked to close the window since the last frame.
     /// The app answers it the way it answers its own quit key.
     fn close_asked(&mut self) -> bool {
@@ -85,10 +91,20 @@ pub fn wants_key_releases() -> bool {
     crate::console::releases_on()
 }
 
+/// The computer asks for less motion, as the window found when it opened.
+static REDUCE_MOTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the computer asked for less motion ([`Host::reduce_motion`]):
+/// the window's motion then starts off, until the player chooses there.
+pub(crate) fn reduce_motion() -> bool {
+    REDUCE_MOTION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Run the app on `host` instead of the terminal — the same start-up and
 /// the same way out as [`crate::run`].
 pub fn run_in<H: Host>(host: H, request: AudioRequest, enable_audio: bool, enable_midi: bool, enable_mouse: bool) -> Result<()> {
     crate::console::into_window();
+    REDUCE_MOTION.store(host.reduce_motion(), std::sync::atomic::Ordering::Relaxed);
     // Waveforms, the roll, meters and knobs in full resolution (`pixels`).
     crate::pixels::switch_on();
     let hangup = crate::prepare();

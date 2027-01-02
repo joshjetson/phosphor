@@ -16,6 +16,7 @@ use winit::keyboard::ModifiersState;
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use winit::window::{Fullscreen, Window, WindowId};
 
+use crate::glow::Glow;
 use crate::glyphs::Fonts;
 use crate::grid::{self, CellSize};
 use crate::keys::{self, Press};
@@ -52,6 +53,8 @@ pub struct Shell {
     pub failed: Option<anyhow::Error>,
     fonts: Option<Fonts>,
     pub points: f32,
+    /// How much the window glows, the player's choice.
+    glow: Glow,
     pub grid: Grid,
     /// The pictures the app drew with the grid, in full resolution.
     pub overlays: Overlays,
@@ -77,6 +80,7 @@ impl Shell {
             failed: None,
             fonts: Some(Fonts::bundled()),
             points: prefs::text_size(),
+            glow: prefs::glow(),
             grid: Grid { cols: 0, rows: 0, cells: Vec::new() },
             overlays: Overlays::new(),
             dirty: true,
@@ -169,7 +173,7 @@ impl Shell {
             return;
         }
         let g = &self.grid;
-        if let Err(e) = renderer.draw(&g.cells, g.cols, g.rows, &self.overlays, (inner.width, inner.height)) {
+        if let Err(e) = renderer.draw(&g.cells, g.cols, g.rows, &self.overlays, (inner.width, inner.height), self.glow) {
             phosphor_tui::debug_log::log("WINDOW", &format!("draw failed: {e}"));
             return;
         }
@@ -203,6 +207,13 @@ impl Shell {
                 if let Some(text) = self.clipboard.as_mut().and_then(|c| c.get_text().ok()).filter(|t| !t.is_empty()) {
                     self.queue.push_back(Event::Paste(text));
                 }
+            }
+            Shortcut::Glow => {
+                self.glow = self.glow.next();
+                prefs::keep_glow(self.glow);
+                let light = self.overlays.ground.is_some_and(|g| g.light);
+                self.notice = Some(self.glow.words(light, MAC));
+                self.dirty = true;
             }
             Shortcut::Close => self.close = true,
             Shortcut::FullScreen => {
