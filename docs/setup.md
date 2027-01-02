@@ -337,9 +337,10 @@ as always. A build without the window says so and tells you how to get it.
 - **Motion** (the sparks, the glowing notes and the lit clips while a song
   plays) is on full in the window, drawn as soft light. The window keeps its
   own setting: Space+* there changes the window's and leaves the
-  terminal's alone. If you turned motion off in the terminal, the window
-  starts off too, and so it does on a Mac set to reduce motion (System
-  Settings, Accessibility, Display) until you choose otherwise with Space+*.
+  terminal's alone, so motion turned off in the terminal still leaves the
+  window on full. On a Mac set to reduce motion (System Settings,
+  Accessibility, Display) the window starts off until you choose otherwise
+  with Space+*.
   Sparks there are small glowing embers with fading trails.
 - **The glow:** everything drawn glows softly, like a phosphor screen or
   neon — text, lines, knobs, meters — and the thing you are changing glows
